@@ -154,6 +154,10 @@ describe("buildStepNode", () => {
     expect(label).toMatchObject({ type: "labelNode", zIndex: FOREGROUND_Z_INDEX, width: 200, height: 40 });
     expect(label.style).toMatchObject({ width: 200, height: 40 });
 
+    const note = build(step("note"));
+    expect(note).toMatchObject({ type: "noteNode", zIndex: FOREGROUND_Z_INDEX, width: 280, height: 180 });
+    expect(note.data.pluginConfig).toMatchObject({ font_size: 14, background_color: "#fef9c3" });
+
     const background = build(step("background"));
     expect(background).toMatchObject({
       type: "backgroundNode",

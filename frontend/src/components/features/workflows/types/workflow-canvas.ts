@@ -112,6 +112,7 @@ export interface WorkflowEdgeData extends Record<string, unknown> {
 
 export type WorkflowCanvasNode = Node<WorkflowNodeData, "workflowNode">;
 export type LabelCanvasNode = Node<WorkflowNodeData, "labelNode">;
+export type NoteCanvasNode = Node<WorkflowNodeData, "noteNode">;
 export type BackgroundCanvasNode = Node<WorkflowNodeData, "backgroundNode">;
 export type FunnelCanvasNode = Node<WorkflowNodeData, "funnelNode">;
 
@@ -119,6 +120,7 @@ export type FunnelCanvasNode = Node<WorkflowNodeData, "funnelNode">;
 export type PersistedCanvasNode =
   | WorkflowCanvasNode
   | LabelCanvasNode
+  | NoteCanvasNode
   | BackgroundCanvasNode
   | FunnelCanvasNode;
 
@@ -203,8 +205,11 @@ export const STEP_GROUP_KIND = "step-group";
 export const GROUP_NODE_ID_PREFIX = "__group__";
 export const GROUP_EDGE_ID_PREFIX = "__group-edge__";
 
+/** Registry id of the Markdown note decoration ("Add Note"). */
+export const NOTE_KIND = "note";
+
 /** Canvas decoration kinds — no handles, not executed at runtime. */
-export const CANVAS_DECORATION_KINDS = new Set(["label", "background"]);
+export const CANVAS_DECORATION_KINDS = new Set(["label", NOTE_KIND, "background"]);
 
 export function isCanvasDecorationKind(kind: string | undefined): boolean {
   return !!kind && CANVAS_DECORATION_KINDS.has(kind);
@@ -241,6 +246,7 @@ export function isDisableableStepKind(kind: string | undefined): boolean {
 
 export function reactFlowTypeForKind(kind: string): PersistedCanvasNode["type"] {
   if (kind === "label") return "labelNode";
+  if (kind === NOTE_KIND) return "noteNode";
   if (kind === "background") return "backgroundNode";
   if (kind === FUNNEL_KIND) return "funnelNode";
   return "workflowNode";
@@ -254,6 +260,17 @@ export const DEFAULT_LABEL_CONFIG = {
   color: "#0f172a",
   width: 200,
   height: 40,
+} as const;
+
+/** Mirrors backend/workflow_steps/note/config.py. */
+export const DEFAULT_NOTE_CONFIG = {
+  text: "## Note\n\nWrite **Markdown** here: *italic*, `code`, lists and links.",
+  font_size: 14,
+  font_family: "sans",
+  color: "#0f172a",
+  background_color: "#fef9c3",
+  width: 280,
+  height: 180,
 } as const;
 
 export const DEFAULT_BACKGROUND_CONFIG = {
@@ -276,6 +293,16 @@ export const LABEL_FONT_STACKS: Record<string, string> = {
   serif: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
   mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
 };
+
+/**
+ * Font stack for a saved `font_family` key. Only own keys count: a plain-object lookup of a value
+ * such as `constructor` would otherwise return an inherited function instead of falling back.
+ */
+export function fontStackFor(key: unknown): string {
+  return typeof key === "string" && Object.hasOwn(LABEL_FONT_STACKS, key)
+    ? LABEL_FONT_STACKS[key]
+    : LABEL_FONT_STACKS.sans;
+}
 
 /**
  * Keep background nodes first in the array. This serves two purposes:

@@ -6,11 +6,31 @@ import {
   BACKGROUND_Z_INDEX,
   DEFAULT_BACKGROUND_CONFIG,
   DEFAULT_LABEL_CONFIG,
+  DEFAULT_NOTE_CONFIG,
   FOREGROUND_Z_INDEX,
+  NOTE_KIND,
   reactFlowTypeForKind,
   type PersistedCanvasNode,
   type WorkflowCanvasEdge,
 } from "../types/workflow-canvas";
+import { normalizeLabelConfig } from "./label-config";
+import { normalizeNoteConfig } from "./note-config";
+
+/** Size + config defaults of the resizable decorations, keyed by kind. */
+const DECORATION_DEFAULTS = new Map<string, { width: number; height: number }>([
+  ["label", DEFAULT_LABEL_CONFIG],
+  [NOTE_KIND, DEFAULT_NOTE_CONFIG],
+  ["background", DEFAULT_BACKGROUND_CONFIG],
+]);
+
+/** Decorations whose saved config is clamped on load (see note-config.ts / label-config.ts). */
+const DECORATION_NORMALIZERS = new Map<
+  string,
+  (config: Record<string, unknown> | undefined) => Record<string, unknown>
+>([
+  ["label", (config) => ({ ...normalizeLabelConfig(config) })],
+  [NOTE_KIND, (config) => ({ ...normalizeNoteConfig(config) })],
+]);
 
 type LegacyNodeData = PersistedCanvasNode["data"] & {
   mandatoryInputs?: { name: string; dataType?: string }[];
@@ -138,10 +158,14 @@ export function migrateCanvasState(
       nodeChanged = true;
     }
 
-    if (data.kind === "label" || data.kind === "background") {
-      const defaults =
-        data.kind === "label" ? DEFAULT_LABEL_CONFIG : DEFAULT_BACKGROUND_CONFIG;
-      const config = { ...defaults, ...(data.pluginConfig ?? {}) };
+    const defaults = data.kind ? DECORATION_DEFAULTS.get(data.kind) : undefined;
+    if (defaults) {
+      const normalize = data.kind
+        ? DECORATION_NORMALIZERS.get(data.kind)
+        : undefined;
+      const config = normalize
+        ? { ...(data.pluginConfig ?? {}), ...normalize(data.pluginConfig) }
+        : { ...defaults, ...(data.pluginConfig ?? {}) };
       const width =
         typeof config.width === "number" ? config.width : defaults.width;
       const height =
@@ -194,9 +218,13 @@ export function migrateCanvasState(
     let nextEdge = edge;
     let edgeChanged = false;
 
-    const legacyEdgeStyle = (edge.data as { edgeStyle?: string } | undefined)?.edgeStyle;
+    const legacyEdgeStyle = (edge.data as { edgeStyle?: string } | undefined)
+      ?.edgeStyle;
     if (legacyEdgeStyle === "smooth") {
-      nextEdge = { ...nextEdge, data: { ...nextEdge.data, edgeStyle: "bezier" } };
+      nextEdge = {
+        ...nextEdge,
+        data: { ...nextEdge.data, edgeStyle: "bezier" },
+      };
       edgeChanged = true;
     }
 

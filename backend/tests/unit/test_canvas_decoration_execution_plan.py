@@ -88,6 +88,15 @@ class CanvasDecorationExecutionPlanTests(unittest.TestCase):
         self.assertFalse(self.runner._is_executable_node(_node("lbl", "label")))
         self.assertFalse(self.runner._is_executable_node(_node("bg", "background")))
 
+    def test_note_is_excluded_from_execution_plan(self) -> None:
+        nodes = [_node("inv", "get-nautobot-devices"), _node("nt", "note")]
+        edges = [_edge("inv", "nt")]
+
+        plan = self.runner.build_execution_plan(nodes, edges)
+
+        self.assertEqual([n["id"] for n in plan], ["inv"])
+        self.assertFalse(self.runner._is_executable_node(_node("nt", "note")))
+
 
 if __name__ == "__main__":
     unittest.main()

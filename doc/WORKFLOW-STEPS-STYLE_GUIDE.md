@@ -183,10 +183,11 @@ on the canvas — those belong in `registry.yaml`.
 
 ### Exception — canvas decorations
 
-`label` and `background` (`artifact_type: canvas_decoration`, `executable: false`)
+`label`, `note` and `background` (`artifact_type: canvas_decoration`, `executable: false`)
 are **not** rendered by `WorkflowNode`. They use dedicated React Flow node types
-(`labelNode`, `backgroundNode`) with configurable width/height and no connection
-handles. Background nodes use a low `zIndex` so they stay behind other steps.
+(`labelNode`, `noteNode`, `backgroundNode`) with configurable width/height and no connection
+handles. A `note` renders its text as Markdown through `nodes/note-markdown.tsx` (no raw
+HTML, no images); its paper and text colors are user-chosen hex values like a label's. Background nodes use a low `zIndex` so they stay behind other steps.
 
 Rules that still apply:
 
@@ -444,7 +445,7 @@ copy the `text-[11px]` size explicitly rather than relying on inheritance.
 - [ ] Input handle stays muted (`!bg-muted-foreground/40 !border-muted-foreground`) — do not style
       target handles like outcomes
 - [ ] Optional: `nodeIconsByKind` entry only when `artifact_type` default icon is wrong
-- [ ] Canvas decorations (`label` / `background`) are the only exception — see
+- [ ] Canvas decorations (`label` / `note` / `background`) are the only exception — see
       **Exception — canvas decorations** above; do not copy that pattern for executable steps
 
 ### Config panel, dialogs, and forms
@@ -477,6 +478,11 @@ Use these instead of writing the markup again (`workflow-steps/shared/`):
   wrappers around `SourceSelectDialog`; the key helpers come from `makeSourceConfig`. Every
   panel shows its source through `SourceRow` (`shared/source-rows.test.ts`); only
   `discover-network` keeps its own block (a hint between the id and the button).
+- `ColorField` (`shared/color-field.tsx`): hex text plus `<input type="color">` for the decoration
+  panels (label, note); the picker only gets a valid `#rrggbb` (`toPickerHex` in
+  `workflows/utils/decoration-config.ts`), so free text never resets it to black. A decoration's saved
+  config is read through its normaliser (`normalizeLabelConfig`, `normalizeNoteConfig`), which clamps
+  font size and box size in the node, the panel and the canvas migration alike.
 - `BatfishCombinedFactsPanel` for the combined Batfish fact steps; `nautobot-update-fields.tsx`
   (`FromInterfacesSwitch`, `DryRunSwitch`, `LocationsFields`) for the Nautobot update steps.
 

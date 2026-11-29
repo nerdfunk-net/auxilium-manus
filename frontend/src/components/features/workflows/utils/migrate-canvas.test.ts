@@ -204,6 +204,7 @@ describe("migrateCanvasState", () => {
   describe("node type and stacking", () => {
     it.each([
       ["label", "labelNode"],
+      ["note", "noteNode"],
       ["background", "backgroundNode"],
       ["custom-step", "workflowNode"],
     ])("corrects the React Flow type for kind %s", (kind, type) => {
@@ -249,6 +250,61 @@ describe("migrateCanvasState", () => {
       expect(migrated.width).toBe(200);
       expect(migrated.height).toBe(40);
       expect(migrated.style).toMatchObject({ width: 200, height: 40 });
+    });
+
+    it("adds default config and size to a note, keeping its saved text", () => {
+      const [migrated] = migrateCanvasState(
+        [node({ type: "noteNode", data: { kind: "note", pluginConfig: { text: "hi" } } })],
+        [],
+        [],
+      ).nodes;
+      expect(migrated.data.pluginConfig).toMatchObject({ text: "hi", width: 280, height: 180 });
+      expect(migrated.width).toBe(280);
+      expect(migrated.height).toBe(180);
+    });
+
+    it("clamps an imported note's oversized size", () => {
+      const [migrated] = migrateCanvasState(
+        [
+          node({
+            type: "noteNode",
+            width: 1e21,
+            height: 50,
+            data: { kind: "note", pluginConfig: { width: 1e21, height: 50, font_size: 1e7 } },
+          }),
+        ],
+        [],
+        [],
+      ).nodes;
+      expect(migrated.width).toBe(2000);
+      expect(migrated.height).toBe(50);
+      expect(migrated.data.pluginConfig).toMatchObject({ width: 2000, font_size: 48 });
+    });
+
+    it("clamps an imported label's oversized size", () => {
+      const [migrated] = migrateCanvasState(
+        [
+          node({
+            type: "labelNode",
+            width: 1e21,
+            height: 40,
+            data: { kind: "label", pluginConfig: { width: 1e21, height: 40, font_size: 1e7 } },
+          }),
+        ],
+        [],
+        [],
+      ).nodes;
+      expect(migrated.width).toBe(2000);
+      expect(migrated.data.pluginConfig).toMatchObject({ width: 2000, font_size: 96 });
+    });
+
+    it("does not treat an Object prototype key as a decoration kind", () => {
+      const [migrated] = migrateCanvasState(
+        [node({ data: { kind: "constructor" } })],
+        [],
+        [],
+      ).nodes;
+      expect(migrated.data.pluginConfig).toBeUndefined();
     });
 
     it("keeps a custom numeric size", () => {

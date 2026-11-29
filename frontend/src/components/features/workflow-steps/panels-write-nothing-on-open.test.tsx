@@ -28,6 +28,7 @@ const STEPS = [
   "log-attributes",
   "log-message",
   "merge-content",
+  "note",
   "notify",
   "notify-on-error",
   "open-change-request",

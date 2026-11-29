@@ -5,28 +5,15 @@ import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { cn } from "@/lib/utils";
 
 import {
-  DEFAULT_LABEL_CONFIG,
-  LABEL_FONT_STACKS,
+  fontStackFor,
   type LabelCanvasNode,
 } from "../../types/workflow-canvas";
-
-function readNumber(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-
-function readString(value: unknown, fallback: string): string {
-  return typeof value === "string" ? value : fallback;
-}
+import { LABEL_LIMITS, normalizeLabelConfig } from "../../utils/label-config";
 
 export function LabelNode({ data, selected }: NodeProps<LabelCanvasNode>) {
-  const config = data.pluginConfig ?? {};
-  const text = readString(config.text, DEFAULT_LABEL_CONFIG.text);
-  const fontSize = readNumber(config.font_size, DEFAULT_LABEL_CONFIG.font_size);
-  const fontFamilyKey = readString(config.font_family, DEFAULT_LABEL_CONFIG.font_family);
-  const color = readString(config.color, DEFAULT_LABEL_CONFIG.color);
-  const bold =
-    typeof config.bold === "boolean" ? config.bold : DEFAULT_LABEL_CONFIG.bold;
-  const fontFamily = LABEL_FONT_STACKS[fontFamilyKey] ?? LABEL_FONT_STACKS.sans;
+  const label = normalizeLabelConfig(data.pluginConfig);
+  const { text, color, bold, font_size: fontSize } = label;
+  const fontFamily = fontStackFor(label.font_family);
 
   return (
     <div
@@ -37,8 +24,10 @@ export function LabelNode({ data, selected }: NodeProps<LabelCanvasNode>) {
     >
       <NodeResizer
         isVisible={selected}
-        minWidth={40}
-        minHeight={24}
+        minWidth={LABEL_LIMITS.width.min}
+        minHeight={LABEL_LIMITS.height.min}
+        maxWidth={LABEL_LIMITS.width.max}
+        maxHeight={LABEL_LIMITS.height.max}
         lineClassName="!border-step"
         handleClassName="!h-2 !w-2 !rounded-sm !border-step-hover !bg-card"
       />

@@ -144,6 +144,7 @@ a workflow easier to read. They are **not** executable steps.
 | Step id | Purpose |
 |---------|---------|
 | `label` | Configurable text (size, font, color) on the canvas |
+| `note` | "Add Note": resizable sticky note with multiline **Markdown** text (font, size, text and paper color) |
 | `background` | Colored rectangle always drawn **behind** other nodes |
 | `step-group` | Container you open like a folder (see below) |
 
@@ -152,7 +153,7 @@ Contract:
 - Registry: `artifact_type: canvas_decoration`, `palette_category: visuals`,
   **`executable: false`**, empty `requires` / `produces` / `outcomes`
 - **No `executor.py`** and **no** entry in `step_registry.py`
-- Frontend uses dedicated React Flow node types (`labelNode`, `backgroundNode`)
+- Frontend uses dedicated React Flow node types (`labelNode`, `noteNode`, `backgroundNode`)
   with variable size — an intentional exception to the shared `WorkflowNode` /
   fixed `w-80`×`h-32` rule (see the style guide)
 - No connection handles; edges to/from decorations are rejected
@@ -160,7 +161,26 @@ Contract:
   of the execution plan — they never appear in run step results
 
 `config.py` still provides defaults for the ConfigPanel. Decorations persist in
-`canvas_nodes` with the rest of the layout.
+`canvas_nodes` with the rest of the layout. A new decoration kind is also added to
+`CANVAS_ONLY_KINDS` (`services/execution/fan_out_topology.py`), `DECORATIONS`
+(`tests/unit/test_registry_dispatch_convention.py`) and the frontend `CANVAS_DECORATION_KINDS`.
+
+### Markdown notes — `note`
+
+`note` ("Add Note") keeps its text as Markdown in `pluginConfig.text`; formatting (headings,
+bold, italic, strikethrough, code, lists, quotes, tables, links) lives in the text itself, while
+`font_size`, `font_family`, `color` and `background_color` style the whole note.
+
+- Canvas: `noteNode` (`components/nodes/note-node.tsx`), rendered by `note-markdown.tsx`
+  (react-markdown + remark-gfm + `remarkLineBreaks`, so a single newline stays a line break).
+  Sizes are in `em`, so headings scale with `font_size`.
+- Safety: raw HTML is never rendered and images are dropped (a saved workflow must not make every
+  viewer's browser fetch an outside address); links open in a new tab with
+  `rel="noopener noreferrer nofollow"`.
+- While selected, the note scrolls with the mouse wheel (`nowheel`); otherwise the wheel zooms
+  the canvas.
+- ConfigPanel: Write/Preview tabs with a formatting toolbar; the edits are pure functions in
+  `workflow-steps/note/markdown-format.ts`.
 
 ### Containers — `step-group`
 

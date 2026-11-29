@@ -9,6 +9,7 @@ describe("getDropOffset", () => {
 
   it("uses dedicated offsets for label, background and funnel", () => {
     expect(getDropOffset("label")).toEqual({ x: 100, y: 20 });
+    expect(getDropOffset("note")).toEqual({ x: 140, y: 90 });
     expect(getDropOffset("background")).toEqual({ x: 240, y: 160 });
     expect(getDropOffset("funnel")).toEqual({ x: 20, y: 20 });
   });

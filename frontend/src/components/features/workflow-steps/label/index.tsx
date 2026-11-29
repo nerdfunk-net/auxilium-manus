@@ -15,67 +15,30 @@ import {
 } from "@/components/ui/select";
 import type { PluginConfigPanelProps } from "@/components/features/workflows/types/plugin-ui";
 import { DEFAULT_LABEL_CONFIG } from "@/components/features/workflows/types/workflow-canvas";
+import {
+  LABEL_LIMITS,
+  normalizeLabelConfig,
+  type LabelConfig,
+} from "@/components/features/workflows/utils/label-config";
 
+import { ColorField } from "../shared/color-field";
 import { LabelHelpPanel } from "./help-panel";
 
-function buildLabelConfig(
-  config: Record<string, unknown>,
-  patch: Record<string, unknown> = {},
-): Record<string, unknown> {
-  return {
-    text:
-      typeof config.text === "string" ? config.text : DEFAULT_LABEL_CONFIG.text,
-    font_size:
-      typeof config.font_size === "number"
-        ? config.font_size
-        : DEFAULT_LABEL_CONFIG.font_size,
-    font_family:
-      typeof config.font_family === "string"
-        ? config.font_family
-        : DEFAULT_LABEL_CONFIG.font_family,
-    bold: typeof config.bold === "boolean" ? config.bold : DEFAULT_LABEL_CONFIG.bold,
-    color:
-      typeof config.color === "string"
-        ? config.color
-        : DEFAULT_LABEL_CONFIG.color,
-    width:
-      typeof config.width === "number"
-        ? config.width
-        : DEFAULT_LABEL_CONFIG.width,
-    height:
-      typeof config.height === "number"
-        ? config.height
-        : DEFAULT_LABEL_CONFIG.height,
-    ...patch,
-  };
-}
-
 function LabelConfigPanel({ config, onChange }: PluginConfigPanelProps) {
-  const text =
-    typeof config.text === "string" ? config.text : DEFAULT_LABEL_CONFIG.text;
-  const fontSize =
-    typeof config.font_size === "number"
-      ? config.font_size
-      : DEFAULT_LABEL_CONFIG.font_size;
-  const fontFamily =
-    typeof config.font_family === "string"
-      ? config.font_family
-      : DEFAULT_LABEL_CONFIG.font_family;
-  const bold =
-    typeof config.bold === "boolean" ? config.bold : DEFAULT_LABEL_CONFIG.bold;
-  const color =
-    typeof config.color === "string" ? config.color : DEFAULT_LABEL_CONFIG.color;
-  const width =
-    typeof config.width === "number" ? config.width : DEFAULT_LABEL_CONFIG.width;
-  const height =
-    typeof config.height === "number"
-      ? config.height
-      : DEFAULT_LABEL_CONFIG.height;
-
+  const {
+    text,
+    font_size: fontSize,
+    font_family: fontFamily,
+    bold,
+    color,
+    width,
+    height,
+  } = normalizeLabelConfig(config);
 
   const patch = useCallback(
-    (partial: Record<string, unknown>) => {
-      onChange(buildLabelConfig(config, partial));
+    (partial: Partial<LabelConfig>) => {
+      // Normalized first, so an out-of-range saved value is written back clamped.
+      onChange({ ...normalizeLabelConfig(config), ...partial });
     },
     [config, onChange],
   );
@@ -106,11 +69,16 @@ function LabelConfigPanel({ config, onChange }: PluginConfigPanelProps) {
         </div>
         <Input
           type="number"
-          min={8}
-          max={96}
+          min={LABEL_LIMITS.fontSize.min}
+          max={LABEL_LIMITS.fontSize.max}
           value={fontSize}
           onChange={(event) =>
-            patch({ font_size: Number(event.target.value) || 16 })
+            patch({
+              font_size: normalizeLabelConfig({
+                font_size:
+                  Number(event.target.value) || DEFAULT_LABEL_CONFIG.font_size,
+              }).font_size,
+            })
           }
           className="h-8 font-mono text-xs"
         />
@@ -152,29 +120,13 @@ function LabelConfigPanel({ config, onChange }: PluginConfigPanelProps) {
         />
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-xs font-medium">color</span>
-          <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
-            hex
-          </Badge>
-        </div>
-        <div className="flex items-center gap-2">
-          <Input
-            type="color"
-            value={color}
-            onChange={(event) => patch({ color: event.target.value })}
-            className="h-8 w-12 cursor-pointer p-1"
-            aria-label="Text color"
-          />
-          <Input
-            value={color}
-            onChange={(event) => patch({ color: event.target.value })}
-            className="h-8 font-mono text-xs"
-            placeholder="#0f172a"
-          />
-        </div>
-      </div>
+      <ColorField
+        name="color"
+        value={color}
+        placeholder={DEFAULT_LABEL_CONFIG.color}
+        ariaLabel="Text color"
+        onChange={(value) => patch({ color: value })}
+      />
 
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
@@ -183,10 +135,15 @@ function LabelConfigPanel({ config, onChange }: PluginConfigPanelProps) {
           </Label>
           <Input
             type="number"
-            min={40}
+            min={LABEL_LIMITS.width.min}
+            max={LABEL_LIMITS.width.max}
             value={width}
             onChange={(event) =>
-              patch({ width: Number(event.target.value) || 40 })
+              patch({
+                width: normalizeLabelConfig({
+                  width: Number(event.target.value) || LABEL_LIMITS.width.min,
+                }).width,
+              })
             }
             className="h-8 font-mono text-xs"
           />
@@ -197,10 +154,15 @@ function LabelConfigPanel({ config, onChange }: PluginConfigPanelProps) {
           </Label>
           <Input
             type="number"
-            min={24}
+            min={LABEL_LIMITS.height.min}
+            max={LABEL_LIMITS.height.max}
             value={height}
             onChange={(event) =>
-              patch({ height: Number(event.target.value) || 24 })
+              patch({
+                height: normalizeLabelConfig({
+                  height: Number(event.target.value) || LABEL_LIMITS.height.min,
+                }).height,
+              })
             }
             className="h-8 font-mono text-xs"
           />

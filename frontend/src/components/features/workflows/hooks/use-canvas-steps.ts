@@ -17,6 +17,8 @@ import {
   BACKGROUND_Z_INDEX,
   DEFAULT_BACKGROUND_CONFIG,
   DEFAULT_LABEL_CONFIG,
+  DEFAULT_NOTE_CONFIG,
+  NOTE_KIND,
   FOREGROUND_Z_INDEX,
   isCanvasDecorationKind,
   reactFlowTypeForKind,
@@ -118,6 +120,7 @@ export function useCanvasSteps(
       const isEncryptAttribute = step.kind === "encrypt-attribute";
       const isDecryptAttribute = step.kind === "decrypt-attribute";
       const isLabel = step.kind === "label";
+      const isNote = step.kind === NOTE_KIND;
       const isBackground = step.kind === "background";
       const isGetFromUser = step.kind === "get-from-user";
 
@@ -132,6 +135,8 @@ export function useCanvasSteps(
         pluginConfig = { ...DEFAULT_DECRYPT_ATTRIBUTE_CONFIG };
       } else if (isLabel) {
         pluginConfig = { ...DEFAULT_LABEL_CONFIG };
+      } else if (isNote) {
+        pluginConfig = { ...DEFAULT_NOTE_CONFIG };
       } else if (isBackground) {
         pluginConfig = { ...DEFAULT_BACKGROUND_CONFIG };
       } else if (isGetFromUser) {

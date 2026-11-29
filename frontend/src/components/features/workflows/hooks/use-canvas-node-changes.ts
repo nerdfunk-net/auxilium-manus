@@ -148,10 +148,14 @@ export function useCanvasNodeChanges({
                 : {}),
             };
           }
-          if (updated.type === "labelNode" || updated.type === "workflowNode") {
+          if (
+            updated.type === "labelNode" ||
+            updated.type === "noteNode" ||
+            updated.type === "workflowNode"
+          ) {
             let next = updated;
 
-            if (next.type === "labelNode") {
+            if (next.type === "labelNode" || next.type === "noteNode") {
               const width = Math.round(next.width ?? next.measured?.width ?? 0);
               const height = Math.round(next.height ?? next.measured?.height ?? 0);
               if (width > 0 && height > 0) {
@@ -188,7 +192,7 @@ export function useCanvasNodeChanges({
       // through backend/scripts/ai_workflow_apply.py, which can't know the
       // real rendered pixel size ahead of time) — not a user edit, so it must
       // not mark the canvas dirty. An actual drag-resize (labelNode/
-      // backgroundNode) sets `resizing: true`/`false` and still counts.
+      // noteNode/backgroundNode) sets `resizing: true`/`false` and still counts.
       const hasContentChange = changes.some((c) => {
         if (c.type === "select") return false;
         if (c.type === "dimensions" && c.resizing === undefined) return false;

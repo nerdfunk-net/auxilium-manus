@@ -5649,6 +5649,66 @@ plugins:
           default: 40
           example: 40
 
+  - id: note
+    name: Add Note
+    overview: Place a multiline Markdown note on the workflow canvas.
+    description: >
+      Canvas decoration — a resizable note whose text is written in Markdown
+      (headings, bold, italic, lists, code, links, tables), with configurable
+      font, font size, text and paper color. Not executed at runtime and cannot
+      be connected to other steps.
+    artifact_type: canvas_decoration
+    palette_category: visuals
+    directory: note
+    enabled: true
+    executable: false
+    requires: []
+    produces: []
+    outcomes: []
+    metadata:
+      configuration_input:
+        - name: text
+          description: Note text in Markdown (GitHub-flavoured; raw HTML and images are not rendered).
+          data_type: string
+          required: true
+          example: "## Phase 1\n\n**Inventory** from Nautobot, *then* backup."
+        - name: font_size
+          description: Base font size in pixels; headings scale with it.
+          data_type: number
+          required: true
+          default: 14
+          example: 14
+        - name: font_family
+          description: Font family — sans, serif, or mono.
+          data_type: string
+          required: true
+          default: sans
+          example: sans
+        - name: color
+          description: Text color as a hex string (e.g. #0f172a).
+          data_type: string
+          required: true
+          default: "#0f172a"
+          example: "#0f172a"
+        - name: background_color
+          description: Note paper color as a hex string (e.g. #fef9c3).
+          data_type: string
+          required: true
+          default: "#fef9c3"
+          example: "#fef9c3"
+        - name: width
+          description: Note width in pixels.
+          data_type: number
+          required: true
+          default: 280
+          example: 280
+        - name: height
+          description: Note height in pixels.
+          data_type: number
+          required: true
+          default: 180
+          example: 180
+
   - id: background
     name: Background
     overview: Place a colored rectangle behind other canvas steps.

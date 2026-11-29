@@ -21,9 +21,10 @@ from services.execution.graph import (
 )
 from services.execution.step_runner import graph_resolution as gr
 
-# Mirrors the `executable: false` entries of registry.yaml (label, background, funnel, step-group);
-# tests/unit/test_fan_out_topology.py::test_canvas_only_kinds_match_registry keeps them in step.
-CANVAS_ONLY_KINDS = frozenset({"label", "background", "funnel", "step-group"})
+# Mirrors the `executable: false` entries of registry.yaml (label, note, background, funnel,
+# step-group); tests/unit/test_fan_out_topology.py::test_canvas_only_kinds_match_registry
+# keeps them in step.
+CANVAS_ONLY_KINDS = frozenset({"label", "note", "background", "funnel", "step-group"})
 
 
 @dataclass(frozen=True)

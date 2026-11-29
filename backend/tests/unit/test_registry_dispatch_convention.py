@@ -26,7 +26,7 @@ LOADERS = BACKEND.parent / "frontend" / "src" / "lib" / "plugin-ui-registry.ts"
 _LOADER = re.compile(r'"?([a-z0-9-]+)"?: \(\) => import\("@/components/features/workflow-steps/')
 
 # Canvas decorations: in the registry for the palette, executed by the runner itself.
-DECORATIONS = frozenset({"background", "funnel", "label", "step-group"})
+DECORATIONS = frozenset({"background", "funnel", "label", "note", "step-group"})
 # Registry ids without a config panel (two-sided: drop an entry once it gains a loader).
 WITHOUT_PANEL = frozenset({"step-group"})
 

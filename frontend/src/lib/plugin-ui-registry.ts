@@ -122,6 +122,7 @@ const PLUGIN_UI_LOADERS: Record<string, PluginUILoader> = {
   "secret-generate": () => import("@/components/features/workflow-steps/secret-generate").then((m) => m.SecretGeneratePlugin),
   "generate-password": () => import("@/components/features/workflow-steps/generate-password").then((m) => m.GeneratePasswordPlugin),
   label: () => import("@/components/features/workflow-steps/label").then((m) => m.LabelPlugin),
+  note: () => import("@/components/features/workflow-steps/note").then((m) => m.NotePlugin),
   background: () => import("@/components/features/workflow-steps/background").then((m) => m.BackgroundPlugin),
   funnel: () => import("@/components/features/workflow-steps/funnel").then((m) => m.FunnelPlugin),
 };

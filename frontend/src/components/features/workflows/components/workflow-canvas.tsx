@@ -55,12 +55,14 @@ import { GroupNode } from "./nodes/group-node";
 import { BackgroundNode } from "./nodes/background-node";
 import { FunnelNode } from "./nodes/funnel-node";
 import { LabelNode } from "./nodes/label-node";
+import { NoteNode } from "./nodes/note-node";
 import { WorkflowNode } from "./nodes/workflow-node";
 
 const nodeTypes: NodeTypes = {
   workflowNode: WorkflowNode,
   groupNode: GroupNode,
   labelNode: LabelNode,
+  noteNode: NoteNode,
   backgroundNode: BackgroundNode,
   funnelNode: FunnelNode,
 };
@@ -383,6 +385,7 @@ function WorkflowCanvasInner({
         // a background must never end up beneath it.
         if (
           withValidation.type === "labelNode" ||
+          withValidation.type === "noteNode" ||
           withValidation.type === "workflowNode" ||
           withValidation.type === "groupNode"
         ) {
