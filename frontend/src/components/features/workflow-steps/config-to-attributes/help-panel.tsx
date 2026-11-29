@@ -102,7 +102,8 @@ export function ConfigToAttributesHelpPanel() {
             <HelpCode>aci_details</HelpCode>). Only <HelpCode>config_source: running</HelpCode>{" "}
             applies. VLANs and port mode are never mapped (ACI VLAN ids are local to one leaf), nor are SVI addresses (the anycast gateway is the same on every leaf), duplex is never sent, and 100M/1G ports stay type other (the speed does not say copper or fibre). The TEP address on lo0 is not written unless it is chosen as primary IPv4, and fields this format does not produce are kept from earlier steps.
             The TEP loopback <HelpCode>lo0</HelpCode> is never chosen as primary IPv4 unless you
-            name it as a custom interface. <HelpCode>Add Device Fields</HelpCode> writes serial,
+            name it as a custom interface (or the workflow logs in on its address and the login IP
+            strategy reaches it). <HelpCode>Add Device Fields</HelpCode> writes serial,
             software version, platform <HelpCode>Cisco ACI</HelpCode> (it must exist in Nautobot)
             and device type (manufacturer Cisco). Role, status and location are never derived.
           </li>
@@ -279,7 +280,7 @@ export function ConfigToAttributesHelpPanel() {
           strategy in <HelpCode>primary_ipv4_priority</HelpCode>, top to bottom;
           the first interface that matches wins and is marked{" "}
           <HelpCode>is_primary</HelpCode>. A secondary IP address is never
-          selected. If no strategy matches, the device is routed to{" "}
+          selected, except by the login IP strategy. If no strategy matches, the device is routed to{" "}
           <span className="font-medium text-foreground">failure</span>.
         </p>
         <ul className="list-disc space-y-1 pl-4">
@@ -307,6 +308,18 @@ export function ConfigToAttributesHelpPanel() {
           </li>
           <li>
             <span className="font-medium text-foreground">
+              Use Interface of the Login IP
+            </span>{" "}
+            — the interface that has the IPv4 address the workflow logs in with,
+            the same host SSH connects to: the device&apos;s{" "}
+            <HelpCode>primary_ip4</HelpCode> (for example the address entered in
+            Get from User), else its <HelpCode>hostname</HelpCode>. That address
+            may be a secondary one. Without an IPv4 address, or when no interface
+            has it, the next strategy is tried. When several interfaces have it,
+            the first one wins.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">
               Custom Interface Name / Regex
             </span>{" "}
             — first interface whose name matches{" "}
@@ -315,8 +328,9 @@ export function ConfigToAttributesHelpPanel() {
           </li>
         </ul>
         <p>
-          All four strategies always exist in the list — use the arrows to
-          reorder them; none can be removed.
+          All five strategies always exist in the list — use the arrows to
+          reorder them; none can be removed. An order saved before the login IP
+          strategy existed keeps its order and runs with that strategy last.
         </p>
         <p>
           <span className="font-medium text-foreground">Unchecked (default)</span>{" "}

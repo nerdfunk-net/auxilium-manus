@@ -40,6 +40,12 @@ export const PRIMARY_IPV4_STRATEGIES = [
     description: "Loopback interface with the lowest numeric suffix, e.g. Loopback0 over Loopback100.",
   },
   {
+    key: "login_ip_interface",
+    label: "Use Interface of the Login IP",
+    description:
+      "Interface that has the IP address used to log in to the device (e.g. the address entered in Get from User).",
+  },
+  {
     key: "custom_interface",
     label: "Custom Interface Name / Regex",
     description: "First interface whose name matches the regex entered below.",

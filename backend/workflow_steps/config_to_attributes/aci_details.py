@@ -144,7 +144,8 @@ def drop_unselected_tep_addresses(interfaces: list[dict[str, Any]]) -> None:
     """Remove the fabric TEP address from ``lo0`` unless primary-IP selection picked it.
 
     The TEP is fabric-internal and not a management address; the user opts in by naming the
-    interface in ``primary_ipv4_custom_pattern``, which marks the address as primary. Mutates
+    interface in ``primary_ipv4_custom_pattern``, or ``login_ip_interface`` picks it when the
+    workflow logs in on the TEP address; either marks the address as primary. Mutates
     ``interfaces`` in place (they are this step's own fresh copies).
     """
     for iface in interfaces:

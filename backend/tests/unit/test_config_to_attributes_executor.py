@@ -906,6 +906,7 @@ class PrimaryIpv4SelectionTests(unittest.IsolatedAsyncioTestCase):
                     "loopback_highest",
                     "management_interface",
                     "custom_interface",
+                    "login_ip_interface",
                 ],
             },
             context=_context({"dev-1": device}),
@@ -936,6 +937,7 @@ class PrimaryIpv4SelectionTests(unittest.IsolatedAsyncioTestCase):
                     "management_interface",
                     "loopback_highest",
                     "loopback_lowest",
+                    "login_ip_interface",
                 ],
                 "primary_ipv4_custom_pattern": r"^Vlan1$",
             },
@@ -971,6 +973,7 @@ class PrimaryIpv4SelectionTests(unittest.IsolatedAsyncioTestCase):
                         "management_interface",
                         "loopback_highest",
                         "loopback_lowest",
+                        "login_ip_interface",
                     ],
                     "primary_ipv4_custom_pattern": r"^vlan2$",
                 },
@@ -1010,6 +1013,7 @@ class PrimaryIpv4SelectionTests(unittest.IsolatedAsyncioTestCase):
                         "management_interface",
                         "loopback_highest",
                         "loopback_lowest",
+                        "login_ip_interface",
                     ],
                     "primary_ipv4_custom_pattern": r"(a+)+$",
                 },
@@ -1058,6 +1062,204 @@ class PrimaryIpv4SelectionTests(unittest.IsolatedAsyncioTestCase):
                 node_id="node-1",
                 device_sessions=MagicMock(),
             )
+
+    def test_a_saved_four_strategy_order_gets_the_login_ip_last(self) -> None:
+        from workflow_steps.config_to_attributes.primary_ipv4 import upgrade_priority
+
+        self.assertEqual(
+            upgrade_priority(
+                ["custom_interface", "management_interface", "loopback_highest", "loopback_lowest"]
+            ),
+            [
+                "custom_interface",
+                "management_interface",
+                "loopback_highest",
+                "loopback_lowest",
+                "login_ip_interface",
+            ],
+        )
+        five = get_config()["primary_ipv4_priority"]
+        self.assertEqual(upgrade_priority(five), five)
+        broken = ["management_interface", "loopback_highest", "loopback_lowest", "bogus"]
+        self.assertEqual(upgrade_priority(broken), broken)
+
+    async def test_a_saved_four_strategy_order_still_runs_in_its_order(self) -> None:
+        # Custom first, as saved before login_ip_interface existed: it must still win.
+        device = _device(
+            "dev-1",
+            parsed=_parsed(self._iface("Vlan1", "192.168.1.1"), self._iface("Mgmt0", "10.0.0.1")),
+            primary_ip4="10.0.0.1",
+        )
+        outcomes = await execute(
+            config={
+                **_BASE_CONFIG,
+                "update_primary_ipv4": True,
+                "primary_ipv4_priority": [
+                    "custom_interface",
+                    "management_interface",
+                    "loopback_highest",
+                    "loopback_lowest",
+                ],
+                "primary_ipv4_custom_pattern": "^Vlan1$",
+            },
+            context=_context({"dev-1": device}),
+            run=make_run(),
+            artifact_service=MagicMock(),
+            node_id="node-1",
+            device_sessions=MagicMock(),
+        )
+        self.assertEqual(self._primary_names(outcomes), ["Vlan1"])
+
+    async def test_a_list_with_an_extra_strategy_is_rejected(self) -> None:
+        device = _device("dev-1", parsed=_parsed(self._iface("Ethernet0/0", "10.0.0.5")))
+        with self.assertRaises(ValueError):
+            await execute(
+                config={
+                    **_BASE_CONFIG,
+                    "update_primary_ipv4": True,
+                    "primary_ipv4_priority": [*get_config()["primary_ipv4_priority"], "bogus"],
+                },
+                context=_context({"dev-1": device}),
+                run=make_run(),
+                artifact_service=MagicMock(),
+                node_id="node-1",
+                device_sessions=MagicMock(),
+            )
+
+    def test_the_default_puts_the_login_ip_fourth_and_custom_last(self) -> None:
+        self.assertEqual(
+            get_config()["primary_ipv4_priority"],
+            [
+                "management_interface",
+                "loopback_highest",
+                "loopback_lowest",
+                "login_ip_interface",
+                "custom_interface",
+            ],
+        )
+
+    async def _run_login_ip(self, device: DeviceContext, priority: list[str] | None = None) -> list:
+        config = {**_BASE_CONFIG, "update_primary_ipv4": True}
+        if priority is not None:
+            config["primary_ipv4_priority"] = priority
+        return await execute(
+            config=config,
+            context=_context({"dev-1": device}),
+            run=make_run(),
+            artifact_service=MagicMock(),
+            node_id="node-1",
+            device_sessions=MagicMock(),
+        )
+
+    _LOGIN_FIRST = [
+        "login_ip_interface",
+        "management_interface",
+        "loopback_highest",
+        "loopback_lowest",
+        "custom_interface",
+    ]
+
+    def _login_device(self, *, hostname: str, primary_ip4: str | None) -> DeviceContext:
+        device = _device(
+            "dev-1",
+            parsed=_parsed(
+                self._iface("Loopback0", "192.168.179.254", "255.255.255.255"),
+                self._iface("Ethernet0/0.100", "192.168.178.240"),
+                self._iface("Ethernet0/1", "192.168.179.240"),
+            ),
+            primary_ip4=primary_ip4,
+        )
+        return device.model_copy(update={"hostname": hostname})
+
+    def _primary_names(self, outcomes: list) -> list[str]:
+        interfaces = outcomes[0].context.devices["dev-1"].attribute_bags["nautobot"]["interfaces"]
+        return [
+            i["name"]
+            for i in interfaces
+            for entry in i.get("ip_addresses", [])
+            if entry.get("is_primary")
+        ]
+
+    async def test_the_interface_of_the_login_ip_wins_when_it_comes_first(self) -> None:
+        # Run 664 of Onboarding: the user typed 192.168.178.240, which sits on a
+        # sub-interface; Loopback0 must not win.
+        device = self._login_device(hostname="192.168.178.240", primary_ip4="192.168.178.240")
+        outcomes = await self._run_login_ip(device, self._LOGIN_FIRST)
+        self.assertEqual(self._primary_names(outcomes), ["Ethernet0/0.100"])
+
+    async def test_the_default_order_still_prefers_a_loopback(self) -> None:
+        device = self._login_device(hostname="192.168.178.240", primary_ip4="192.168.178.240")
+        outcomes = await self._run_login_ip(device)
+        self.assertEqual(self._primary_names(outcomes), ["Loopback0"])
+
+    async def test_primary_ip4_is_the_login_ip_before_the_hostname_like_ssh(self) -> None:
+        # Every SSH step connects to bare_hostname(primary_ip4, hostname).
+        device = self._login_device(hostname="192.168.179.240", primary_ip4="192.168.178.240/24")
+        outcomes = await self._run_login_ip(device, self._LOGIN_FIRST)
+        self.assertEqual(self._primary_names(outcomes), ["Ethernet0/0.100"])
+
+    async def test_the_hostname_is_the_login_ip_without_a_primary_ip4(self) -> None:
+        device = self._login_device(hostname="192.168.179.240", primary_ip4=None)
+        outcomes = await self._run_login_ip(device, self._LOGIN_FIRST)
+        self.assertEqual(self._primary_names(outcomes), ["Ethernet0/1"])
+
+    async def test_a_login_ip_on_no_interface_falls_through_to_the_next_strategy(self) -> None:
+        device = self._login_device(hostname="10.9.9.9", primary_ip4="10.9.9.9")
+        outcomes = await self._run_login_ip(device, self._LOGIN_FIRST)
+        self.assertEqual(self._primary_names(outcomes), ["Loopback0"])
+
+    async def test_no_login_ip_falls_through_to_the_next_strategy(self) -> None:
+        device = self._login_device(hostname="lab", primary_ip4=None)
+        outcomes = await self._run_login_ip(device, self._LOGIN_FIRST)
+        self.assertEqual(self._primary_names(outcomes), ["Loopback0"])
+
+    async def test_the_login_ip_may_be_a_secondary_address(self) -> None:
+        from workflow_steps.config_to_attributes.primary_ipv4 import select_primary_ipv4
+
+        interfaces = [
+            {"name": "Loopback0", "ip_addresses": [{"address": "1.1.1.1/32"}]},
+            {
+                "name": "Ethernet0/0.100",
+                "ip_addresses": [
+                    {"address": "192.168.178.240/24"},
+                    {"address": "192.168.178.120/24", "ip_role": "secondary"},
+                ],
+            },
+        ]
+        match = await select_primary_ipv4(
+            interfaces, ["login_ip_interface"], "", login_ip="192.168.178.120"
+        )
+        self.assertEqual(match, ("Ethernet0/0.100", "192.168.178.120/24"))
+
+    def test_login_ipv4_follows_the_ssh_host(self) -> None:
+        from workflow_steps.config_to_attributes.primary_ipv4 import login_ipv4
+
+        def dev(hostname: str, primary: str | None) -> DeviceContext:
+            return _device("d", primary_ip4=primary).model_copy(update={"hostname": hostname})
+
+        self.assertEqual(login_ipv4(dev("10.0.0.1", "10.0.0.2/24")), "10.0.0.2")
+        self.assertEqual(login_ipv4(dev("10.0.0.1", None)), "10.0.0.1")
+        self.assertIsNone(login_ipv4(dev("sw1", None)))
+        # SSH would connect to primary_ip4 here, which is no IPv4: no guess from hostname.
+        self.assertIsNone(login_ipv4(dev("10.0.0.1", "not-an-ip")))
+        self.assertIsNone(login_ipv4(dev("2001:db8::1", None)))
+
+    def test_addresses_are_compared_as_addresses(self) -> None:
+        from workflow_steps.config_to_attributes.primary_ipv4 import (
+            device_primary_ip_present,
+            find_interface_for_ip,
+        )
+
+        interfaces = [
+            {"name": "Vlan6", "ip_addresses": [{"address": "2001:0db8:0:0:0:0:0:1/64"}]},
+            {"name": "Vlan9", "ip_addresses": [{"address": "2001:db8::1/64"}]},
+        ]
+        self.assertEqual(
+            find_interface_for_ip(interfaces, "2001:db8::1"),
+            ("Vlan6", "2001:0db8:0:0:0:0:0:1/64"),
+        )
+        self.assertTrue(device_primary_ip_present(interfaces, "2001:DB8::1/128"))
+        self.assertIsNone(find_interface_for_ip(interfaces, "2001:db8::2"))
 
     async def test_invalid_custom_pattern_raises(self) -> None:
         device = _device("dev-1", parsed=_parsed(self._iface("Ethernet0/0", "10.0.0.5")))

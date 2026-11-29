@@ -3585,21 +3585,28 @@ plugins:
         - name: primary_ipv4_priority
           description: >
             Only used when update_primary_ipv4 is enabled. Ordered list —
-            tried top to bottom, first match wins — of exactly these four
+            tried top to bottom, first match wins — of exactly these five
             strategies, each exactly once: management_interface (first
             interface whose name starts with "Management" or "Mgmt",
             case-insensitive), loopback_highest (Loopback interface with
             the highest numeric suffix, e.g. Loopback100 over Loopback0),
             loopback_lowest (lowest numeric suffix, e.g. Loopback0 over
-            Loopback100), custom_interface (first interface whose name
-            matches primary_ipv4_custom_pattern). A secondary IP address on
-            an interface is never selected.
+            Loopback100), login_ip_interface (the interface that holds the
+            IPv4 address the workflow logs in with, the same host SSH uses:
+            the device's primary_ip4, e.g. the address typed in Get from User,
+            else its hostname; that address may be a secondary one),
+            custom_interface (first interface whose name matches
+            primary_ipv4_custom_pattern). Apart from login_ip_interface, a
+            secondary IP address on an interface is never selected. A list
+            saved with the four older strategies runs with
+            login_ip_interface appended (its own order is kept).
           data_type: string_list
           required: false
           example:
             - management_interface
             - loopback_highest
             - loopback_lowest
+            - login_ip_interface
             - custom_interface
         - name: primary_ipv4_custom_pattern
           description: >
