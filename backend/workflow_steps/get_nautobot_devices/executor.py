@@ -17,6 +17,7 @@ from workflow_steps.common.nautobot_source import resolve_nautobot_credentials
 from workflow_steps.common.run_logging import log_run_id
 from workflow_steps.common.run_param_reference import resolve_config_reference
 from workflow_steps.common.run_session import require_session
+from workflow_steps.common.step_flags import parse_int_flag
 from workflow_steps.get_nautobot_devices.config import get_config
 
 if TYPE_CHECKING:
@@ -65,6 +66,38 @@ def _filter_tree_to_operations(tree: dict[str, Any]) -> list[LogicalOperation]:
     if tree.get("negate"):
         return [LogicalOperation(operation_type="NOT", conditions=[], nested_operations=[op])]
     return [op]
+
+
+def _parse_window(config: dict[str, Any]) -> tuple[int | None, int]:
+    """Read the optional ``limit`` / ``offset``; blank or missing means "all devices"."""
+    raw_limit = config.get("limit")
+    limit = (
+        None
+        if raw_limit is None or (isinstance(raw_limit, str) and not raw_limit.strip())
+        else parse_int_flag(config, "limit", default=1, minimum=1, step_id=_STEP_ID)
+    )
+    offset = parse_int_flag(config, "offset", default=0, minimum=0, step_id=_STEP_ID)
+    return limit, offset
+
+
+def _apply_window(devices: list[DeviceInfo], limit: int | None, offset: int) -> list[DeviceInfo]:
+    """Return the ``[offset, offset + limit)`` slice of *devices* sorted by name.
+
+    The resolved list has no stable order (a filter is evaluated as sets), so a subset is
+    only reproducible after sorting. Without a window the list is returned untouched.
+    """
+    if limit is None and offset == 0:
+        return devices
+    ordered = sorted(devices, key=lambda device: (device.name or "", device.id))
+    end = None if limit is None else offset + limit
+    return ordered[offset:end]
+
+
+def _summary(selected: int, total: int, limit: int | None, offset: int) -> str:
+    if limit is None and offset == 0:
+        return f"found {selected} device(s)"
+    limit_text = "none" if limit is None else str(limit)
+    return f"found {selected} of {total} device(s) (offset {offset}, limit {limit_text})"
 
 
 async def _resolve_saved_inventory(
@@ -133,6 +166,7 @@ async def execute(
 
     if not source_id:
         raise ValueError("get-nautobot-devices: nautobot_source_id is not configured")
+    limit, offset = _parse_window(config)
 
     db = require_session(run, _STEP_ID)
 
@@ -188,9 +222,14 @@ async def execute(
         # strict: a failed condition must fail the step, not select a different device set
         devices, _ = await source_service.preview_inventory(operations, strict=True)
 
+    total = len(devices)
+    devices = _apply_window(devices, limit, offset)
     logger.info(
-        "get-nautobot-devices returning %d devices run_id=%s",
+        "get-nautobot-devices returning %d of %d devices (offset=%s limit=%s) run_id=%s",
         len(devices),
+        total,
+        offset,
+        limit,
         log_run_id(run),
     )
 
@@ -215,6 +254,6 @@ async def execute(
         StepOutcome(
             name="success",
             context=new_context,
-            summary=f"found {len(new_devices)} device(s)",
+            summary=_summary(len(new_devices), total, limit, offset),
         )
     ]

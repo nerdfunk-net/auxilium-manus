@@ -12,6 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  applyDeviceWindow,
+  hasWindow,
+  NO_WINDOW,
+  type DeviceWindowParse,
+} from "./utils/device-window";
 import { previewRequestFor, type PreviewSelection } from "./utils/inventory-link";
 import { useApi } from "@/hooks/use-api";
 import type { DevicePreview } from "@/hooks/queries/use-get-nautobot-devices-preview-mutation";
@@ -21,6 +27,8 @@ interface PreviewDialogProps {
   open: boolean;
   config: PreviewSelection;
   inventoryName?: string | null;
+  /** Optional limit / offset, parsed with the run's rules; invalid values show an error. */
+  deviceWindow?: DeviceWindowParse;
   onClose: () => void;
 }
 
@@ -45,10 +53,13 @@ async function fetchDevicePreview(
   return { devices: response.devices, total: response.total_count };
 }
 
+const VALID_NO_WINDOW: DeviceWindowParse = { ok: true, window: NO_WINDOW };
+
 export function DeviceSelectionPreviewDialog({
   open,
   config,
   inventoryName,
+  deviceWindow = VALID_NO_WINDOW,
   onClose,
 }: PreviewDialogProps) {
   const { apiCall } = useApi();
@@ -61,11 +72,23 @@ export function DeviceSelectionPreviewDialog({
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: queryKeys.sourcesNautobot.preview(config.source_id, selectionKey),
     queryFn: () => fetchDevicePreview(apiCall, config),
-    enabled: open && Boolean(config.source_id),
+    // An invalid limit / offset fails the run before Nautobot is called: no fetch either.
+    enabled: open && Boolean(config.source_id) && deviceWindow.ok,
     staleTime: 0,
     gcTime: 0,
     retry: false,
   });
+
+  // The window is applied to the fetched list only; the shared endpoint and cache stay as-is.
+  const activeWindow = deviceWindow.ok ? deviceWindow.window : NO_WINDOW;
+  const windowError = deviceWindow.ok ? null : deviceWindow.errors.join(" ");
+  const shown = windowError ? undefined : data;
+  const windowed = useMemo(
+    () => (shown ? applyDeviceWindow(shown.devices, activeWindow) : []),
+    [shown, activeWindow],
+  );
+  const windowActive = hasWindow(activeWindow);
+  const limitText = activeWindow.limit === null ? "none" : String(activeWindow.limit);
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -90,7 +113,16 @@ export function DeviceSelectionPreviewDialog({
         </DialogHeader>
 
         <div className="min-h-[160px]">
-          {isLoading && (
+          {windowError && (
+            <div className="flex flex-col items-center gap-2 py-4 text-center">
+              <p className="text-sm font-medium text-destructive">Invalid limit or offset</p>
+              <p className="max-w-xs text-xs text-muted-foreground">
+                {windowError} A run with these values fails before any device is selected.
+              </p>
+            </div>
+          )}
+
+          {!windowError && isLoading && (
             <div className="space-y-2">
               {[...Array(4)].map((_, index) => (
                 <div className="h-8 animate-pulse rounded bg-muted" key={index} />
@@ -98,7 +130,7 @@ export function DeviceSelectionPreviewDialog({
             </div>
           )}
 
-          {isError && (
+          {!windowError && isError && (
             <div className="flex flex-col items-center gap-2 py-4 text-center">
               <p className="text-sm font-medium text-destructive">Preview unavailable</p>
               <p className="max-w-xs text-xs text-muted-foreground">
@@ -112,16 +144,25 @@ export function DeviceSelectionPreviewDialog({
             </div>
           )}
 
-          {data && data.total === 0 && (
+          {shown && shown.total === 0 && (
             <p className="py-4 text-center text-xs text-muted-foreground">
               No devices matched the selected inventory.
             </p>
           )}
 
-          {data && data.total > 0 && (
+          {shown && shown.total > 0 && windowed.length === 0 && (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              Offset {activeWindow.offset} is past the end of the {shown.total} device
+              {shown.total !== 1 ? "s" : ""}.
+            </p>
+          )}
+
+          {shown && windowed.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
-                {data.total} device{data.total !== 1 ? "s" : ""} found
+                {windowActive
+                  ? `Showing ${windowed.length} of ${shown.total} devices (offset ${activeWindow.offset}, limit ${limitText})`
+                  : `${shown.total} device${shown.total !== 1 ? "s" : ""} found`}
               </p>
               <div className="max-h-64 overflow-y-auto rounded border">
                 <table className="w-full text-xs">
@@ -134,7 +175,7 @@ export function DeviceSelectionPreviewDialog({
                     </tr>
                   </thead>
                   <tbody>
-                    {data.devices.map((device) => (
+                    {windowed.map((device) => (
                       <tr className="border-t" key={device.id}>
                         <td className="px-3 py-2 font-mono">{device.name ?? "—"}</td>
                         <td className="px-3 py-2 text-muted-foreground">

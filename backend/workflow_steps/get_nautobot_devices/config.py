@@ -17,6 +17,10 @@ def get_config() -> dict:
         "inventory_type": "filter",
         "device_filter": {"logic": "AND", "negate": False, "id": "root", "items": []},
         "device_ids": [],
+        # Optional subset of the resolved devices (sorted by name first). None/blank =
+        # all devices; offset counts from 0.
+        "limit": None,
+        "offset": None,
         "fan_out": {
             "enabled": False,
             "mode": "per_device",

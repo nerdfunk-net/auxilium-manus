@@ -47,6 +47,13 @@ def _source_service(**returns) -> MagicMock:
 async def _run(
     config: dict, service: MagicMock, *, run_inputs=None, username: str | None = "alice"
 ):
+    outcome = await _run_outcome(config, service, run_inputs=run_inputs, username=username)
+    return outcome.context
+
+
+async def _run_outcome(
+    config: dict, service: MagicMock, *, run_inputs=None, username: str | None = "alice"
+):
     run = MagicMock(id=5, triggered_by_id=7, run_inputs=run_inputs or {})
     with (
         patch("workflow_steps.common.run_session.object_session", return_value=MagicMock()),
@@ -62,7 +69,7 @@ async def _run(
             node_id="n1",
             device_sessions=MagicMock(),
         )
-    return outcomes[0].context
+    return outcomes[0]
 
 
 class SelectedInventoryIsResolvedLiveTests(unittest.IsolatedAsyncioTestCase):
@@ -215,6 +222,112 @@ class ErrorTests(unittest.IsolatedAsyncioTestCase):
     async def test_source_id_is_still_required(self) -> None:
         with self.assertRaises(ValueError):
             await _run({"inventory_id": 1}, _source_service())
+
+
+_UNSORTED = [_dev(name) for name in ("d", "a", "e", "c", "b")]
+
+
+class LimitOffsetTests(unittest.IsolatedAsyncioTestCase):
+    async def test_no_window_keeps_the_list_and_its_order(self) -> None:
+        service = _source_service(filter=list(_UNSORTED))
+
+        for blank in ({}, {"limit": None, "offset": None}, {"limit": "", "offset": " "}):
+            with self.subTest(config=blank):
+                outcome = await _run_outcome(_config(device_filter=_TREE, **blank), service)
+                self.assertEqual(list(outcome.context.devices), ["d", "a", "e", "c", "b"])
+                self.assertEqual(outcome.summary, "found 5 device(s)")
+
+    async def test_limit_takes_the_first_devices_by_name(self) -> None:
+        service = _source_service(filter=list(_UNSORTED))
+
+        outcome = await _run_outcome(_config(device_filter=_TREE, limit=2), service)
+
+        self.assertEqual(list(outcome.context.devices), ["a", "b"])
+        self.assertEqual(outcome.context.metadata["n1.total"], 2)
+        self.assertEqual(outcome.summary, "found 2 of 5 device(s) (offset 0, limit 2)")
+
+    async def test_offset_alone_skips_the_first_devices(self) -> None:
+        service = _source_service(filter=list(_UNSORTED))
+
+        context = await _run(_config(device_filter=_TREE, offset=3), service)
+
+        self.assertEqual(list(context.devices), ["d", "e"])
+
+    async def test_limit_and_offset_take_a_window(self) -> None:
+        service = _source_service(filter=list(_UNSORTED))
+
+        outcome = await _run_outcome(_config(device_filter=_TREE, limit="2", offset="1"), service)
+
+        self.assertEqual(list(outcome.context.devices), ["b", "c"])
+        self.assertEqual(outcome.summary, "found 2 of 5 device(s) (offset 1, limit 2)")
+
+    async def test_window_past_the_end_selects_nothing_but_succeeds(self) -> None:
+        service = _source_service(filter=list(_UNSORTED))
+
+        outcome = await _run_outcome(_config(device_filter=_TREE, offset=10, limit=5), service)
+
+        self.assertEqual(outcome.name, "success")
+        self.assertEqual(outcome.context.devices, {})
+
+    async def test_ties_on_name_are_ordered_by_id(self) -> None:
+        devices = [
+            DeviceInfo(id="z", name="same"),
+            DeviceInfo(id="y", name=None),
+            DeviceInfo(id="x", name="same"),
+        ]
+        service = _source_service(filter=devices)
+
+        context = await _run(_config(device_filter=_TREE, limit=3), service)
+
+        self.assertEqual(list(context.devices), ["y", "x", "z"])
+
+    async def test_window_applies_to_every_resolution_path(self) -> None:
+        configs = {
+            "saved": _config(inventory_id=42, limit=1, offset=1),
+            "static": _config(inventory_type="static", device_ids=["x"], limit=1, offset=1),
+            "filter": _config(device_filter=_TREE, limit=1, offset=1),
+        }
+        for path, config in configs.items():
+            with self.subTest(path=path):
+                service = _source_service(**{path: list(_UNSORTED)})
+                context = await _run(config, service)
+                self.assertEqual(list(context.devices), ["b"])
+
+    async def test_parsing_matches_the_preview_rules(self) -> None:
+        # Pinned against frontend utils/device-window.test.ts (REVIEW R-03).
+        service = _source_service(filter=list(_UNSORTED))
+        context = await _run(_config(device_filter=_TREE, limit="1_000", offset=" +03 "), service)
+        self.assertEqual(list(context.devices), ["d", "e"])
+
+        for text in ("2.0", "2e1", "1__0", "_1", "0x10"):
+            with self.subTest(limit=text), self.assertRaises(ValueError):
+                await _run(_config(device_filter=_TREE, limit=text), _source_service())
+
+    async def test_names_outside_the_bmp_sort_by_code_point(self) -> None:
+        # Same order as compareCodePoints in the preview (REVIEW R-03).
+        devices = [DeviceInfo(id="emoji", name="\U0001f600"), DeviceInfo(id="pua", name="\ue000")]
+        service = _source_service(filter=devices)
+
+        context = await _run(_config(device_filter=_TREE, limit=2), service)
+
+        self.assertEqual(list(context.devices), ["pua", "emoji"])
+
+    async def test_invalid_values_fail_before_nautobot_is_called(self) -> None:
+        bad = [
+            {"limit": 0},
+            {"limit": -1},
+            {"offset": -1},
+            {"limit": "abc"},
+            {"limit": True},
+            {"offset": 1.5},
+        ]
+        for values in bad:
+            with self.subTest(values=values):
+                service = _source_service()
+                with self.assertRaises(ValueError) as ctx:
+                    await _run(_config(device_filter=_TREE, **values), service)
+                self.assertIn("get-nautobot-devices", str(ctx.exception))
+                service.preview_inventory.assert_not_awaited()
 
 
 if __name__ == "__main__":

@@ -29,10 +29,12 @@ import {
   emptyTree,
   type FilterTree,
 } from "./condition-builder/types";
+import { DeviceWindowFields } from "./device-window-fields";
 import { GetNautobotDevicesHelpPanel } from "./help-panel";
 import { LoadInventoryDialog } from "./load-inventory-dialog";
 import { DeviceSelectionPreviewDialog } from "./preview-dialog";
 import type { SavedInventory } from "./types/saved-inventory";
+import { parseDeviceWindow } from "./utils/device-window";
 import { inventoryLinkPatch } from "./utils/inventory-link";
 import { NautobotSourceStatus, SourceRow } from "../shared/source-row";
 
@@ -75,6 +77,7 @@ function DeviceSelectionConfigPanel({
   const inventoryType = useMemo(() => inventoryTypeFromConfig(config), [config]);
   const fanOut = useMemo(() => fanOutFromConfig(config), [config]);
   const inventoryMeta = useMemo(() => inventoryMetaFromConfig(config), [config]);
+  const deviceWindow = useMemo(() => parseDeviceWindow(config), [config]);
   const credentials = useNautobotSourceCredentials({ sourceId });
 
   const inventorySource: RunParamSourceMode =
@@ -220,6 +223,8 @@ function DeviceSelectionConfigPanel({
         </div>
       </RunParamSourceField>
 
+      <DeviceWindowFields config={config} onChange={onChange} />
+
       <FanOutConfigSection value={fanOut} onChange={handleFanOutChange} />
 
       <NautobotSourceSelectDialog
@@ -245,6 +250,7 @@ function DeviceSelectionConfigPanel({
           device_ids: deviceIds,
         }}
         inventoryName={inventoryMeta.name}
+        deviceWindow={deviceWindow}
         onClose={() => setPreviewOpen(false)}
       />
     </div>

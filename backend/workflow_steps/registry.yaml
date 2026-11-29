@@ -82,6 +82,23 @@ plugins:
             (no logical expression) when inventory_type is "static".
           data_type: array
           required: false
+        - name: limit
+          description: >
+            Optional maximum number of devices to keep. Empty (the default) keeps all
+            devices. When limit or offset is set, the resolved devices are sorted by
+            name (then id) before the subset is taken, so the same values select the
+            same devices on every run. Minimum 1.
+          data_type: integer
+          required: false
+          example: 50
+        - name: offset
+          description: >
+            Optional position (counting from 0) of the first device to keep, applied to
+            the name-sorted list. Empty means 0. An offset past the end selects no devices.
+          data_type: integer
+          required: false
+          default: 0
+          example: 100
         - name: fan_out
           description: >
             Fan-out configuration. When enabled, each device (or chunk) is processed

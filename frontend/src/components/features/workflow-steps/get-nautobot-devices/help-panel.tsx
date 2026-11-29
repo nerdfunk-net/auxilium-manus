@@ -123,6 +123,33 @@ export function GetNautobotDevicesHelpPanel() {
         </p>
       </HelpSection>
 
+      <HelpSection title="Limit and offset">
+        <p>
+          Optional. Use them to run the workflow on part of a large inventory.{" "}
+          <HelpCode>limit</HelpCode> is the number of devices to keep,{" "}
+          <HelpCode>offset</HelpCode> the position (counting from 0) of the
+          first one. Leave both empty to use all devices.
+        </p>
+        <p>
+          When either is set, the devices are sorted by name first, so the same
+          values select the same devices on every run (as long as the inventory
+          does not change). An offset past the end selects no devices, and the
+          step still succeeds. The preview applies the same limit and offset to
+          the devices it lists; an invalid value is shown as an error there and
+          fails the run.
+        </p>
+        <p>
+          The step still reads the whole inventory from Nautobot. The limit
+          reduces what the following steps (and fan-out) work on, not this
+          step&apos;s own Nautobot query.
+        </p>
+        <HelpExample>
+          limit: 50, offset: 0 → devices 1-50
+          <br />
+          limit: 50, offset: 50 → devices 51-100
+        </HelpExample>
+      </HelpSection>
+
       <HelpSection title="Fan-out">
         <p>
           When <HelpCode>fan_out</HelpCode> is off (default), the whole workflow
