@@ -602,7 +602,7 @@ The model always sends the **complete** plan (full replacement, like the externa
 merges it onto the canvas the client sent: an existing node id with the same `kind` keeps its position,
 size, `stepUuid` and everything the model did not touch; new nodes are built from the registry and
 placed next to their parent; unchanged edges keep their waypoints/style; canvas decorations (labels,
-backgrounds, funnels) and groups pass through untouched (groups are repaired like
+notes, backgrounds, funnels) and groups pass through untouched (groups are repaired like
 `WorkflowService._repair_orphan_groups`).
 
 **Validation loop (the main quality lever).** `propose_workflow` expands the plan and runs

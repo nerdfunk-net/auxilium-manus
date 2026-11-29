@@ -926,7 +926,7 @@ const isValidConnection = useCallback(
     const targetNode = nodes.find(n => n.id === connection.target)
     if (!sourceNode || !targetNode) return false
 
-    // Canvas decorations (label/background) never accept or emit edges; funnels
+    // Canvas decorations (label/note/background) never accept or emit edges; funnels
     // have their own connection rules (unlimited in, exactly one out, no chaining,
     // and skip capability checking — see doc/WORKFLOW-STEPS.md "Fan-out execution").
     // ... decoration/funnel handling omitted here, see the real file ...

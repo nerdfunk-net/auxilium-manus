@@ -866,8 +866,8 @@ points at `get-backups.json` specifically) and the known-good corpus
 export carries `name`, `description`, and a free-form Markdown `notes` field — the
 same Wiki field `WorkflowService.update_notes` maintains on a live workflow, never
 synced to git — increasingly annotated with purpose, worked examples, and gotchas
-(e.g. `set-credentials.json`'s notes warn that it removes all other users from the
-config).
+(e.g. `set-credentials.json`'s notes explain that it removes the other local users only
+when the config context sets `remove_other_users`, and which values its template refuses).
 
 **Skim it at the start of a session, before proposing a plan.** Read every gallery
 file's `name`/`description`/`notes` (cheap, scales fine as the gallery grows) to
@@ -1139,7 +1139,7 @@ before assuming anything works from inspection alone.
    React Flow on first render, firing a `"dimensions"` change — counted as a real
    edit with zero actual user action. Verified directly against `@xyflow/react`'s
    source: the auto-measure path never sets `resizing`, while an actual user-driven
-   resize (label/background nodes) always sets `resizing: true`/`false`. Fixed by
+   resize (label/note/background nodes) always sets `resizing: true`/`false`. Fixed by
    excluding `"dimensions"` changes with `resizing === undefined` in
    `use-canvas-node-changes.ts`, which correctly still tracks real resizes.
 6. **R9 architecture boundary violation** (caught by
