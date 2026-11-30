@@ -40,7 +40,7 @@ from services.ai_assistant.aci_reader import (
     AciSource,
     AciSourcesUnusableError,
 )
-from services.ai_assistant.data_sharing import DataClass, SharingPolicy
+from services.ai_assistant.data_sharing import DataClass, SharingPolicy, Withheld
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
@@ -326,7 +326,7 @@ def _not_found(args: FindDeviceInput) -> str:
 
 
 def _device_record(
-    policy: SharingPolicy, source: AciSource, device: AciDevice, withheld: dict[str, str]
+    policy: SharingPolicy, source: AciSource, device: AciDevice, withheld: Withheld
 ) -> dict[str, Any]:
     return {"source_id": source.source_id, **project(policy, device, withheld)}
 
@@ -341,7 +341,7 @@ async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
     if (failed := _all_failed(found)) is not None:
         return failed
     found = _narrow(found, args)
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     matches = [_device_record(ctx.sharing, s, d, withheld) for s, d in found.matches]
     payload: dict[str, Any] = {"matches": matches}
     if not matches:
@@ -374,7 +374,7 @@ async def _list(ctx: ToolContext, args: ListDevicesInput) -> ToolOutput:
         and wanted in d.name.lower()
     ]
     page = rows[args.offset : args.offset + args.limit]
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     payload: dict[str, Any] = {
         "total": len(rows),
         "offset": args.offset,
@@ -419,7 +419,7 @@ def _bounded(value: Any, args: DeviceDetailsInput, fact: str) -> Any:
     return _page(value, args, fact)
 
 
-def _shape(policy: SharingPolicy, value: Any, withheld: dict[str, str]) -> Any:
+def _shape(policy: SharingPolicy, value: Any, withheld: Withheld) -> Any:
     if isinstance(value, dict):
         return {k: _shape(policy, v, withheld) for k, v in value.items()}
     return project(policy, value, withheld)
@@ -427,11 +427,11 @@ def _shape(policy: SharingPolicy, value: Any, withheld: dict[str, str]) -> Any:
 
 async def _read_facts(
     ctx: ToolContext, source: AciSource, device: AciDevice, args: DeviceDetailsInput
-) -> tuple[dict[str, Any], dict[str, str]]:
+) -> tuple[dict[str, Any], Withheld]:
     """One entry per requested fact; a failing fact is an error entry, the others still return."""
     # ``_details`` refuses a switch without a pod id before it gets here.
     pod, node = device.pod_id or 0, device.node_id
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     out: dict[str, Any] = {}
     gate = asyncio.Semaphore(MAX_PARALLEL_FACTS)
 

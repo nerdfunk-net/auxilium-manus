@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 import pytest
@@ -479,3 +480,46 @@ def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
         "matches"
     ][0]
     assert match["model"] == "M" * 500 + "…"
+
+
+# -- field-level withholding reaches the choke point (AT8-05) --------------------------------
+
+
+def test_withheld_aci_fields_are_absent_and_reach_the_choke_point() -> None:
+    out = call_tool(_box(_reader(LEAF1), SHARE_BASIC), "list_aci_devices")
+
+    data = output_json(out)
+    assert "management_ip" not in data["devices"][0]
+    assert data["withheld_fields"]["management_ip"] == {"not_shared": "device_addresses"}
+    assert out.withheld == ("device_addresses",)
+
+
+def test_a_withheld_aci_description_reaches_the_choke_point() -> None:
+    out = call_tool(
+        _box(_reader(LEAF1), SharingPolicy(inventory=True, addresses=True)),
+        "get_aci_device_details",
+        node_id=101,
+        facts=["interfaces"],
+    )
+
+    assert "description" not in output_json(out)["facts"]["interfaces"]["data"]["items"][0]
+    assert out.withheld == ("content_data",)
+
+
+def test_an_excluded_field_is_dropped_without_a_log_line_and_an_unknown_one_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="services.ai_assistant.data_sharing")
+    epg = aci_facts.AciEpg(name="web", epg_dn="uni/tn-a/ap-b/epg-web", tenant="a")
+    withheld: dict[str, Any] = {}
+
+    shown = aci_fields.project(SHARE_ALL, epg, withheld)
+
+    assert "epg_dn" not in shown and shown["epg_path"] and withheld == {}
+    assert caplog.messages == []
+
+    class Grown(aci_facts.AciEpg):
+        surprise: str = "x"
+
+    aci_fields.project(SHARE_ALL, Grown(name="web"), withheld)
+    assert caplog.messages == ["Fields without a sharing rule left out: surprise"]

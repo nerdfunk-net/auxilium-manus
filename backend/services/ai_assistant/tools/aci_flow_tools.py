@@ -31,7 +31,7 @@ from services.aci.zoning import (
     leaves_to_check,
 )
 from services.ai_assistant.aci_reader import AciSource
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_policy_tools import POLICY_CACHE
 from services.ai_assistant.tools.aci_tools import (
@@ -207,7 +207,7 @@ async def _check(ctx: ToolContext, args: CheckConnectivityInput) -> ToolOutput:
         detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
         return ToolOutput(f"The ACI fabric could not be read. {detail}", is_error=True)
     results.sort(key=lambda r: r[0])
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     payload: dict[str, Any] = {
         "question": {
             "source": args.source_ip,

@@ -30,7 +30,7 @@ from services.aci.policy_search import (
 )
 from services.aci.policy_service import AciPolicySnapshot
 from services.ai_assistant.aci_reader import AciSource
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
     _SOURCE_ERRORS,
@@ -360,7 +360,7 @@ async def _get_contract(ctx: ToolContext, args: GetContractInput) -> ToolOutput:
     snaps = await _prepare(ctx, args.source)
     if isinstance(snaps, ToolOutput):
         return snaps
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     found: list[dict[str, Any]] = []
     names: list[str] = []
     for sid, snap, _ in snaps.items:
@@ -408,7 +408,7 @@ async def _between(ctx: ToolContext, args: ContractsBetweenInput) -> ToolOutput:
         return snaps
     results: list[dict[str, Any]] = []
     problems: list[str] = []
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     for sid, snap, _ in snaps.items:
         a, why_a = _unique(snap, args.epg_a)
         b, why_b = _unique(snap, args.epg_b)
@@ -455,7 +455,7 @@ async def _l3outs(ctx: ToolContext, args: ListL3OutsInput) -> ToolOutput:
     snaps = await _prepare(ctx, args.source)
     if isinstance(snaps, ToolOutput):
         return snaps
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     rows: list[dict[str, Any]] = []
     for sid, snap, _ in snaps.items:
         for out in sorted(snap.l3outs.values(), key=lambda o: (o.tenant, o.name)):

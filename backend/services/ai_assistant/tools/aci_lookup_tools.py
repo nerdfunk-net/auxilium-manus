@@ -26,7 +26,7 @@ from models.aci_subnets import AciSubnet
 from services.aci.common.exceptions import AciValidationError
 from services.aci.endpoint_service import MAX_EVENTS
 from services.ai_assistant.aci_reader import AciSource
-from services.ai_assistant.data_sharing import DataClass
+from services.ai_assistant.data_sharing import DataClass, Withheld
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
     _SOURCE_ERRORS,
@@ -154,7 +154,7 @@ async def _find_endpoint(ctx: ToolContext, args: FindEndpointInput) -> ToolOutpu
     if not rows and errors and len(errors) >= len(sources):
         detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
         return ToolOutput(f"The ACI fabric could not be searched. {detail}", is_error=True)
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     rows.sort(key=lambda r: (r[0], r[1].mac))
     endpoints = [
         {"source_id": sid, **project(ctx.sharing, endpoint, withheld)} for sid, endpoint in rows
@@ -219,7 +219,7 @@ async def _list_endpoints(ctx: ToolContext, args: ListEndpointsInput) -> ToolOut
         return ToolOutput(f"The ACI fabric could not be read. {detail}", is_error=True)
     rows.sort(key=lambda r: (r[0], r[1].tenant or "", r[1].epg or "", r[1].mac))
     window = rows[args.offset : args.offset + args.limit]
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     payload: dict[str, Any] = {
         "total": len(rows),
         "offset": args.offset,
@@ -272,7 +272,7 @@ async def _endpoint_history(ctx: ToolContext, args: EndpointHistoryInput) -> Too
         detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
         return ToolOutput(f"The ACI fabric could not be searched. {detail}", is_error=True)
     rows.sort(key=lambda r: (r[0], r[1].mac))
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     payload: dict[str, Any] = {
         "endpoints": [{"source_id": sid, **project(ctx.sharing, h, withheld)} for sid, h in rows],
         "note": HISTORY_NOTE,
@@ -342,7 +342,7 @@ async def _list_subnets(ctx: ToolContext, args: ListSubnetsInput) -> ToolOutput:
         return ToolOutput(f"The ACI fabric could not be read. {detail}", is_error=True)
     rows.sort(key=lambda r: (r[0], r[1].tenant, r[1].prefix, r[1].bridge_domain or ""))
     page = rows[args.offset : args.offset + args.limit]
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     payload: dict[str, Any] = {
         "total": len(rows),
         "offset": args.offset,

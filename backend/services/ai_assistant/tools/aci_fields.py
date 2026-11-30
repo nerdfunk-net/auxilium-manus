@@ -1,8 +1,9 @@
 """What each field of the ACI models needs before Ask the Net may send it.
 
 One table for every ACI model, by field name (the fields are named consistently). A field that
-no rule names is never sent (fail closed), and the raw distinguished names in ``EXCLUDED`` never
-are. ``tests/unit/test_ai_aci_device_tools.py`` pins every model field to a rule or to the
+no rule names is never sent (fail closed, and debug-logged by ``data_sharing.project_fields``);
+the raw distinguished names in ``EXCLUDED`` are never sent on purpose (no log line).
+``tests/unit/test_ai_aci_device_tools.py`` pins every model field to a rule or to the
 exclusions. ``project`` keeps what the user's data switches allow and records, in ``withheld``,
 what a switch would release.
 """
@@ -16,9 +17,15 @@ from pydantic import BaseModel
 
 from models.aci_facts import AciEpg
 from services.aci.policy_search import readable_epg
-from services.ai_assistant.data_sharing import DataClass, SharingPolicy, not_shared_marker
+from services.ai_assistant.data_sharing import (
+    NEVER,
+    DataClass,
+    Rule,
+    SharingPolicy,
+    Withheld,
+    project_fields,
+)
 
-Rule = DataClass
 _INV, _ADDR, _CONTENT = DataClass.INVENTORY, DataClass.ADDRESSES, DataClass.CONTENT
 
 # One table for every fact model, by field name (the fields are named consistently). A field that
@@ -225,25 +232,18 @@ RULES: Mapping[str, Rule] = {
     # Free text someone typed (it can hold a password or an instruction).
     **dict.fromkeys(("description",), _CONTENT),
 }
-# Never sent: raw APIC distinguished names of objects the tool does not name.
+# Never sent, on purpose: raw APIC distinguished names of objects the tool does not name.
 EXCLUDED = frozenset({"dn", "epg_dn", "raw"})
+_PROJECTION: Mapping[str, Rule] = {**RULES, **dict.fromkeys(EXCLUDED, NEVER)}
 
 
-def project(policy: SharingPolicy, value: Any, withheld: dict[str, str]) -> Any:
+def project(policy: SharingPolicy, value: Any, withheld: Withheld) -> Any:
     """Keep what the opt-ins allow; record what a switch would release."""
     if isinstance(value, BaseModel):
-        kept: dict[str, Any] = {}
-        for key in type(value).model_fields:
-            item = getattr(value, key)
-            rule = RULES.get(key)
-            if rule is None:
-                continue  # fail closed: a field no rule names is never sent
-            if not policy.allows(rule):
-                if item not in (None, "", (), {}):
-                    withheld[key] = not_shared_marker(rule)["not_shared"]
-                continue
-            if item is not None:
-                kept[key] = project(policy, item, withheld)
+        fields = {key: getattr(value, key) for key in type(value).model_fields}
+        shown, dropped = project_fields(policy, fields, _PROJECTION, skip_empty=True)
+        withheld.update(dropped)
+        kept = {key: project(policy, item, withheld) for key, item in shown.items()}
         # The raw DN is never sent, but an EPG must keep its identity: an external EPG has no
         # application profile or EPG name in the model, so give the readable path.
         if isinstance(value, AciEpg) and value.epg_dn and policy.allows(DataClass.INVENTORY):
