@@ -592,3 +592,33 @@ def test_a_model_diff_too_large_to_redact_is_dropped_not_passed_on(store) -> Non
 
     model = json.loads(out.content)["model_diff"]
     assert model["available"] is False and "tag" not in model.get("diff", "")
+
+
+# -- the content switch (AT13-04) ----------------------------------------------------------------
+
+NO_CONTENT = SharingPolicy(inventory=True, addresses=True)
+
+
+def test_a_bgp_learn_result_needs_the_content_switch(store) -> None:
+    genie = FakeGenie({SUMMARY_CMD: SUMMARY, NEIGHBORS_CMD: NEIGHBORS})
+    handle = _store_run(store, COMMANDS)
+    extras = {RESULT_STORE_KEY: store, GENIE_PARSER_KEY: genie}
+    ctx = tool_context(extras, sharing=NO_CONTENT, user_id=USER)
+
+    out = call_handler(build_bgp_learn_tools(), "get_bgp_learn_result", ctx, handle=handle)
+
+    assert json.loads(out.content)["not_shared"] == "content_data"
+    assert genie.calls == []  # nothing was sent to the parser
+
+
+def test_a_bgp_learn_comparison_needs_the_content_switch(store) -> None:
+    genie = FakeGenie({SUMMARY_CMD: SUMMARY, NEIGHBORS_CMD: NEIGHBORS})
+    before, after = _tagged_run(store, "a"), _tagged_run(store, "b")
+    extras = {RESULT_STORE_KEY: store, GENIE_PARSER_KEY: genie}
+    ctx = tool_context(extras, sharing=NO_CONTENT, user_id=USER)
+
+    tools = build_bgp_learn_tools()
+    out = call_handler(tools, "compare_bgp_learns", ctx, before=before, after=after, detail=True)
+
+    assert json.loads(out.content)["not_shared"] == "content_data"
+    assert genie.calls == []

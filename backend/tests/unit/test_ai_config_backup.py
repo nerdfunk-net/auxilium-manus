@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from _ai_helpers import InMemoryResultBackend, call_handler
+from _ai_helpers import InMemoryResultBackend, call_handler, tool_context
 from git import Repo
 
 from services.ai_assistant import config_backup as cb
@@ -566,6 +566,25 @@ def test_list_config_backups_shows_names_only() -> None:
             {"name": "backups", "branch": "main", "kinds": ["running"], "last_sync": None}
         ]
     }
+
+
+def test_list_config_backups_needs_the_inventory_switch() -> None:
+    """AT13-04: without the inventory switch the reader is never asked."""
+
+    class Recording(FakeReader):
+        async def list_repositories(self):
+            self.calls.append("list")
+            return await super().list_repositories()
+
+    reader = Recording()
+    closed = tool_context({tools.CONFIG_READER_KEY: reader}, sharing=SharingPolicy(content=True))
+
+    out = _call("list_config_backups", closed)
+
+    assert json.loads(out.content)["not_shared"] == "inventory_data"
+    assert reader.calls == []
+    assert not _call("list_config_backups", _ctx(reader)).is_error  # with it, the list is read
+    assert reader.calls == ["list"]
 
 
 # -- surface ------------------------------------------------------------------------------------

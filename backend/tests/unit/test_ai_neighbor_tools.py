@@ -20,7 +20,7 @@ from nautobot_read.queries import dcim
 
 from core.config import settings
 from services.ai_assistant import device_token
-from services.ai_assistant.data_sharing import DataClass
+from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import (
     DeviceAccessDeniedError,
     DeviceAmbiguousError,
@@ -545,3 +545,49 @@ def test_discovery_refuses_an_address_the_inventory_does_not_have() -> None:
 
     assert out.is_error
     assert out.proposal is None
+
+
+# -- the switches of the read tools (AT13-04) ----------------------------------------------------
+
+
+def test_modelled_neighbors_need_the_addresses_switch() -> None:
+    reader = FakeBatfish([])
+    extras = {BATFISH_READER_KEY: reader, RESULT_STORE_KEY: ResultStore(InMemoryResultBackend())}
+    closed = tool_context(extras, sharing=SharingPolicy(inventory=True, content=True), user_id=USER)
+
+    out = _call("get_modelled_neighbors", closed, network="net1", device="LAB", edge_type="ospf")
+
+    assert json.loads(out.content)["not_shared"] == "device_addresses"
+    assert reader.calls == []
+
+
+def test_the_comparison_with_nautobot_needs_the_addresses_switch(store, monkeypatch) -> None:
+    handle = _store_run(store, [("show cdp neighbors detail", CDP)])
+    seen: list = []
+    _patch_interfaces(monkeypatch, [_page([_cabled("Gi1/0/1", "SW2", "Gi0/24")])], seen)
+    extras = {
+        DEVICE_RESOLVER_KEY: FakeDeviceResolver(IOS),
+        RESULT_STORE_KEY: store,
+        NAUTOBOT_READER_KEY: _NautobotReader(),
+    }
+    no_addresses = SharingPolicy(inventory=True, content=True)
+    ctx = tool_context(extras, sharing=no_addresses, user_id=USER)
+
+    out = _call("get_discovery_result", ctx, handle=handle, compare_with_nautobot=True)
+
+    payload = json.loads(out.content)
+    comparison = payload["comparison_with_nautobot"]
+    assert comparison == {"unavailable": "the addresses data switch is off"}
+    assert seen == []  # Nautobot's cabling was never read
+    assert payload["rows"]  # the live rows themselves need only the content switch
+
+
+def test_neighbor_sources_need_the_inventory_switch() -> None:
+    resolver = FakeDeviceResolver(IOS)
+    extras = {DEVICE_RESOLVER_KEY: resolver, NAUTOBOT_READER_KEY: object()}
+    closed = tool_context(extras, sharing=SharingPolicy(content=True), user_id=USER)
+
+    out = _call("get_neighbor_sources", closed, device="LAB")
+
+    assert json.loads(out.content)["not_shared"] == "inventory_data"
+    assert resolver.calls == []
