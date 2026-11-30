@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from _ai_helpers import FakeDeviceResolver, tool_context
 
 from core.config import settings
 from services.ai_assistant import device_access as da
@@ -16,9 +17,7 @@ from services.ai_assistant.device_access import (
     DeviceNotFoundError,
     ResolvedDevice,
 )
-from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools import device_tools as dtools
-from services.ai_assistant.tools.base import ToolContext
 
 DEVICE = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "cisco_ios", "cisco_ios")
 
@@ -28,31 +27,11 @@ def _secret(monkeypatch) -> None:
     monkeypatch.setattr(settings, "secret_key", "k" * 40)
 
 
-class FakeResolver:
-    def __init__(self, device=DEVICE, error=None) -> None:
-        self.device, self.error, self.names, self.ips = device, error, [], []
-
-    async def resolve(self, name):
-        self.names.append(name)
-        if self.error:
-            raise self.error
-        return self.device
-
-    async def resolve_by_ip(self, ip):
-        self.ips.append(ip)
-        return self.device if ip == self.device.host else None
-
-
 def _ctx(resolver=None, user_id=7, genie=False):
-    extras = {dtools.DEVICE_RESOLVER_KEY: resolver or FakeResolver()}
+    extras = {dtools.DEVICE_RESOLVER_KEY: resolver or FakeDeviceResolver(DEVICE)}
     if genie:
         extras[dtools.GENIE_PARSER_KEY] = object()
-    return ToolContext(
-        user_id=user_id,
-        redactor=Redactor(),
-        extras=extras,
-        sharing=SharingPolicy(content=True),
-    )
+    return tool_context(extras, sharing=SharingPolicy(content=True), user_id=user_id)
 
 
 def _propose(ctx, device="LAB", commands=("show running-config",), **extra):
@@ -109,7 +88,7 @@ def test_commands_are_normalised_before_they_are_signed() -> None:
 
 
 def test_the_resolver_gets_the_name_the_model_gave() -> None:
-    resolver = FakeResolver()
+    resolver = FakeDeviceResolver(DEVICE)
 
     _propose(_ctx(resolver), device="edge-1")
 
@@ -129,7 +108,7 @@ def test_the_model_is_told_it_was_not_run_and_never_sees_the_host() -> None:
     [["conf t"], ["reload"], ["show version; reload"], ["sh run"], ["show run | redirect x"]],
 )
 def test_a_command_the_policy_refuses_makes_no_proposal(commands) -> None:
-    resolver = FakeResolver()
+    resolver = FakeDeviceResolver(DEVICE)
     out = _propose(_ctx(resolver), commands=commands)
 
     assert out.is_error and out.proposal is None
@@ -147,7 +126,7 @@ def test_the_refusal_does_not_echo_the_command() -> None:
     "error", [DeviceNotFoundError(), DeviceAmbiguousError(), DeviceNoAddressError()]
 )
 def test_device_problems_are_reported_without_a_proposal(error) -> None:
-    out = _propose(_ctx(FakeResolver(error=error)))
+    out = _propose(_ctx(FakeDeviceResolver(DEVICE, error=error)))
 
     assert out.is_error and out.proposal is None
     assert str(error) in out.content
@@ -181,7 +160,7 @@ def test_the_device_is_recorded_for_the_audit_line() -> None:
 
 
 def test_a_proposal_is_not_audited_when_it_fails() -> None:
-    ctx = _ctx(FakeResolver(error=DeviceNotFoundError()))
+    ctx = _ctx(FakeDeviceResolver(DEVICE, error=DeviceNotFoundError()))
 
     _propose(ctx)
 
@@ -191,7 +170,7 @@ def test_a_proposal_is_not_audited_when_it_fails() -> None:
 def test_the_proposal_says_whether_the_inventory_names_a_known_driver() -> None:
     known = _propose(_ctx()).proposal
     unknown_device = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", None, None)
-    unknown = _propose(_ctx(FakeResolver(unknown_device))).proposal
+    unknown = _propose(_ctx(FakeDeviceResolver(unknown_device))).proposal
 
     assert known is not None and unknown is not None
     assert known["driver_known"] is True
@@ -203,7 +182,7 @@ def test_the_proposal_says_whether_the_inventory_names_a_known_driver() -> None:
 def test_the_model_is_told_the_user_will_be_asked_for_the_device_type() -> None:
     unknown_device = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "lab", None)
 
-    out = _propose(_ctx(FakeResolver(unknown_device)))
+    out = _propose(_ctx(FakeDeviceResolver(unknown_device)))
 
     assert "device type" in out.content
     assert "device type" not in _propose(_ctx()).content
@@ -236,7 +215,7 @@ def test_genie_is_signed_when_a_genie_parser_is_available() -> None:
 
 
 def test_genie_without_a_pyats_source_makes_no_proposal() -> None:
-    resolver = FakeResolver()
+    resolver = FakeDeviceResolver(DEVICE)
 
     out = _propose(_ctx(resolver), commands=["show version"], parser="genie")
 
@@ -251,7 +230,7 @@ def test_an_unknown_parser_is_refused_by_the_input_model() -> None:
 
 
 def test_an_ipv4_address_is_resolved_to_the_inventory_device_and_signed_by_name() -> None:
-    resolver = FakeResolver()
+    resolver = FakeDeviceResolver(DEVICE)
 
     out = _propose(_ctx(resolver), device="10.1.2.3", commands=["show interfaces"])
 
