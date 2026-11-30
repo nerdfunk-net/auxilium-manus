@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
-import json
 from typing import Annotated, Any
 
 from pydantic import Field, field_validator, model_validator
@@ -27,7 +26,7 @@ from models.aci_subnets import AciSubnet
 from services.aci.common.exceptions import AciValidationError
 from services.aci.endpoint_service import MAX_EVENTS
 from services.ai_assistant.aci_reader import AciSource
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
     _SOURCE_ERRORS,
@@ -39,7 +38,7 @@ from services.ai_assistant.tools.aci_tools import (
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import gate, json_output
 
 _BAD_ADDRESS = ToolOutput(
     "The address is not valid: give an IPv4 address or a MAC address.", is_error=True
@@ -47,14 +46,8 @@ _BAD_ADDRESS = ToolOutput(
 
 
 def _gate(ctx: ToolContext) -> ToolOutput | None:
-    for data_class in (DataClass.INVENTORY, DataClass.ADDRESSES):
-        if not ctx.sharing.allows(data_class):
-            return ToolOutput(_json_marker(data_class))
-    return None
-
-
-def _json_marker(data_class: DataClass) -> str:
-    return json.dumps(not_shared_marker(data_class), indent=1)
+    """The switches every tool of this module needs, checked before any request."""
+    return gate(ctx, DataClass.INVENTORY, DataClass.ADDRESSES, indent=1)
 
 
 COST_ENDPOINT_LISTING = 2
