@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from _ai_helpers import SHARE_BASIC, SHARE_NOTHING
 
 from services.ai_assistant.client_data_reader import ClientDataAccessError
 from services.ai_assistant.data_sharing import SharingPolicy
@@ -20,8 +21,6 @@ from services.ai_assistant.tools.client_data_tools import (
 )
 
 ALL = SharingPolicy(inventory=True, addresses=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
-NOTHING = SharingPolicy()
 HOUR_AGO = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
 TWO_HOURS_AGO = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
 
@@ -160,7 +159,7 @@ def test_the_tools_are_reads_named_for_what_they_return() -> None:
 
 @pytest.mark.parametrize("name", ["find_client", "list_clients", "get_client_history"])
 @pytest.mark.parametrize(
-    ("sharing", "withheld"), [(NOTHING, "inventory_data"), (INVENTORY_ONLY, "device_addresses")]
+    ("sharing", "withheld"), [(SHARE_NOTHING, "inventory_data"), (SHARE_BASIC, "device_addresses")]
 )
 def test_address_tools_need_the_inventory_and_addresses_switches(
     name: str, sharing: SharingPolicy, withheld: str
@@ -180,10 +179,10 @@ def test_address_tools_need_the_inventory_and_addresses_switches(
 def test_coverage_needs_only_the_inventory_switch() -> None:
     reader = FakeReader()
 
-    _, data = _call(reader, "get_client_data_coverage", INVENTORY_ONLY)
+    _, data = _call(reader, "get_client_data_coverage", SHARE_BASIC)
     assert data["rows"][0]["device"] == "core1"
 
-    _, denied = _call(reader, "get_client_data_coverage", NOTHING)
+    _, denied = _call(reader, "get_client_data_coverage", SHARE_NOTHING)
     assert denied["not_shared"] == "inventory_data"
 
 
