@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+import json
+import logging
+
+import pytest
+
 from services.ai_assistant.data_sharing import (
+    ALWAYS,
+    NEVER,
     DataClass,
     SharingPolicy,
     filter_nautobot_attributes,
     mask_run_attributes,
+    project_fields,
+    withheld_marker,
 )
+from services.ai_assistant.tools.base import _NOT_SHARED
 
 
 def test_default_policy_shares_nothing() -> None:
@@ -106,3 +116,68 @@ def test_known_secret_bare_on_a_line_becomes_a_token() -> None:
     assert "Sup3rS3cretPw" not in out and "__SECRET_" in out
     assert "short stays" in out  # values under 8 characters are never tracked
     assert "Sup3rS3cretPw" in redactor.restore(out)
+
+
+# -- project_fields (H3) ------------------------------------------------------------------------
+
+RULES = {
+    "name": ALWAYS,
+    "role": DataClass.INVENTORY,
+    "ip": DataClass.ADDRESSES,
+    "note": DataClass.CONTENT,
+    "comments": NEVER,
+}
+ITEM = {"name": "sw-1", "role": "access", "ip": "10.0.0.1", "note": "", "comments": "x"}
+
+
+def test_project_fields_keeps_what_the_switches_allow_and_marks_the_rest() -> None:
+    kept, withheld = project_fields(SharingPolicy(inventory=True), ITEM, RULES)
+
+    assert kept == {"name": "sw-1", "role": "access"}
+    assert withheld == {
+        "ip": {"not_shared": "device_addresses"},
+        "note": {"not_shared": "content_data"},
+    }
+
+
+def test_project_fields_with_every_switch_keeps_every_ruled_field_but_never() -> None:
+    every = SharingPolicy(inventory=True, addresses=True, content=True)
+
+    kept, withheld = project_fields(every, ITEM, RULES)
+
+    assert kept == {"name": "sw-1", "role": "access", "ip": "10.0.0.1", "note": ""}
+    assert withheld == {}
+
+
+def test_the_withheld_marker_is_what_the_choke_point_reads() -> None:
+    for data_class in DataClass:
+        text = json.dumps({"withheld_fields": {"f": withheld_marker(data_class)}}, indent=1)
+        assert _NOT_SHARED.findall(text) == [data_class.value]
+
+
+def test_an_unknown_field_is_dropped_and_logged_and_never_is_not(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="services.ai_assistant.data_sharing")
+
+    kept, withheld = project_fields(
+        SharingPolicy(inventory=True), {**ITEM, "surprise": 1, "zeta": 2}, RULES
+    )
+
+    assert "surprise" not in kept and "surprise" not in withheld and "comments" not in withheld
+    assert [r.getMessage() for r in caplog.records] == [
+        "Fields without a sharing rule left out: surprise, zeta"
+    ]
+
+
+def test_skip_empty_drops_none_and_does_not_report_empty_withheld_fields() -> None:
+    item = {"name": None, "role": "access", "ip": "", "note": None}
+
+    loud = project_fields(SharingPolicy(inventory=True), item, RULES)
+    quiet = project_fields(SharingPolicy(inventory=True), item, RULES, skip_empty=True)
+
+    assert loud == (
+        {"name": None, "role": "access"},
+        {"ip": withheld_marker(DataClass.ADDRESSES), "note": withheld_marker(DataClass.CONTENT)},
+    )
+    assert quiet == ({"role": "access"}, {})

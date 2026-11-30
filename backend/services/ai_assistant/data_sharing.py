@@ -12,9 +12,13 @@ each need their own switch **on top of** the base one.
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final, Literal
+
+logger = logging.getLogger(__name__)
 
 
 class DataClass(StrEnum):
@@ -93,6 +97,61 @@ def not_shared_marker(data_class: DataClass) -> dict[str, str]:
 def gated(policy: SharingPolicy, data_class: DataClass, value: Any) -> Any:
     """``value`` if the class is shared, else the not-shared marker."""
     return value if policy.allows(data_class) else not_shared_marker(data_class)
+
+
+# -- field projection (H3, AT8-05 / AT11-02) ---------------------------------------------------
+
+#: Rule of a field that is shared whatever the switches say.
+ALWAYS: Final = "always"
+#: Rule of a field that is never shared, on purpose (dropped without a log line).
+NEVER: Final = "never"
+#: What a field needs: a data class (its switch), ``ALWAYS`` or ``NEVER``.
+Rule = DataClass | Literal["always", "never"]
+#: Withheld field name -> its marker (``withheld_marker``).
+Withheld = dict[str, dict[str, str]]
+
+# A withheld field with one of these values is not reported: there was nothing to withhold.
+_EMPTY_VALUES: tuple[Any, ...] = (None, "", (), {})
+
+
+def withheld_marker(data_class: DataClass) -> dict[str, str]:
+    """The value of a ``withheld_fields`` entry. Its ``not_shared`` key is what the choke point
+    (``tools/base.py``) reads into ``ToolOutput.withheld``, for the panel hint and the audit
+    line."""
+    return {"not_shared": data_class.value}
+
+
+def project_fields(
+    policy: SharingPolicy,
+    item: Mapping[str, Any],
+    rules: Mapping[str, Rule],
+    *,
+    skip_empty: bool = False,
+) -> tuple[dict[str, Any], Withheld]:
+    """Keep the fields of ``item`` the user's switches allow; return ``(kept, withheld)``.
+
+    - A field whose class is not shared is left out and listed in ``withheld`` with its marker.
+    - A ``NEVER`` field is left out silently: there is no switch the user could turn on (D1-e).
+    - A field no rule names is left out too (fail closed) and logged at debug, so a field gained
+      upstream shows up in a developer's log, not in the model's answer.
+    - ``skip_empty``: drop ``None`` values from ``kept`` and do not list an empty withheld field.
+    """
+    kept: dict[str, Any] = {}
+    withheld: Withheld = {}
+    unknown: list[str] = []
+    for key, value in item.items():
+        rule = rules.get(key)
+        if rule == ALWAYS or (isinstance(rule, DataClass) and policy.allows(rule)):
+            if not (skip_empty and value is None):
+                kept[key] = value
+        elif isinstance(rule, DataClass):
+            if not (skip_empty and value in _EMPTY_VALUES):
+                withheld[key] = withheld_marker(rule)
+        elif rule != NEVER:
+            unknown.append(str(key))
+    if unknown:
+        logger.debug("Fields without a sharing rule left out: %s", ", ".join(sorted(unknown)))
+    return kept, withheld
 
 
 # -- attribute classification -----------------------------------------------------------------
