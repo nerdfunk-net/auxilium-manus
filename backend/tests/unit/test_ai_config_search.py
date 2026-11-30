@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import InMemoryResultBackend, call_handler
 
 from core.regex_isolated import run_regex
 from services.ai_assistant import config_backup as cb
@@ -214,8 +214,7 @@ def _ctx(reader, *, content=True, secrets=("hunter2hunter2",)) -> ToolContext:
 
 
 def _call(ctx: ToolContext, **kwargs):
-    tool = next(t for t in tools.build_config_backup_tools() if t.name == "search_config_backups")
-    return asyncio.run(tool.handler(ctx, tool.input_model(**kwargs)))
+    return call_handler(tools.build_config_backup_tools(), "search_config_backups", ctx, **kwargs)
 
 
 RESULT = cb.ConfigSearchResult(
