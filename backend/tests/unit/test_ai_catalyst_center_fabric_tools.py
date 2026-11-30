@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from typing import Any
+
+from _ai_helpers import SHARE_ALL, SHARE_BASIC, SHARE_NOTHING, call_tool, output_json, toolbox
 
 from models.catalyst_center import CatalystCenterDevice, CatalystCenterSite
 from models.catalyst_center_facts import (
@@ -20,9 +21,7 @@ from services.ai_assistant.catalyst_center_reader import (
     CatalystSource,
 )
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
-from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
+from services.ai_assistant.tools.base import ToolOutput
 from services.ai_assistant.tools.catalyst_center_fabric_tools import (
     build_catalyst_center_fabric_tools,
 )
@@ -37,9 +36,6 @@ from services.catalyst_center.common.exceptions import (
     CatalystCenterValidationError,
 )
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
-NOTHING = SharingPolicy()
 BERLIN, MUNICH = "Global/Berlin", "Global/Munich"
 
 FABRIC = CatalystCenterFabric(
@@ -134,27 +130,20 @@ class FakeReader:
 
 def _call(
     reader: Any,
-    sharing: SharingPolicy = ALL,
+    sharing: SharingPolicy = SHARE_ALL,
     /,
     tool: str = "list_catalyst_center_fabric",
     **tool_input: Any,
 ) -> ToolOutput:
-    ctx = ToolContext(
-        user_id=1, redactor=Redactor(), extras={CATALYST_READER_KEY: reader}, sharing=sharing
+    box = toolbox(
+        build_catalyst_center_fabric_tools(), {CATALYST_READER_KEY: reader}, sharing=sharing
     )
-    box = Toolbox(build_catalyst_center_fabric_tools(), ctx)
-    call = ToolCall(id="1", name=tool, input=tool_input)
-    return asyncio.run(box.execute(call))
-
-
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
+    return call_tool(box, tool, **tool_input)
 
 
 def test_overlay_lists_only_devices_with_a_fabric_role() -> None:
     reader = FakeReader()
-    out = _json(_call(reader))
+    out = output_json(_call(reader))
     source = out["sources"][0]
 
     assert [d["hostname"] for d in source["devices"]] == ["border-1", "edge-1"]
@@ -166,7 +155,7 @@ def test_overlay_lists_only_devices_with_a_fabric_role() -> None:
 
 def test_underlay_adds_role_less_nodes_and_marks_them() -> None:
     reader = FakeReader()
-    out = _json(_call(reader, network="underlay"))
+    out = output_json(_call(reader, network="underlay"))
     devices = out["sources"][0]["devices"]
 
     assert [d["device_id"] for d in devices] == ["d-border", "d-core", "d-edge"]
@@ -179,9 +168,9 @@ def test_underlay_adds_role_less_nodes_and_marks_them() -> None:
 def test_filters_by_site_and_role_and_pages() -> None:
     reader = FakeReader()
 
-    by_site = _json(_call(reader, fabric_site=MUNICH))["sources"][0]
-    by_role = _json(_call(reader, role="border_node"))["sources"][0]
-    paged = _json(_call(reader, limit=1, offset=1))["sources"][0]
+    by_site = output_json(_call(reader, fabric_site=MUNICH))["sources"][0]
+    by_role = output_json(_call(reader, role="border_node"))["sources"][0]
+    paged = output_json(_call(reader, limit=1, offset=1))["sources"][0]
 
     assert [d["device_id"] for d in by_site["devices"]] == ["d-edge"]
     assert [d["device_id"] for d in by_role["devices"]] == ["d-border"]
@@ -191,30 +180,32 @@ def test_filters_by_site_and_role_and_pages() -> None:
 
 
 def test_has_more_when_the_page_is_cut() -> None:
-    source = _json(_call(FakeReader(), limit=1))["sources"][0]
+    source = output_json(_call(FakeReader(), limit=1))["sources"][0]
 
     assert source["has_more"] is True and source["total"] == 2
 
 
 def test_addresses_need_the_addresses_switch() -> None:
-    out = _json(_call(FakeReader(), INVENTORY_ONLY))
+    out = output_json(_call(FakeReader(), SHARE_BASIC))
     device = out["sources"][0]["devices"][0]
 
     assert "management_ip" not in device and "serial_number" not in device
     assert set(out["withheld_fields"]) == {"management_ip", "serial_number"}
-    assert _json(_call(FakeReader()))["sources"][0]["devices"][0]["management_ip"] == "10.0.0.1"
+    assert (
+        output_json(_call(FakeReader()))["sources"][0]["devices"][0]["management_ip"] == "10.0.0.1"
+    )
 
 
 def test_inventory_switch_off_sends_nothing() -> None:
     reader = FakeReader()
-    out = _json(_call(reader, NOTHING))
+    out = output_json(_call(reader, SHARE_NOTHING))
 
     assert out["not_shared"] == "inventory_data" and reader.calls == 0
 
 
 def test_empty_fabric_is_an_answer() -> None:
     reader = FakeReader(FakeFabric(CatalystCenterFabric()))
-    out = _json(_call(reader))
+    out = output_json(_call(reader))
 
     assert out["sources"][0]["devices"] == []
     assert "No SD-Access fabric site" in out["message"]
@@ -241,13 +232,13 @@ def test_unknown_input_is_refused_and_tool_is_registered() -> None:
     assert "list_catalyst_center_fabric" in known_general_tool_names()
 
 
-def _sites(reader: Any, sharing: SharingPolicy = ALL, **tool_input: Any) -> ToolOutput:
+def _sites(reader: Any, sharing: SharingPolicy = SHARE_ALL, **tool_input: Any) -> ToolOutput:
     return _call(reader, sharing, tool="list_catalyst_center_sites", **tool_input)
 
 
 def test_sites_are_listed_sorted_and_filtered() -> None:
-    every = _json(_sites(FakeReader()))["sources"][0]
-    berlin = _json(_sites(FakeReader(), name_contains="BERLIN"))["sources"][0]
+    every = output_json(_sites(FakeReader()))["sources"][0]
+    berlin = output_json(_sites(FakeReader(), name_contains="BERLIN"))["sources"][0]
 
     assert every["sites"] == ["Global", "Global/Berlin", "Global/Berlin/HQ", "Global/Munich"]
     assert every["total"] == 4 and every["source_id"] == "lab-dnac"
@@ -255,14 +246,14 @@ def test_sites_are_listed_sorted_and_filtered() -> None:
 
 
 def test_sites_page_and_report_has_more() -> None:
-    page = _json(_sites(FakeReader(), limit=1, offset=1))["sources"][0]
+    page = output_json(_sites(FakeReader(), limit=1, offset=1))["sources"][0]
 
     assert page["sites"] == ["Global/Berlin"] and page["has_more"] is True
 
 
 def test_sites_need_the_inventory_switch() -> None:
     reader = FakeReader()
-    out = _json(_sites(reader, NOTHING))
+    out = output_json(_sites(reader, SHARE_NOTHING))
 
     assert out["not_shared"] == "inventory_data" and reader.calls == 0
 
@@ -280,13 +271,13 @@ def test_sites_failure_is_a_fixed_sentence_and_no_source_passes_through() -> Non
     assert "list_catalyst_center_sites" in known_general_tool_names()
 
 
-def _site_devices(reader: Any, sharing: SharingPolicy = ALL, **tool_input: Any) -> ToolOutput:
+def _site_devices(reader: Any, sharing: SharingPolicy = SHARE_ALL, **tool_input: Any) -> ToolOutput:
     return _call(reader, sharing, tool="list_catalyst_center_devices", **tool_input)
 
 
 def test_site_devices_are_sorted_and_use_the_site_filter() -> None:
     reader = FakeReader()
-    source = _json(_site_devices(reader, site="Global/Berlin"))["sources"][0]
+    source = output_json(_site_devices(reader, site="Global/Berlin"))["sources"][0]
 
     assert [d["hostname"] for d in source["devices"]] == ["border-1", "edge-1"]
     assert source["total"] == 2 and source["site"] == "Global/Berlin"
@@ -297,10 +288,10 @@ def test_site_devices_are_sorted_and_use_the_site_filter() -> None:
 
 def test_site_devices_options_reach_the_filter_and_page() -> None:
     reader = FakeReader()
-    only = _json(
+    only = output_json(
         _site_devices(reader, site="Global/Berlin", role="ACCESS", include_child_sites=False)
     )
-    page = _json(_site_devices(reader, site="Global/Berlin", limit=1))["sources"][0]
+    page = output_json(_site_devices(reader, site="Global/Berlin", limit=1))["sources"][0]
 
     assert [d["hostname"] for d in only["sources"][0]["devices"]] == ["edge-1"]
     assert reader.devices.filters[0].include_child_sites is False
@@ -308,7 +299,7 @@ def test_site_devices_options_reach_the_filter_and_page() -> None:
 
 
 def test_site_devices_hide_addresses_without_the_switch() -> None:
-    out = _json(_site_devices(FakeReader(), INVENTORY_ONLY, site="Global/Berlin"))
+    out = output_json(_site_devices(FakeReader(), SHARE_BASIC, site="Global/Berlin"))
 
     assert "management_ip" not in out["sources"][0]["devices"][0]
     assert set(out["withheld_fields"]) == {"management_ip", "serial_number"}
@@ -317,7 +308,10 @@ def test_site_devices_hide_addresses_without_the_switch() -> None:
 def test_site_devices_need_inventory_and_a_site() -> None:
     reader = FakeReader()
 
-    assert _json(_site_devices(reader, NOTHING, site="x"))["not_shared"] == "inventory_data"
+    assert (
+        output_json(_site_devices(reader, SHARE_NOTHING, site="x"))["not_shared"]
+        == "inventory_data"
+    )
     assert reader.calls == 0
 
 
@@ -345,7 +339,7 @@ def test_site_devices_errors_are_fixed_and_say_the_right_thing() -> None:
 def test_fabric_site_filter_reaches_the_service() -> None:
     reader = FakeReader()
 
-    _json(_call(reader, fabric_site=MUNICH))
+    output_json(_call(reader, fabric_site=MUNICH))
 
     assert reader.fabric.sites_asked == [MUNICH]
 
@@ -373,7 +367,7 @@ def test_incomplete_sites_are_reported() -> None:
     partial = CatalystCenterFabric(
         sites=FABRIC.sites, devices=FABRIC.devices, incomplete_sites=(BERLIN,)
     )
-    source = _json(_call(FakeReader(FakeFabric(partial))))["sources"][0]
+    source = output_json(_call(FakeReader(FakeFabric(partial))))["sources"][0]
 
     assert source["incomplete_sites"] == [BERLIN] and "partial" in source["incomplete_note"]
 
@@ -384,7 +378,7 @@ def test_limit_is_capped_so_a_page_fits_the_tool_output() -> None:
 
 def test_without_a_site_every_managed_device_is_listed() -> None:
     reader = FakeReader()
-    source = _json(_site_devices(reader))["sources"][0]
+    source = output_json(_site_devices(reader))["sources"][0]
 
     assert [d["hostname"] for d in source["devices"]] == ["border-1", "edge-1"]
     assert "site" not in source and source["total"] == 2
