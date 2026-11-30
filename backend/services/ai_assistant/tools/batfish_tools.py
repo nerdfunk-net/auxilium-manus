@@ -38,7 +38,7 @@ from pydantic import (
     model_validator,
 )
 
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_shaping import (
     DEFAULT_FACT_KEYS,
@@ -63,6 +63,7 @@ from services.ai_assistant.tools.batfish_shaping import (
     summarize_interfaces,
     summarize_traces,
 )
+from services.ai_assistant.tools.output import gate
 from services.ai_assistant.tools.result_publish import publish_table
 
 # A table that shows config text still names devices and holds addresses (AT4-01): it is stored
@@ -524,12 +525,6 @@ class ParseIssuesInput(Target):
 # -- helpers ----------------------------------------------------------------------------------
 
 
-def _gate(ctx: ToolContext, data_class: DataClass) -> ToolOutput | None:
-    if ctx.sharing.allows(data_class):
-        return None
-    return ToolOutput(json.dumps(not_shared_marker(data_class)))
-
-
 def _reader(ctx: ToolContext) -> BatfishReader:
     return ctx.extras[BATFISH_READER_KEY]
 
@@ -570,7 +565,7 @@ def _csv(values: list[str]) -> str | None:
 
 
 async def _list_networks(ctx: ToolContext, args: NetworksInput) -> ToolOutput:
-    if (blocked := _gate(ctx, DataClass.INVENTORY)) is not None:
+    if (blocked := gate(ctx, DataClass.INVENTORY)) is not None:
         return blocked
     source = await _source(ctx, args.source_id)
     if isinstance(source, ToolOutput):
@@ -584,7 +579,7 @@ async def _list_networks(ctx: ToolContext, args: NetworksInput) -> ToolOutput:
 
 
 async def _list_snapshots(ctx: ToolContext, args: SnapshotsInput) -> ToolOutput:
-    if (blocked := _gate(ctx, DataClass.INVENTORY)) is not None:
+    if (blocked := gate(ctx, DataClass.INVENTORY)) is not None:
         return blocked
     source = await _source(ctx, args.source_id)
     if isinstance(source, ToolOutput):
@@ -614,7 +609,7 @@ async def _run(
     kind: QueryKind,
     params: dict[str, Any],
 ) -> tuple[str, BatfishAnswer] | ToolOutput:
-    if (blocked := _gate(ctx, DataClass.ADDRESSES)) is not None:
+    if (blocked := gate(ctx, DataClass.ADDRESSES)) is not None:
         return blocked
     source = await _source(ctx, args.source_id)
     if isinstance(source, ToolOutput):
@@ -1016,7 +1011,7 @@ def _devices_note(
 
 
 async def _list_snapshot_devices(ctx: ToolContext, args: DevicesInput) -> ToolOutput:
-    if (blocked := _gate(ctx, DataClass.INVENTORY)) is not None:
+    if (blocked := gate(ctx, DataClass.INVENTORY)) is not None:
         return blocked
     asked_ips = args.include_ips
     wants_ips = asked_ips and ctx.sharing.allows(DataClass.ADDRESSES)
@@ -1136,7 +1131,7 @@ def _parse_issues_note(
 
 
 async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -> ToolOutput:
-    if (blocked := _gate(ctx, DataClass.ADDRESSES)) is not None:
+    if (blocked := gate(ctx, DataClass.ADDRESSES)) is not None:
         return blocked
     source = await _source(ctx, args.source_id)
     if isinstance(source, ToolOutput):
