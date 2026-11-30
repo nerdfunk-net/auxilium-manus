@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
-import json
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal, Protocol
 
@@ -41,6 +40,7 @@ from services.ai_assistant.catalyst_center_reader import (
 )
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy, not_shared_marker
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import gate, json_output, no_access
 from services.catalyst_center.common.exceptions import (
     CatalystCenterAuthError,
     CatalystCenterError,
@@ -56,7 +56,6 @@ CATALYST_READER_KEY = "catalyst_center_reader"
 MAX_MATCHES = 10
 DEFAULT_INTERFACE_PAGE = 25
 MAX_INTERFACE_PAGE = 50
-MAX_FIELD_CHARS = 500
 # Server matches read per lookup key, and devices read by the case-insensitive scan (a controller
 # matches hostnames case-sensitively, so a miss is repeated over the whole inventory).
 SEARCH_CAP = 200
@@ -81,9 +80,7 @@ _UNUSABLE = ToolOutput(
     "Center data.",
     is_error=True,
 )
-_NO_ACCESS = ToolOutput(
-    "You cannot read Catalyst Center data here (the user lacks the permission).", is_error=True
-)
+_NO_ACCESS = no_access("You cannot read Catalyst Center data here (the user lacks the permission).")
 _BAD_LOOKUP = ToolOutput(
     "The lookup value is not valid (check the name, address or serial).", is_error=True
 )
@@ -397,26 +394,9 @@ async def _search(sources: tuple[CatalystSource, ...], args: FindDeviceInput) ->
 
 def _gate(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput | None:
     """The switches a lookup needs, checked before any request."""
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    if (args.management_ip or args.serial_number) and not ctx.sharing.allows(DataClass.ADDRESSES):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.ADDRESSES), indent=1))
-    return None
-
-
-def _cap(value: Any) -> Any:
-    if isinstance(value, str):
-        return value[:MAX_FIELD_CHARS] + "…" if len(value) > MAX_FIELD_CHARS else value
-    if isinstance(value, dict):
-        return {k: _cap(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_cap(v) for v in value]
-    return value
-
-
-def _finish(ctx: ToolContext, payload: dict[str, Any]) -> ToolOutput:
-    shaped = _cap(ctx.redactor.redact_data(payload))
-    return ToolOutput(json.dumps(shaped, default=str, indent=1))
+    by_address = args.management_ip or args.serial_number
+    classes = (DataClass.INVENTORY, DataClass.ADDRESSES) if by_address else (DataClass.INVENTORY,)
+    return gate(ctx, *classes, indent=1)
 
 
 async def _sources_or_error(ctx: ToolContext) -> tuple[CatalystSource, ...] | ToolOutput:
@@ -494,7 +474,7 @@ async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         payload["source_errors"] = found.errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 # -- get_catalyst_center_device_details ------------------------------------------------------
@@ -614,7 +594,7 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
         payload: dict[str, Any] = {"found": False, "message": _not_found(args)}
         if found.errors:
             payload["source_errors"] = found.errors
-        return _finish(ctx, payload)
+        return json_output(ctx, payload)
     if len(found.matches) > 1:
         return _ambiguous(found)
     source, device = found.matches[0]
@@ -628,7 +608,7 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
     }
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 def build_catalyst_center_tools() -> tuple[Tool, ...]:

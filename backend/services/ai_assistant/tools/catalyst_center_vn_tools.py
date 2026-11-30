@@ -21,9 +21,9 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
     _SOURCE_ERRORS,
     _failure_sentence,
-    _finish,
     _sources_or_error,
 )
+from services.ai_assistant.tools.output import json_output
 from services.catalyst_center.common.exceptions import CatalystCenterNotFoundError
 
 DEFAULT_LIMIT = 25
@@ -132,7 +132,7 @@ async def _list_virtual_networks(ctx: ToolContext, args: VirtualNetworksInput) -
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 def build_catalyst_center_vn_tools() -> tuple[Tool, ...]:

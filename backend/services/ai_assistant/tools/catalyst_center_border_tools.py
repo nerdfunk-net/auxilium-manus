@@ -25,9 +25,9 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
     _SOURCE_ERRORS,
     _failure_sentence,
-    _finish,
     _sources_or_error,
 )
+from services.ai_assistant.tools.output import json_output
 from services.catalyst_center.common.exceptions import CatalystCenterNotFoundError
 
 DEFAULT_LIMIT = 3
@@ -182,7 +182,7 @@ async def _list_borders(ctx: ToolContext, args: BorderInput) -> ToolOutput:
         payload["withheld_fields"] = dict.fromkeys((*_ADDRESS_FIELDS, "management_ip"), message)
     if all(not r["total"] for r in results):
         payload["message"] = "No SD-Access border node was found on this Catalyst Center."
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 class TransitInput(BaseModel):
@@ -266,7 +266,7 @@ async def _list_transits(ctx: ToolContext, args: TransitInput) -> ToolOutput:
         payload["source_errors"] = errors
     if all(not r["total"] for r in results):
         payload["message"] = "No transit network is configured on this Catalyst Center."
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 def build_catalyst_center_border_tools() -> tuple[Tool, ...]:

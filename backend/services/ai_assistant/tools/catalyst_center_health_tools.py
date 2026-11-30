@@ -26,12 +26,12 @@ from services.ai_assistant.tools.catalyst_center_tools import (
     _all_failed,
     _ambiguous,
     _failure_sentence,
-    _finish,
     _gate,
     _not_found,
     _search,
     _sources_or_error,
 )
+from services.ai_assistant.tools.output import json_output
 from services.catalyst_center.common.exceptions import (
     CatalystCenterNotFoundError,
     CatalystCenterValidationError,
@@ -91,7 +91,7 @@ async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         payload: dict[str, Any] = {"found": False, "message": _not_found(args)}
         if found.errors:
             payload["source_errors"] = found.errors
-        return _finish(ctx, payload)
+        return json_output(ctx, payload)
     if len(found.matches) > 1:
         return _ambiguous(found)
     source, device = found.matches[0]
@@ -107,13 +107,13 @@ async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         health = await source.health.get_device_health(device.id)
     except _SOURCE_ERRORS as exc:
         payload["health"] = {"error": _failure_sentence(exc)}
-        return _finish(ctx, payload)
+        return json_output(ctx, payload)
     # An explicit projection: a field added to the model later is not offered by default.
     data = health.model_dump(include=_HEALTH_FIELDS, exclude_none=True)
     data["collected_at"] = _iso(health.timestamp)
     data["last_boot"] = _iso(health.last_boot_time)
     payload["health"] = {"data": {k: v for k, v in data.items() if v is not None}}
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 # -- list_catalyst_center_site_health --------------------------------------------------------
@@ -200,7 +200,7 @@ async def _site_health(ctx: ToolContext, args: SiteHealthInput) -> ToolOutput:
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 def build_catalyst_center_health_tools() -> tuple[Tool, ...]:
