@@ -35,11 +35,24 @@ class FilesystemArtifactService(ArtifactService):
         self._artifacts_dir = base_dir / "artifacts"
         self._artifacts_dir.mkdir(parents=True, exist_ok=True)
 
+    def _path(self, artifact_id: str, suffix: str) -> Path:
+        """The file of ``artifact_id`` inside the artifacts directory, never outside it.
+
+        Ids are ``uuid4`` strings, but a caller may hand over text it was given (D11-a): an id
+        that resolves outside the directory (``../``, an absolute path) is not found.
+        """
+        path = self._artifacts_dir / f"{artifact_id}{suffix}"
+        root = self._artifacts_dir.resolve()
+        resolved = path.resolve()
+        if resolved.parent != root:
+            raise ArtifactNotFoundError("Artifact not found")
+        return path
+
     def _content_path(self, artifact_id: str) -> Path:
-        return self._artifacts_dir / f"{artifact_id}.content"
+        return self._path(artifact_id, ".content")
 
     def _meta_path(self, artifact_id: str) -> Path:
-        return self._artifacts_dir / f"{artifact_id}.meta.json"
+        return self._path(artifact_id, ".meta.json")
 
     async def store(
         self,
@@ -106,7 +119,10 @@ class FilesystemArtifactService(ArtifactService):
         return content_path.read_text(encoding="utf-8")
 
     def read_meta(self, artifact_id: str) -> dict | None:
-        meta_path = self._meta_path(artifact_id)
+        try:
+            meta_path = self._meta_path(artifact_id)
+        except ArtifactNotFoundError:
+            return None
         if not meta_path.is_file():
             return None
         try:
@@ -130,8 +146,13 @@ class FilesystemArtifactService(ArtifactService):
         return ref, self.read_content(artifact_id)
 
     def delete_artifact(self, artifact_id: str) -> None:
-        self._content_path(artifact_id).unlink(missing_ok=True)
-        self._meta_path(artifact_id).unlink(missing_ok=True)
+        try:
+            content_path, meta_path = self._content_path(artifact_id), self._meta_path(artifact_id)
+        except ArtifactNotFoundError:
+            logger.warning("Refused to delete an artifact id outside the artifacts directory")
+            return
+        content_path.unlink(missing_ok=True)
+        meta_path.unlink(missing_ok=True)
 
     def _artifact_id_from_meta_path(self, meta_path: Path) -> str:
         return meta_path.name.removesuffix(".meta.json")

@@ -12,6 +12,7 @@ import json
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -116,7 +117,9 @@ class StepResultInput(RunRef):
 
 
 class ArtifactInput(RunRef):
-    artifact_id: str = Field(min_length=1, max_length=255, description="From get_step_result")
+    # A UUID, as the REST route parses it: the id reaches a file path, so model text must never
+    # pass through unparsed (AT9a-01).
+    artifact_id: UUID = Field(description="From get_step_result (a UUID)")
 
 
 class ListRunsInput(BaseModel):
@@ -478,15 +481,14 @@ async def _get_artifact(ctx: ToolContext, args: ArtifactInput) -> ToolOutput:
         return _no_run(ctx)
     if not ctx.sharing.allows(DataClass.CONTENT):
         return ToolOutput(_json(not_shared_marker(DataClass.CONTENT)))
+    artifact_id = str(args.artifact_id)
     try:
-        ctx.audit_refs.add(f"artifact:{args.artifact_id}")
-        artifact = await _state(ctx).reader.get_artifact(run_id, args.artifact_id)
+        artifact = await _state(ctx).reader.get_artifact(run_id, artifact_id)
     except RunAccessError:
         return _NO_ACCESS
     if artifact is None:
-        return ToolOutput(
-            f"Artifact '{args.artifact_id}' not found in run {run_id}.", is_error=True
-        )
+        return ToolOutput(f"Artifact '{artifact_id}' not found in run {run_id}.", is_error=True)
+    ctx.audit_refs.add(f"artifact:{artifact_id}")
     # Redact before truncating so a secret cut at the boundary cannot dodge the patterns, but
     # only the shown window plus a margin (cut on a line boundary): a multi-megabyte artifact
     # must not cost multi-megabyte regex work, and the work runs off the event loop (S5-13.6).

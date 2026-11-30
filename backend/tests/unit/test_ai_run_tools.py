@@ -14,6 +14,9 @@ from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.surfaces import build_run_viewer_session
 from services.ai_assistant.tools.run_tools import RunAccessError
 
+# Artifact ids are uuid4 strings (FilesystemArtifactService.store); the tool parses one.
+ART = "0b3d6c8e-5a41-4c39-9f0e-2d7c1a9b4e11"
+
 SECRET_LINE = "enable secret 9 $9$abcdefghijklmnop"
 STEP = {
     "step_node_id": "cmd-1",
@@ -44,7 +47,7 @@ STEP = {
                                 "command": "show version",
                                 "success": False,
                                 "summary": "Authentication failed",
-                                "output_ref": {"artifact_id": "art-1"},
+                                "output_ref": {"artifact_id": ART},
                             }
                         },
                     },
@@ -97,10 +100,10 @@ class FakeRunReader:
 
     async def get_artifact(self, run_id, artifact_id):
         self._check()
-        if artifact_id != "art-1":
+        if artifact_id != ART:
             return None
         return {
-            "artifact_id": "art-1",
+            "artifact_id": ART,
             "kind": "command_output",
             "size_bytes": 99,
             "content": f"hostname core-sw1\n{SECRET_LINE}\n",
@@ -166,7 +169,7 @@ def test_step_result_gates_errors_attributes_and_parsed() -> None:
     assert "timeout talking" not in closed.content and "HQ" not in closed.content
     assert "17.3" not in closed.content and "core-sw1" not in closed.content
     assert "inventory_data" in closed.content and "content_data" in closed.content
-    assert "art-1" in closed.content  # artifact ids are metadata
+    assert ART in closed.content  # artifact ids are metadata
 
 
 def test_step_result_opted_in_shows_values_but_redacts_secret_keys() -> None:
@@ -244,13 +247,13 @@ def test_unshared_real_name_cannot_be_used_to_probe() -> None:
 
 
 def test_artifact_is_not_shared_without_content_optin() -> None:
-    out = _call(_session(), "get_artifact", artifact_id="art-1")
+    out = _call(_session(), "get_artifact", artifact_id=ART)
 
     assert not out.is_error and "not_shared" in out.content and "hostname" not in out.content
 
 
 def test_artifact_text_is_redacted_when_shared() -> None:
-    out = _call(_session(content=True), "get_artifact", artifact_id="art-1")
+    out = _call(_session(content=True), "get_artifact", artifact_id=ART)
 
     assert "hostname core-sw1" in out.content
     assert "$9$abcdefghijklmnop" not in out.content
@@ -268,7 +271,7 @@ def test_artifact_is_truncated_with_a_marker() -> None:
         sharing=SharingPolicy(content=True),
     )
 
-    out = _call(session, "get_artifact", artifact_id="a")
+    out = _call(session, "get_artifact", artifact_id=ART)
 
     assert "truncated" in out.content and len(out.content) < 9000
 
@@ -316,7 +319,7 @@ def test_long_values_are_capped() -> None:
 
 
 def test_artifact_text_is_fenced() -> None:
-    out = _call(_session(content=True), "get_artifact", artifact_id="art-1")
+    out = _call(_session(content=True), "get_artifact", artifact_id=ART)
 
     assert "<artifact>" in out.content and out.content.rstrip().endswith("</artifact>")
 
@@ -444,8 +447,69 @@ def test_get_artifact_redacts_bounded_window_of_a_huge_artifact() -> None:
     out = {}
 
     def call() -> None:
-        out["result"] = _call(session, "get_artifact", artifact_id="a")
+        out["result"] = _call(session, "get_artifact", artifact_id=ART)
 
     assert_within_budget(call, 3.0)
     assert "hunter2" not in out["result"].content
     assert "truncated" in out["result"].content
+
+
+# AT9a-01: the artifact id is model text that reaches a filesystem path. It is parsed as a UUID
+# (as the REST route does), and only a found artifact is recorded for the audit line.
+class _RecordingRunReader(FakeRunReader):
+    def __init__(self) -> None:
+        super().__init__()
+        self.artifact_calls: list[object] = []
+
+    async def get_artifact(self, run_id, artifact_id):
+        self.artifact_calls.append(artifact_id)
+        return await super().get_artifact(run_id, artifact_id)
+
+
+def _artifact_refs(session) -> set[str]:
+    return {ref for ref in session.toolbox.audit_refs if ref.startswith("artifact:")}
+
+
+def _recording_session(reader: _RecordingRunReader):
+    return build_run_viewer_session(
+        user_id=1,
+        context=RunViewerContext(surface="run_viewer", run_id=7),
+        reader=reader,
+        sharing=SharingPolicy(content=True),
+    )
+
+
+@pytest.mark.parametrize(
+    "artifact_id", ["../outside/x", "art-1", "a" * 36, f"{ART}\nrefs=forged", ""]
+)
+def test_an_artifact_id_that_is_not_a_uuid_never_reaches_the_reader(artifact_id) -> None:
+    reader = _RecordingRunReader()
+    session = _recording_session(reader)
+
+    out = _call(session, "get_artifact", artifact_id=artifact_id)
+
+    assert out.is_error and "Invalid input for get_artifact" in out.content
+    assert reader.artifact_calls == []
+    assert _artifact_refs(session) == set()
+
+
+def test_the_artifact_audit_ref_is_the_parsed_id_of_a_found_artifact() -> None:
+    reader = _RecordingRunReader()
+    session = _recording_session(reader)
+
+    out = _call(session, "get_artifact", artifact_id=ART.upper())
+
+    assert not out.is_error
+    assert reader.artifact_calls == [ART]  # canonical lower-case text, as the files are named
+    assert _artifact_refs(session) == {f"artifact:{ART}"}
+
+
+def test_a_missing_artifact_adds_no_audit_ref() -> None:
+    reader = _RecordingRunReader()
+    session = _recording_session(reader)
+    other = "11111111-2222-4333-8444-555555555555"
+
+    out = _call(session, "get_artifact", artifact_id=other)
+
+    assert out.is_error and other in out.content
+    assert _artifact_refs(session) == set()

@@ -3142,7 +3142,10 @@ and what a step did. Ask the Net could not see runs. It now can, with the same t
 `prompts.py` (failure vocabulary, `not_shared` handling) is one text used by `RUN_VIEWER_PROMPT` and `RUN_EXPLAIN_PROMPT`.
 The gates are unchanged and need no new `DataClass` or operator token: device names need the inventory opt-in
 (otherwise `device-N`); error text, run inputs, command output, parsed values, events and artifacts need the content
-opt-in; failure records and statuses are metadata.
+opt-in; failure records and statuses are metadata. `get_artifact` takes `artifact_id` as a UUID, as the REST route
+does (anything else is an input error and never reaches the reader), and records `artifact:<id>` for the audit line only
+after the artifact was found, with the parsed id; `FilesystemArtifactService` also refuses an id that resolves outside its
+`artifacts/` directory (AT9a-01, D11-a).
 
 **What is new.** No run is open in Ask the Net, so the model needs a way to find one: `list_runs` (`workflow_id?`,
 `status?`, `limit` 1..20, default 10). It returns metadata only (run id, workflow id and name, status, trigger, error

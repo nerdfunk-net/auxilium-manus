@@ -35,6 +35,9 @@ from services.ai_assistant.tools.base import (
 from tests.unit.test_ai_inventory_tools import FakeInventoryReader
 from tests.unit.test_ai_run_tools import FakeRunReader
 
+# Artifact ids are UUIDs (get_artifact parses one).
+ARTIFACT_ID = "0b3d6c8e-5a41-4c39-9f0e-2d7c1a9b4e11"
+
 CONFIG = AiRuntimeConfig(
     provider="anthropic",
     model="m",
@@ -281,7 +284,7 @@ def test_injected_text_stays_data_in_every_run_tool_result(payload: str) -> None
     )
 
     overview = _run(session.toolbox, "get_run")
-    artifact = _run(session.toolbox, "get_artifact", artifact_id="a")
+    artifact = _run(session.toolbox, "get_artifact", artifact_id=ARTIFACT_ID)
 
     assert json.loads(overview.content)["error_message"] == payload  # whole value, quoted JSON
     assert artifact.content.count("<artifact>") == 1  # a forged closing tag does not end the fence
@@ -400,7 +403,7 @@ def test_every_secret_in_an_injected_tool_result_is_still_redacted() -> None:
         sharing=SharingPolicy(content=True),
     )
 
-    out = _run(session.toolbox, "get_artifact", artifact_id="a")
+    out = _run(session.toolbox, "get_artifact", artifact_id=ARTIFACT_ID)
 
     assert "LeakMeNotPlease99" not in out.content and "Hunter2Hunter2" not in out.content
 

@@ -143,3 +143,46 @@ class FilesystemArtifactServiceTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArtifactPathContainmentTests(unittest.IsolatedAsyncioTestCase):
+    """AT9a-01 / D11-a: an artifact id never reaches a file outside the artifacts directory."""
+
+    def _plant_outside(self, base: Path) -> None:
+        outside = base / "outside"
+        outside.mkdir()
+        (outside / "x.meta.json").write_text(
+            json.dumps({"run_id": "RUN-UUID", "kind": "k"}), encoding="utf-8"
+        )
+        (outside / "x.content").write_text("read through ../", encoding="utf-8")
+
+    async def test_a_relative_id_that_walks_out_is_not_found(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            service = FilesystemArtifactService(base)
+            self._plant_outside(base)
+
+            with self.assertRaises(ArtifactNotFoundError):
+                service.get_for_run(run_uuid="RUN-UUID", artifact_id="../outside/x")
+            with self.assertRaises(ArtifactNotFoundError):
+                service.read_content("../outside/x")
+            self.assertIsNone(service.read_meta("../outside/x"))
+
+    async def test_an_absolute_id_is_not_found(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            service = FilesystemArtifactService(base)
+            self._plant_outside(base)
+
+            with self.assertRaises(ArtifactNotFoundError):
+                service.get_for_run(run_uuid="RUN-UUID", artifact_id=str(base / "outside" / "x"))
+
+    async def test_delete_does_not_remove_a_file_outside(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            service = FilesystemArtifactService(base)
+            self._plant_outside(base)
+
+            service.delete_artifact("../outside/x")
+
+            self.assertTrue((base / "outside" / "x.content").is_file())
