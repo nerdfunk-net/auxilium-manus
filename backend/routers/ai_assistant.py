@@ -653,7 +653,8 @@ async def _own_content_result(
     """The caller's own stored result, or ``None`` (unknown, expired, malformed or not theirs).
 
     The content opt-in is checked on every call, like the assistant's own reads, so switching
-    sharing off stops a download too. The caller still checks the kind of the result.
+    sharing off stops a download too; so is every other class the result was stored under
+    (AT4-01). The caller still checks the kind of the result.
     """
     try:
         config = await asyncio.to_thread(service.require_runtime_config, user.id)
@@ -668,7 +669,7 @@ async def _own_content_result(
             },
         )
     try:
-        return await store.get(user.id, handle)
+        stored = await store.get(user.id, handle)
     except ResultStoreUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -677,6 +678,15 @@ async def _own_content_result(
                 "message": "Stored results are unavailable",
             },
         ) from exc
+    if stored is not None and not stored.allowed_by(config.sharing):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "data_sharing_off",
+                "message": "A data-sharing switch this result needs is switched off.",
+            },
+        )
+    return stored
 
 
 def _result_not_found() -> HTTPException:

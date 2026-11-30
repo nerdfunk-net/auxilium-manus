@@ -1,8 +1,9 @@
 """``diff_results``: compare two stored tables (doc/AI_TOOL_CHAIN.md §12.3).
 
 A pure read, like ``query_result``: both handles are looked up under the calling user, the data
-class of each is checked against the opt-in, and the difference is published as the standard
-envelope (preview plus a handle of its own). The comparison itself is ``result_diff.diff_tables``.
+classes of each are checked against the opt-ins, and the difference is published as the standard
+envelope (preview plus a handle of its own) with every class of both tables. The comparison itself
+is ``result_diff.diff_tables``.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.result_diff import DiffError, diff_tables
 from services.ai_assistant.tools.result_publish import publish_table
@@ -20,16 +20,6 @@ from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_r
 
 MAX_KEY_COLUMNS = 5
 MAX_IGNORED_FIELDS = 20
-
-# Strictest first: a diff holds rows of both tables, so it takes the stricter class of the two.
-_STRICTNESS = (
-    DataClass.CONTENT,
-    DataClass.REPORT_DATA,
-    DataClass.CONFIG_CONTEXT,
-    DataClass.CUSTOM_FIELDS,
-    DataClass.ADDRESSES,
-    DataClass.INVENTORY,
-)
 
 _ColumnName = Annotated[str, Field(min_length=1, max_length=100)]
 
@@ -52,10 +42,6 @@ class DiffResultsInput(BaseModel):
         max_length=MAX_IGNORED_FIELDS,
         description="Top-level columns to leave out of the comparison (timestamps, counters)",
     )
-
-
-def _stricter(a: DataClass, b: DataClass) -> DataClass:
-    return min((a, b), key=_STRICTNESS.index)
 
 
 async def _diff_results(ctx: ToolContext, args: DiffResultsInput) -> ToolOutput:
@@ -93,7 +79,9 @@ async def _diff_results(ctx: ToolContext, args: DiffResultsInput) -> ToolOutput:
         ctx,
         result.rows,
         kind="diff",
-        data_class=_stricter(first.data_class, second.data_class),
+        # A diff holds rows of both tables: every class of either (the switches are not
+        # nested, so no single "stricter" class covers both; AT4-01).
+        data_class=first.data_classes | second.data_classes,
         source_truncated=partial,
         note=" ".join(notes) or None,
         extra={

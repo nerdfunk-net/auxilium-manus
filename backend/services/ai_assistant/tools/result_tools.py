@@ -7,7 +7,7 @@ rest without the whole result entering the prompt.
 Rules enforced here (and tested without a model):
 
 * the handle is looked up under the calling user's id, so another user's handle looks expired;
-* the data class the result was stored under is checked against the user's opt-in on *every*
+* every data class the result was stored under is checked against the user's opt-ins on *every*
   read, so switching the opt-in off withholds old handles at once;
 * every output is bounded: at most ``PREVIEW_ROWS`` rows or ``MAX_SLICE_CHARS`` characters;
 * values are redacted as data *before* they are JSON-encoded (text goes outside the JSON, as
@@ -140,8 +140,10 @@ async def _load(ctx: ToolContext, handle: str) -> StoredResult | ToolOutput:
     if stored is None or (stored.meta or {}).get("model_hidden") is True:
         return ToolOutput(_EXPIRED, is_error=True)
     ctx.audit_refs.add(f"result:{handle}")
-    if not ctx.sharing.allows(stored.data_class):
-        return ToolOutput(json.dumps(not_shared_marker(stored.data_class)))
+    # Every class the result was read under, not just one (AT4-01).
+    withheld = stored.withheld_class(ctx.sharing)
+    if withheld is not None:
+        return ToolOutput(json.dumps(not_shared_marker(withheld)))
     return stored
 
 

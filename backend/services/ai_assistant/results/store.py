@@ -31,7 +31,7 @@ from typing import Any, Protocol
 
 import redis
 
-from services.ai_assistant.data_sharing import DataClass
+from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +51,14 @@ class ResultStoreUnavailableError(Exception):
 class StoredResult:
     """One stored result: tabular ``rows`` or plain ``text`` (exactly one of them).
 
-    ``data_class`` is the class the data was read under. It is checked again on every read, so a
-    user who switches the opt-in off stops seeing old handles' content straight away.
+    ``data_classes`` are every class the data was read under (AT4-01, decision D1-b): a
+    content-class table can still hold addresses and device names, and the switches are not
+    nested. Every read requires all of them again (``allowed_by``), so a user who switches any
+    of them off stops seeing old handles' data straight away.
     """
 
     kind: str
-    data_class: DataClass
+    data_classes: frozenset[DataClass]
     rows: list[dict[str, Any]] | None = None
     text: str | None = None
     # True when ``rows`` is only a prefix of the full answer (cut at the source's preview cap or
@@ -69,6 +71,15 @@ class StoredResult:
     def __post_init__(self) -> None:
         if (self.rows is None) == (self.text is None):
             raise ValueError("a stored result needs exactly one of rows or text")
+        if not self.data_classes:
+            raise ValueError("a stored result needs at least one data class")
+
+    def withheld_class(self, policy: SharingPolicy) -> DataClass | None:
+        """The first class (in ``DataClass`` order) the policy does not allow, else ``None``."""
+        return next((c for c in DataClass if c in self.data_classes and not policy.allows(c)), None)
+
+    def allowed_by(self, policy: SharingPolicy) -> bool:
+        return self.withheld_class(policy) is None
 
 
 class ResultBackend(Protocol):
@@ -145,7 +156,7 @@ class ResultStore:
         payload = json.dumps(
             {
                 "kind": result.kind,
-                "data_class": result.data_class.value,
+                "data_classes": sorted(c.value for c in result.data_classes),
                 "rows": result.rows,
                 "text": result.text,
                 "partial": result.partial,
@@ -170,9 +181,15 @@ class ResultStore:
             return None
         try:
             data = json.loads(raw)
+            if "data_classes" not in data:
+                # Written before AT4-01 with one class, which may be the defective
+                # content-only class of an address table: treated as expired (fail closed;
+                # handles live at most DEFAULT_TTL_SECONDS).
+                logger.debug("Ignoring an AI result entry in the single-class format")
+                return None
             return StoredResult(
                 kind=data["kind"],
-                data_class=DataClass(data["data_class"]),
+                data_classes=frozenset(DataClass(c) for c in data["data_classes"]),
                 rows=data["rows"],
                 text=data["text"],
                 partial=bool(data.get("partial", False)),

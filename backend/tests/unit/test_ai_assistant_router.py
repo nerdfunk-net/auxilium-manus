@@ -1146,7 +1146,7 @@ def rows_client(device_client):
     def put(user_id=1, **kw):
         base = {
             "kind": "parsed_output",
-            "data_class": DataClass.CONTENT,
+            "data_classes": frozenset({DataClass.CONTENT}),
             "rows": [{"_command": "show version", "hostname": "r1"}],
             "meta": {"parser": "textfsm", "source_handle": "res_aaaaaaaaaaaa"},
         }
@@ -1197,6 +1197,27 @@ def test_turning_content_sharing_off_stops_the_download(rows_client) -> None:
 
     assert response.status_code == 403
     assert response.json()["detail"]["code"] == "content_sharing_off"
+
+
+def test_a_download_needs_every_class_the_result_was_stored_under(rows_client, monkeypatch) -> None:
+    # AT4-01: a content result that also holds addresses closes when addresses go off.
+    from services.ai_assistant.data_sharing import DataClass
+
+    monkeypatch.setattr(
+        settings, "ai_allowed_data", frozenset({"inventory", "addresses", "content"})
+    )
+    client, put, _ = rows_client
+    handle = put(data_classes=frozenset({DataClass.CONTENT, DataClass.ADDRESSES}))
+    client.patch("/api/ai/settings", json={"share_inventory_data": False})
+
+    refused = client.get(f"/api/ai/results/{handle}/rows")
+
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["code"] == "data_sharing_off"
+    client.patch(
+        "/api/ai/settings", json={"share_inventory_data": True, "share_device_addresses": True}
+    )
+    assert client.get(f"/api/ai/results/{handle}/rows").status_code == 200
 
 
 def test_an_unavailable_store_is_503(rows_client) -> None:

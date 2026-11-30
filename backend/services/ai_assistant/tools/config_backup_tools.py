@@ -263,7 +263,7 @@ async def _store(
             ctx.user_id,
             StoredResult(
                 kind=HANDLE_KIND,
-                data_class=DataClass.CONTENT,
+                data_classes=frozenset({DataClass.CONTENT}),
                 text=text,
                 partial=partial,
                 meta=meta,

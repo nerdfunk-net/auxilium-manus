@@ -72,11 +72,13 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.store = ResultStore(InMemoryResultBackend())
         self.handle = await self.store.put(
-            7, StoredResult(kind="routes", data_class=DataClass.INVENTORY, rows=ROWS)
+            7, StoredResult(kind="routes", data_classes=frozenset({DataClass.INVENTORY}), rows=ROWS)
         )
         self.text_handle = await self.store.put(
             7,
-            StoredResult(kind="config", data_class=DataClass.CONTENT, text="0123456789" * 1000),
+            StoredResult(
+                kind="config", data_classes=frozenset({DataClass.CONTENT}), text="0123456789" * 1000
+            ),
         )
         self.box = self._toolbox(user_id=7, sharing=SharingPolicy(inventory=True, content=True))
 
@@ -115,7 +117,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
             7,
             StoredResult(
                 kind="compare_result",
-                data_class=DataClass.CONTENT,
+                data_classes=frozenset({DataClass.CONTENT}),
                 rows=[{"side": "only_in_file", "value": "SN-HIDDEN"}],
                 meta={"model_hidden": True},
             ),
@@ -259,7 +261,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
     async def test_fetch_slice_text_ends_on_a_line_boundary_when_it_can(self) -> None:
         lines = "".join(f"line {i:04d}\n" for i in range(1000))
         handle = await self.store.put(
-            7, StoredResult(kind="config", data_class=DataClass.CONTENT, text=lines)
+            7, StoredResult(kind="config", data_classes=frozenset({DataClass.CONTENT}), text=lines)
         )
 
         out, _ = await self._call("fetch_slice", handle=handle, offset=0, limit=1000)
@@ -329,7 +331,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_text_slice_is_redacted_before_it_is_encoded(self) -> None:
         handle = await self.store.put(
-            7, StoredResult(kind="config", data_class=DataClass.CONTENT, text=CISCO)
+            7, StoredResult(kind="config", data_classes=frozenset({DataClass.CONTENT}), text=CISCO)
         )
 
         out, _ = await self._call("fetch_slice", handle=handle, offset=0, limit=MAX_SLICE_CHARS)
@@ -343,7 +345,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
             7,
             StoredResult(
                 kind="configs",
-                data_class=DataClass.CONTENT,
+                data_classes=frozenset({DataClass.CONTENT}),
                 rows=[{"Node": "r1", "Config": CISCO}],
             ),
         )
@@ -357,7 +359,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
     async def test_private_key_split_across_slices_is_not_leaked(self) -> None:
         text = ("x" * 3990 + "\n") + PEM + "tail\n"
         handle = await self.store.put(
-            7, StoredResult(kind="config", data_class=DataClass.CONTENT, text=text)
+            7, StoredResult(kind="config", data_classes=frozenset({DataClass.CONTENT}), text=text)
         )
 
         first, _ = await self._call("fetch_slice", handle=handle, offset=0, limit=4010)
@@ -370,7 +372,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
     async def test_large_rows_never_produce_cut_json(self) -> None:
         fat = [{"Node": f"r{i}", "Traces": "t" * 3000} for i in range(40)]
         handle = await self.store.put(
-            7, StoredResult(kind="trace", data_class=DataClass.INVENTORY, rows=fat)
+            7, StoredResult(kind="trace", data_classes=frozenset({DataClass.INVENTORY}), rows=fat)
         )
 
         out, data = await self._call("query_result", handle=handle)
@@ -384,7 +386,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_single_row_above_the_limit_is_reported_not_cut(self) -> None:
         huge = [{"Node": "r1", "Traces": "t" * (MAX_TOOL_OUTPUT_CHARS + 100)}]
         handle = await self.store.put(
-            7, StoredResult(kind="trace", data_class=DataClass.INVENTORY, rows=huge)
+            7, StoredResult(kind="trace", data_classes=frozenset({DataClass.INVENTORY}), rows=huge)
         )
 
         out, data = await self._call("query_result", handle=handle)
@@ -414,7 +416,7 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
             7,
             StoredResult(
                 kind="t",
-                data_class=DataClass.INVENTORY,
+                data_classes=frozenset({DataClass.INVENTORY}),
                 rows=[
                     {"id": 1, "flag": True, "gone": None, "name": "None", "num": "42"},
                     {"id": 2, "flag": False, "gone": "x", "name": "", "num": 7},

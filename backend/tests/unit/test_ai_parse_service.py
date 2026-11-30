@@ -64,7 +64,7 @@ def test_parses_each_command_and_stores_the_rows_behind_a_handle() -> None:
     stored = asyncio.run(store.get(3, outcome.handle))
     assert stored is not None
     assert stored.kind == "parsed_output"
-    assert stored.data_class is DataClass.CONTENT
+    assert stored.data_classes == {DataClass.CONTENT}
     assert stored.rows is not None and stored.rows[0]["_command"] == "show version"
     assert stored.rows[0]["hostname"] == "router1"
     assert stored.meta == {"parser": "textfsm", "source_handle": "res_aaaaaaaaaaaa"}

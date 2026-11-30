@@ -215,7 +215,10 @@ def _store_run(store: ResultStore, outputs: list[tuple[str, str]], **meta: Any) 
         **meta,
     }
     return asyncio.run(
-        store.put(USER, StoredResult("device_command", DataClass.CONTENT, text=text, meta=full))
+        store.put(
+            USER,
+            StoredResult("device_command", frozenset({DataClass.CONTENT}), text=text, meta=full),
+        )
     )
 
 
@@ -356,7 +359,12 @@ def test_an_output_stored_without_its_device_is_not_compared(store, monkeypatch)
         "platform": "cisco_ios",
     }
     handle = asyncio.run(
-        store.put(USER, StoredResult("device_command", DataClass.CONTENT, text=text, meta=old_meta))
+        store.put(
+            USER,
+            StoredResult(
+                "device_command", frozenset({DataClass.CONTENT}), text=text, meta=old_meta
+            ),
+        )
     )
     _patch_interfaces(monkeypatch, [])
     ctx = _ctx(**{RESULT_STORE_KEY: store, NAUTOBOT_READER_KEY: _NautobotReader()})

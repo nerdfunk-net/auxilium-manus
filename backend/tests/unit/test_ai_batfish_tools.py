@@ -732,8 +732,8 @@ class BatfishToolsTests(unittest.IsolatedAsyncioTestCase):
         stored_with = await self.store.get(7, with_line["handle"])
         stored_without = await self.store.get(7, without["handle"])
         assert stored_with is not None and stored_without is not None
-        self.assertEqual(stored_with.data_class, DataClass.CONTENT)
-        self.assertEqual(stored_without.data_class, DataClass.ADDRESSES)
+        self.assertEqual(stored_with.data_classes, {DataClass.ADDRESSES, DataClass.CONTENT})
+        self.assertEqual(stored_without.data_classes, {DataClass.ADDRESSES})
         self.assertTrue(all("Line_Content" not in r for r in stored_without.rows or []))
 
     async def test_acl_inputs_are_restricted(self) -> None:
@@ -888,8 +888,8 @@ class BatfishToolsTests(unittest.IsolatedAsyncioTestCase):
         stored_with = await self.store.get(7, with_lines["handle"])
         stored_without = await self.store.get(7, without["handle"])
         assert stored_with is not None and stored_without is not None
-        self.assertEqual(stored_with.data_class, DataClass.CONTENT)
-        self.assertEqual(stored_without.data_class, DataClass.ADDRESSES)
+        self.assertEqual(stored_with.data_classes, {DataClass.ADDRESSES, DataClass.CONTENT})
+        self.assertEqual(stored_without.data_classes, {DataClass.ADDRESSES})
         self.assertTrue(all("Line_Content" not in r for r in stored_without.rows or []))
 
     async def test_compare_filters_derives_the_reference_action_and_explains_end_of_acl(
@@ -1075,7 +1075,7 @@ class BatfishToolsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Description", data["rows"][0])
         stored = await self.store.get(7, data["handle"])
         assert stored is not None
-        self.assertEqual(stored.data_class, DataClass.CONTENT)
+        self.assertEqual(stored.data_classes, {DataClass.ADDRESSES, DataClass.CONTENT})
         # The user later switches content sharing off: the handle no longer opens.
         from services.ai_assistant.tools.result_tools import build_result_tools
 
@@ -1085,6 +1085,64 @@ class BatfishToolsTests(unittest.IsolatedAsyncioTestCase):
             ToolCall(id="2", name="fetch_slice", input={"handle": data["handle"]})
         )
         self.assertEqual(json.loads(out.content)["not_shared"], "content_data")
+
+    # -- AT4-01: a content-class Batfish handle still holds addresses and device names ---------
+
+    async def _page_after(self, handle: str, sharing: SharingPolicy, tool: str) -> Any:
+        from services.ai_assistant.tools.result_tools import build_result_tools
+
+        box = Toolbox(build_result_tools(), self._ctx(sharing))
+        args: dict[str, Any] = {"handle": handle}
+        if tool == "query_result":
+            args["offset"] = 20
+        out = await box.execute(ToolCall(id="2", name=tool, input=args))
+        return json.loads(out.content)
+
+    async def _content_handles(self) -> dict[str, str]:
+        """One handle per address-bearing tool, made with every switch on (content included)."""
+        handles: dict[str, str] = {}
+        self.reader.answer = BatfishAnswer(rows=self._interface_rows(30), snapshot="run-2")
+        _, data = await self._call("get_interface_properties", network="net1")
+        handles["get_interface_properties"] = data["handle"]
+        rows = [{**self.ACL_ROWS[0], "Filter_Name": f"F{i}"} for i in range(30)]
+        self.reader.answer = BatfishAnswer(rows=rows, snapshot="run-2")
+        _, data = await self._call(
+            "analyze_acl", network="net1", node="r1", filter_name="F", dst_ip="10.0.0.1"
+        )
+        handles["analyze_acl"] = data["handle"]
+        rows = [{**self.CMP_ROWS[0], "Line_Index": i} for i in range(30)]
+        self.reader.answer = self._differential_answer(rows)
+        _, data = await self._call("compare_filters", network="net1", reference_snapshot="run-1")
+        handles["compare_filters"] = data["handle"]
+        return handles
+
+    async def test_a_content_handle_closes_when_addresses_go_off(self) -> None:
+        handles = await self._content_handles()
+
+        for tool_name, handle in handles.items():
+            for reader in ("query_result", "fetch_slice"):
+                data = await self._page_after(
+                    handle, SharingPolicy(inventory=True, content=True), reader
+                )
+                self.assertEqual(data.get("not_shared"), "device_addresses", (tool_name, reader))
+
+    async def test_a_content_handle_closes_when_inventory_goes_off(self) -> None:
+        handles = await self._content_handles()
+
+        for tool_name, handle in handles.items():
+            data = await self._page_after(
+                handle, SharingPolicy(addresses=True, content=True), "query_result"
+            )
+            self.assertIn("not_shared", data, tool_name)
+            self.assertNotIn("rows", data, tool_name)
+
+    async def test_a_content_handle_still_pages_with_every_switch_on(self) -> None:
+        handles = await self._content_handles()
+
+        data = await self._page_after(handles["get_interface_properties"], ALL, "query_result")
+
+        self.assertEqual(len(data["rows"]), 10)
+        self.assertIn("Description", data["rows"][0])
 
     async def test_bgp_counts_say_when_they_cover_only_part_of_the_sessions(self) -> None:
         self.reader.answer = BatfishAnswer(rows=self.BGP_ROWS, snapshot="run-2", truncated=True)

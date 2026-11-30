@@ -363,7 +363,10 @@ def test_offer_config_download_refuses_other_kinds_of_handle() -> None:
     ctx = _ctx(FakeReader(BACKUP))
     other = asyncio.run(
         ctx.extras[RESULT_STORE_KEY].put(
-            7, StoredResult(kind="device_command", data_class=DataClass.CONTENT, text="x")
+            7,
+            StoredResult(
+                kind="device_command", data_classes=frozenset({DataClass.CONTENT}), text="x"
+            ),
         )
     )
 

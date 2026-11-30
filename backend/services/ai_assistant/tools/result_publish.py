@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from services.ai_assistant.data_sharing import DataClass
@@ -45,12 +45,19 @@ _NOT_STORED = (
 )
 
 
+def data_classes(data_class: DataClass | Collection[DataClass]) -> frozenset[DataClass]:
+    """One class or several, as the set a ``StoredResult`` keeps."""
+    if isinstance(data_class, DataClass):
+        return frozenset({data_class})
+    return frozenset(data_class)
+
+
 async def publish_table(
     ctx: ToolContext,
     rows: list[dict[str, Any]],
     *,
     kind: str,
-    data_class: DataClass,
+    data_class: DataClass | Collection[DataClass],
     source_truncated: bool = False,
     note: str | None = None,
     extra: Mapping[str, Any] | None = None,
@@ -59,14 +66,16 @@ async def publish_table(
 
     ``source_truncated`` says ``rows`` is itself a prefix of a larger answer (the Batfish preview
     cap); the total is then reported as a lower bound. ``note`` is a sentence for the model that
-    goes into the result (for example how the rows were condensed).
+    goes into the result (for example how the rows were condensed). ``data_class`` is every class
+    the rows were read under (one, or several: a content table that still holds addresses is
+    ``{ADDRESSES, CONTENT}``); the handle is readable only while all of them are allowed (AT4-01).
     """
     envelope = build_envelope(rows, source_truncated=source_truncated)
     if note:
         envelope = envelope.with_note(note)
     if len(rows) > PREVIEW_ROWS:
         envelope = await _attach_handle(
-            ctx, envelope, rows, kind, data_class, source_truncated=source_truncated
+            ctx, envelope, rows, kind, data_classes(data_class), source_truncated=source_truncated
         )
     envelope = await asyncio.to_thread(redact_envelope, envelope, ctx.redactor)
     return envelope_output(envelope, extra=extra)
@@ -77,7 +86,7 @@ async def _attach_handle(
     envelope: ResultEnvelope,
     rows: list[dict[str, Any]],
     kind: str,
-    data_class: DataClass,
+    classes: frozenset[DataClass],
     *,
     source_truncated: bool,
 ) -> ResultEnvelope:
@@ -95,7 +104,7 @@ async def _attach_handle(
                 ctx.user_id,
                 StoredResult(
                     kind=kind,
-                    data_class=data_class,
+                    data_classes=classes,
                     rows=stored_rows,
                     partial=source_truncated or len(keep) < len(rows),
                 ),

@@ -2371,7 +2371,7 @@ outside the JSON, output is shrunk by whole rows to stay valid JSON, `query_resu
 equality is strict.
 
 Second review round (`doc/analysis/REVIEW.md`, 2026-11-01): interface `Description` (free text) is returned
-only with the content opt-in and then the stored table is content-class; BGP counts carry
+only with the content opt-in and then the stored table needs content and addresses (AT4-01); BGP counts carry
 `status_counts_complete` and a note when the coordinator answer was cut at the preview cap (so `only_problems`
 can never read as "healthy" from a prefix); the source lookup is no longer charged to the `batfish-query`
 rate-limit bucket (one tool call spends one slot); network and snapshot names are stripped before the
@@ -2446,7 +2446,7 @@ a hint to use the names from `get_interface_properties`. The filter name cannot 
 
 **Decision for the product owner:** §27 said both would need the content class. I made `analyze_acl` addresses
 class for the verdict and filter name, with the matching line (`Line_Content`, config text) only under the
-content opt-in (same pattern as interface descriptions: then the whole stored table is content-class), and
+content opt-in (same pattern as interface descriptions: then the stored table needs content and addresses), and
 `check_reachability` addresses class because it returns only dispositions and paths. If you want the stricter
 rule, change `data_class` in `_analyze_acl` / `_check_reachability` and the gate in `_run`.
 Tool names `analyze_*` and `check_*` are now allowed read prefixes (`test_ai_hardening`, `test_ai_general_surface`).
@@ -2459,7 +2459,7 @@ effect (the answers were prose, not raw rows).
 
 Compares two stored tables by handle: `tools/result_diff.py` (pure: keyed or multiset diff), `tools/diff_tool.py`
 (handles under the calling user, class of **both** checked on every read, redaction, result published as an
-envelope with a handle of its own, class = the stricter of the two). The typical use is the same query on two
+envelope with a handle of its own, classes = every class of both, see "Stored classes" below). The typical use is the same query on two
 snapshots. Limits worth knowing: top-level `ignore_fields` only; the stored copies are already redacted (a changed
 secret shows as the same token); a table stored as a size-limited prefix is compared as stored, and the handle's
 note ("holds only the first N rows") is not carried into the diff. Not tried live yet.
@@ -2481,6 +2481,16 @@ row diff cannot (a changed ACL or forwarding change expressed as flows), so they
 of `snapshot` / `reference_snapshot` is called "Snapshot" and which "Reference" in the output columns: check the
 mapping against real output before relying on it.
 
+**Stored classes (AT4-01, decision D1-b, 2026-11-30).** A stored result keeps the **set** of data classes it was
+read under (`StoredResult.data_classes`), and every read requires all of them: `query_result`, `fetch_slice`,
+`diff_results` (`load_stored_result`) and the `/ai/results/{handle}/rows` and `/text` downloads. The switches are not
+nested (content does not imply addresses, and the B categories are independent), so one "stricter" class cannot
+cover a table: `get_interface_properties`, `analyze_acl`, `compare_filters` and `get_snapshot_parse_issues` store
+`{addresses, content}` when the config text is included, and `diff_results` stores the union of both tables'
+classes. Turning addresses or inventory off therefore closes such a handle as well as turning content off. Entries
+written in the old single-class format are treated as expired (handles live at most 4 hours). `/compare` keeps
+its rule (§61: the model never sees its values, no data switch).
+
 ### 27.0c `compare_filters` and `differential_reachability` (2026-11-01)
 
 Batfish's own snapshot comparison. `BatfishService._answer` takes an optional `reference_snapshot` and passes it to
@@ -2489,7 +2499,7 @@ preview service validates the pair first: the reference is required, must exist 
 clear error) and must differ from the snapshot (default: the newest). Rule for the model: `snapshot` is the newer
 state, `reference_snapshot` the older.
 
-- `compare_filters` (addresses; line text only with the content opt-in, then the whole table is content-class):
+- `compare_filters` (addresses; line text only with the content opt-in, then the table needs content and addresses):
   columns `Node`, `Filter_Name`, `Line_Index`, `Line_Action`, `Reference_Line_Index`, `Reference_Line_Action`,
   plus `Line_Content` / `Reference_Line_Content`. Filter selection is a name, never a regex.
 - `differential_reachability` (addresses): same constraints as `check_reachability` (node, end node, dst, protocol,
@@ -2625,8 +2635,8 @@ the guard scripts, `ruff`, `pyright`, `tsc` and `eslint` were clean.
 - Tools never touch workflows or devices: they read a Batfish snapshot through `BatfishPreviewService` as the
   calling user (`sources.batfish:query`, rate-limit bucket `batfish-query` shared with the Template Editor).
 - Data classes: inventory for discovery, addresses for the query tools; the matching config line of an ACL
-  (`analyze_acl`, `compare_filters`) and interface descriptions need the content opt-in, and then the whole stored
-  table is content-class. Results above 20 rows go to Redis (4 h, per user, 2 MB) **redacted at rest**; the copy is
+  (`analyze_acl`, `compare_filters`) and interface descriptions need the content opt-in, and then the stored
+  table needs content and addresses. Results above 20 rows go to Redis (4 h, per user, 2 MB) **redacted at rest**; the copy is
   redacted with `Redactor.fork()` and has its own character budget.
 - Values are redacted as data before JSON encoding (`redact_envelope`), text slices go outside the JSON.
 - Content sharing **fails closed**: if the user's credential values cannot be loaded for exact-match redaction
@@ -2921,8 +2931,8 @@ other; one that fails is listed in `unavailable`, all failing raises) → `DbBat
 the first lines (at most 10) and a count. File names are mapped to device names through `fileParseStatus`.
 
 **Data classes.** Addresses (B) to use the tool at all. The offending config line (`Text`) and the issue
-`Details` quote the config, so they need the content opt-in; then the whole table (and its handle) is
-content-class, as for interface descriptions. Without it the model is told what is withheld.
+`Details` quote the config, so they need the content opt-in; then the table (and its handle) needs content and
+addresses, as for interface descriptions. Without it the model is told what is withheld.
 
 **What it does not promise.** A clean answer does not explain an inactive interface: "no dependencies" usually
 means a missing parent interface or port-channel member, which Batfish does not always report as a warning. The

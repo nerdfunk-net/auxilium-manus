@@ -65,6 +65,9 @@ from services.ai_assistant.tools.batfish_shaping import (
 )
 from services.ai_assistant.tools.result_publish import publish_table
 
+# A table that shows config text still names devices and holds addresses (AT4-01): it is stored
+# with both classes, so turning addresses (or inventory) off closes its handle as well as content.
+_ADDRESSES_AND_CONTENT = frozenset({DataClass.ADDRESSES, DataClass.CONTENT})
 # Key of the ``BatfishReader`` in ``ToolContext.extras``; the surface builder puts it there.
 BATFISH_READER_KEY = "batfish"
 MAX_NODES = 10
@@ -755,14 +758,14 @@ async def _get_interfaces(ctx: ToolContext, args: InterfacesInput) -> ToolOutput
         if args.status == "all"
         else f"Only '{args.status}' interfaces: {len(selected)} of {len(answer.rows)}."
     )
-    # Descriptions are free text from the config: only with the content opt-in, and then the whole
-    # table (and its handle) is content-class, so switching the opt-in off closes the handle too.
+    # Descriptions are free text from the config: only with the content opt-in, and then the table
+    # (and its handle) is content-class on top of addresses, so switching either off closes it.
     with_description = ctx.sharing.allows(DataClass.CONTENT)
     return await publish_table(
         ctx,
         shape_interfaces(selected, include_description=with_description),
         kind="interfaces",
-        data_class=DataClass.CONTENT if with_description else DataClass.ADDRESSES,
+        data_class=_ADDRESSES_AND_CONTENT if with_description else DataClass.ADDRESSES,
         source_truncated=answer.truncated,
         note=note,
         extra={
@@ -787,8 +790,8 @@ async def _analyze_acl(ctx: ToolContext, args: AclInput) -> ToolOutput:
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
-    # The matching line is config text: only with the content opt-in, and then the whole table
-    # (and its handle) is content-class, like interface descriptions.
+    # The matching line is config text: only with the content opt-in, and then the table (and its
+    # handle) needs content on top of addresses, like interface descriptions.
     with_line = ctx.sharing.allows(DataClass.CONTENT)
     note = (
         None
@@ -802,7 +805,7 @@ async def _analyze_acl(ctx: ToolContext, args: AclInput) -> ToolOutput:
         ctx,
         shape_filter_results(answer.rows, include_line=with_line),
         kind="acl",
-        data_class=DataClass.CONTENT if with_line else DataClass.ADDRESSES,
+        data_class=_ADDRESSES_AND_CONTENT if with_line else DataClass.ADDRESSES,
         source_truncated=answer.truncated,
         note=note,
         extra=_context(source, args, answer),
@@ -879,8 +882,8 @@ async def _compare_filters(ctx: ToolContext, args: CompareFiltersInput) -> ToolO
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
-    # The filter lines are config text: only with the content opt-in, and then the whole table
-    # (and its handle) is content-class, like analyze_acl.
+    # The filter lines are config text: only with the content opt-in, and then the table (and its
+    # handle) needs content on top of addresses, like analyze_acl.
     with_lines = ctx.sharing.allows(DataClass.CONTENT)
     differences = bool(answer.rows)
     note = _filter_comparison_note(answer.rows, with_lines=with_lines)
@@ -888,7 +891,7 @@ async def _compare_filters(ctx: ToolContext, args: CompareFiltersInput) -> ToolO
         ctx,
         shape_filter_comparison(answer.rows, include_lines=with_lines),
         kind="compare_filters",
-        data_class=DataClass.CONTENT if with_lines else DataClass.ADDRESSES,
+        data_class=_ADDRESSES_AND_CONTENT if with_lines else DataClass.ADDRESSES,
         source_truncated=answer.truncated,
         note=note,
         extra={**_differential_context(source, args, answer), "differences_found": differences},
@@ -1144,7 +1147,7 @@ async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -
     except _READER_ERRORS as exc:
         return _error(exc)
     # Warning lines and issue details quote the config: only with the content opt-in, and then
-    # the whole table (and its handle) is content-class, like interface descriptions.
+    # the table (and its handle) needs content on top of addresses, like interface descriptions.
     with_text = ctx.sharing.allows(DataClass.CONTENT)
     rows, summary = shape_parse_issues(
         file_status=diagnostics.file_status,
@@ -1171,7 +1174,7 @@ async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -
         ctx,
         rows,
         kind="parse_issues",
-        data_class=DataClass.CONTENT if with_text else DataClass.ADDRESSES,
+        data_class=_ADDRESSES_AND_CONTENT if with_text else DataClass.ADDRESSES,
         source_truncated=diagnostics.truncated,
         note=_parse_issues_note(diagnostics, rows, with_text=with_text),
         extra=extra,

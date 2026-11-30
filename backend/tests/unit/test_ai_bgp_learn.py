@@ -209,7 +209,10 @@ def _store_run(store: ResultStore, commands: list[str], **meta: Any) -> str:
         **meta,
     }
     return asyncio.run(
-        store.put(USER, StoredResult("device_command", DataClass.CONTENT, text=text, meta=full))
+        store.put(
+            USER,
+            StoredResult("device_command", frozenset({DataClass.CONTENT}), text=text, meta=full),
+        )
     )
 
 
@@ -268,7 +271,7 @@ def test_tool_follows_a_parsed_handle_back_to_the_raw_output(store) -> None:
             USER,
             StoredResult(
                 "parsed_output",
-                DataClass.CONTENT,
+                frozenset({DataClass.CONTENT}),
                 rows=[{"_command": SUMMARY_CMD, "parsed": SUMMARY}],
                 meta={"parser": "genie", "source_handle": raw},
             ),
@@ -286,7 +289,10 @@ def test_a_parsed_handle_without_a_usable_source_is_refused(store) -> None:
         store.put(
             USER,
             StoredResult(
-                "parsed_output", DataClass.CONTENT, rows=[{"a": 1}], meta={"parser": "genie"}
+                "parsed_output",
+                frozenset({DataClass.CONTENT}),
+                rows=[{"a": 1}],
+                meta={"parser": "genie"},
             ),
         )
     )
@@ -394,7 +400,10 @@ def _tagged_run(store: ResultStore, tag: str, commands: list[str] = COMMANDS, **
         **meta,
     }
     return asyncio.run(
-        store.put(USER, StoredResult("device_command", DataClass.CONTENT, text=text, meta=full))
+        store.put(
+            USER,
+            StoredResult("device_command", frozenset({DataClass.CONTENT}), text=text, meta=full),
+        )
     )
 
 
@@ -451,7 +460,10 @@ def test_compare_follows_parsed_handles_back_to_the_raw_readings(store) -> None:
         store.put(
             USER,
             StoredResult(
-                "parsed_output", DataClass.CONTENT, rows=[{"a": 1}], meta={"source_handle": raw_a}
+                "parsed_output",
+                frozenset({DataClass.CONTENT}),
+                rows=[{"a": 1}],
+                meta={"source_handle": raw_a},
             ),
         )
     )
@@ -541,7 +553,9 @@ def _cut_run(store: ResultStore, tag: str, *, filled: int) -> str:
     return asyncio.run(
         store.put(
             USER,
-            StoredResult("device_command", DataClass.CONTENT, text=text, meta=meta, partial=True),
+            StoredResult(
+                "device_command", frozenset({DataClass.CONTENT}), text=text, meta=meta, partial=True
+            ),
         )
     )
 

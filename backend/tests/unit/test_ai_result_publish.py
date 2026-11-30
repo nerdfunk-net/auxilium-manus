@@ -64,7 +64,7 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
         stored = await store.get(7, data["handle"])
         assert stored is not None
         self.assertEqual(stored.rows, _rows(60))
-        self.assertEqual(stored.data_class, DataClass.ADDRESSES)
+        self.assertEqual(stored.data_classes, {DataClass.ADDRESSES})
         self.assertEqual(stored.kind, "routes")
 
     async def test_source_truncation_is_reported_as_a_lower_bound(self) -> None:

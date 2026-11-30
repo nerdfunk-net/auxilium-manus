@@ -21,7 +21,11 @@ from services.ai_assistant.results.store import (
 
 
 def _result(**overrides) -> StoredResult:
-    base = {"kind": "routes", "data_class": DataClass.INVENTORY, "rows": [{"a": 1}, {"a": 2}]}
+    base = {
+        "kind": "routes",
+        "data_classes": frozenset({DataClass.INVENTORY}),
+        "rows": [{"a": 1}, {"a": 2}],
+    }
     base.update(overrides)
     return StoredResult(**base)
 
@@ -156,7 +160,13 @@ class PartialFlagTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_partial_flag_round_trips(self) -> None:
         store = ResultStore(InMemoryResultBackend())
         handle = await store.put(
-            1, StoredResult(kind="t", data_class=DataClass.ADDRESSES, rows=[{"a": 1}], partial=True)
+            1,
+            StoredResult(
+                kind="t",
+                data_classes=frozenset({DataClass.ADDRESSES}),
+                rows=[{"a": 1}],
+                partial=True,
+            ),
         )
 
         stored = await store.get(1, handle)
@@ -168,7 +178,8 @@ class PartialFlagTests(unittest.IsolatedAsyncioTestCase):
         backend = InMemoryResultBackend()
         store = ResultStore(backend)
         handle = await store.put(
-            1, StoredResult(kind="t", data_class=DataClass.ADDRESSES, rows=[{"a": 1}])
+            1,
+            StoredResult(kind="t", data_classes=frozenset({DataClass.ADDRESSES}), rows=[{"a": 1}]),
         )
         key = next(iter(backend._data))
         expiry, raw = backend._data[key]
@@ -188,13 +199,13 @@ class MetaTests(unittest.IsolatedAsyncioTestCase):
             1,
             StoredResult(
                 kind="device_command",
-                data_class=DataClass.CONTENT,
+                data_classes=frozenset({DataClass.CONTENT}),
                 text="$ show version\nx",
                 meta={"commands": ["show version"], "network_driver": "cisco_ios"},
             ),
         )
         without = await store.put(
-            1, StoredResult(kind="t", data_class=DataClass.CONTENT, text="plain")
+            1, StoredResult(kind="t", data_classes=frozenset({DataClass.CONTENT}), text="plain")
         )
 
         first = await store.get(1, with_meta)
@@ -208,7 +219,10 @@ class MetaTests(unittest.IsolatedAsyncioTestCase):
         backend = InMemoryResultBackend()
         store = ResultStore(backend)
         handle = await store.put(
-            1, StoredResult(kind="t", data_class=DataClass.CONTENT, text="plain", meta={"a": 1})
+            1,
+            StoredResult(
+                kind="t", data_classes=frozenset({DataClass.CONTENT}), text="plain", meta={"a": 1}
+            ),
         )
         key = next(iter(backend._data))
         expiry, raw = backend._data[key]
@@ -218,3 +232,48 @@ class MetaTests(unittest.IsolatedAsyncioTestCase):
 
         assert stored is not None
         self.assertIsNone(stored.meta)
+
+
+class StoredClassesTests(unittest.IsolatedAsyncioTestCase):
+    """AT4-01 / D1-b: a result keeps every class it was read under; reads require all."""
+
+    async def test_several_classes_round_trip(self) -> None:
+        store = ResultStore(InMemoryResultBackend())
+        classes = frozenset({DataClass.ADDRESSES, DataClass.CONTENT})
+
+        handle = await store.put(1, _result(data_classes=classes))
+        stored = await store.get(1, handle)
+
+        assert stored is not None
+        self.assertEqual(stored.data_classes, classes)
+
+    def test_every_class_must_be_allowed(self) -> None:
+        from services.ai_assistant.data_sharing import SharingPolicy
+
+        result = _result(data_classes=frozenset({DataClass.ADDRESSES, DataClass.CONTENT}))
+
+        self.assertTrue(
+            result.allowed_by(SharingPolicy(inventory=True, addresses=True, content=True))
+        )
+        self.assertEqual(
+            result.withheld_class(SharingPolicy(inventory=True, content=True)), DataClass.ADDRESSES
+        )
+        self.assertEqual(
+            result.withheld_class(SharingPolicy(inventory=True, addresses=True)), DataClass.CONTENT
+        )
+
+    def test_a_result_without_a_class_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            _result(data_classes=frozenset())
+
+    async def test_an_entry_in_the_old_single_class_format_reads_as_expired(self) -> None:
+        backend = InMemoryResultBackend()
+        store = ResultStore(backend)
+        handle = await store.put(1, _result())
+        key = f"manus-ai-result:1:{handle}"
+        old = json.loads(backend.get(key) or "{}")
+        old.pop("data_classes")
+        old["data_class"] = DataClass.CONTENT.value
+        backend.set(key, json.dumps(old), 60)
+
+        self.assertIsNone(await store.get(1, handle))

@@ -107,7 +107,7 @@ def test_the_output_is_redacted_before_it_is_returned_or_stored() -> None:
 
     assert "hunter2xx" not in result.output
     assert stored is not None and "hunter2xx" not in (stored.text or "")
-    assert stored.data_class is DataClass.CONTENT
+    assert stored.data_classes == {DataClass.CONTENT}
     assert stored.kind == "device_command"
     assert "hostname LAB" in (stored.text or "")
 
@@ -624,7 +624,7 @@ def test_textfsm_parses_the_redacted_output_and_stores_the_rows() -> None:
     stored = asyncio.run(store.get(USER, result.parsed_handle))
     assert stored is not None and stored.rows is not None
     assert stored.kind == "parsed_output"
-    assert stored.data_class is DataClass.CONTENT
+    assert stored.data_classes == {DataClass.CONTENT}
     assert stored.rows[0]["hostname"] == "router1"
     assert "router1" in result.parsed_text
     assert "hunter2xx" not in result.parsed_text

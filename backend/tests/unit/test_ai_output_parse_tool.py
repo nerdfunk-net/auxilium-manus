@@ -45,7 +45,12 @@ class FakeGenie:
 
 
 def _put(store: ResultStore, **overrides) -> str:
-    base = {"kind": "device_command", "data_class": DataClass.CONTENT, "text": RAW, "meta": META}
+    base = {
+        "kind": "device_command",
+        "data_classes": frozenset({DataClass.CONTENT}),
+        "text": RAW,
+        "meta": META,
+    }
     base.update(overrides)
     return asyncio.run(store.put(USER, StoredResult(**base)))
 
@@ -104,7 +109,7 @@ def test_the_new_handle_is_a_stored_table_of_the_same_user(store) -> None:
     new = json.loads(out.content)["handle"]
     stored = asyncio.run(store.get(USER, new))
     assert stored is not None and stored.kind == "parsed_output"
-    assert stored.data_class is DataClass.CONTENT
+    assert stored.data_classes == {DataClass.CONTENT}
     assert asyncio.run(store.get(USER + 1, new)) is None
 
 
@@ -133,7 +138,12 @@ def test_another_users_handle_looks_expired(store) -> None:
     handle = asyncio.run(
         store.put(
             USER + 1,
-            StoredResult(kind="device_command", data_class=DataClass.CONTENT, text=RAW, meta=META),
+            StoredResult(
+                kind="device_command",
+                data_classes=frozenset({DataClass.CONTENT}),
+                text=RAW,
+                meta=META,
+            ),
         )
     )
 
@@ -159,7 +169,10 @@ def test_only_the_output_of_a_device_command_can_be_parsed(store) -> None:
 
 def test_a_table_handle_cannot_be_parsed(store) -> None:
     table = asyncio.run(
-        store.put(USER, StoredResult(kind="t", data_class=DataClass.CONTENT, rows=[{"a": 1}]))
+        store.put(
+            USER,
+            StoredResult(kind="t", data_classes=frozenset({DataClass.CONTENT}), rows=[{"a": 1}]),
+        )
     )
 
     assert _call(_ctx(store), handle=table, parser="textfsm").is_error

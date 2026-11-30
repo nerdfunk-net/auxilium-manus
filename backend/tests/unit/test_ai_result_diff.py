@@ -109,10 +109,10 @@ class DiffResultsToolTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.store = ResultStore(InMemoryResultBackend())
         self.a = await self.store.put(
-            7, StoredResult(kind="routes", data_class=DataClass.ADDRESSES, rows=A)
+            7, StoredResult(kind="routes", data_classes=frozenset({DataClass.ADDRESSES}), rows=A)
         )
         self.b = await self.store.put(
-            7, StoredResult(kind="routes", data_class=DataClass.ADDRESSES, rows=B)
+            7, StoredResult(kind="routes", data_classes=frozenset({DataClass.ADDRESSES}), rows=B)
         )
         self.box = self._toolbox()
 
@@ -148,10 +148,13 @@ class DiffResultsToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_partial_table_makes_the_diff_say_so(self) -> None:
         full = await self.store.put(
-            7, StoredResult(kind="routes", data_class=DataClass.ADDRESSES, rows=A)
+            7, StoredResult(kind="routes", data_classes=frozenset({DataClass.ADDRESSES}), rows=A)
         )
         cut = await self.store.put(
-            7, StoredResult(kind="routes", data_class=DataClass.ADDRESSES, rows=B, partial=True)
+            7,
+            StoredResult(
+                kind="routes", data_classes=frozenset({DataClass.ADDRESSES}), rows=B, partial=True
+            ),
         )
 
         _, data = await self._call(handle_a=full, handle_b=cut, key=KEY)
@@ -182,7 +185,7 @@ class DiffResultsToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_both_handles_need_their_opt_in(self) -> None:
         content = await self.store.put(
-            7, StoredResult(kind="acl", data_class=DataClass.CONTENT, rows=A)
+            7, StoredResult(kind="acl", data_classes=frozenset({DataClass.CONTENT}), rows=A)
         )
         box = self._toolbox(sharing=SharingPolicy(inventory=True, addresses=True))
 
@@ -193,7 +196,10 @@ class DiffResultsToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_text_handles_cannot_be_diffed(self) -> None:
         text = await self.store.put(
-            7, StoredResult(kind="config", data_class=DataClass.ADDRESSES, text="hostname r1")
+            7,
+            StoredResult(
+                kind="config", data_classes=frozenset({DataClass.ADDRESSES}), text="hostname r1"
+            ),
         )
 
         out, _ = await self._call(handle_a=self.a, handle_b=text)
@@ -207,14 +213,14 @@ class DiffResultsToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(out.is_error)
         self.assertIn("not unique", out.content)
 
-    async def test_a_big_diff_is_previewed_and_stored_with_the_stricter_class(self) -> None:
+    async def test_a_big_diff_is_previewed_and_stored_with_both_tables_classes(self) -> None:
         many = [{"id": i, "v": i} for i in range(60)]
         changed = [{"id": i, "v": i + 1} for i in range(60)]
         a = await self.store.put(
-            7, StoredResult(kind="t", data_class=DataClass.ADDRESSES, rows=many)
+            7, StoredResult(kind="t", data_classes=frozenset({DataClass.ADDRESSES}), rows=many)
         )
         b = await self.store.put(
-            7, StoredResult(kind="t", data_class=DataClass.CONTENT, rows=changed)
+            7, StoredResult(kind="t", data_classes=frozenset({DataClass.CONTENT}), rows=changed)
         )
 
         _, data = await self._call(handle_a=a, handle_b=b, key=["id"])
@@ -223,19 +229,45 @@ class DiffResultsToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["total_rows"], 60)
         stored = await self.store.get(7, data["handle"])
         assert stored is not None
-        self.assertEqual(stored.data_class, DataClass.CONTENT)
+        self.assertEqual(stored.data_classes, {DataClass.ADDRESSES, DataClass.CONTENT})
         self.assertEqual(stored.kind, "diff")
+
+    async def test_a_diff_of_an_address_table_and_a_content_table_needs_both_switches(
+        self,
+    ) -> None:
+        many = [{"id": i, "v": i} for i in range(60)]
+        changed = [{"id": i, "v": i + 1} for i in range(60)]
+        a = await self.store.put(
+            7, StoredResult(kind="t", data_classes=frozenset({DataClass.ADDRESSES}), rows=many)
+        )
+        b = await self.store.put(
+            7, StoredResult(kind="t", data_classes=frozenset({DataClass.CONTENT}), rows=changed)
+        )
+        _, data = await self._call(handle_a=a, handle_b=b, key=["id"])
+
+        content_only = self._toolbox(sharing=SharingPolicy(content=True))
+        out = await content_only.execute(
+            ToolCall(id="2", name="query_result", input={"handle": data["handle"], "offset": 20})
+        )
+
+        self.assertIn("not_shared", json.loads(out.content))
 
     async def test_values_in_the_diff_are_redacted(self) -> None:
         self.ctx.redactor.add_known_secrets(["topsecretvalue1"])
         a = await self.store.put(
             7,
-            StoredResult(kind="t", data_class=DataClass.ADDRESSES, rows=[{"id": 1, "v": "old"}]),
+            StoredResult(
+                kind="t",
+                data_classes=frozenset({DataClass.ADDRESSES}),
+                rows=[{"id": 1, "v": "old"}],
+            ),
         )
         b = await self.store.put(
             7,
             StoredResult(
-                kind="t", data_class=DataClass.ADDRESSES, rows=[{"id": 1, "v": "topsecretvalue1"}]
+                kind="t",
+                data_classes=frozenset({DataClass.ADDRESSES}),
+                rows=[{"id": 1, "v": "topsecretvalue1"}],
             ),
         )
 

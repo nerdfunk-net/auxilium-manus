@@ -377,7 +377,7 @@ class DeviceCommandExecutor:
                 user_id,
                 StoredResult(
                     kind=HANDLE_KIND,
-                    data_class=DataClass.CONTENT,
+                    data_classes=frozenset({DataClass.CONTENT}),
                     text=output,
                     partial=truncated,
                     meta=meta,

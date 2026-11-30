@@ -189,3 +189,31 @@ class ParseIssuesToolTests(unittest.IsolatedAsyncioTestCase):
             out, _ = await self._call(**bad)
             self.assertTrue(out.is_error, bad)
         self.assertEqual(self.reader.calls, [])
+
+    # AT4-01: the warning table names files and nodes even when it is content-class.
+    async def test_the_handle_with_config_text_closes_when_addresses_go_off(self) -> None:
+        from services.ai_assistant.tools.result_tools import build_result_tools
+
+        self.reader.diagnostics = SnapshotDiagnostics(
+            snapshot="run-2",
+            snapshot_created="2026-11-01T10:00:00Z",
+            file_status=[],
+            warnings=[
+                {"Filename": f"r{i}.cfg", "Line": i, "Text": "line", "Comment": "unrecognized"}
+                for i in range(30)
+            ],
+            issues=[],
+        )
+        _, data = await self._call(ALL, network="net1")
+        ctx = ToolContext(
+            user_id=7,
+            redactor=Redactor(),
+            extras={RESULT_STORE_KEY: self.store},
+            sharing=SharingPolicy(inventory=True, content=True),
+        )
+
+        out = await Toolbox(build_result_tools(), ctx).execute(
+            ToolCall(id="2", name="query_result", input={"handle": data["handle"], "offset": 20})
+        )
+
+        self.assertEqual(json.loads(out.content).get("not_shared"), "device_addresses")

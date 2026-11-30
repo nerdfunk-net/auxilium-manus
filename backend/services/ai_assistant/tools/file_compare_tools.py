@@ -224,7 +224,7 @@ async def _store_rows(
                 user_id,
                 StoredResult(
                     kind=COMPARE_KIND,
-                    data_class=DataClass.CONTENT,
+                    data_classes=frozenset({DataClass.CONTENT}),
                     rows=kept_rows,
                     partial=cut,
                     meta={

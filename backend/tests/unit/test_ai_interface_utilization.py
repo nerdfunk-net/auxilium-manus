@@ -296,7 +296,7 @@ def store() -> ResultStore:
 def _put(store: ResultStore, rows: list[dict[str, Any]], **overrides: Any) -> str:
     base: dict[str, Any] = {
         "kind": "parsed_output",
-        "data_class": DataClass.CONTENT,
+        "data_classes": frozenset({DataClass.CONTENT}),
         "rows": rows,
         "meta": {"parser": "textfsm"},
     }
@@ -352,7 +352,7 @@ def test_the_model_sees_at_most_one_preview_however_many_interfaces(store) -> No
     assert payload["total_rows"] == 300
     assert payload["rows"][0]["interface"] == "Ethernet1/299"
     stored = asyncio.run(store.get(USER, payload["handle"]))
-    assert stored is not None and stored.data_class is DataClass.CONTENT
+    assert stored is not None and stored.data_classes == {DataClass.CONTENT}
     assert len(out_text := json.dumps(payload)) < 20_000, out_text[:50]
 
 
@@ -426,7 +426,11 @@ def test_a_raw_output_handle_is_pointed_to_the_parser(store) -> None:
     handle = asyncio.run(
         store.put(
             USER,
-            StoredResult(kind="device_command", data_class=DataClass.CONTENT, text="Eth0/0 is up"),
+            StoredResult(
+                kind="device_command",
+                data_classes=frozenset({DataClass.CONTENT}),
+                text="Eth0/0 is up",
+            ),
         )
     )
 
@@ -447,7 +451,9 @@ def test_another_users_or_an_unknown_handle_is_not_found(store) -> None:
     other = asyncio.run(
         store.put(
             USER + 1,
-            StoredResult(kind="parsed_output", data_class=DataClass.CONTENT, rows=[row("e1")]),
+            StoredResult(
+                kind="parsed_output", data_classes=frozenset({DataClass.CONTENT}), rows=[row("e1")]
+            ),
         )
     )
 
