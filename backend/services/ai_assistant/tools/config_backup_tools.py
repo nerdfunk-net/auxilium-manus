@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import re
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
@@ -47,13 +46,11 @@ from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.results.store import (
     MAX_STORED_BYTES,
     ResultStoreUnavailableError,
-    StoredResult,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.result_publish import publish_text
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.network.interface_names import is_complete_interface_name, same_interface
-
-logger = logging.getLogger(__name__)
 
 # Key of the ``ConfigBackupReader`` in ``ToolContext.extras``; the surface builder puts it there.
 CONFIG_READER_KEY = "config_backup_reader"
@@ -255,25 +252,15 @@ async def _store(
 
     ``meta`` says where the text came from, so the download card can name the file.
     """
-    store = ctx.extras.get(RESULT_STORE_KEY)
-    if store is None:
-        return None
-    try:
-        return await store.put(
-            ctx.user_id,
-            StoredResult(
-                kind=HANDLE_KIND,
-                data_classes=frozenset({DataClass.CONTENT}),
-                text=text,
-                partial=partial,
-                meta=meta,
-            ),
-        )
-    except ResultStoreUnavailableError:
-        logger.warning("Result store unavailable; config backup returned without a handle")
-    except ValueError:
-        logger.info("Config backup too large for one handle; returned without a handle")
-    return None
+    return await publish_text(
+        ctx,
+        text,
+        kind=HANDLE_KIND,
+        data_class=DataClass.CONTENT,
+        what="config backup",
+        meta=meta,
+        partial=partial,
+    )
 
 
 _LARGE_NOTE = (
