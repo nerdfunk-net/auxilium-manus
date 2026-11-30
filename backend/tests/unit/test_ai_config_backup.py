@@ -208,6 +208,95 @@ def test_permission_is_checked_on_every_call(tmp_path: Path) -> None:
         asyncio.run(reader.list_repositories())
 
 
+class _Session:
+    def __enter__(self) -> _Session:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
+def _default_reader(loaded: list[str], **checks) -> cb.DbConfigBackupReader:
+    """A reader whose permission and budgets are the production defaults unless given."""
+    return cb.DbConfigBackupReader(
+        7,
+        Resolver(),
+        load_repositories=lambda: loaded.append("repos") or [REPO],
+        **checks,
+    )
+
+
+def _all_calls(reader: cb.DbConfigBackupReader) -> list:
+    return [
+        lambda: reader.list_repositories(),
+        lambda: reader.read("LAB", "running", None),
+        lambda: reader.search("x", "text", "running", False, None, 5, str),
+    ]
+
+
+def test_the_default_permission_check_needs_git_files_read(monkeypatch) -> None:
+    """AT13-02: the reader's own ``git.files:read`` check, not an injected callback."""
+    asked: list[tuple[int, str, str]] = []
+    allowed = {"git.files": False}
+
+    class FakeRbac:
+        def __init__(self, _db: object) -> None:
+            pass
+
+        def has_permission(self, user: int, resource: str, action: str) -> bool:
+            asked.append((user, resource, action))
+            return allowed.get(resource, False)
+
+    monkeypatch.setattr(cb, "RBACService", FakeRbac)
+    monkeypatch.setattr(cb, "SessionLocal", _Session)
+    loaded: list[str] = []
+    reader = _default_reader(loaded, check_rate=lambda: None, check_search_rate=lambda: None)
+
+    for call in _all_calls(reader):
+        with pytest.raises(cb.ConfigBackupDeniedError):
+            asyncio.run(call())
+    assert asked == [(7, "git.files", "read")] * 3
+    assert loaded == []  # nothing was read before the check
+
+    allowed["git.files"] = True
+    assert [r.name for r in asyncio.run(reader.list_repositories())] == ["backups"]
+
+
+@pytest.mark.parametrize(
+    ("call", "bucket", "attempts", "message"),
+    [
+        (1, cb.RATE_BUCKET, cb.RATE_ATTEMPTS, "Too many config backup reads"),
+        (2, cb.SEARCH_RATE_BUCKET, cb.SEARCH_RATE_ATTEMPTS, "Too many config searches"),
+    ],
+)
+def test_the_default_budgets_have_their_own_bucket_and_refuse_with_a_sentence(
+    monkeypatch, call: int, bucket: str, attempts: int, message: str
+) -> None:
+    """AT13-02: the reader's own limiters, built from the module's bucket constants."""
+    built: list[tuple[str, int, int]] = []
+    checked: list[str] = []
+
+    class Limiter:
+        def check(self, key: str) -> None:
+            checked.append(key)
+            raise cb.RateLimitExceededError(key)
+
+    def build(name: str, max_attempts: int, window: int) -> Limiter:
+        built.append((name, max_attempts, window))
+        return Limiter()
+
+    monkeypatch.setattr(cb.service_factory, "build_user_rate_limiter", build)
+    loaded: list[str] = []
+    reader = _default_reader(loaded, check_permission=lambda: None)
+
+    with pytest.raises(cb.ConfigBackupError, match=message):
+        asyncio.run(_all_calls(reader)[call]())
+
+    assert built == [(bucket, attempts, cb.RATE_WINDOW_SECONDS)]
+    assert checked == [f"{bucket}:7"]
+    assert loaded == []  # refused before any repository is read
+
+
 def test_checkout_failure_hides_the_cause(tmp_path: Path) -> None:
     @asynccontextmanager
     async def boom(_repo):
