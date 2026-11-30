@@ -165,6 +165,66 @@ def test_chat_streams_sse_events(client: TestClient, monkeypatch: pytest.MonkeyP
     assert SECRET not in response.text
 
 
+# AT3-02 / D3: the client re-sends the history each turn. It reaches the provider redacted with
+# the request's Redactor, like a saved conversation, so a secret pasted earlier, or quoted in an
+# earlier answer while content was shared, is not sent again as is.
+def test_chat_history_is_redacted_before_it_reaches_the_provider(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _configure(client)
+    seen: dict[str, object] = {}
+
+    async def fake_stream(config, messages, **kwargs):
+        seen["messages"] = [(m.role, m.content) for m in messages]
+        yield ChatEvent("done", {})
+
+    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    history = [
+        {"role": "user", "content": "my line is: enable secret 9 PastedSecret99x"},
+        {"role": "assistant", "content": "The config has radius-server key QuotedKey77y in it."},
+        {"role": "user", "content": "thanks"},
+    ]
+
+    response = client.post("/api/ai/chat", json={"messages": history})
+
+    assert response.status_code == 200
+    sent = str(seen["messages"])
+    assert "PastedSecret99x" not in sent and "QuotedKey77y" not in sent
+    assert [role for role, _ in seen["messages"]] == ["user", "assistant", "user"]
+    assert seen["messages"][2] == ("user", "thanks")
+
+
+def test_chat_history_shares_the_token_table_of_the_session(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _configure(client)
+    seen: dict[str, object] = {}
+
+    async def fake_stream(config, messages, **kwargs):
+        seen["messages"] = [m.content for m in messages]
+        seen["system"] = kwargs["system"]
+        yield ChatEvent("done", {})
+
+    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    body = {
+        "messages": [{"role": "user", "content": "why enable secret 5 abc123hash here?"}],
+        "context": {
+            "surface": "template_editor",
+            "name": "Base",
+            "content": "enable secret 5 firsthash1\nenable secret 5 abc123hash\nhostname x",
+            "variables": [],
+        },
+    }
+
+    response = client.post("/api/ai/chat", json=body)
+
+    assert response.status_code == 200
+    assert "abc123hash" not in str(seen["messages"])
+    # The same value is the same token in the editor state and in the history.
+    assert "enable secret 5 __SECRET_2__" in str(seen["system"])
+    assert seen["messages"][0] == "why enable secret 5 __SECRET_2__ here?"
+
+
 def test_chat_validates_the_request_body(client: TestClient) -> None:
     _configure(client)
 

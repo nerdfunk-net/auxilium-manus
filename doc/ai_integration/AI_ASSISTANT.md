@@ -384,6 +384,14 @@ contain a pasted secret.
 2. **Visible and session-scoped.** The assistant panel shows which classes are currently
    enabled for the active provider (and which provider, so a user can tell a local Ollama from
    a remote API). The user can turn a class off at any time; it takes effect on the next turn.
+   The server is stateless and the browser re-sends the history each turn, so two more rules hold
+   (AT3-02, decision D3): the server redacts the re-sent history with the request's `Redactor`
+   (`chat_service.redact_history`, one token table with the prompt and the tool results), as it does
+   when a conversation is saved; and a settings save that turns a `share_*` switch off, or changes
+   the provider or its base URL, clears the open conversations in the browser with a toast that says
+   why (`use-ai-settings-mutations.ts`; saved conversations are kept). Remaining limit: redaction
+   removes secrets, not class B/C facts an earlier answer quoted; clearing the session is what
+   keeps those from being re-sent.
 3. **Enforced server-side in the tool layer, not in the UI.** Every tool that can return class
    B or C data checks the calling user's setting and, if not opted in, returns a structured
    `not_shared` result (telling the model the user has not enabled it, so it can ask the user

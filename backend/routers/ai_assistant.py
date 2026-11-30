@@ -56,7 +56,12 @@ from services.ai_assistant.agent_loop import DEFAULT_BUDGET
 from services.ai_assistant.audit import AuditContext, log_config_download, log_file_compare_view
 from services.ai_assistant.batfish_reader import DbBatfishReader
 from services.ai_assistant.catalyst_center_reader import DbCatalystCenterReader
-from services.ai_assistant.chat_service import ChatEvent, check_connection, stream_chat
+from services.ai_assistant.chat_service import (
+    ChatEvent,
+    check_connection,
+    redact_history,
+    stream_chat,
+)
 from services.ai_assistant.client_data_reader import DbClientDataReader
 from services.ai_assistant.command_policy import CommandNotAllowedError
 from services.ai_assistant.config_backup import DbConfigBackupReader
@@ -94,7 +99,7 @@ from services.ai_assistant.parse_service import PARSED_KIND
 from services.ai_assistant.prompts import BASE_SYSTEM_PROMPT
 from services.ai_assistant.providers.base import ChatMessage
 from services.ai_assistant.proxy_settings_service import AiProxySettingsService
-from services.ai_assistant.redaction import RedactionBudgetExceeded
+from services.ai_assistant.redaction import RedactionBudgetExceeded, Redactor
 from services.ai_assistant.released_run_builder import ReleasedRunError
 from services.ai_assistant.released_workflow_reader import (
     DbReleasedWorkflowReader,
@@ -539,6 +544,15 @@ def chat(
         # (the editors have none and keep it).
         if config.max_turn_tokens is not None and budget.max_total_tokens is not None:
             budget = replace(budget, max_total_tokens=config.max_turn_tokens)
+    try:
+        # The re-sent history is redacted like a saved conversation, with the session's own
+        # redactor (one token table) or a fresh one for plain chat (AT3-02, D3).
+        messages = redact_history(messages, toolbox.redactor if toolbox is not None else Redactor())
+    except RedactionBudgetExceeded as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail={"code": "ai_context_too_large", "message": str(exc)},
+        ) from exc
 
     audit = AuditContext(
         user_id=current_user.id,

@@ -111,6 +111,11 @@ class Toolbox:
     def audit_refs(self) -> set[str]:
         return self._context.audit_refs
 
+    @property
+    def redactor(self) -> Redactor:
+        """The request's redactor (one token table for prompt, history and tool results)."""
+        return self._context.redactor
+
     def specs(self) -> list[ToolSpec]:
         return [tool.spec for tool in self._tools.values()]
 

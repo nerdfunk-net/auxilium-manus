@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
+from dataclasses import replace
 from typing import Any
 
 from services.ai_assistant.agent_loop import DEFAULT_BUDGET, RunBudget, run_agent
@@ -25,6 +26,7 @@ from services.ai_assistant.providers.base import (
     ProviderRequestError,
 )
 from services.ai_assistant.providers.registry import build_provider
+from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.settings_service import AiRuntimeConfig
 from services.ai_assistant.tools.base import Toolbox
 
@@ -35,7 +37,19 @@ TEST_MAX_OUTPUT_TOKENS = 64
 ProviderFactory = Callable[..., LlmProvider]
 
 
-__all__ = ["ChatEvent", "check_connection", "stream_chat"]
+__all__ = ["ChatEvent", "check_connection", "redact_history", "stream_chat"]
+
+
+def redact_history(messages: list[ChatMessage], redactor: Redactor) -> list[ChatMessage]:
+    """The client's re-sent history, redacted with the request's redactor (AT3-02).
+
+    The server is stateless, so every turn re-sends earlier questions and answers. They are
+    redacted like a saved conversation: a secret pasted into a question, or quoted in an answer
+    while content was shared, is not sent to the provider again as is. Using the request's own
+    redactor keeps one token table: a value is the same ``__SECRET_n__`` in the prompt, the
+    history and the tool results. Raises ``RedactionBudgetExceeded`` like the session builders.
+    """
+    return [replace(m, content=redactor.redact(m.content)) for m in messages]
 
 
 async def stream_chat(

@@ -10,7 +10,9 @@ import { PROVIDER_LABELS } from "../constants/providers";
 /**
  * Shows which provider receives the conversation and which device/run-derived data classes the
  * user has allowed (doc/ai_integration/AI_ASSISTANT.md §4.2). Changing them takes effect on the
- * next turn because the server reads the saved settings on every request.
+ * next turn because the server reads the saved settings on every request; turning a switch off
+ * or changing the provider also clears the open conversations (use-ai-settings-mutations.ts), so
+ * earlier answers are not re-sent.
  */
 export function DataSharingNotice() {
   const { data: settings } = useAiSettingsQuery();
