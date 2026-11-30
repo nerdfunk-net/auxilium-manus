@@ -188,9 +188,9 @@ def test_each_category_needs_its_own_switch() -> None:
 
     assert set(base["devices"][0]) == {"id", "name"}
     assert base["withheld_fields"] == {
-        "primary_ip4": "device_addresses",
-        "serial": "device_addresses",
-        "custom_fields": "custom_fields",
+        "primary_ip4": {"not_shared": "device_addresses"},
+        "serial": {"not_shared": "device_addresses"},
+        "custom_fields": {"not_shared": "custom_fields"},
     }
     assert set(addr["devices"][0]) == {"id", "name", "primary_ip4", "serial"}
     assert set(custom["devices"][0]) == {"id", "name", "custom_fields"}
@@ -330,5 +330,32 @@ def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
         reader=LongName(),
         sharing=SharingPolicy(inventory=True),
     )
-    rows = json.loads(_call(session, "search_devices", search="n").content)
+    rows = json.loads(_call(session, "search_devices", search="n").content)["devices"]
     assert rows[0]["name"] == "n" * 500 + "…"
+
+
+# -- search_devices reports what it withholds (AT5-05 item 2) --------------------------------
+
+
+def test_search_devices_reports_a_withheld_address() -> None:
+    out = _call(_session(inventory=True), "search_devices", search="sw-00", limit=2)
+
+    data = json.loads(out.content)
+    assert all("primary_ip4" not in row for row in data["devices"])
+    assert data["withheld_fields"] == {"primary_ip4": {"not_shared": "device_addresses"}}
+    assert out.withheld == ("device_addresses",)
+
+
+def test_resolve_inventory_withheld_fields_reach_the_choke_point() -> None:
+    out = _call(
+        _session(inventory=True),
+        "resolve_inventory",
+        inventory_id=1,
+        limit=1,
+        fields=["name", "serial"],
+    )
+
+    assert json.loads(out.content)["withheld_fields"] == {
+        "serial": {"not_shared": "device_addresses"}
+    }
+    assert out.withheld == ("device_addresses",)

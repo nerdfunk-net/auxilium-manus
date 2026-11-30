@@ -18,9 +18,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.ai_assistant.data_sharing import (
     DataClass,
     SharingPolicy,
+    Withheld,
     filter_nautobot_attributes,
     gated,
     not_shared_marker,
+    withheld_marker,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
@@ -156,11 +158,11 @@ _FIELD_CLASS: dict[str, DataClass] = {
 }
 
 
-def _allowed_fields(policy: SharingPolicy, fields: list[str]) -> tuple[list[str], dict[str, str]]:
-    """Requested fields the user's opt-ins allow, plus the ones withheld and which setting
-    releases them."""
+def _allowed_fields(policy: SharingPolicy, fields: list[str]) -> tuple[list[str], Withheld]:
+    """Requested fields the user's opt-ins allow, plus the ones withheld with the marker of the
+    class that releases them."""
     allowed = ["id"]
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     for name in fields:
         if name not in DEVICE_FIELDS or name == "id":
             continue
@@ -168,7 +170,7 @@ def _allowed_fields(policy: SharingPolicy, fields: list[str]) -> tuple[list[str]
         if needed is None or policy.allows(needed):
             allowed.append(name)
         else:
-            withheld[name] = not_shared_marker(needed)["not_shared"]
+            withheld[name] = withheld_marker(needed)
     return allowed, withheld
 
 
@@ -248,11 +250,13 @@ async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
         return _NO_ACCESS
     if not devices:
         return ToolOutput("No devices match.")
-    fields, _withheld = _allowed_fields(
+    fields, withheld = _allowed_fields(
         ctx.sharing, ["name", "role", "platform", "location", "primary_ip4"]
     )
-    rows = [_project(d, fields) for d in devices]
-    return json_output(ctx, rows)
+    result: dict[str, Any] = {"devices": [_project(d, fields) for d in devices]}
+    if withheld:
+        result["withheld_fields"] = withheld  # field -> marker of the setting not enabled
+    return json_output(ctx, result)
 
 
 async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> ToolOutput:
@@ -292,7 +296,8 @@ INVENTORY_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "search_devices",
-        "Find devices by part of their name across Nautobot (not limited to one inventory).",
+        "Find devices by part of their name across Nautobot (not limited to one inventory). "
+        "The primary IP needs the addresses switch; withheld_fields says when it was left out.",
         SearchInput,
         _search_devices,
     ),
