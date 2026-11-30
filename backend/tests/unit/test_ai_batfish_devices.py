@@ -10,7 +10,7 @@ import json
 import unittest
 from typing import Any
 
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import SHARE_ALL, SHARE_BASIC, InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
@@ -29,9 +29,6 @@ from services.ai_assistant.tools.batfish_tools import (
 )
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY, build_result_tools
 from tests.unit.test_ai_batfish_tools import FakeReader
-
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
 
 NODES: list[dict[str, Any]] = [
     {"Node": "lab", "Configuration_Format": "CISCO_IOS", "Domain_Name": "local.zz"},
@@ -170,7 +167,9 @@ class DeviceToolTests(unittest.IsolatedAsyncioTestCase):
         self.reader = DevicesFake()
         self.store = ResultStore(InMemoryResultBackend())
 
-    async def _call(self, name: str, sharing: SharingPolicy = ALL, **args: Any) -> tuple[Any, Any]:
+    async def _call(
+        self, name: str, sharing: SharingPolicy = SHARE_ALL, **args: Any
+    ) -> tuple[Any, Any]:
         ctx = ToolContext(
             user_id=1,
             redactor=Redactor(),
@@ -194,7 +193,7 @@ class DeviceToolTests(unittest.IsolatedAsyncioTestCase):
         assert self.reader.calls[-1] == ("snapshot_devices", "lab", "net1", None, (), True)
 
     async def test_the_ip_question_is_not_asked_without_the_addresses_opt_in(self) -> None:
-        _, data = await self._call("list_snapshot_devices", INVENTORY_ONLY, network="net1")
+        _, data = await self._call("list_snapshot_devices", SHARE_BASIC, network="net1")
 
         assert self.reader.calls[-1][-1] is False
         assert "IPs" not in json.dumps(data["rows"])
@@ -350,7 +349,7 @@ class DeviceToolTests(unittest.IsolatedAsyncioTestCase):
         assert params == {"nodes": "lab", "ips": "10.0.0.0/24", "duplicates_only": False}
 
     async def test_ip_owners_needs_the_addresses_opt_in(self) -> None:
-        _, data = await self._call("get_ip_owners", INVENTORY_ONLY, network="net1")
+        _, data = await self._call("get_ip_owners", SHARE_BASIC, network="net1")
 
         assert "not_shared" in json.dumps(data)
 
