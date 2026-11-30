@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from _ai_helpers import SHARE_ALL, SHARE_BASIC, output_json
 
 from services.aci.common.exceptions import AciAPIError
 from services.ai_assistant.client_data_reader import ClientDataAccessError
@@ -30,14 +31,11 @@ from tests.unit.test_ai_aci_lookup_tools import (
 from tests.unit.test_ai_client_data_tools import ROWS
 from tests.unit.test_ai_client_data_tools import FakeReader as ClientReader
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
-
 
 def _call(
     client: ClientReader,
     aci: AciReader,
-    sharing: SharingPolicy = ALL,
+    sharing: SharingPolicy = SHARE_ALL,
     **args: Any,
 ) -> ToolOutput:
     ctx = ToolContext(
@@ -50,11 +48,6 @@ def _call(
     return asyncio.run(box.execute(ToolCall(id="1", name="find_host", input=args)))
 
 
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
-
-
 def test_the_tool_is_one_read_named_find_host() -> None:
     assert [t.name for t in build_host_lookup_tools()] == ["find_host"]
 
@@ -62,7 +55,7 @@ def test_the_tool_is_one_read_named_find_host() -> None:
 def test_a_mac_is_looked_up_in_both_sources_with_separate_sections() -> None:
     client, aci = ClientReader(), AciReader(_source())
 
-    data = _json(_call(client, aci, address="aabb.ccdd.0001"))
+    data = output_json(_call(client, aci, address="aabb.ccdd.0001"))
 
     assert data["client_data"]["status"] == "found"
     assert data["client_data"]["result"]["likely_location"]["device"] == "swB"
@@ -77,7 +70,7 @@ def test_a_mac_is_looked_up_in_both_sources_with_separate_sections() -> None:
 def test_an_ipv4_address_is_looked_up_in_both_sources() -> None:
     client, aci = ClientReader(), AciReader(_source())
 
-    data = _json(_call(client, aci, address="10.193.101.4"))
+    data = output_json(_call(client, aci, address="10.193.101.4"))
 
     assert client.calls[0][1]["ip_address"] == "10.193.101.4"
     assert data["aci"]["status"] == "found"
@@ -88,7 +81,7 @@ def test_ipv6_and_hostnames_are_client_data_only(address: str) -> None:
     aci_endpoints = FakeEndpoints()
     client, aci = ClientReader(), AciReader(_source(endpoints=aci_endpoints))
 
-    data = _json(_call(client, aci, address=address))
+    data = output_json(_call(client, aci, address=address))
 
     assert data["aci"]["status"] == "not_applicable"
     assert "IPv4 or a MAC" in data["aci"]["message"]
@@ -100,7 +93,7 @@ def test_not_seen_in_either_source_is_two_answers_with_the_caveats() -> None:
     client = ClientReader(rows=[])
     aci = AciReader(_source(endpoints=FakeEndpoints(())))
 
-    data = _json(_call(client, aci, address="aabb.ccdd.0001"))
+    data = output_json(_call(client, aci, address="aabb.ccdd.0001"))
 
     assert data["client_data"]["status"] == "not_seen"
     assert data["aci"]["status"] == "not_learned"
@@ -112,7 +105,7 @@ def test_one_source_failing_does_not_hide_the_other() -> None:
     client = ClientReader(error=ClientDataAccessError())
     aci = AciReader(_source())
 
-    data = _json(_call(client, aci, address="aabb.ccdd.0001"))
+    data = output_json(_call(client, aci, address="aabb.ccdd.0001"))
 
     assert data["client_data"]["status"] == "error"
     assert "client_data:read" in data["client_data"]["message"]
@@ -123,7 +116,7 @@ def test_an_aci_failure_is_a_fixed_sentence_next_to_the_client_data() -> None:
     client = ClientReader()
     aci = AciReader(_source(endpoints=FakeEndpoints(error=AciAPIError("boom 10.9.9.9"))))
 
-    data = _json(_call(client, aci, address="aabb.ccdd.0001"))
+    data = output_json(_call(client, aci, address="aabb.ccdd.0001"))
 
     assert data["aci"]["status"] == "error"
     assert data["client_data"]["status"] == "found"
@@ -139,7 +132,7 @@ def test_both_sources_failing_is_an_error_result() -> None:
     assert json.loads(out.content)["client_data"]["status"] == "error"
 
 
-@pytest.mark.parametrize("sharing", [SharingPolicy(), INVENTORY_ONLY])
+@pytest.mark.parametrize("sharing", [SharingPolicy(), SHARE_BASIC])
 def test_the_data_switches_gate_the_whole_call_before_any_read(sharing: SharingPolicy) -> None:
     client, aci = ClientReader(), AciReader(_source())
 
@@ -168,7 +161,7 @@ def test_the_answer_is_cut_to_a_few_rows_per_source_and_says_so() -> None:
     endpoints = tuple(EP.model_copy(update={"mac": f"45:CD:BB:C0:00:{n:02X}"}) for n in range(12))
     aci = AciReader(_source(endpoints=FakeEndpoints(endpoints)))
 
-    data = _json(_call(client, aci, address="10.193.101.4"))
+    data = output_json(_call(client, aci, address="10.193.101.4"))
 
     assert len(data["client_data"]["result"]["rows"]) == 5
     assert data["client_data"]["result"]["total_rows"] == 30
@@ -192,7 +185,7 @@ def test_both_sources_run_even_when_the_first_is_slow() -> None:
             order.append("aci")
             return await super().find(address)
 
-    _json(
+    output_json(
         _call(
             SlowClient(),
             AciReader(_source(endpoints=RecordingEndpoints())),
@@ -207,7 +200,7 @@ def test_the_aci_budget_is_spent_once_per_call() -> None:
     with patch(
         "services.ai_assistant.tools.aci_tools._within_budget", return_value=False
     ) as budget:
-        data = _json(_call(ClientReader(), AciReader(_source()), address="aabb.ccdd.0001"))
+        data = output_json(_call(ClientReader(), AciReader(_source()), address="aabb.ccdd.0001"))
 
     budget.assert_awaited_once()
     assert data["aci"]["status"] == "error"
@@ -258,6 +251,6 @@ def test_the_source_argument_limits_the_fabric_search_to_that_source() -> None:
     first, second = FakeEndpoints(), FakeEndpoints()
     aci = AciReader(_source("a", endpoints=first), _source("b", endpoints=second))
 
-    _json(_call(ClientReader(), aci, address="aabb.ccdd.0001", source="b"))
+    output_json(_call(ClientReader(), aci, address="aabb.ccdd.0001", source="b"))
 
     assert first.calls == [] and second.calls == ["aabb.ccdd.0001"]
