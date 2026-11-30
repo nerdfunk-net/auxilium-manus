@@ -25,6 +25,7 @@ from services.ai_assistant.data_sharing import (
     not_shared_marker,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import cap_strings, no_access
 from services.ai_assistant.workflow_expand import build_compact_view
 
 # ``ToolContext.extras`` slot holding the RunViewerState; shared by the run-viewer and Ask the Net.
@@ -154,28 +155,18 @@ _NO_RUN_FIND = ToolOutput(
     "No run is open. Pass a run_id (find one with list_runs) or ask the user which run to look at.",
     is_error=True,
 )
-_NO_ACCESS = ToolOutput("That run does not exist or you cannot access it.", is_error=True)
+_NO_ACCESS = no_access("That run does not exist or you cannot access it.")
 
 
 def _no_run(ctx: ToolContext) -> ToolOutput:
     return _NO_RUN_FIND if _state(ctx).can_list_runs else _NO_RUN
 
 
-def _cap_strings(value: Any) -> Any:
-    """Bound every string leaf so one huge error or parsed value cannot flood the context."""
-    if isinstance(value, str):
-        if len(value) > MAX_FIELD_CHARS:
-            return value[:MAX_FIELD_CHARS] + f" {TRUNCATION_NOTE}"
-        return value
-    if isinstance(value, dict):
-        return {k: _cap_strings(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_cap_strings(v) for v in value]
-    return value
-
-
 def _json(value: Any) -> str:
-    return json.dumps(_cap_strings(value), default=str, indent=1)
+    """Every string leaf bounded (longer than the other families: run errors and parsed values),
+    so one huge value cannot flood the context."""
+    capped = cap_strings(value, limit=MAX_FIELD_CHARS, marker=f" {TRUNCATION_NOTE}")
+    return json.dumps(capped, default=str, indent=1)
 
 
 def _device_names(run: dict[str, Any]) -> set[str]:
