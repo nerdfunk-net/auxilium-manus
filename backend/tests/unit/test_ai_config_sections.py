@@ -6,7 +6,7 @@ import asyncio
 import json
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import InMemoryResultBackend, call_handler
 from pydantic import ValidationError
 
 from services.ai_assistant import config_backup as cb
@@ -259,8 +259,9 @@ def _ctx(text: str, *, content: bool = True) -> ToolContext:
 
 
 def _call(ctx: ToolContext, **kwargs):
-    tool = next(t for t in tools.build_config_backup_tools() if t.name == "get_config_section")
-    return asyncio.run(tool.handler(ctx, tool.input_model(device="LAB", **kwargs)))
+    return call_handler(
+        tools.build_config_backup_tools(), "get_config_section", ctx, device="LAB", **kwargs
+    )
 
 
 BIG = CONFIG + "".join(f"interface Loopback{n}\n description x{n}\n!\n" for n in range(2000))
