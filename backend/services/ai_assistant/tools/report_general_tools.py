@@ -27,12 +27,12 @@ from models.report_definitions import (
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from services.ai_assistant.report_run_token import issue_report_token
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import json_output
 from services.ai_assistant.tools.report_gating import blocked_by_sharing
 from services.ai_assistant.tools.report_tools import (
     MAX_ROWS_SHOWN,
     ReportAccessError,
     ReportNotFoundError,
-    _cap,
     _dataset_view,
     _json,
     _rows_as_dicts,
@@ -170,9 +170,7 @@ async def _run_query(ctx: ToolContext, args: RunReportQueryInput) -> ToolOutput:
                 f"Showing {len(shown)} of {len(result.rows)} rows. Summarize (group_by + "
                 "metrics) for exact totals instead of counting rows."
             )
-    return ToolOutput(
-        _json(_cap(ctx.redactor.redact_data(payload))), truncated=cut or result.truncated
-    )
+    return json_output(ctx, payload, truncated=cut or result.truncated)
 
 
 async def _list_templates(ctx: ToolContext, args: NoInput) -> ToolOutput:

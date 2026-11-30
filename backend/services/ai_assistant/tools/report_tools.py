@@ -18,12 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from models.report_definitions import MAX_SECTION_TEXT, MAX_SECTIONS, Presentation
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import json_output, no_access
 from services.ai_assistant.tools.report_gating import blocked_by_sharing
 from services.reports.errors import ReportQueryError
 
 MAX_ROWS_SHOWN = 100
 MAX_SECTION_ROWS_SHOWN = 50
-MAX_FIELD_CHARS = 500
 
 
 class ReportAccessError(Exception):
@@ -121,24 +121,13 @@ class ProposeSectionTextInput(BaseModel):
 
 # -- helpers ----------------------------------------------------------------------------------
 
-_NO_ACCESS = ToolOutput(
-    "You cannot read reports here (missing permission or the source is unavailable).",
-    is_error=True,
+_NO_ACCESS = no_access(
+    "You cannot read reports here (missing permission or the source is unavailable)."
 )
 
 
 def _json(value: Any) -> str:
     return json.dumps(value, default=str, indent=1)
-
-
-def _cap(value: Any) -> Any:
-    if isinstance(value, str):
-        return value[:MAX_FIELD_CHARS] + "…" if len(value) > MAX_FIELD_CHARS else value
-    if isinstance(value, dict):
-        return {k: _cap(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_cap(v) for v in value]
-    return value
 
 
 def _dataset_view(dataset: DatasetInfo) -> dict[str, Any]:
@@ -216,7 +205,7 @@ async def _run_query(ctx: ToolContext, args: RunQueryInput) -> ToolOutput:
                 "metrics) for exact totals instead of counting rows."
             )
     truncated = result.truncated or len(shown) < len(result.rows)
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(payload))), truncated=truncated)
+    return json_output(ctx, payload, truncated=truncated)
 
 
 async def _list_reports(ctx: ToolContext, args: NoInput) -> ToolOutput:
@@ -292,7 +281,7 @@ async def _get_report_results(ctx: ToolContext, args: ResultsInput) -> ToolOutpu
                 }
             )
     payload = {"snapshot": {k: snapshot.get(k) for k in ("id", "name")}, "sections": sections}
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(payload))))
+    return json_output(ctx, payload)
 
 
 async def _propose_query(ctx: ToolContext, args: ProposeQueryInput) -> ToolOutput:
