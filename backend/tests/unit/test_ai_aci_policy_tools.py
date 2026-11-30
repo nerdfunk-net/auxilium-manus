@@ -368,6 +368,27 @@ def test_deployed_on_lists_carrying_leaves_and_counts_failures() -> None:
     assert "hunter2hunter2" not in json.dumps(out)
 
 
+def test_a_leaf_without_a_pod_id_is_not_read_as_pod_one_and_is_counted() -> None:
+    podless = _Leaf(102)
+    podless.pod_id = None
+    source, details, _ = _deploy_source([_Leaf(101), podless])
+
+    out = output_json(
+        call_tool(
+            _box(Reader(source)),
+            "get_aci_epg",
+            tenant="T",
+            app_profile="AP",
+            epg="web",
+            include_deployed_on=True,
+        )
+    )
+
+    deployed = out["epgs"][0]["deployed_on"]
+    assert details.calls == [101]  # AT8-07: no guessed pod
+    assert deployed["leaves_checked"] == 1 and deployed["leaves_without_pod"] == 1
+
+
 def test_deployed_on_is_bounded() -> None:
     leaves = [_Leaf(100 + i) for i in range(aci_policy_tools.MAX_DEPLOYED_LEAVES + 7)]
     source, details, _ = _deploy_source(leaves)

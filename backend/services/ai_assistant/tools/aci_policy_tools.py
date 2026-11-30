@@ -238,6 +238,10 @@ async def _deployed_on(source: AciSource, epg_dn: str) -> dict[str, Any]:
     except ACI.source_errors as exc:
         return {"error": ACI.failure_sentence(exc)}
     leaves = sorted((d for d in devices if d.role == "leaf"), key=lambda d: d.node_id)
+    # A leaf whose pod id the APIC did not report is not read as pod 1: it is counted (AT8-07),
+    # as get_aci_device_details refuses to guess a pod too.
+    podless = sum(1 for leaf in leaves if leaf.pod_id is None)
+    leaves = [leaf for leaf in leaves if leaf.pod_id is not None]
     checked, skipped = leaves[:MAX_DEPLOYED_LEAVES], max(0, len(leaves) - MAX_DEPLOYED_LEAVES)
     gate = asyncio.Semaphore(MAX_PARALLEL_LEAVES)
     carried: list[dict[str, Any]] = []
@@ -247,7 +251,7 @@ async def _deployed_on(source: AciSource, epg_dn: str) -> dict[str, Any]:
         nonlocal failed
         async with gate:
             try:
-                epgs = await source.details.get_epgs(leaf.pod_id or 1, leaf.node_id)
+                epgs = await source.details.get_epgs(leaf.pod_id, leaf.node_id)
             except ACI.source_errors:
                 failed += 1
                 return
@@ -269,6 +273,8 @@ async def _deployed_on(source: AciSource, epg_dn: str) -> dict[str, Any]:
         out["leaves_failed"] = failed
     if skipped:
         out["leaves_not_checked"] = skipped
+    if podless:
+        out["leaves_without_pod"] = podless
     return out
 
 
