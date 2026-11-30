@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from typing import Any
 
 import pytest
+from _ai_helpers import SHARE_ALL, SHARE_BASIC, SHARE_NOTHING, call_tool, output_json, toolbox
 
 from models import aci_policy
 from models.aci_policy import (
@@ -20,17 +20,12 @@ from services.aci.common.exceptions import AciAuthError
 from services.aci.policy_service import AciPolicySnapshot
 from services.ai_assistant.aci_reader import AciAccessError, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools import aci_fields, aci_policy_tools, aci_tools
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
-from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
+from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 from tests.unit.test_aci_policy_search import APP, DB, SNAP, WEB
-
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
-NOTHING = SharingPolicy()
 
 L3OUT = AciPolicyL3Out(
     tenant="T",
@@ -97,43 +92,31 @@ def _clean_cache():
     yield
 
 
-def _box(reader: Reader, sharing: SharingPolicy = ALL) -> Toolbox:
-    ctx = ToolContext(
-        user_id=1, redactor=Redactor(), extras={ACI_READER_KEY: reader}, sharing=sharing
-    )
-    return Toolbox(build_aci_tools(), ctx)
-
-
-def _call(box: Toolbox, tool: str, /, **tool_input: Any) -> ToolOutput:
-    return asyncio.run(box.execute(ToolCall(id="1", name=tool, input=tool_input)))
-
-
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
+def _box(reader: Reader, sharing: SharingPolicy = SHARE_ALL) -> Toolbox:
+    return toolbox(build_aci_tools(), {ACI_READER_KEY: reader}, sharing=sharing)
 
 
 # -- epgs --------------------------------------------------------------------------------------
 
 
 def test_search_epgs_rows_counts_and_age() -> None:
-    out = _json(_call(_box(Reader(_source())), "search_aci_epgs", provides="sql"))
+    out = output_json(call_tool(_box(Reader(_source())), "search_aci_epgs", provides="sql"))
     assert out["total"] == 1 and out["epgs"][0]["epg"] == "db"
     assert out["epgs"][0]["provided_contracts"] == 1 and out["as_of_seconds_ago"] == {"fab": 0}
 
 
 def test_search_epgs_pages() -> None:
-    out = _json(_call(_box(Reader(_source())), "search_aci_epgs", limit=2, offset=1))
+    out = output_json(call_tool(_box(Reader(_source())), "search_aci_epgs", limit=2, offset=1))
     assert out["total"] == 4 and len(out["epgs"]) == 2 and out["has_more"]
 
 
 def test_get_epg_found_and_miss_with_closest_names() -> None:
     box = _box(Reader(_source()))
-    out = _json(_call(box, "get_aci_epg", tenant="T", app_profile="AP", epg="web"))
+    out = output_json(call_tool(box, "get_aci_epg", tenant="T", app_profile="AP", epg="web"))
     assert out["epgs"][0]["provided"] == ["common/web"] and out["epgs"][0]["consumed"] == [
         "common/sql"
     ]
-    miss = _json(_call(box, "get_aci_epg", tenant="T", app_profile="AP", epg="wbe"))
+    miss = output_json(call_tool(box, "get_aci_epg", tenant="T", app_profile="AP", epg="wbe"))
     assert miss["found"] is False and "web" in miss["closest_epg_names"]
 
 
@@ -142,20 +125,20 @@ def test_get_epg_found_and_miss_with_closest_names() -> None:
 
 def test_search_contracts_by_port() -> None:
     box = _box(Reader(_source()))
-    out = _json(_call(box, "search_aci_contracts", protocol="tcp", port=1433))
+    out = output_json(call_tool(box, "search_aci_contracts", protocol="tcp", port=1433))
     assert [c["name"] for c in out["contracts"]] == ["default", "sql"]
     assert "vzAny" in out["note"]
-    out = _json(_call(box, "search_aci_contracts", provided_by="T/AP/db"))
+    out = output_json(call_tool(box, "search_aci_contracts", provided_by="T/AP/db"))
     assert [c["name"] for c in out["contracts"]] == ["sql"]
 
 
 def test_port_without_protocol_is_rejected() -> None:
-    assert _call(_box(Reader(_source())), "search_aci_contracts", port=80).is_error
+    assert call_tool(_box(Reader(_source())), "search_aci_contracts", port=80).is_error
 
 
 def test_get_contract_names_epgs_never_dns() -> None:
-    out = _call(_box(Reader(_source())), "get_aci_contract", tenant="common", name="sql")
-    data = _json(out)
+    out = call_tool(_box(Reader(_source())), "get_aci_contract", tenant="common", name="sql")
+    data = output_json(out)
     contract = data["contracts"][0]
     assert contract["provider_epgs"] == ["T/AP/db"]
     assert set(contract["consumer_epgs"]) == {"T/AP/web", "T/AP/app"}
@@ -165,7 +148,9 @@ def test_get_contract_names_epgs_never_dns() -> None:
 
 
 def test_get_contract_miss_lists_closest() -> None:
-    out = _json(_call(_box(Reader(_source())), "get_aci_contract", tenant="common", name="sq"))
+    out = output_json(
+        call_tool(_box(Reader(_source())), "get_aci_contract", tenant="common", name="sq")
+    )
     assert out["found"] is False and "sql" in out["closest_contract_names"]
 
 
@@ -174,39 +159,47 @@ def test_get_contract_miss_lists_closest() -> None:
 
 def test_between_both_directions_and_limits() -> None:
     box = _box(Reader(_source()))
-    out = _json(_call(box, "find_aci_contracts_between", epg_a="T/AP/web", epg_b="T/AP/db"))
+    out = output_json(
+        call_tool(box, "find_aci_contracts_between", epg_a="T/AP/web", epg_b="T/AP/db")
+    )
     result = out["results"][0]
     assert result["a_provides_b_consumes"] == []
     assert [c["name"] for c in result["b_provides_a_consumes"]] == ["sql"]
     assert "vzAny" in out["limits"] and "message" not in out
-    flipped = _json(_call(box, "find_aci_contracts_between", epg_a="T/AP/db", epg_b="T/AP/web"))
+    flipped = output_json(
+        call_tool(box, "find_aci_contracts_between", epg_a="T/AP/db", epg_b="T/AP/web")
+    )
     assert [c["name"] for c in flipped["results"][0]["a_provides_b_consumes"]] == ["sql"]
 
 
 def test_between_none_is_an_answer_ambiguity_and_unknown_are_errors() -> None:
     box = _box(Reader(_source()))
-    none = _json(_call(box, "find_aci_contracts_between", epg_a="T/AP/web", epg_b="U/AP2/db"))
+    none = output_json(
+        call_tool(box, "find_aci_contracts_between", epg_a="T/AP/web", epg_b="U/AP2/db")
+    )
     assert "No contract links" in none["message"]
-    ambiguous = _call(box, "find_aci_contracts_between", epg_a="web", epg_b="db")
+    ambiguous = call_tool(box, "find_aci_contracts_between", epg_a="web", epg_b="db")
     assert ambiguous.is_error and "ambiguous" in ambiguous.content
-    assert _call(box, "find_aci_contracts_between", epg_a="web", epg_b="zzz").is_error
+    assert call_tool(box, "find_aci_contracts_between", epg_a="web", epg_b="zzz").is_error
 
 
 # -- l3outs ------------------------------------------------------------------------------------
 
 
 def test_l3outs_with_and_without_addresses() -> None:
-    full = _json(_call(_box(Reader(_source())), "list_aci_l3outs", node=101))
+    full = output_json(call_tool(_box(Reader(_source())), "list_aci_l3outs", node=101))
     out = full["l3outs"][0]
     assert out["vrf"] == "vrf1" and out["nodes"][0]["router_id"] == "10.1.100.1"
     assert out["interfaces"][0]["address"] == "10.1.200.1/31"
     assert out["external_epgs"][0]["subnets"][0]["ip"] == "0.0.0.0/0"
     assert "epg_dn" not in json.dumps(full)
-    names = _json(_call(_box(Reader(_source()), INVENTORY_ONLY), "list_aci_l3outs"))
+    names = output_json(call_tool(_box(Reader(_source()), SHARE_BASIC), "list_aci_l3outs"))
     flat = json.dumps(names)
     assert "10.1.100.1" not in flat and "10.1.200.1" not in flat and "0.0.0.0" not in flat
     assert {"router_id", "address", "ip"} <= set(names["withheld_fields"])
-    assert _json(_call(_box(Reader(_source())), "list_aci_l3outs", node=999))["total"] == 0
+    assert (
+        output_json(call_tool(_box(Reader(_source())), "list_aci_l3outs", node=999))["total"] == 0
+    )
 
 
 # -- gates, cache order, errors ----------------------------------------------------------------
@@ -225,16 +218,16 @@ TOOLS = [
 def test_no_inventory_switch_sends_nothing(tool: str, args: dict[str, Any]) -> None:
     policy = FakePolicy()
     reader = Reader(_source(policy))
-    out = _call(_box(reader, NOTHING), tool, **args)
+    out = call_tool(_box(reader, SHARE_NOTHING), tool, **args)
     assert "not_shared" in out.content and reader.calls == 0 and policy.calls == 0
 
 
 def test_the_permission_is_checked_before_the_cache_is_read() -> None:
     policy = FakePolicy()
     source = _source(policy)
-    _json(_call(_box(Reader(source)), "search_aci_epgs"))  # warms the cache
+    output_json(call_tool(_box(Reader(source)), "search_aci_epgs"))  # warms the cache
     assert policy.calls == 1
-    denied = _call(_box(Reader(source, error=AciAccessError())), "search_aci_epgs")
+    denied = call_tool(_box(Reader(source, error=AciAccessError())), "search_aci_epgs")
     assert denied.is_error and "lacks the permission" in denied.content
     assert policy.calls == 1  # and the denied call did not even look at the cache
 
@@ -243,8 +236,8 @@ def test_the_cache_serves_repeat_calls_and_fabrics_do_not_mix() -> None:
     first, second = FakePolicy(), FakePolicy(AciPolicySnapshot({}, {}))
     a, b = _source(first, "a"), _source(second, "b")
     box = _box(Reader(a, b))
-    out = _json(_call(box, "search_aci_epgs"))
-    _call(box, "get_aci_epg", tenant="T", app_profile="AP", epg="web")
+    out = output_json(call_tool(box, "search_aci_epgs"))
+    call_tool(box, "get_aci_epg", tenant="T", app_profile="AP", epg="web")
     assert first.calls == 1 and second.calls == 1
     assert {e["source_id"] for e in out["epgs"]} == {"a"}
 
@@ -252,14 +245,14 @@ def test_the_cache_serves_repeat_calls_and_fabrics_do_not_mix() -> None:
 def test_one_failing_source_is_a_fixed_sentence_and_all_failing_is_an_error() -> None:
     secret = "hunter2hunter2"
     bad = _source(FakePolicy(error=AciAuthError(f"401 {secret}")), "b")
-    out = _json(_call(_box(Reader(_source(sid="a"), bad)), "search_aci_epgs"))
+    out = output_json(call_tool(_box(Reader(_source(sid="a"), bad)), "search_aci_epgs"))
     assert out["source_errors"][0]["source_id"] == "b" and secret not in json.dumps(out)
-    only_bad = _call(_box(Reader(bad)), "search_aci_epgs")
+    only_bad = call_tool(_box(Reader(bad)), "search_aci_epgs")
     assert only_bad.is_error and secret not in only_bad.content
 
 
 def test_reader_errors_pass_through() -> None:
-    out = _call(_box(Reader(error=AciAccessError())), "list_aci_l3outs")
+    out = call_tool(_box(Reader(error=AciAccessError())), "list_aci_l3outs")
     assert out.is_error
 
 
@@ -344,7 +337,9 @@ def _deploy_source(leaves: list[_Leaf]) -> tuple[AciSource, _Details, _Devices]:
 
 def test_deployed_on_is_off_by_default_and_reads_no_leaf() -> None:
     source, details, devices = _deploy_source([_Leaf(101)])
-    out = _json(_call(_box(Reader(source)), "get_aci_epg", tenant="T", app_profile="AP", epg="web"))
+    out = output_json(
+        call_tool(_box(Reader(source)), "get_aci_epg", tenant="T", app_profile="AP", epg="web")
+    )
     assert "deployed_on" not in out["epgs"][0] and details.calls == [] and devices.calls == 0
 
 
@@ -352,8 +347,8 @@ def test_deployed_on_lists_carrying_leaves_and_counts_failures() -> None:
     source, details, _ = _deploy_source(
         [_Leaf(101), _Leaf(102), _Leaf(103), _Leaf(104), _Leaf(201, "spine")]
     )
-    out = _json(
-        _call(
+    out = output_json(
+        call_tool(
             _box(Reader(source)),
             "get_aci_epg",
             tenant="T",
@@ -373,8 +368,8 @@ def test_deployed_on_lists_carrying_leaves_and_counts_failures() -> None:
 def test_deployed_on_is_bounded() -> None:
     leaves = [_Leaf(100 + i) for i in range(aci_policy_tools.MAX_DEPLOYED_LEAVES + 7)]
     source, details, _ = _deploy_source(leaves)
-    out = _json(
-        _call(
+    out = output_json(
+        call_tool(
             _box(Reader(source)),
             "get_aci_epg",
             tenant="T",
@@ -390,8 +385,8 @@ def test_deployed_on_is_bounded() -> None:
 def test_deployed_on_uses_one_rate_budget_slot() -> None:
     source, _, _ = _deploy_source([_Leaf(101)])
     reader = Reader(source)
-    _json(
-        _call(
+    output_json(
+        call_tool(
             _box(reader),
             "get_aci_epg",
             tenant="T",
@@ -413,9 +408,9 @@ def test_l3outs_page_with_limit_and_offset() -> None:
     }
     snap = AciPolicySnapshot({}, {}, many)
     box = _box(Reader(_source(FakePolicy(snap))))
-    first = _json(_call(box, "list_aci_l3outs"))
+    first = output_json(call_tool(box, "list_aci_l3outs"))
     assert first["total"] == 25 and len(first["l3outs"]) == 20 and first["has_more"]
-    rest = _json(_call(box, "list_aci_l3outs", offset=20))
+    rest = output_json(call_tool(box, "list_aci_l3outs", offset=20))
     assert [o["name"] for o in rest["l3outs"]] == [f"out{i:02d}" for i in range(20, 25)]
     assert not rest["has_more"]
 
@@ -431,9 +426,9 @@ def test_between_errors_are_redacted() -> None:
         user_id=1,
         redactor=redactor,
         extras={ACI_READER_KEY: Reader(_source(FakePolicy(snap)))},
-        sharing=ALL,
+        sharing=SHARE_ALL,
     )
-    out = _call(
+    out = call_tool(
         Toolbox(build_aci_tools(), ctx),
         "find_aci_contracts_between",
         epg_a=f"web-{secret}",
@@ -454,5 +449,5 @@ def test_a_leaf_walk_costs_five_slots() -> None:
     args = {"tenant": "T", "app_profile": "AP", "epg": "web", "include_deployed_on": True}
     assert aci_tools.RATE_ATTEMPTS == 20  # 20 slots / 5 per leaf walk = 4 walks, the 5th is refused
     for _ in range(4):
-        assert not _call(box, "get_aci_epg", **args).is_error
-    assert _call(box, "get_aci_epg", **args).is_error
+        assert not call_tool(box, "get_aci_epg", **args).is_error
+    assert call_tool(box, "get_aci_epg", **args).is_error
