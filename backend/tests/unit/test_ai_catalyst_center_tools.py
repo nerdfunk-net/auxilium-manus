@@ -8,7 +8,15 @@ import re
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    SHARE_NOTHING,
+    InMemoryResultBackend,
+    call_tool,
+    output_json,
+    toolbox,
+)
 
 from models.catalyst_center import CatalystCenterDevice
 from models.catalyst_center_facts import (
@@ -28,11 +36,10 @@ from services.ai_assistant.catalyst_center_reader import (
     DbCatalystCenterReader,
 )
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.surfaces import build_general_session
-from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
+from services.ai_assistant.tools.base import Toolbox
 from services.ai_assistant.tools.catalyst_center_tools import (
     CATALYST_READER_KEY,
     build_catalyst_center_tools,
@@ -45,9 +52,6 @@ from services.catalyst_center.common.exceptions import (
 from services.catalyst_center.credentials import CatalystCenterCredentials
 from tests.unit.test_ai_batfish_tools import FakeReader
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
-NOTHING = SharingPolicy()
 SECRET = "hunter2hunter2"
 
 
@@ -177,23 +181,15 @@ class FakeCatalystReader:
         return self._sources
 
 
-def _box(reader: Any, sharing: SharingPolicy = ALL, secrets: tuple[str, ...] = ()) -> Toolbox:
+def _box(reader: Any, sharing: SharingPolicy = SHARE_ALL, secrets: tuple[str, ...] = ()) -> Toolbox:
     redactor = Redactor()
     redactor.add_known_secrets(secrets)
-    ctx = ToolContext(
-        user_id=1, redactor=redactor, extras={CATALYST_READER_KEY: reader}, sharing=sharing
+    return toolbox(
+        build_catalyst_center_tools(),
+        {CATALYST_READER_KEY: reader},
+        sharing=sharing,
+        redactor=redactor,
     )
-    return Toolbox(build_catalyst_center_tools(), ctx)
-
-
-def _call(box: Toolbox, tool: str, /, **tool_input: Any) -> ToolOutput:
-    # Positional-only: a tool input may itself be called ``name``.
-    return asyncio.run(box.execute(ToolCall(id="1", name=tool, input=tool_input)))
-
-
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
 
 
 # -- find_catalyst_center_device -------------------------------------------------------------
@@ -201,7 +197,7 @@ def _json(out: ToolOutput) -> dict[str, Any]:
 
 def test_find_by_name_tries_the_usual_spellings_in_one_request() -> None:
     reader = FakeCatalystReader()
-    out = _json(_call(_box(reader), "find_catalyst_center_device", name="lab"))
+    out = output_json(call_tool(_box(reader), "find_catalyst_center_device", name="lab"))
 
     # A controller matches case-sensitively, so one request carries every spelling.
     sent = reader._sources[0].devices.filters[0].hostnames
@@ -212,7 +208,9 @@ def test_find_by_name_tries_the_usual_spellings_in_one_request() -> None:
 
 
 def test_a_short_name_does_not_match_a_longer_one() -> None:
-    out = _json(_call(_box(FakeCatalystReader()), "find_catalyst_center_device", name="LAB"))
+    out = output_json(
+        call_tool(_box(FakeCatalystReader()), "find_catalyst_center_device", name="LAB")
+    )
 
     assert "LAB2.local.zz" not in {m["hostname"] for m in out["matches"]}
 
@@ -220,35 +218,37 @@ def test_a_short_name_does_not_match_a_longer_one() -> None:
 def test_find_by_management_ip_and_by_serial() -> None:
     box = _box(FakeCatalystReader())
 
-    by_ip = _json(_call(box, "find_catalyst_center_device", management_ip="10.0.0.9"))
-    by_serial = _json(_call(box, "find_catalyst_center_device", serial_number="SN-LAB2"))
+    by_ip = output_json(call_tool(box, "find_catalyst_center_device", management_ip="10.0.0.9"))
+    by_serial = output_json(call_tool(box, "find_catalyst_center_device", serial_number="SN-LAB2"))
 
     assert [m["hostname"] for m in by_ip["matches"]] == ["core-1.local.zz"]
     assert [m["hostname"] for m in by_serial["matches"]] == ["LAB2.local.zz"]
 
 
 def test_not_found_is_an_answer_not_an_error() -> None:
-    out = _json(_call(_box(FakeCatalystReader()), "find_catalyst_center_device", name="nope"))
+    out = output_json(
+        call_tool(_box(FakeCatalystReader()), "find_catalyst_center_device", name="nope")
+    )
 
     assert out["matches"] == []
     assert "not found in Catalyst Center" in out["message"]
 
 
 def test_a_lookup_needs_at_least_one_key() -> None:
-    out = _call(_box(FakeCatalystReader()), "find_catalyst_center_device")
+    out = call_tool(_box(FakeCatalystReader()), "find_catalyst_center_device")
 
     assert out.is_error and "name, management_ip or serial_number" in out.content
 
 
 def test_a_bad_ip_is_refused_before_any_request() -> None:
     reader = FakeCatalystReader()
-    out = _call(_box(reader), "find_catalyst_center_device", management_ip="not-an-ip")
+    out = call_tool(_box(reader), "find_catalyst_center_device", management_ip="not-an-ip")
 
     assert out.is_error and reader.calls == 0
 
 
 def test_unknown_input_fields_are_refused() -> None:
-    out = _call(_box(FakeCatalystReader()), "find_catalyst_center_device", name="a", site="x")
+    out = call_tool(_box(FakeCatalystReader()), "find_catalyst_center_device", name="a", site="x")
 
     assert out.is_error and "Invalid input" in out.content
 
@@ -259,7 +259,7 @@ def test_unknown_input_fields_are_refused() -> None:
 def test_no_configured_source_tells_the_model_to_tell_the_user() -> None:
     reader = FakeCatalystReader(error=CatalystNotConfiguredError())
     for tool in ("find_catalyst_center_device", "get_catalyst_center_device_details"):
-        out = _call(_box(reader), tool, name="LAB")
+        out = call_tool(_box(reader), tool, name="LAB")
 
         assert out.is_error
         assert "No Cisco Catalyst Center source is configured" in out.content
@@ -267,7 +267,7 @@ def test_no_configured_source_tells_the_model_to_tell_the_user() -> None:
 
 
 def test_missing_permission_is_reported() -> None:
-    out = _call(
+    out = call_tool(
         _box(FakeCatalystReader(error=CatalystAccessError())),
         "find_catalyst_center_device",
         name="LAB",
@@ -282,7 +282,7 @@ def test_a_failing_controller_gives_a_fixed_sentence_never_upstream_text() -> No
             raise CatalystCenterAPIError(f"{SECRET} https://dnac.internal/token")
 
     reader = FakeCatalystReader((CatalystSource("lab-dnac", Broken([]), FakeDetails()),))
-    out = _call(_box(reader, secrets=(SECRET,)), "find_catalyst_center_device", name="LAB")
+    out = call_tool(_box(reader, secrets=(SECRET,)), "find_catalyst_center_device", name="LAB")
 
     assert out.is_error
     assert SECRET not in out.content and "dnac.internal" not in out.content
@@ -300,7 +300,7 @@ def test_one_broken_source_does_not_hide_a_match_in_another() -> None:
             CatalystSource("up", FakeDevices([LAB]), FakeDetails()),
         )
     )
-    out = _json(_call(_box(reader), "find_catalyst_center_device", name="LAB"))
+    out = output_json(call_tool(_box(reader), "find_catalyst_center_device", name="LAB"))
 
     assert [m["source_id"] for m in out["matches"]] == ["up"]
     assert out["source_errors"][0]["source_id"] == "down"
@@ -311,9 +311,9 @@ def test_one_broken_source_does_not_hide_a_match_in_another() -> None:
 
 def test_without_the_inventory_switch_nothing_is_sent() -> None:
     reader = FakeCatalystReader()
-    box = _box(reader, NOTHING)
+    box = _box(reader, SHARE_NOTHING)
     for tool in ("find_catalyst_center_device", "get_catalyst_center_device_details"):
-        out = _call(box, tool, name="LAB")
+        out = call_tool(box, tool, name="LAB")
 
         assert not out.is_error and "not_shared" in out.content
     assert reader.calls == 0
@@ -321,18 +321,18 @@ def test_without_the_inventory_switch_nothing_is_sent() -> None:
 
 def test_lookup_by_address_or_serial_needs_the_addresses_switch() -> None:
     reader = FakeCatalystReader()
-    box = _box(reader, INVENTORY_ONLY)
+    box = _box(reader, SHARE_BASIC)
 
-    by_ip = _call(box, "find_catalyst_center_device", management_ip="10.0.0.1")
-    by_serial = _call(box, "get_catalyst_center_device_details", serial_number="SN-LAB")
+    by_ip = call_tool(box, "find_catalyst_center_device", management_ip="10.0.0.1")
+    by_serial = call_tool(box, "get_catalyst_center_device_details", serial_number="SN-LAB")
 
     assert "not_shared" in by_ip.content and "not_shared" in by_serial.content
     assert reader.calls == 0
 
 
 def test_find_withholds_addresses_and_serials_without_the_switch() -> None:
-    box = _box(FakeCatalystReader(), INVENTORY_ONLY)
-    out = _json(_call(box, "find_catalyst_center_device", name="LAB"))
+    box = _box(FakeCatalystReader(), SHARE_BASIC)
+    out = output_json(call_tool(box, "find_catalyst_center_device", name="LAB"))
 
     match = out["matches"][0]
     assert "management_ip" not in match and "serial_number" not in match
@@ -342,9 +342,9 @@ def test_find_withholds_addresses_and_serials_without_the_switch() -> None:
 
 
 def test_find_with_the_addresses_switch_shows_them_but_never_the_raw_payload() -> None:
-    match = _json(_call(_box(FakeCatalystReader()), "find_catalyst_center_device", name="LAB"))[
-        "matches"
-    ][0]
+    match = output_json(
+        call_tool(_box(FakeCatalystReader()), "find_catalyst_center_device", name="LAB")
+    )["matches"][0]
 
     assert match["management_ip"] == "10.0.0.1" and match["serial_number"] == "SN-LAB"
     assert "raw" not in match and "never" not in json.dumps(match)
@@ -355,7 +355,7 @@ def test_find_with_the_addresses_switch_shows_them_but_never_the_raw_payload() -
 
 def test_details_default_to_device_and_software() -> None:
     reader = FakeCatalystReader()
-    out = _json(_call(_box(reader), "get_catalyst_center_device_details", name="LAB"))
+    out = output_json(call_tool(_box(reader), "get_catalyst_center_device_details", name="LAB"))
 
     assert out["source_id"] == "lab-dnac" and out["hostname"] == "LAB.local.zz"
     assert out["facts"]["device"]["data"]["up_time"] == "12 days"
@@ -365,8 +365,8 @@ def test_details_default_to_device_and_software() -> None:
 
 
 def test_details_with_every_fact() -> None:
-    out = _json(
-        _call(
+    out = output_json(
+        call_tool(
             _box(FakeCatalystReader()),
             "get_catalyst_center_device_details",
             name="LAB",
@@ -381,7 +381,7 @@ def test_details_with_every_fact() -> None:
 
 
 def test_unknown_fact_names_are_refused() -> None:
-    out = _call(
+    out = call_tool(
         _box(FakeCatalystReader()), "get_catalyst_center_device_details", name="LAB", facts=["x"]
     )
 
@@ -390,16 +390,16 @@ def test_unknown_fact_names_are_refused() -> None:
 
 def test_details_withhold_addresses_and_descriptions_by_switch() -> None:
     facts = ["device", "interfaces", "vlans"]
-    inventory = _json(
-        _call(
-            _box(FakeCatalystReader(), INVENTORY_ONLY),
+    inventory = output_json(
+        call_tool(
+            _box(FakeCatalystReader(), SHARE_BASIC),
             "get_catalyst_center_device_details",
             name="LAB",
             facts=facts,
         )
     )
-    addresses = _json(
-        _call(
+    addresses = output_json(
+        call_tool(
             _box(FakeCatalystReader(), SharingPolicy(inventory=True, addresses=True)),
             "get_catalyst_center_device_details",
             name="LAB",
@@ -424,8 +424,8 @@ def test_details_withhold_addresses_and_descriptions_by_switch() -> None:
 
 
 def test_details_with_the_content_switch_show_interface_descriptions() -> None:
-    out = _json(
-        _call(
+    out = output_json(
+        call_tool(
             _box(FakeCatalystReader()),
             "get_catalyst_center_device_details",
             name="LAB",
@@ -441,8 +441,8 @@ def test_one_failing_fact_does_not_hide_the_others_and_leaks_no_upstream_text() 
     reader = FakeCatalystReader(
         (CatalystSource("lab-dnac", FakeDevices([LAB]), FakeDetails(fail=frozenset({"vlans"}))),)
     )
-    out = _json(
-        _call(
+    out = output_json(
+        call_tool(
             _box(reader, secrets=(SECRET,)),
             "get_catalyst_center_device_details",
             name="LAB",
@@ -460,8 +460,8 @@ def test_interfaces_are_paged_and_filtered() -> None:
         (CatalystSource("lab-dnac", FakeDevices([LAB]), FakeDetails(interfaces=30)),)
     )
     box = _box(reader)
-    page = _json(
-        _call(
+    page = output_json(
+        call_tool(
             box,
             "get_catalyst_center_device_details",
             name="LAB",
@@ -470,8 +470,8 @@ def test_interfaces_are_paged_and_filtered() -> None:
             interface_offset=5,
         )
     )["facts"]["interfaces"]["data"]
-    narrowed = _json(
-        _call(
+    narrowed = output_json(
+        call_tool(
             box,
             "get_catalyst_center_device_details",
             name="LAB",
@@ -491,7 +491,7 @@ def test_an_ambiguous_name_lists_the_candidates_and_reads_nothing() -> None:
     reader = FakeCatalystReader(
         (CatalystSource("lab-dnac", FakeDevices([LAB, LAB_UPPER]), details),)
     )
-    out = _call(_box(reader), "get_catalyst_center_device_details", name="LAB")
+    out = call_tool(_box(reader), "get_catalyst_center_device_details", name="LAB")
 
     assert out.is_error
     assert "LAB.local.zz" in out.content and "LAB.other.zz" in out.content
@@ -499,7 +499,9 @@ def test_an_ambiguous_name_lists_the_candidates_and_reads_nothing() -> None:
 
 
 def test_a_device_missing_from_catalyst_center_is_not_an_error() -> None:
-    out = _json(_call(_box(FakeCatalystReader()), "get_catalyst_center_device_details", name="zzz"))
+    out = output_json(
+        call_tool(_box(FakeCatalystReader()), "get_catalyst_center_device_details", name="zzz")
+    )
 
     assert out["found"] is False and "not found in Catalyst Center" in out["message"]
 
@@ -508,7 +510,7 @@ def test_secrets_are_redacted_in_results() -> None:
     device = _device(f"sw-{SECRET}.zz", "id-s", "10.0.0.5", "SN-S")
     reader = FakeCatalystReader((CatalystSource("lab-dnac", FakeDevices([device]), FakeDetails()),))
     box = _box(reader, secrets=(SECRET,))
-    out = _call(box, "find_catalyst_center_device", name=f"sw-{SECRET}.zz")
+    out = call_tool(box, "find_catalyst_center_device", name=f"sw-{SECRET}.zz")
 
     assert SECRET not in out.content
 
@@ -599,7 +601,7 @@ def test_the_reader_never_logs_the_error_text_even_at_debug(caplog) -> None:
 
 def test_unusable_sources_are_not_reported_as_missing_to_the_user() -> None:
     reader = FakeCatalystReader(error=CatalystSourcesUnusableError())
-    out = _call(_box(reader), "find_catalyst_center_device", name="LAB")
+    out = call_tool(_box(reader), "find_catalyst_center_device", name="LAB")
 
     assert out.is_error and "none is usable" in out.content
     assert "add one" not in out.content
@@ -613,7 +615,7 @@ def _session(**overrides: Any):
         "user_id": 7,
         "reader": FakeReader(),
         "store": ResultStore(InMemoryResultBackend()),
-        "sharing": ALL,
+        "sharing": SHARE_ALL,
         "may_query_batfish": True,
         "catalyst_reader": FakeCatalystReader(),
     }
@@ -668,7 +670,7 @@ def test_redaction_runs_before_json_encoding() -> None:
     reader = FakeCatalystReader((CatalystSource("lab-dnac", FakeDevices([device]), FakeDetails()),))
     box = _box(reader, secrets=(secret,))
 
-    out = _call(box, "find_catalyst_center_device", management_ip="10.0.0.7")
+    out = call_tool(box, "find_catalyst_center_device", management_ip="10.0.0.7")
 
     assert secret not in json.loads(out.content)["matches"][0]["hostname"]
 
@@ -683,7 +685,7 @@ def test_a_field_added_to_a_fact_model_is_not_shown_until_a_rule_names_it() -> N
             return Wider(**device.model_dump(), internal_note="do-not-leak"), software
 
     reader = FakeCatalystReader((CatalystSource("lab-dnac", FakeDevices([LAB]), WiderDetails()),))
-    out = _call(_box(reader), "get_catalyst_center_device_details", name="LAB")
+    out = call_tool(_box(reader), "get_catalyst_center_device_details", name="LAB")
 
     assert "do-not-leak" not in out.content
 
@@ -700,7 +702,7 @@ def test_a_mixed_case_hostname_is_found_by_the_inventory_scan() -> None:
     mixed = _device("Lab-SW1.Local.zz", "id-mixed", "10.0.0.20", "SN-MIXED")
     reader, fake = _reader_of(mixed, OTHER)
 
-    out = _json(_call(_box(reader), "find_catalyst_center_device", name="lab-sw1"))
+    out = output_json(call_tool(_box(reader), "find_catalyst_center_device", name="lab-sw1"))
 
     assert [m["hostname"] for m in out["matches"]] == ["Lab-SW1.Local.zz"]
     # The targeted query missed; the second request read the whole inventory.
@@ -710,7 +712,7 @@ def test_a_mixed_case_hostname_is_found_by_the_inventory_scan() -> None:
 def test_a_hit_of_the_targeted_query_needs_no_scan() -> None:
     reader, fake = _reader_of(LAB, OTHER)
 
-    _json(_call(_box(reader), "find_catalyst_center_device", name="LAB"))
+    output_json(call_tool(_box(reader), "find_catalyst_center_device", name="LAB"))
 
     assert len(fake.filters) == 1
 
@@ -718,7 +720,7 @@ def test_a_hit_of_the_targeted_query_needs_no_scan() -> None:
 def test_the_scan_does_not_match_a_longer_name_in_another_case() -> None:
     reader, _ = _reader_of(_device("Lab2.local.zz", "id-2", "10.0.0.21", "SN-2"))
 
-    out = _json(_call(_box(reader), "find_catalyst_center_device", name="LAB"))
+    out = output_json(call_tool(_box(reader), "find_catalyst_center_device", name="LAB"))
 
     assert out["matches"] == []
 
@@ -729,7 +731,7 @@ def test_too_many_wildcard_hits_still_fall_back_to_the_scan() -> None:
     ]
     reader, _ = _reader_of(*many, _device("LAB.local.zz", "id-real", "10.0.0.1", "SN-LAB"))
 
-    out = _json(_call(_box(reader), "find_catalyst_center_device", name="LAB"))
+    out = output_json(call_tool(_box(reader), "find_catalyst_center_device", name="LAB"))
 
     assert [m["id"] for m in out["matches"]] == ["id-real"]
 
@@ -739,7 +741,7 @@ def test_the_device_behind_many_wildcard_hits_is_not_reported_missing() -> None:
     noise = [_device(f"LAB{n}.local.zz", f"id-n{n}", f"10.6.0.{n}", f"SN-N{n}") for n in range(12)]
     reader, _ = _reader_of(*noise, LAB)
 
-    out = _json(_call(_box(reader), "find_catalyst_center_device", name="LAB"))
+    out = output_json(call_tool(_box(reader), "find_catalyst_center_device", name="LAB"))
 
     assert [m["hostname"] for m in out["matches"]] == ["LAB.local.zz"]
     assert "has_more" not in out and "message" not in out
@@ -750,7 +752,7 @@ def test_details_read_the_one_confirmed_device_among_wildcard_noise() -> None:
     details = FakeDetails()
     reader, _ = _reader_of(*noise, LAB, details=details)
 
-    out = _json(_call(_box(reader), "get_catalyst_center_device_details", name="LAB"))
+    out = output_json(call_tool(_box(reader), "get_catalyst_center_device_details", name="LAB"))
 
     assert out["device_id"] == "id-lab" and details.calls == [("device", "id-lab")]
 
@@ -759,7 +761,9 @@ def test_eleven_matches_report_has_more_and_keep_ten() -> None:
     same_ip = [_device(f"d{n:02d}.zz", f"id-{n:02d}", "10.8.0.1", f"SN-{n}") for n in range(11)]
     reader, _ = _reader_of(*reversed(same_ip))
 
-    out = _json(_call(_box(reader), "find_catalyst_center_device", management_ip="10.8.0.1"))
+    out = output_json(
+        call_tool(_box(reader), "find_catalyst_center_device", management_ip="10.8.0.1")
+    )
 
     assert out["has_more"] is True
     assert [m["hostname"] for m in out["matches"]] == [f"d{n:02d}.zz" for n in range(10)]
@@ -774,8 +778,8 @@ def test_several_sources_are_merged_in_a_fixed_order() -> None:
     )
 
     for order in ((a, b), (b, a)):
-        out = _json(
-            _call(
+        out = output_json(
+            call_tool(
                 _box(FakeCatalystReader(order)),
                 "find_catalyst_center_device",
                 management_ip="10.9.1.1",
@@ -789,10 +793,12 @@ def test_lookup_keys_are_alternatives_not_a_conjunction() -> None:
     box = _box(reader)
 
     # A stale IP from Nautobot must not hide a device the name finds ...
-    stale = _json(_call(box, "find_catalyst_center_device", name="LAB", management_ip="192.0.2.99"))
+    stale = output_json(
+        call_tool(box, "find_catalyst_center_device", name="LAB", management_ip="192.0.2.99")
+    )
     # ... and the most specific key that finds something decides.
-    serial_wins = _json(
-        _call(box, "find_catalyst_center_device", name="LAB", serial_number="SN-CORE")
+    serial_wins = output_json(
+        call_tool(box, "find_catalyst_center_device", name="LAB", serial_number="SN-CORE")
     )
 
     assert [m["hostname"] for m in stale["matches"]] == ["LAB.local.zz"]
@@ -802,8 +808,8 @@ def test_lookup_keys_are_alternatives_not_a_conjunction() -> None:
 def test_two_keys_that_find_nothing_say_not_found() -> None:
     reader, _ = _reader_of(LAB)
 
-    out = _json(
-        _call(_box(reader), "find_catalyst_center_device", name="nope", serial_number="SN-NONE")
+    out = output_json(
+        call_tool(_box(reader), "find_catalyst_center_device", name="nope", serial_number="SN-NONE")
     )
 
     assert out["matches"] == [] and "not found in Catalyst Center" in out["message"]
@@ -812,8 +818,8 @@ def test_two_keys_that_find_nothing_say_not_found() -> None:
 def test_keys_with_an_address_still_need_the_addresses_switch() -> None:
     reader, _ = _reader_of(LAB)
 
-    out = _call(
-        _box(reader, INVENTORY_ONLY), "find_catalyst_center_device", name="LAB", serial_number="X"
+    out = call_tool(
+        _box(reader, SHARE_BASIC), "find_catalyst_center_device", name="LAB", serial_number="X"
     )
 
     assert "not_shared" in out.content and reader.calls == 0
@@ -821,14 +827,14 @@ def test_keys_with_an_address_still_need_the_addresses_switch() -> None:
 
 def test_the_software_description_is_free_text_and_needs_the_content_switch() -> None:
     reader, _ = _reader_of(LAB)
-    withheld = _json(
-        _call(
+    withheld = output_json(
+        call_tool(
             _box(reader, SharingPolicy(inventory=True, addresses=True)),
             "get_catalyst_center_device_details",
             name="LAB",
         )
     )
-    shared = _json(_call(_box(reader), "get_catalyst_center_device_details", name="LAB"))
+    shared = output_json(call_tool(_box(reader), "get_catalyst_center_device_details", name="LAB"))
 
     assert "ops-secret" not in json.dumps(withheld)
     assert "description" in withheld["withheld_fields"]
@@ -844,7 +850,7 @@ def test_a_controller_with_too_many_devices_for_the_scan_is_a_source_error() -> 
             return ()
 
     reader = FakeCatalystReader((CatalystSource("big", Huge([]), FakeDetails()),))
-    out = _call(_box(reader), "find_catalyst_center_device", name="LAB")
+    out = call_tool(_box(reader), "find_catalyst_center_device", name="LAB")
 
     assert out.is_error and "management IP or serial" in out.content
 
