@@ -33,15 +33,14 @@ from services.ai_assistant.aci_reader import AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
-    _SOURCE_ERRORS,
+    ACI,
     COST_LEAF_WALK,
     Text,
-    _failure_sentence,
     _SourceInput,
-    _sources_or_error,
     redacted_error,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
 from services.ai_assistant.tools.output import json_output
 
@@ -140,15 +139,11 @@ async def _snapshots(sources: tuple[AciSource, ...]) -> _Snapshots:
     out.total = len(sources)
     out.sources = {s.source_id: s for s in sources}
 
-    async def one(source: AciSource) -> None:
-        try:
-            snapshot, age = await POLICY_CACHE.get(source.cache_key, source.policy.snapshot)
-        except _SOURCE_ERRORS as exc:
-            out.errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            return
-        out.items.append((source.source_id, snapshot, age))
+    async def one(source: AciSource) -> tuple[str, AciPolicySnapshot, float]:
+        snapshot, age = await POLICY_CACHE.get(source.cache_key, source.policy.snapshot)
+        return source.source_id, snapshot, age
 
-    await asyncio.gather(*(one(s) for s in sources))
+    out.items, out.errors = await read_each(ACI, sources, one)
     out.items.sort(key=lambda i: i[0])
     return out
 
@@ -157,13 +152,12 @@ async def _prepare(ctx: ToolContext, only: str | None, cost: int = 1) -> _Snapsh
     """Permission and switches first, then the cache: never the other way round."""
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx, only, cost)
+    sources = await sources_or_error(ctx, ACI, only=only, cost=cost)
     if isinstance(sources, ToolOutput):
         return sources
     snaps = await _snapshots(sources)
     if not snaps.items:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in snaps.errors)
-        return ToolOutput(f"The ACI policy could not be read. {detail}", is_error=True)
+        return none_read(ACI, snaps.errors, subject="The ACI policy")
     return snaps
 
 
@@ -244,8 +238,8 @@ async def _deployed_on(source: AciSource, epg_dn: str) -> dict[str, Any]:
     """The leaves that carry an EPG, from each leaf's own ``vlanCktEp`` rows (bounded)."""
     try:
         devices = await source.devices.search()
-    except _SOURCE_ERRORS as exc:
-        return {"error": _failure_sentence(exc)}
+    except ACI.source_errors as exc:
+        return {"error": ACI.failure_sentence(exc)}
     leaves = sorted((d for d in devices if d.role == "leaf"), key=lambda d: d.node_id)
     checked, skipped = leaves[:MAX_DEPLOYED_LEAVES], max(0, len(leaves) - MAX_DEPLOYED_LEAVES)
     gate = asyncio.Semaphore(MAX_PARALLEL_LEAVES)
@@ -257,7 +251,7 @@ async def _deployed_on(source: AciSource, epg_dn: str) -> dict[str, Any]:
         async with gate:
             try:
                 epgs = await source.details.get_epgs(leaf.pod_id or 1, leaf.node_id)
-            except _SOURCE_ERRORS:
+            except ACI.source_errors:
                 failed += 1
                 return
         rows = [e for e in epgs if e.epg_dn == epg_dn]

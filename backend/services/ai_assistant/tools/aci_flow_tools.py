@@ -34,15 +34,9 @@ from services.ai_assistant.aci_reader import AciReader, AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_policy_tools import POLICY_CACHE
-from services.ai_assistant.tools.aci_tools import (
-    _SOURCE_ERRORS,
-    ACI_READER_KEY,
-    Text,
-    _failure_sentence,
-    _SourceInput,
-    _sources_or_error,
-)
+from services.ai_assistant.tools.aci_tools import ACI, ACI_READER_KEY, Text, _SourceInput
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import json_output
 
 # Two endpoint lookups and a policy snapshot with the flow switches (about 22 reads when cold).
@@ -190,24 +184,16 @@ async def _check(ctx: ToolContext, args: CheckConnectivityInput) -> ToolOutput:
         if not ctx.sharing.allows(data_class):
             return ToolOutput(json.dumps(not_shared_marker(data_class), indent=1))
     cost = COST_FLOW_CHECK + (COST_LEAF_VERIFY if args.verify_on_leaf else 0)
-    sources = await _sources_or_error(ctx, args.source, cost)
+    sources = await sources_or_error(ctx, ACI, only=args.source, cost=cost)
     if isinstance(sources, ToolOutput):
         return sources
-    results: list[tuple[str, list[AciFlowVerdict]]] = []
-    errors: list[dict[str, str]] = []
 
-    async def one(source: AciSource) -> None:
-        try:
-            results.append(
-                (source.source_id, await _evaluate(source, args, ctx.extras[ACI_READER_KEY]))
-            )
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
+    async def one(source: AciSource) -> tuple[str, list[AciFlowVerdict]]:
+        return source.source_id, await _evaluate(source, args, ctx.extras[ACI_READER_KEY])
 
-    await asyncio.gather(*(one(s) for s in sources))
+    results, errors = await read_each(ACI, sources, one)
     if not results and errors:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"The ACI fabric could not be read. {detail}", is_error=True)
+        return none_read(ACI, errors)
     results.sort(key=lambda r: r[0])
     withheld: Withheld = {}
     payload: dict[str, Any] = {

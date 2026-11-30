@@ -36,14 +36,18 @@ from services.aci.device_filters import AciDeviceFilters
 from services.ai_assistant.aci_reader import (
     AciAccessError,
     AciNotConfiguredError,
-    AciReader,
     AciSource,
     AciSourcesUnusableError,
 )
-from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy, Withheld
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.controller_common import (
+    Controller,
+    all_failed,
+    read_each,
+    sources_or_error,
+)
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
 from services.ai_assistant.tools.output import gate, json_output, no_access
 
@@ -177,7 +181,7 @@ class DeviceDetailsInput(FindDeviceInput):
 # -- errors ------------------------------------------------------------------------------------
 
 
-def _failure_sentence(exc: Exception) -> str:
+def _failure_sentence(exc: BaseException) -> str:
     """A short, fixed sentence for a failed call; never text from the response."""
     if isinstance(exc, AciAuthError):
         return "The APIC rejected the credentials of this source (check the source)."
@@ -196,24 +200,21 @@ def _failure_sentence(exc: Exception) -> str:
 
 _SOURCE_ERRORS = (AciError, TimeoutError, OSError)
 
-
-async def _sources_or_error(
-    ctx: ToolContext, only: str | None, cost: int = 1
-) -> tuple[AciSource, ...] | ToolOutput:
-    reader: AciReader = ctx.extras[ACI_READER_KEY]
-    try:
-        sources = await reader.sources(only=only, cost=cost)
-    except AciNotConfiguredError:
-        return _NOT_CONFIGURED
-    except AciSourcesUnusableError:
-        return _UNUSABLE
-    except AciAccessError:
-        return _NO_ACCESS
-    except BudgetExceededError:
-        return _RATE_LIMITED
-    if not sources:
-        return ToolOutput(f"No usable ACI source '{only}'.", is_error=True)
-    return sources
+#: The family's reader key, reader errors and fixed sentences (``controller_common``).
+ACI = Controller(
+    reader_key=ACI_READER_KEY,
+    subject="The ACI fabric",
+    access_error=AciAccessError,
+    not_configured_error=AciNotConfiguredError,
+    unusable_error=AciSourcesUnusableError,
+    not_configured=_NOT_CONFIGURED,
+    unusable=_UNUSABLE,
+    no_access=_NO_ACCESS,
+    rate_limited=_RATE_LIMITED,
+    unknown_source="No usable ACI source '{only}'.",
+    failure_sentence=_failure_sentence,
+    source_errors=_SOURCE_ERRORS,
+)
 
 
 def _gate(ctx: ToolContext, args: _SourceInput) -> ToolOutput | None:
@@ -252,15 +253,11 @@ async def _read_all(sources: tuple[AciSource, ...]) -> _Found:
     """Every leaf and spine of every source; a fabric is small and the filters run here."""
     found = _Found(len(sources))
 
-    async def one(source: AciSource) -> None:
-        try:
-            devices = await source.devices.search()
-        except _SOURCE_ERRORS as exc:
-            found.errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            return
-        found.matches.extend((source, device) for device in devices)
+    async def one(source: AciSource) -> list[tuple[AciSource, AciDevice]]:
+        return [(source, device) for device in await source.devices.search()]
 
-    await asyncio.gather(*(one(s) for s in sources))
+    per_source, found.errors = await read_each(ACI, sources, one)
+    found.matches = [match for matches in per_source for match in matches]
     found.matches.sort(key=lambda m: (m[0].source_id, m[1].node_id))
     return found
 
@@ -283,10 +280,7 @@ def _narrow(found: _Found, args: FindDeviceInput) -> _Found:
 
 
 def _all_failed(found: _Found) -> ToolOutput | None:
-    if found.matches or not found.errors or len(found.errors) < found.sources:
-        return None
-    detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in found.errors)
-    return ToolOutput(f"The ACI fabric could not be read. {detail}", is_error=True)
+    return all_failed(ACI, found=bool(found.matches), errors=found.errors, sources=found.sources)
 
 
 def _not_found(args: FindDeviceInput) -> str:
@@ -306,7 +300,7 @@ def _device_record(
 async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
     if (blocked := _gate(ctx, args)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx, args.source)
+    sources = await sources_or_error(ctx, ACI, only=args.source)
     if isinstance(sources, ToolOutput):
         return sources
     found = await _read_all(sources)
@@ -330,7 +324,7 @@ async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
 async def _list(ctx: ToolContext, args: ListDevicesInput) -> ToolOutput:
     if (blocked := _gate(ctx, args)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx, args.source)
+    sources = await sources_or_error(ctx, ACI, only=args.source)
     if isinstance(sources, ToolOutput):
         return sources
     found = await _read_all(sources)
@@ -411,9 +405,9 @@ async def _read_facts(
         async with gate:
             try:
                 value = await fetch()
-            except _SOURCE_ERRORS as exc:
+            except ACI.source_errors as exc:
                 for name in names:
-                    out[name] = {"error": _failure_sentence(exc)}
+                    out[name] = {"error": ACI.failure_sentence(exc)}
                 return
         for name in names:
             out[name] = {"data": _shape(ctx.sharing, pick(value, name), withheld)}
@@ -459,7 +453,7 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
         return blocked
     # Many facts are many APIC reads: one more budget slot for every four beyond the first.
     cost = 1 + (len(args.facts) - 1) // FACTS_PER_COST_UNIT
-    sources = await _sources_or_error(ctx, args.source, cost)
+    sources = await sources_or_error(ctx, ACI, only=args.source, cost=cost)
     if isinstance(sources, ToolOutput):
         return sources
     found = await _read_all(sources)

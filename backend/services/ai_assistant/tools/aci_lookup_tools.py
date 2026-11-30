@@ -15,7 +15,6 @@ ones of ``aci_tools``.
 
 from __future__ import annotations
 
-import asyncio
 import ipaddress
 from typing import Annotated, Any
 
@@ -29,14 +28,13 @@ from services.ai_assistant.aci_reader import AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
-    _SOURCE_ERRORS,
+    ACI,
     COST_FULL_SUBNET_READ,
     Text,
-    _failure_sentence,
     _SourceInput,
-    _sources_or_error,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.controller_common import all_failed, read_each, sources_or_error
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
 from services.ai_assistant.tools.output import gate, json_output
 
@@ -140,31 +138,22 @@ class ListSubnetsInput(_SourceInput):
 async def _find_endpoint(ctx: ToolContext, args: FindEndpointInput) -> ToolOutput:
     if (blocked := _gate(ctx)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx, args.source)
+    sources = await sources_or_error(ctx, ACI, only=args.source)
     if isinstance(sources, ToolOutput):
         return sources
-    rows: list[tuple[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    invalid = False
 
-    async def one(source: AciSource) -> None:
-        nonlocal invalid
-        try:
-            found = await source.endpoints.find(args.address)
-        except AciValidationError:
-            invalid = True  # the service rejects a malformed address before any request
-            return
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            return
-        rows.extend((source.source_id, endpoint) for endpoint in found)
+    async def one(source: AciSource) -> list[tuple[str, Any]]:
+        return [
+            (source.source_id, endpoint) for endpoint in await source.endpoints.find(args.address)
+        ]
 
-    await asyncio.gather(*(one(s) for s in sources))
-    if invalid:
-        return _BAD_ADDRESS
-    if not rows and errors and len(errors) >= len(sources):
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"The ACI fabric could not be searched. {detail}", is_error=True)
+    per_source, errors = await read_each(
+        ACI, sources, one, known={AciValidationError: _BAD_ADDRESS.content}
+    )
+    rows = [row for found in per_source for row in found]
+    failed = all_failed(ACI, found=bool(rows), errors=errors, sources=len(sources), verb="searched")
+    if failed is not None:
+        return failed
     withheld: Withheld = {}
     rows.sort(key=lambda r: (r[0], r[1].mac))
     endpoints = [
@@ -203,31 +192,23 @@ def _in_prefix(endpoint: AciEndpoint, prefix: str | None) -> bool:
 async def _list_endpoints(ctx: ToolContext, args: ListEndpointsInput) -> ToolOutput:
     if (blocked := _gate(ctx)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx, args.source, COST_ENDPOINT_LISTING)
+    sources = await sources_or_error(ctx, ACI, only=args.source, cost=COST_ENDPOINT_LISTING)
     if isinstance(sources, ToolOutput):
         return sources
-    rows: list[tuple[str, AciEndpoint]] = []
-    errors: list[dict[str, str]] = []
 
-    async def one(source: AciSource) -> None:
-        try:
-            found = await source.endpoints.list_endpoints(
-                tenant=args.tenant, app_profile=args.app_profile, epg=args.epg
-            )
-        except AciValidationError:
-            errors.append(
-                {"source_id": source.source_id, "error": "A name has unsupported characters."}
-            )
-            return
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            return
-        rows.extend((source.source_id, e) for e in found if _in_prefix(e, args.within))
+    async def one(source: AciSource) -> list[tuple[str, AciEndpoint]]:
+        found = await source.endpoints.list_endpoints(
+            tenant=args.tenant, app_profile=args.app_profile, epg=args.epg
+        )
+        return [(source.source_id, e) for e in found if _in_prefix(e, args.within)]
 
-    await asyncio.gather(*(one(s) for s in sources))
-    if not rows and errors and len(errors) >= len(sources):
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"The ACI fabric could not be read. {detail}", is_error=True)
+    per_source, errors = await read_each(
+        ACI, sources, one, known={AciValidationError: "A name has unsupported characters."}
+    )
+    rows = [row for found in per_source for row in found]
+    failed = all_failed(ACI, found=bool(rows), errors=errors, sources=len(sources))
+    if failed is not None:
+        return failed
     rows.sort(key=lambda r: (r[0], r[1].tenant or "", r[1].epg or "", r[1].mac))
     window = rows[args.offset : args.offset + args.limit]
     withheld: Withheld = {}
@@ -257,31 +238,20 @@ async def _list_endpoints(ctx: ToolContext, args: ListEndpointsInput) -> ToolOut
 async def _endpoint_history(ctx: ToolContext, args: EndpointHistoryInput) -> ToolOutput:
     if (blocked := _gate(ctx)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx, args.source, COST_ENDPOINT_LISTING)
+    sources = await sources_or_error(ctx, ACI, only=args.source, cost=COST_ENDPOINT_LISTING)
     if isinstance(sources, ToolOutput):
         return sources
-    rows: list[tuple[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    invalid = False
 
-    async def one(source: AciSource) -> None:
-        nonlocal invalid
-        try:
-            found = await source.endpoints.history(args.address)
-        except AciValidationError:
-            invalid = True  # the service rejects a malformed address before any request
-            return
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            return
-        rows.extend((source.source_id, h) for h in found)
+    async def one(source: AciSource) -> list[tuple[str, Any]]:
+        return [(source.source_id, h) for h in await source.endpoints.history(args.address)]
 
-    await asyncio.gather(*(one(s) for s in sources))
-    if invalid:
-        return _BAD_ADDRESS
-    if not rows and errors and len(errors) >= len(sources):
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"The ACI fabric could not be searched. {detail}", is_error=True)
+    per_source, errors = await read_each(
+        ACI, sources, one, known={AciValidationError: _BAD_ADDRESS.content}
+    )
+    rows = [row for found in per_source for row in found]
+    failed = all_failed(ACI, found=bool(rows), errors=errors, sources=len(sources), verb="searched")
+    if failed is not None:
+        return failed
     rows.sort(key=lambda r: (r[0], r[1].mac))
     withheld: Withheld = {}
     payload: dict[str, Any] = {
@@ -333,24 +303,19 @@ def _matches(subnet: AciSubnet, args: ListSubnetsInput) -> bool:
 async def _list_subnets(ctx: ToolContext, args: ListSubnetsInput) -> ToolOutput:
     if (blocked := _gate(ctx)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx, args.source, COST_FULL_SUBNET_READ)
+    sources = await sources_or_error(ctx, ACI, only=args.source, cost=COST_FULL_SUBNET_READ)
     if isinstance(sources, ToolOutput):
         return sources
-    rows: list[tuple[str, AciSubnet]] = []
-    errors: list[dict[str, str]] = []
 
-    async def one(source: AciSource) -> None:
-        try:
-            subnets = await source.subnets.list_subnets()
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            return
-        rows.extend((source.source_id, s) for s in subnets if _matches(s, args))
+    async def one(source: AciSource) -> list[tuple[str, AciSubnet]]:
+        subnets = await source.subnets.list_subnets()
+        return [(source.source_id, s) for s in subnets if _matches(s, args)]
 
-    await asyncio.gather(*(one(s) for s in sources))
-    if not rows and errors and len(errors) >= len(sources):
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"The ACI fabric could not be read. {detail}", is_error=True)
+    per_source, errors = await read_each(ACI, sources, one)
+    rows = [row for found in per_source for row in found]
+    failed = all_failed(ACI, found=bool(rows), errors=errors, sources=len(sources))
+    if failed is not None:
+        return failed
     rows.sort(key=lambda r: (r[0], r[1].tenant, r[1].prefix, r[1].bridge_domain or ""))
     page = rows[args.offset : args.offset + args.limit]
     withheld: Withheld = {}
