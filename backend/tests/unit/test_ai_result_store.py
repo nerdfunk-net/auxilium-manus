@@ -17,6 +17,7 @@ from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
     StoredResult,
+    put_or_none,
 )
 
 
@@ -277,3 +278,51 @@ class StoredClassesTests(unittest.IsolatedAsyncioTestCase):
         backend.set(key, json.dumps(old), 60)
 
         self.assertIsNone(await store.get(1, handle))
+
+
+class _Unreachable:
+    def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        raise ResultStoreUnavailableError("down")
+
+    def get(self, key: str) -> str | None:
+        raise ResultStoreUnavailableError("down")
+
+
+class PutOrNoneTests(unittest.IsolatedAsyncioTestCase):
+    """H2: the store-or-answer-without-a-handle branch every text writer used to copy."""
+
+    async def test_a_stored_result_gives_its_handle(self) -> None:
+        store = ResultStore(InMemoryResultBackend())
+
+        handle = await put_or_none(store, 3, _result(), what="device output")
+
+        self.assertIsNotNone(handle)
+        self.assertEqual((await store.get(3, handle)).rows, [{"a": 1}, {"a": 2}])
+
+    async def test_no_store_is_no_handle(self) -> None:
+        self.assertIsNone(await put_or_none(None, 3, _result(), what="device output"))
+
+    async def test_an_unreachable_store_is_no_handle_and_a_warning(self) -> None:
+        store = ResultStore(_Unreachable())
+
+        with self.assertLogs("services.ai_assistant.results.store", "WARNING") as logs:
+            handle = await put_or_none(store, 3, _result(), what="device output")
+
+        self.assertIsNone(handle)
+        self.assertEqual(
+            logs.records[0].getMessage(),
+            "Result store unavailable; device output returned without a handle",
+        )
+
+    async def test_a_result_too_large_is_no_handle_and_an_info_line(self) -> None:
+        store = ResultStore(InMemoryResultBackend())
+        huge = _result(rows=None, text="x" * (MAX_STORED_BYTES + 1))
+
+        with self.assertLogs("services.ai_assistant.results.store", "INFO") as logs:
+            handle = await put_or_none(store, 3, huge, what="config backup")
+
+        self.assertIsNone(handle)
+        self.assertEqual(
+            logs.records[0].getMessage(),
+            "Config backup too large for one handle; returned without a handle",
+        )

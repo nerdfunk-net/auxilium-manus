@@ -16,7 +16,7 @@ from services.ai_assistant.results.store import (
 )
 from services.ai_assistant.tools.base import ToolContext
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS, build_envelope, envelope_output
-from services.ai_assistant.tools.result_publish import publish_table
+from services.ai_assistant.tools.result_publish import publish_table, publish_text
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 
@@ -213,3 +213,35 @@ class EnvelopeNoteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublishTextTests(unittest.IsolatedAsyncioTestCase):
+    """H2: a long text behind a handle, or no handle when the store cannot take it."""
+
+    async def test_the_text_is_stored_with_its_classes_meta_and_partial_flag(self) -> None:
+        store = ResultStore(InMemoryResultBackend())
+
+        handle = await publish_text(
+            _ctx(store),
+            "line 1\nline 2",
+            kind="config_backup",
+            data_class=[DataClass.CONTENT, DataClass.ADDRESSES],
+            what="config backup",
+            meta={"path": "a.cfg"},
+            partial=True,
+        )
+
+        stored = await store.get(7, handle)
+        self.assertEqual(stored.text, "line 1\nline 2")
+        self.assertEqual(stored.kind, "config_backup")
+        self.assertEqual(stored.data_classes, {DataClass.CONTENT, DataClass.ADDRESSES})
+        self.assertEqual(stored.meta, {"path": "a.cfg"})
+        self.assertTrue(stored.partial)
+        self.assertIsNone(await store.get(8, handle))  # the request's user only
+
+    async def test_no_store_or_a_store_that_is_down_is_no_handle(self) -> None:
+        for store in (None, ResultStore(_Broken())):
+            handle = await publish_text(
+                _ctx(store), "text", kind="k", data_class=DataClass.CONTENT, what="device output"
+            )
+            self.assertIsNone(handle)

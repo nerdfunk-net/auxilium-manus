@@ -178,3 +178,23 @@ class ResultStore:
         except ValueError, KeyError, TypeError:
             logger.warning("Dropping a damaged AI result entry")
             return None
+
+
+async def put_or_none(
+    store: ResultStore | None, user_id: int, result: StoredResult, *, what: str
+) -> str | None:
+    """Store ``result`` and return its handle; ``None`` when there is no store, it cannot be
+    reached or the result is too large for one handle (H2).
+
+    A storage problem must not make the read fail: the caller answers without a handle. ``what``
+    names the result in the log line (``"device output"``), never its content.
+    """
+    if store is None:
+        return None
+    try:
+        return await store.put(user_id, result)
+    except ResultStoreUnavailableError:
+        logger.warning("Result store unavailable; %s returned without a handle", what)
+    except ValueError:
+        logger.info("%s too large for one handle; returned without a handle", what.capitalize())
+    return None

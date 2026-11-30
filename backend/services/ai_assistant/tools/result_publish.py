@@ -21,6 +21,7 @@ from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
     StoredResult,
+    put_or_none,
 )
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import (
@@ -50,6 +51,33 @@ def data_classes(data_class: DataClass | Collection[DataClass]) -> frozenset[Dat
     if isinstance(data_class, DataClass):
         return frozenset({data_class})
     return frozenset(data_class)
+
+
+async def publish_text(
+    ctx: ToolContext,
+    text: str,
+    *,
+    kind: str,
+    data_class: DataClass | Collection[DataClass],
+    what: str,
+    meta: dict[str, Any] | None = None,
+    partial: bool = False,
+) -> str | None:
+    """Store a long text behind a handle for the request's user; ``None`` without a handle (no
+    store, store down, too large), see ``put_or_none``.
+
+    ``text`` must already be redacted with ``ctx.redactor.fork(max_chars=STORED_REDACT_CHARS)``:
+    the caller shows the same redacted text in its preview, so it redacts once. ``partial`` says
+    the text is only a prefix of what was read.
+    """
+    return await put_or_none(
+        ctx.extras.get(RESULT_STORE_KEY),
+        ctx.user_id,
+        StoredResult(
+            kind=kind, data_classes=data_classes(data_class), text=text, partial=partial, meta=meta
+        ),
+        what=what,
+    )
 
 
 async def publish_table(
