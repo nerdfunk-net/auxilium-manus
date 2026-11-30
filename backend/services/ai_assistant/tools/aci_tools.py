@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal, Protocol
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -37,6 +37,7 @@ from services.aci.device_filters import AciDeviceFilters
 from services.ai_assistant.aci_reader import (
     AciAccessError,
     AciNotConfiguredError,
+    AciReader,
     AciSource,
     AciSourcesUnusableError,
 )
@@ -113,10 +114,6 @@ _RATE_LIMITED = ToolOutput(
     "Too many ACI reads in a short time; ask the user to try again in a minute.", is_error=True
 )
 _NO_ACCESS = no_access("You cannot read ACI data here (the user lacks the permission).")
-
-
-class AciReader(Protocol):
-    async def sources(self) -> tuple[AciSource, ...]: ...
 
 
 class _Input(BaseModel):

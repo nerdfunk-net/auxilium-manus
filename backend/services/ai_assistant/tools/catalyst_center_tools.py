@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal, Protocol
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -35,6 +35,7 @@ from pydantic import (
 from services.ai_assistant.catalyst_center_reader import (
     CatalystAccessError,
     CatalystNotConfiguredError,
+    CatalystReader,
     CatalystSource,
     CatalystSourcesUnusableError,
 )
@@ -87,10 +88,6 @@ _NO_ACCESS = no_access("You cannot read Catalyst Center data here (the user lack
 _BAD_LOOKUP = ToolOutput(
     "The lookup value is not valid (check the name, address or serial).", is_error=True
 )
-
-
-class CatalystReader(Protocol):
-    async def sources(self) -> tuple[CatalystSource, ...]: ...
 
 
 class _Input(BaseModel):

@@ -19,7 +19,9 @@ from models.ai_assistant import (
     TemplateEditorContext,
     WorkflowCanvasContext,
 )
+from services.ai_assistant.aci_reader import AciReader
 from services.ai_assistant.agent_loop import DEFAULT_BUDGET, DEFAULT_TURN_TOKENS, RunBudget
+from services.ai_assistant.catalyst_center_reader import CatalystReader
 from services.ai_assistant.client_data_reader import ClientDataReader
 from services.ai_assistant.config_backup import ConfigBackupReader
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
@@ -57,7 +59,7 @@ from services.ai_assistant.prompts import (
 from services.ai_assistant.redaction import MAX_REDACT_CHARS_PER_REQUEST, Redactor
 from services.ai_assistant.released_workflow_reader import ReleasedWorkflowReader
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, AciReader, build_aci_tools
+from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.batfish_tools import (
     BATFISH_READER_KEY,
@@ -76,7 +78,6 @@ from services.ai_assistant.tools.catalyst_center_health_tools import (
 )
 from services.ai_assistant.tools.catalyst_center_tools import (
     CATALYST_READER_KEY,
-    CatalystReader,
     build_catalyst_center_tools,
 )
 from services.ai_assistant.tools.catalyst_center_vn_tools import build_catalyst_center_vn_tools

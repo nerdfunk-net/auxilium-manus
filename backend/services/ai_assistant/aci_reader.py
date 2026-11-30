@@ -13,7 +13,7 @@ import asyncio
 import hashlib
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import service_factory
 from core.database import SessionLocal
@@ -22,6 +22,7 @@ from services.aci.device_service import AciDeviceService
 from services.aci.endpoint_service import AciEndpointService
 from services.aci.policy_service import AciPolicyService
 from services.aci.subnet_service import AciSubnetService
+from services.ai_assistant.controller_reader import Controller, build_sources
 from services.auth.rbac_service import RBACService
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,33 @@ def _cache_key(source_id: str, credentials: Any) -> str:
     return f"{source_id}:{digest}"
 
 
+class AciReader(Protocol):
+    """What the ACI tools read through (the surface puts one in the context)."""
+
+    async def sources(self) -> tuple[AciSource, ...]: ...
+
+
+_CONTROLLER = Controller(
+    label="ACI",
+    resource="sources.aci",
+    access_error=AciAccessError,
+    not_configured_error=AciNotConfiguredError,
+    unusable_error=AciSourcesUnusableError,
+)
+
+
+def _make_source(source_id: str, credentials: Any) -> AciSource:
+    return AciSource(
+        source_id=source_id,
+        devices=service_factory.build_aci_device_service(credentials),
+        details=service_factory.build_aci_details_service(credentials),
+        endpoints=service_factory.build_aci_endpoint_service(credentials),
+        subnets=service_factory.build_aci_subnet_service(credentials),
+        policy=service_factory.build_aci_policy_service(credentials),
+        cache_key=_cache_key(source_id, credentials),
+    )
+
+
 class DbAciReader:
     """Builds the sources of one user; ``sources()`` raises the errors above."""
 
@@ -66,41 +94,15 @@ class DbAciReader:
         self._user_id = user_id
 
     def _build(self) -> tuple[AciSource, ...]:
-        with SessionLocal() as db:
-            if not RBACService(db).has_permission(self._user_id, "sources.aci", "read"):
-                raise AciAccessError
-            config = service_factory.build_aci_source_config_service(db)
-            rows = config.list_sources()
-            usable: list[AciSource] = []
-            for row in rows:
-                source_id = str(row["source_id"])
-                try:
-                    credentials = config.resolve_credentials(source_id)
-                except Exception as exc:  # an unusable source must not hide a usable one
-                    logger.warning(
-                        "AI assistant: ACI source %r unavailable (%s)",
-                        source_id,
-                        type(exc).__name__,
-                    )
-                    continue
-                usable.append(
-                    AciSource(
-                        source_id=source_id,
-                        devices=service_factory.build_aci_device_service(credentials),
-                        details=service_factory.build_aci_details_service(credentials),
-                        endpoints=service_factory.build_aci_endpoint_service(credentials),
-                        subnets=service_factory.build_aci_subnet_service(credentials),
-                        policy=service_factory.build_aci_policy_service(credentials),
-                        cache_key=_cache_key(source_id, credentials),
-                    )
-                )
-        if not usable:
-            if rows:
-                logger.warning("AI assistant: none of the %d ACI source(s) is usable", len(rows))
-                raise AciSourcesUnusableError
-            logger.info("AI assistant: no ACI source is configured")
-            raise AciNotConfiguredError
-        return tuple(usable)
+        return build_sources(
+            _CONTROLLER,
+            self._user_id,
+            session_factory=SessionLocal,
+            rbac_factory=RBACService,
+            config_factory=service_factory.build_aci_source_config_service,
+            make_source=_make_source,
+            logger=logger,
+        )
 
     async def sources(self) -> tuple[AciSource, ...]:
         return await asyncio.to_thread(self._build)
