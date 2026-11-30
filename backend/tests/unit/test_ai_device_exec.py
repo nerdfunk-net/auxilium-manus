@@ -6,7 +6,7 @@ import asyncio
 import logging
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import FakeDeviceResolver, InMemoryResultBackend
 
 from core.config import settings
 from services.ai_assistant import device_exec_service as ex
@@ -27,17 +27,6 @@ DEVICE = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "cisco_ios", "cisco_i
 @pytest.fixture(autouse=True)
 def _secret(monkeypatch) -> None:
     monkeypatch.setattr(settings, "secret_key", "k" * 40)
-
-
-class FakeResolver:
-    def __init__(self, device=DEVICE, error=None) -> None:
-        self.device, self.error, self.names = device, error, []
-
-    async def resolve(self, name):
-        self.names.append(name)
-        if self.error:
-            raise self.error
-        return self.device
 
 
 class FakeRunner:
@@ -71,7 +60,7 @@ def _token(commands=("show running-config",), **kw) -> str:
 def _executor(resolver=None, runner=None, store="default", secrets=()):
     store = ResultStore(InMemoryResultBackend()) if store == "default" else store
     return ex.DeviceCommandExecutor(
-        resolver or FakeResolver(),
+        resolver or FakeDeviceResolver(DEVICE),
         runner or FakeRunner(),
         store,
         secret_loader=lambda user_id: list(secrets) if secrets is not None else None,
@@ -147,7 +136,7 @@ def test_a_store_that_is_down_degrades_to_no_handle() -> None:
 
 def test_a_forged_or_foreign_token_never_reaches_the_device() -> None:
     runner = FakeRunner()
-    resolver = FakeResolver()
+    resolver = FakeDeviceResolver(DEVICE)
 
     with pytest.raises(ex.InvalidConfirmationError):
         _run(_executor(resolver, runner), "garbage")
@@ -244,7 +233,7 @@ def test_a_device_that_is_no_longer_the_same_is_refused() -> None:
 
     for changed in (other, other_source):
         with pytest.raises(ex.DeviceChangedError):
-            _run(_executor(FakeResolver(changed), runner))
+            _run(_executor(FakeDeviceResolver(changed), runner))
 
     assert runner.calls == []
 
@@ -253,7 +242,7 @@ def test_resolution_errors_pass_through_and_nothing_runs() -> None:
     runner = FakeRunner()
 
     with pytest.raises(DeviceNotFoundError):
-        _run(_executor(FakeResolver(error=DeviceNotFoundError()), runner))
+        _run(_executor(FakeDeviceResolver(DEVICE, error=DeviceNotFoundError()), runner))
 
     assert runner.calls == []
 
@@ -268,7 +257,7 @@ def test_without_the_exact_secret_values_nothing_runs() -> None:
 
 
 def test_the_executor_resolves_the_name_from_the_token_not_from_the_caller() -> None:
-    resolver = FakeResolver()
+    resolver = FakeDeviceResolver(DEVICE)
 
     _run(_executor(resolver))
 
@@ -317,7 +306,7 @@ def test_the_audit_line_has_ids_and_hashes_but_no_content(caplog) -> None:
 
 
 def test_the_name_to_resolve_is_the_signed_one() -> None:
-    resolver = FakeResolver()
+    resolver = FakeDeviceResolver(DEVICE)
 
     _run(_executor(resolver), _token(device_name="edge-1"))
 
@@ -378,7 +367,7 @@ def test_the_users_driver_choice_is_passed_to_the_runner() -> None:
     unknown = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", None, None)
     runner = FakeRunner()
 
-    _run(_executor(FakeResolver(unknown), runner), network_driver="cisco_xe")
+    _run(_executor(FakeDeviceResolver(unknown), runner), network_driver="cisco_xe")
 
     assert runner.drivers == ["cisco_xe"]
     assert runner.calls[0][0] == unknown  # the resolved device itself is untouched
@@ -406,7 +395,7 @@ def test_an_address_that_changed_since_the_card_was_shown_is_refused() -> None:
     runner = FakeRunner()
 
     with pytest.raises(ex.DeviceChangedError):
-        _run(_executor(FakeResolver(moved), runner))
+        _run(_executor(FakeDeviceResolver(moved), runner))
 
     assert runner.calls == []
 
@@ -423,7 +412,7 @@ def test_the_choice_of_driver_is_used_when_the_inventory_names_none() -> None:
     unknown = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", None, None)
     runner = FakeRunner()
 
-    _run(_executor(FakeResolver(unknown), runner), network_driver="cisco_xe")
+    _run(_executor(FakeDeviceResolver(unknown), runner), network_driver="cisco_xe")
 
     assert runner.drivers == ["cisco_xe"]
 
@@ -494,7 +483,7 @@ def test_a_user_may_have_only_two_runs_open_at_once_and_the_counter_resets() -> 
 def test_a_failing_run_gives_its_slot_back() -> None:
     async def scenario():
         runner = FakeRunner()
-        executor = _executor(FakeResolver(error=DeviceNotFoundError()), runner)
+        executor = _executor(FakeDeviceResolver(DEVICE, error=DeviceNotFoundError()), runner)
         for _ in range(ex.MAX_RUNS_PER_USER + 2):
             with pytest.raises(DeviceNotFoundError):
                 await executor.execute(user_id=USER, token=_token(), credential_id=1)
@@ -597,7 +586,7 @@ class RecordingGenie:
 def _parsing_executor(store, genie=None, secrets=("hunter2xx",)):
     runner = FakeRunner(DeviceCommandOutput(True, None, (("show version", SHOW_VERSION_TEXT),)))
     return ex.DeviceCommandExecutor(
-        FakeResolver(),
+        FakeDeviceResolver(DEVICE),
         runner,
         store,
         secret_loader=lambda user_id: list(secrets),
@@ -664,7 +653,7 @@ def test_spans_stay_exact_when_redaction_changes_the_lengths() -> None:
     )
     store = ResultStore(InMemoryResultBackend())
     executor = ex.DeviceCommandExecutor(
-        FakeResolver(), runner, store, secret_loader=lambda user_id: ["hunter2xx"]
+        FakeDeviceResolver(DEVICE), runner, store, secret_loader=lambda user_id: ["hunter2xx"]
     )
 
     result = _run(executor, _token(["show a", "show b"]))
@@ -682,7 +671,7 @@ def test_a_cut_output_marks_both_handles_partial() -> None:
     runner = FakeRunner(DeviceCommandOutput(True, None, (("show version", big),)))
     store = ResultStore(InMemoryResultBackend())
     executor = ex.DeviceCommandExecutor(
-        FakeResolver(),
+        FakeDeviceResolver(DEVICE),
         runner,
         store,
         secret_loader=lambda user_id: [],
@@ -716,7 +705,7 @@ def test_later_commands_cut_away_have_empty_spans_not_wrong_ones() -> None:
     )
     store = ResultStore(InMemoryResultBackend())
     executor = ex.DeviceCommandExecutor(
-        FakeResolver(), runner, store, secret_loader=lambda user_id: []
+        FakeDeviceResolver(DEVICE), runner, store, secret_loader=lambda user_id: []
     )
 
     result = _run(executor, _token(["show a", "show b"]))
@@ -740,7 +729,7 @@ def test_a_planted_next_command_marker_does_not_move_the_boundary() -> None:
     )
     store = ResultStore(InMemoryResultBackend())
     executor = ex.DeviceCommandExecutor(
-        FakeResolver(), runner, store, secret_loader=lambda user_id: []
+        FakeDeviceResolver(DEVICE), runner, store, secret_loader=lambda user_id: []
     )
 
     result = _run(executor, _token(["show version", "show clock"]))
@@ -783,7 +772,7 @@ def test_a_failed_run_is_not_parsed() -> None:
     genie = RecordingGenie()
     runner = FakeRunner(DeviceCommandOutput(False, "boom", ()))
     executor = ex.DeviceCommandExecutor(
-        FakeResolver(),
+        FakeDeviceResolver(DEVICE),
         runner,
         ResultStore(InMemoryResultBackend()),
         secret_loader=lambda user_id: [],
@@ -822,7 +811,7 @@ def test_a_genie_factory_that_crashes_does_not_fail_the_run() -> None:
         raise RuntimeError("no database")
 
     executor = ex.DeviceCommandExecutor(
-        FakeResolver(),
+        FakeDeviceResolver(DEVICE),
         runner,
         ResultStore(InMemoryResultBackend()),
         secret_loader=lambda user_id: [],
