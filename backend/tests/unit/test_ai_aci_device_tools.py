@@ -471,3 +471,11 @@ def test_asking_for_many_facts_costs_more_of_the_budget() -> None:
     for _ in range(6):
         assert not call_tool(box, "get_aci_device_details", node_id=101, facts=nine).is_error
     assert call_tool(box, "get_aci_device_details", node_id=101, facts=nine).is_error
+
+
+def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
+    long_model = _device(101, "leaf-101").model_copy(update={"model": "M" * 600})
+    match = output_json(call_tool(_box(_reader(long_model)), "find_aci_device", node_id=101))[
+        "matches"
+    ][0]
+    assert match["model"] == "M" * 500 + "…"

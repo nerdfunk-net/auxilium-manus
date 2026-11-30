@@ -1308,3 +1308,11 @@ def test_list_interfaces_keeps_showing_the_mac_only_with_the_addresses_switch() 
     box, other = _toolbox(FakeNautobot(), sharing=BASIC)
     withheld = _data(_call(box, "list_interfaces", device=UUID_DEV))
     assert withheld["not_shared"] == "device_addresses" and other.requests == 0
+
+
+def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
+    nautobot = FakeNautobot()
+    nautobot.rows["devices"] = [{**DEVICE, "name": "n" * 600}]
+    box, _ = _toolbox(nautobot, sharing=BASIC)
+    item = _data(_call(box, "list_devices"))["items"][0]
+    assert item["name"] == "n" * 500 + "…"

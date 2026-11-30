@@ -622,3 +622,14 @@ def test_the_report_database_page_keeps_its_wording() -> None:
     assert "Nautobot is the documented network" not in session.system
     session, _ = _session(report_data=True)
     assert "Data the user shares with you: report values." in session.system
+
+
+def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
+    session, reader = _session(report_data=True)
+
+    async def long_rows(query):
+        return RESULT.model_copy(update={"rows": [["L" * 600, "x", 1]]})
+
+    reader.run_query = long_rows
+    data = json.loads(_call(session, "run_query", query=QUERY).content)
+    assert data["rows"][0]["location"] == "L" * 500 + "…"

@@ -861,3 +861,16 @@ def test_the_catalyst_prompt_and_tools_know_the_name_dnac() -> None:
     assert "DNAC" in CATALYST_PROMPT and "DNA Center" in CATALYST_PROMPT
     described = " ".join(t.description for t in build_catalyst_center_tools())
     assert "DNAC" in described
+
+
+def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
+    long_version = LAB.model_copy(update={"software_version": "V" * 600})
+    source = CatalystSource("lab-dnac", FakeDevices([long_version]), FakeDetails())
+    out = output_json(
+        call_tool(
+            _box(FakeCatalystReader((source,))),
+            "find_catalyst_center_device",
+            management_ip="10.0.0.1",
+        )
+    )
+    assert out["matches"][0]["software_version"] == "V" * 500 + "…"

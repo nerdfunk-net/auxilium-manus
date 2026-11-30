@@ -317,3 +317,18 @@ def test_inventory_descriptions_are_listed_with_the_content_switch() -> None:
     rows = [json.loads(line) for line in out.content.splitlines()]
     assert rows[0]["description"] == INVENTORY_NOTE
     assert out.withheld == ()
+
+
+def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
+    class LongName(FakeInventoryReader):
+        async def search_devices(self, search, limit):
+            return [{**DEVICES[1], "name": "n" * 600}]
+
+    session = build_inventory_session(
+        user_id=1,
+        context=InventoryContext(surface="inventory", source_id="nb"),
+        reader=LongName(),
+        sharing=SharingPolicy(inventory=True),
+    )
+    rows = json.loads(_call(session, "search_devices", search="n").content)
+    assert rows[0]["name"] == "n" * 500 + "…"

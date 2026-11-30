@@ -513,3 +513,20 @@ def test_a_missing_artifact_adds_no_audit_ref() -> None:
 
     assert out.is_error and other in out.content
     assert _artifact_refs(session) == set()
+
+
+def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
+    class Long(FakeRunReader):
+        async def get_run(self, run_id):
+            return {**RUN, "error_message": "e" * 2100}
+
+    session = build_run_viewer_session(
+        user_id=1,
+        context=RunViewerContext(surface="run_viewer", run_id=7),
+        reader=Long(),
+        sharing=SharingPolicy(content=True),
+    )
+    data = json.loads(_call(session, "get_run").content)
+    assert data["error_message"] == (
+        "e" * 2000 + " …[truncated; the output is longer than shown]"
+    )
