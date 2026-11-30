@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy, not_shared_marker
 from services.ai_assistant.nautobot_query_reader import NautobotAccessError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import json_output, no_access
 from services.network.interface_names import (
     interface_name_variants,
     is_complete_interface_name,
@@ -48,15 +49,13 @@ NAUTOBOT_READER_KEY = "nautobot_query_reader"
 # output cap (tools/base.py) or it is cut in the middle of a row.
 DEFAULT_PAGE = 20
 MAX_PAGE = 100
-MAX_FIELD_CHARS = 500
 
 ALWAYS = "always"
 NEVER = "never"
 Rule = DataClass | str
 
-_NO_ACCESS = ToolOutput(
-    "You cannot read Nautobot data here (missing permission or no usable Nautobot source).",
-    is_error=True,
+_NO_ACCESS = no_access(
+    "You cannot read Nautobot data here (missing permission or no usable Nautobot source)."
 )
 
 
@@ -451,16 +450,6 @@ Query = Callable[..., Awaitable[dict[str, Any]]]
 Shaper = Callable[[SharingPolicy, dict[str, Any]], dict[str, Any]]
 
 
-def _cap(value: Any) -> Any:
-    if isinstance(value, str):
-        return value[:MAX_FIELD_CHARS] + "…" if len(value) > MAX_FIELD_CHARS else value
-    if isinstance(value, dict):
-        return {k: _cap(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_cap(v) for v in value]
-    return value
-
-
 def _tool(
     name: str,
     description: str,
@@ -483,8 +472,7 @@ def _tool(
             return _NO_ACCESS
         except EXPECTED_ERRORS as exc:  # written for the model: closest and available names
             return ToolOutput(str(exc), is_error=True)
-        shaped = _cap(ctx.redactor.redact_data(shape(ctx.sharing, result)))
-        return ToolOutput(json.dumps(shaped, default=str, indent=1))
+        return json_output(ctx, shape(ctx.sharing, result))
 
     return Tool(name, description, model, handler)
 
