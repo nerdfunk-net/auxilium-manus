@@ -12,6 +12,7 @@ model: a failed source is a fixed sentence.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
@@ -136,6 +137,13 @@ class FindDeviceInput(SourceInput):
     )
     serial_number: Text | None = Field(None, description="Exact serial number.")
     management_ip: Text | None = Field(None, description="Exact management IPv4 address.")
+
+    @field_validator("management_ip")
+    @classmethod
+    def _valid_ip(cls, value: str | None) -> str | None:
+        if value is not None:
+            ipaddress.IPv4Address(value)  # ValueError becomes a validation message (AT8-07)
+        return value
 
     @model_validator(mode="after")
     def _one_key(self) -> FindDeviceInput:

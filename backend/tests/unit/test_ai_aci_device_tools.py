@@ -228,10 +228,10 @@ def test_no_inventory_switch_sends_nothing(tool: str, args: dict[str, Any]) -> N
     assert "not_shared" in out.content and reader.calls == 0
 
 
-@pytest.mark.parametrize("key", ["serial_number", "management_ip"])
-def test_lookup_by_address_needs_the_addresses_switch(key: str) -> None:
+@pytest.mark.parametrize(("key", "value"), [("serial_number", "x"), ("management_ip", "192.0.2.9")])
+def test_lookup_by_address_needs_the_addresses_switch(key: str, value: str) -> None:
     reader = _reader(LEAF1)
-    out = call_tool(_box(reader, SHARE_BASIC), "find_aci_device", **{key: "x"})
+    out = call_tool(_box(reader, SHARE_BASIC), "find_aci_device", **{key: value})
     assert "not_shared" in out.content and reader.calls == 0
 
 
@@ -544,3 +544,13 @@ def test_the_apic_a_call_reads_is_an_audit_ref_by_id() -> None:
     call_tool(box, "find_aci_device", name="leaf-101")
 
     assert box.audit_refs == {"aci:fab"}  # D9: the source id, no device name
+
+
+@pytest.mark.parametrize("tool", ["find_aci_device", "get_aci_device_details"])
+def test_a_malformed_management_ip_is_refused_before_the_reader(tool: str) -> None:
+    reader = _reader(LEAF1)
+
+    out = call_tool(_box(reader), tool, management_ip="192.0.2.300")
+
+    assert out.is_error and "management_ip" in out.content
+    assert reader.calls == 0 and reader.charged == []  # AT8-07: parsed like the CC tools
