@@ -38,6 +38,8 @@ class Controller:
 
     #: Key of the reader in ``ToolContext.extras``.
     reader_key: str
+    #: Prefix of the audit ref of each source a call reads (``aci:<source_id>``, D9).
+    audit_kind: str
     #: Subject of the "could not be read" answer ("Catalyst Center", "The ACI fabric").
     subject: str
     #: The reader's errors, mapped to the answers below.
@@ -62,6 +64,8 @@ async def sources_or_error(
     """The sources a call reads, or the family's fixed answer why there are none.
 
     The reader checks the permission and charges ``cost`` per source before any request.
+    Each source the call reads is recorded in the turn's audit line by its id, never a device
+    name (D9).
     """
     reader: _Reader = ctx.extras[controller.reader_key]
     try:
@@ -76,6 +80,7 @@ async def sources_or_error(
         return controller.rate_limited
     if not sources:
         return ToolOutput(controller.unknown_source.format(only=only), is_error=True)
+    ctx.audit_refs.update(f"{controller.audit_kind}:{s.source_id}" for s in sources)
     return sources
 
 

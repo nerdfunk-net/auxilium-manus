@@ -984,3 +984,11 @@ def test_the_reader_refuses_a_call_the_budget_does_not_fit() -> None:
 
     assert isinstance(result, BudgetExceededError)
     assert _slots_left() == BUDGET.attempts  # refunded
+
+
+def test_the_catalyst_center_a_call_reads_is_an_audit_ref_by_id() -> None:
+    box = _box(FakeCatalystReader())
+
+    call_tool(box, "find_catalyst_center_device", name="LAB")
+
+    assert box.audit_refs == {"catalyst_center:lab-dnac"}  # D9: the source id, no device name

@@ -290,6 +290,7 @@ _SOURCE_ERRORS = (CatalystCenterError, TimeoutError, OSError)
 #: The family's reader key, reader errors and fixed sentences (``controller_common``).
 CATALYST = Controller(
     reader_key=CATALYST_READER_KEY,
+    audit_kind="catalyst_center",
     subject="Catalyst Center",
     access_error=CatalystAccessError,
     not_configured_error=CatalystNotConfiguredError,

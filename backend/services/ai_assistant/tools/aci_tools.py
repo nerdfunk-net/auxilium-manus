@@ -203,6 +203,7 @@ _SOURCE_ERRORS = (AciError, TimeoutError, OSError)
 #: The family's reader key, reader errors and fixed sentences (``controller_common``).
 ACI = Controller(
     reader_key=ACI_READER_KEY,
+    audit_kind="aci",
     subject="The ACI fabric",
     access_error=AciAccessError,
     not_configured_error=AciNotConfiguredError,

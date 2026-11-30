@@ -46,6 +46,7 @@ def _answer(text: str) -> ToolOutput:
 
 CONTROLLER = Controller(
     reader_key="reader",
+    audit_kind="thing",
     subject="The thing",
     access_error=Denied,
     not_configured_error=Missing,
@@ -151,3 +152,18 @@ def test_none_read_and_all_failed_name_every_source() -> None:
     )
     assert all_failed(CONTROLLER, found=False, errors=errors[:1], sources=2) is None
     assert all_failed(CONTROLLER, found=True, errors=errors, sources=2) is None
+
+
+def test_each_source_a_call_reads_is_an_audit_ref_by_id() -> None:
+    ctx = tool_context({"reader": Reader(sources=(_source("a"), _source("b")))})
+
+    asyncio.run(sources_or_error(ctx, CONTROLLER))
+
+    assert ctx.audit_refs == {"thing:a", "thing:b"}
+
+
+def test_no_audit_ref_without_a_source() -> None:
+    for reader in (Reader(Denied()), Reader(sources=())):
+        ctx = tool_context({"reader": reader})
+        asyncio.run(sources_or_error(ctx, CONTROLLER, only="x"))
+        assert ctx.audit_refs == set()

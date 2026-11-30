@@ -536,3 +536,11 @@ def test_an_excluded_field_is_dropped_without_a_log_line_and_an_unknown_one_is_l
 
     aci_fields.project(SHARE_ALL, Grown(name="web"), withheld)
     assert caplog.messages == ["Fields without a sharing rule left out: surprise"]
+
+
+def test_the_apic_a_call_reads_is_an_audit_ref_by_id() -> None:
+    box = _box(_reader(LEAF1))
+
+    call_tool(box, "find_aci_device", name="leaf-101")
+
+    assert box.audit_refs == {"aci:fab"}  # D9: the source id, no device name
