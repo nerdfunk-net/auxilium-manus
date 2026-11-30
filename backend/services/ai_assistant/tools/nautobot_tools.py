@@ -14,7 +14,8 @@ Pure reads, as the calling user. Data sharing (doc/ai_integration/AI_ASSISTANT.m
   releases them.
 - IP addresses, prefixes and the next free address need the addresses switch: the whole tool
   answers with the not-shared marker *before* anything is sent to Nautobot, so even a count
-  cannot leak.
+  cannot leak. The free-text ``description`` of an address or prefix also needs the content
+  switch, like every other Nautobot free text.
 
 A field the rules below do not name is never sent (fail closed), the same stance as
 ``data_sharing.filter_nautobot_attributes``.
@@ -250,6 +251,49 @@ _DEVICE_RULES: Mapping[str, Rule] = {
     ),
     # Free text of unknown content: not shared at any setting.
     "comments": NEVER,
+}
+
+# IP addresses and prefixes: the tool is gated on the addresses switch before any request, so the
+# record itself is addresses class. ``description`` is free text typed by whoever maintains IPAM
+# (a password, an instruction), so it is content class like an interface description (D1-a).
+_IP_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        (
+            "id",
+            "address",
+            "prefix",
+            "namespace",
+            "status",
+            "role",
+            "type",
+            "dns_name",
+            "tenant",
+            "tags",
+            "assigned_to",
+            "primary_ip_for",
+        ),
+        DataClass.ADDRESSES,
+    ),
+    "description": DataClass.CONTENT,
+}
+_PREFIX_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        (
+            "id",
+            "prefix",
+            "type",
+            "namespace",
+            "status",
+            "role",
+            "tenant",
+            "vlan",
+            "locations",
+            "parent",
+            "tags",
+        ),
+        DataClass.ADDRESSES,
+    ),
+    "description": DataClass.CONTENT,
 }
 
 
@@ -673,19 +717,23 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             "list_ip_addresses",
             "Nautobot IP addresses (documented, not live), filtered; each shows its prefix, "
             "namespace and the device interfaces it is assigned to. Page with offset while "
-            "has_more is true. Needs the addresses data switch.",
+            "has_more is true. Needs the addresses data switch; descriptions also need the "
+            "content switch.",
             ListIpAddressesInput,
             ipam.list_ip_addresses,
             gate=DataClass.ADDRESSES,
+            shape=_shape_items(_IP_RULES),
         ),
         _tool(
             "list_prefixes",
             "Nautobot IP prefixes (networks, documented), filtered: exact, inside a network, "
             "or containing an address. A location filter may not include child locations. Page "
-            "with offset while has_more is true. Needs the addresses data switch.",
+            "with offset while has_more is true. Needs the addresses data switch; descriptions "
+            "also need the content switch.",
             ListPrefixesInput,
             ipam.list_prefixes,
             gate=DataClass.ADDRESSES,
+            shape=_shape_items(_PREFIX_RULES),
         ),
         _tool(
             "get_next_free_ip",

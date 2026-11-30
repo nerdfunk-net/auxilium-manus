@@ -2820,6 +2820,7 @@ live question.
   | devices (`list_devices`, `get_device`) | inventory; `primary_ip4/6`, `serial`, `asset_tag`, interfaces (with each interface's `mac_address`) also addresses |
   | `list_interfaces`, `list_interfaces_by_mac` (§46) | addresses (whole tool, checked before any request) |
   | `list_ip_addresses`, `list_prefixes`, `get_next_free_ip` | addresses (whole tool, checked **before** any request, so a count cannot leak) |
+  | IP-address and prefix `description` (free text typed by whoever maintains IPAM) | content, on top of addresses (`_IP_RULES` / `_PREFIX_RULES`; every field named, `dns_name` is addresses) |
   | device `comments` | never |
 
   A field no rule names is never sent (fail closed); `withheld_fields` says which setting releases a field.
@@ -2882,8 +2883,8 @@ live question.
   a source the tools are not offered.
 * **Tests.** `backend/tests/unit/test_ai_nautobot_tools.py` (gates, errors, redaction, transport, reader,
   session wiring), `libs/nautobot_read/tests/`, `mcp/nautobot/tests/`. Mutation-checked: ungating
-  `list_devices`, `list_prefixes` or `list_ip_addresses`, allowing unknown fields, sharing `comments` or the
-  location description, removing the redaction or the cap, and turning expected errors into "no access" each
+  `list_devices`, `list_prefixes` or `list_ip_addresses`, allowing unknown fields, sharing `comments`, an IP or
+  prefix description without the content switch, or the location description, removing the redaction or the cap, and turning expected errors into "no access" each
   fail a test.
 * **Packaging.** `pip install ../libs/nautobot_read` next to the requirements: `backend-ci.yml`,
   `Dockerfile.basic`, `.worker`, `.all-in-one` (wheelhouse) and the MCP image (named build context

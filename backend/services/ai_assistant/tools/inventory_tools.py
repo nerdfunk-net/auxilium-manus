@@ -2,7 +2,8 @@
 
 Pure reads over Nautobot data as the calling user. Everything that identifies or describes devices
 is class B (inventory data) and is replaced by a ``not_shared`` marker unless the user opted in;
-only the size of an inventory is always shown.
+only the size of an inventory is always shown. The names of saved inventories are always listed;
+their free-text description needs the content switch.
 """
 
 from __future__ import annotations
@@ -204,7 +205,17 @@ async def _list_inventories(ctx: ToolContext, args: NoInput) -> ToolOutput:
         return _NO_ACCESS
     if not rows:
         return ToolOutput("No saved inventories are available to you.")
+    if not ctx.sharing.allows(DataClass.CONTENT):
+        rows = [_without_description(r) for r in rows]
     return ToolOutput("\n".join(json.dumps(r, default=str) for r in rows))
+
+
+def _without_description(row: dict[str, Any]) -> dict[str, Any]:
+    """A saved inventory's description is free text (another user may have written a global
+    one), so it is content class (D1-a); names, types and scopes stay ungated."""
+    if not row.get("description"):
+        return row
+    return {**row, "description": not_shared_marker(DataClass.CONTENT)}
 
 
 async def _resolve_inventory(ctx: ToolContext, args: ResolveInput) -> ToolOutput:
@@ -277,7 +288,8 @@ async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> Too
 INVENTORY_TOOLS: tuple[Tool, ...] = (
     Tool(
         "list_inventories",
-        "Saved inventories available to the user: id, name, type (filter or static), scope.",
+        "Saved inventories available to the user: id, name, type (filter or static), scope; "
+        "the free-text description only with the content data switch.",
         NoInput,
         _list_inventories,
     ),

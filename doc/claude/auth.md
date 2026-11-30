@@ -138,7 +138,8 @@ device names and run content (`doc/AI_TOOL_CHAIN.md` §40).
 
 **Ask the Net Nautobot tools** (`list_devices`, `list_ip_addresses`, `list_locations`, ...). They need `sources.nautobot:read`
 (checked on every call, which the seeded `viewer` role holds) and a configured Nautobot source; the user's data opt-ins
-gate the fields (inventory for devices, addresses for IPAM and addresses/serials). They run on the source's shared
+gate the fields (inventory for devices, addresses for IPAM and addresses/serials, content for free text such as
+interface, IP-address and prefix descriptions). They run on the source's shared
 Nautobot token, so what the token may read is what a user with the permission can ask for (`doc/AI_TOOL_CHAIN.md` §31).
 
 **Ask the Net output parsing** (`parse_command_output`, the `parser` of a device command, `doc/AI_TOOL_CHAIN.md` §43). TextFSM needs nothing beyond the content opt-in. Genie also needs `sources.pyats:read` (checked on every call; the seeded `viewer` role does not hold it) and exactly one configured pyATS source; it sends the redacted output to that source's shim.
