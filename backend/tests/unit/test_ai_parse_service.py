@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import FakeGenie, InMemoryResultBackend
 
 from services.ai_assistant import parse_service as ps
 from services.ai_assistant.data_sharing import DataClass
@@ -27,11 +27,6 @@ def _capture(*outputs):
 
 
 TEXT, SPANS = _capture(("show version", SHOW_VERSION), ("show nonsense thing", "x"))
-
-
-class FakeGenie:
-    async def parse(self, os_name, outputs):
-        return [ParsedCommand(c, {"os": os_name}, None) for c, _ in outputs]
 
 
 def _parse(store=None, *, text=TEXT, spans=SPANS, parser="textfsm", genie=None, user_id=3, **kw):
