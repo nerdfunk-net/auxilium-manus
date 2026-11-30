@@ -69,6 +69,15 @@ def call_tool(box: Toolbox, name: str, /, **tool_input: Any) -> ToolOutput:
     return asyncio.run(box.execute(ToolCall(id="1", name=name, input=tool_input)))
 
 
+def call_handler(
+    tools: Iterable[Tool], name: str, ctx: ToolContext, /, **tool_input: Any
+) -> ToolOutput:
+    """Call the handler of tool ``name`` directly, **without** the choke point (no redaction of
+    ``content``, no cap): for tests of what the handler itself returns."""
+    tool = next(t for t in tools if t.name == name)
+    return asyncio.run(tool.handler(ctx, tool.input_model(**tool_input)))
+
+
 def output_json(out: ToolOutput) -> Any:
     """The JSON body of a successful tool answer (fails the test on an error answer)."""
     assert not out.is_error, out.content

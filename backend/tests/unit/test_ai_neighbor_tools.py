@@ -7,21 +7,27 @@ import json
 from typing import Any
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    SHARE_NOTHING,
+    FakeDeviceResolver,
+    InMemoryResultBackend,
+    call_handler,
+    tool_context,
+)
 from nautobot_read.queries import dcim
 
 from core.config import settings
 from services.ai_assistant import device_token
-from services.ai_assistant.data_sharing import DataClass, SharingPolicy
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.device_access import (
     DeviceAccessDeniedError,
     DeviceAmbiguousError,
     DeviceNoAddressError,
-    DeviceNotFoundError,
     ResolvedDevice,
 )
 from services.ai_assistant.device_exec_service import _shape_blocks
-from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import neighbor_tools as nt
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
@@ -77,34 +83,9 @@ def _secret(monkeypatch) -> None:
     monkeypatch.setattr(settings, "secret_key", "k" * 40)
 
 
-class FakeResolver:
-    def __init__(
-        self, device: ResolvedDevice = IOS, known: dict[str, Exception | None] | None = None
-    ):
-        self.device, self.known, self.names = device, known or {}, []
-
-    async def resolve(self, name: str) -> ResolvedDevice:
-        self.names.append(name)
-        if name in self.known:
-            if self.known[name] is not None:
-                raise self.known[name]  # type: ignore[misc]
-            return ResolvedDevice("nb1", f"id-{name}", name.upper(), "10.0.0.1", None, None)
-        if self.known:
-            raise DeviceNotFoundError
-        return self.device
-
-    async def resolve_by_ip(self, ip: str) -> ResolvedDevice | None:
-        self.names.append(ip)
-        return self.device if ip == self.device.host else None
-
-
 def _ctx(resolver: Any = None, **extras: Any) -> ToolContext:
-    return ToolContext(
-        user_id=USER,
-        redactor=Redactor(),
-        extras={DEVICE_RESOLVER_KEY: resolver or FakeResolver(), **extras},
-        sharing=SharingPolicy(inventory=True, addresses=True, content=True),
-    )
+    extras = {DEVICE_RESOLVER_KEY: resolver or FakeDeviceResolver(IOS), **extras}
+    return tool_context(extras, sharing=SHARE_ALL, user_id=USER)
 
 
 def _tool(name: str):
@@ -112,8 +93,7 @@ def _tool(name: str):
 
 
 def _call(name: str, ctx: ToolContext, **args: Any) -> ToolOutput:
-    tool = _tool(name)
-    return asyncio.run(tool.handler(ctx, tool.input_model(**args)))
+    return call_handler(nt.build_neighbor_tools(), name, ctx, **args)
 
 
 # -- propose_neighbor_discovery ----------------------------------------------------------------
@@ -177,7 +157,7 @@ def test_impossible_requests_are_refused_before_a_card_exists(args, fragment) ->
 
 
 def test_an_unsupported_platform_gets_no_proposal() -> None:
-    out = _call("propose_neighbor_discovery", _ctx(FakeResolver(COMWARE)), device="HP1")
+    out = _call("propose_neighbor_discovery", _ctx(FakeDeviceResolver(COMWARE)), device="HP1")
 
     assert out.is_error and out.proposal is None
     assert "propose_device_command" in out.content
@@ -186,7 +166,7 @@ def test_an_unsupported_platform_gets_no_proposal() -> None:
 def test_a_device_problem_is_reported_as_is() -> None:
     out = _call(
         "propose_neighbor_discovery",
-        _ctx(FakeResolver(known={"LAB": DeviceAmbiguousError()})),
+        _ctx(FakeDeviceResolver(known={"LAB": DeviceAmbiguousError()})),
         device="LAB",
     )
 
@@ -232,7 +212,7 @@ def test_cdp_output_becomes_neighbor_records_matched_to_the_inventory(store) -> 
     handle = _store_run(
         store, [("show cdp neighbors detail", CDP), ("show lldp neighbors detail", "")]
     )
-    resolver = FakeResolver(known={"sw2": None})
+    resolver = FakeDeviceResolver(known={"sw2": None})
 
     out = _call("get_discovery_result", _ctx(resolver, **{RESULT_STORE_KEY: store}), handle=handle)
 
@@ -286,12 +266,7 @@ def test_an_unknown_handle_and_the_content_opt_in_are_checked(store) -> None:
     assert _call("get_discovery_result", ctx, handle="res_000000000000").is_error
 
     handle = _store_run(store, [("show cdp neighbors detail", CDP)])
-    closed = ToolContext(
-        user_id=USER,
-        redactor=Redactor(),
-        extras={RESULT_STORE_KEY: store},
-        sharing=SharingPolicy(content=False),
-    )
+    closed = tool_context({RESULT_STORE_KEY: store}, sharing=SHARE_NOTHING, user_id=USER)
     out = _call("get_discovery_result", closed, handle=handle)
     assert "not_shared" in out.content
 
@@ -442,7 +417,7 @@ def test_the_comparison_says_why_it_is_unavailable(store) -> None:
 
 def test_an_ambiguous_or_denied_lookup_is_never_a_match(store) -> None:
     handle = _store_run(store, [("show cdp neighbors detail", CDP)])
-    resolver = FakeResolver(
+    resolver = FakeDeviceResolver(
         known={"sw2.example.com": DeviceAmbiguousError(), "ghost": DeviceAccessDeniedError()}
     )
 
@@ -458,18 +433,15 @@ def test_an_ambiguous_or_denied_lookup_is_never_a_match(store) -> None:
 
 
 def test_a_device_without_an_address_is_still_found_by_name(store) -> None:
-    class NoAddress(FakeResolver):
-        async def resolve(self, name):
-            raise DeviceNoAddressError
-
+    # ``resolve`` refuses the device (no address); the lookup that accepts one without is used.
+    resolver = FakeDeviceResolver(IOS, error=DeviceNoAddressError())
     handle = _store_run(store, [("show cdp neighbors detail", CDP)])
 
-    out = _call(
-        "get_discovery_result", _ctx(NoAddress(), **{RESULT_STORE_KEY: store}), handle=handle
-    )
+    out = _call("get_discovery_result", _ctx(resolver, **{RESULT_STORE_KEY: store}), handle=handle)
 
     first = json.loads(out.content)["rows"][0]
     assert first["inventory"]["matched"] is True
+    assert {method for method, _ in resolver.calls} == {"resolve_without_address"}
 
 
 def test_rows_that_are_all_dropped_are_an_error_not_an_empty_list(store, monkeypatch) -> None:
@@ -541,9 +513,7 @@ def test_sources_lists_the_evidence_and_the_platform_support() -> None:
 
 
 def test_sources_without_a_device_resolver_say_live_is_off() -> None:
-    ctx = ToolContext(
-        user_id=USER, redactor=Redactor(), extras={}, sharing=SharingPolicy(inventory=True)
-    )
+    ctx = tool_context({}, sharing=SHARE_BASIC, user_id=USER)
 
     out = _call("get_neighbor_sources", ctx)
 
