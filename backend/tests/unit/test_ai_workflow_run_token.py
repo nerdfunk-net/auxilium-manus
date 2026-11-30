@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import base64
+import json
 import time
 
 import pytest
 
+from services.ai_assistant import workflow_run_token as module
 from services.ai_assistant.released_run_builder import ProposedDevice
 from services.ai_assistant.workflow_run_token import (
     InvalidRunTokenError,
@@ -65,3 +68,59 @@ def test_tampered_payload_is_refused() -> None:
 def test_garbage_is_refused(bad: object) -> None:
     with pytest.raises(InvalidRunTokenError):
         verify_run_token(bad, user_id=7)
+
+
+# -- correctly signed, malformed payload (AT13-06) -----------------------------------------------
+
+
+def _signed(payload: object) -> str:
+    """A token whose signature is right over ``payload``: only the payload checks can refuse it."""
+    body = base64.urlsafe_b64encode(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).decode()
+    return f"{body}.{base64.urlsafe_b64encode(module._sign(body.encode())).decode()}"
+
+
+def _payload() -> dict:
+    token, _ = _issue()
+    return json.loads(base64.urlsafe_b64decode(token.split(".")[0]))
+
+
+def _device_entry(**changes: object) -> dict:
+    return {"i": "10.0.0.9", "n": "sw9", "v": True, "r": None, "p": None, **changes}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"i": ["not", "a", "dict"]}, id="inputs-not-a-dict"),
+        pytest.param({"d": ["not a dict"]}, id="device-not-a-dict"),
+        pytest.param({"d": [_device_entry(n=5)]}, id="device-name-not-text"),
+        pytest.param({"d": [_device_entry(r=["x"])]}, id="device-driver-not-text"),
+        pytest.param({"d": [_device_entry(v="yes")]}, id="device-in-inventory-not-a-bool"),
+        pytest.param({"d": [{"i": "10.0.0.9"}]}, id="device-entry-incomplete"),
+        pytest.param({"s": ""}, id="empty-stamp"),
+        pytest.param({"j": 7}, id="token-id-not-text"),
+        pytest.param({"w": "five"}, id="workflow-id-not-a-number"),
+        pytest.param({"x": "soon"}, id="expiry-not-a-number"),
+        pytest.param({"u": None}, id="no-user"),
+    ],
+)
+def test_a_signed_but_malformed_payload_is_refused(change: dict) -> None:
+    assert verify_run_token(_signed(_payload()), user_id=7)  # the unchanged payload passes
+
+    with pytest.raises(InvalidRunTokenError):
+        verify_run_token(_signed({**_payload(), **change}), user_id=7)
+
+
+def test_a_signed_body_that_is_not_json_or_base64_is_refused() -> None:
+    for body in ("bm90IGpzb24=", "*not*base64*"):
+        token = f"{body}.{base64.urlsafe_b64encode(module._sign(body.encode())).decode()}"
+        with pytest.raises(InvalidRunTokenError):
+            verify_run_token(token, user_id=7)
+
+
+def test_a_signature_that_is_not_base64_is_refused() -> None:
+    token, _ = _issue()
+    with pytest.raises(InvalidRunTokenError):
+        verify_run_token(token.split(".")[0] + ".éé", user_id=7)
