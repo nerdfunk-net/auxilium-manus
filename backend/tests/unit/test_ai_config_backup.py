@@ -16,7 +16,11 @@ from services.ai_assistant import config_backup as cb
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import DeviceNotFoundError, ResolvedDevice
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import ResultStore, StoredResult
+from services.ai_assistant.results.store import (
+    ResultStore,
+    ResultStoreUnavailableError,
+    StoredResult,
+)
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import config_backup_tools as tools
 from services.ai_assistant.tools.base import ToolContext
@@ -375,6 +379,33 @@ def test_get_config_backup_redacts_stores_and_reports_age() -> None:
     assert "hunter2hunter2" not in (stored.text or "") and stored.text
     assert "config:LAB" in ctx.audit_refs
     assert ctx.extras[tools.CONFIG_READER_KEY].calls == [("LAB", "startup", None)]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(ResultStoreUnavailableError("down"), id="store-down"),
+        pytest.param(ValueError("too large for one handle"), id="too-large"),
+    ],
+)
+def test_a_backup_the_store_cannot_take_is_answered_without_a_handle(failure) -> None:
+    """AT13-08: the config-backup copy of the store-failure branch (H2 replaces it)."""
+
+    class Refusing(ResultStore):
+        async def put(self, user_id, result):
+            raise failure
+
+    ctx = _ctx(FakeReader(BACKUP))
+    ctx.extras[RESULT_STORE_KEY] = Refusing(InMemoryResultBackend())
+
+    out = _call("get_config_backup", ctx, device="LAB")
+    data = json.loads(out.content)
+
+    assert not out.is_error
+    assert "handle" not in data
+    assert data["preview"] and "hunter2hunter2" not in out.content
+    assert data["size_chars"] > len(data["preview"])  # the rest is not readable without a handle
+    assert "fetch_slice" not in data.get("note", "")  # nothing is offered that cannot be read
 
 
 LARGE_BACKUP = cb.ConfigBackup(
