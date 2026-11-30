@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from typing import Any
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    SHARE_NOTHING,
+    InMemoryResultBackend,
+    call_tool,
+    output_json,
+    toolbox,
+)
 
 from models import aci_facts
 from models.aci import AciDevice
@@ -20,20 +27,16 @@ from services.ai_assistant.aci_reader import (
     AciSourcesUnusableError,
 )
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import aci_fields, aci_tools
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
-from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
+from services.ai_assistant.tools.base import Toolbox
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 from tests.unit.test_ai_batfish_tools import FakeReader
 from workflow_steps.get_aci_details.executor import FACTS
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
-NOTHING = SharingPolicy()
 SECRET = "hunter2hunter2"
 
 
@@ -121,22 +124,10 @@ class FakeReaderAci:
         return self._sources
 
 
-def _box(reader: Any, sharing: SharingPolicy = ALL) -> Toolbox:
+def _box(reader: Any, sharing: SharingPolicy = SHARE_ALL) -> Toolbox:
     redactor = Redactor()
     redactor.add_known_secrets((SECRET,))
-    ctx = ToolContext(
-        user_id=1, redactor=redactor, extras={ACI_READER_KEY: reader}, sharing=sharing
-    )
-    return Toolbox(build_aci_tools(), ctx)
-
-
-def _call(box: Toolbox, tool: str, /, **tool_input: Any) -> ToolOutput:
-    return asyncio.run(box.execute(ToolCall(id="1", name=tool, input=tool_input)))
-
-
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
+    return toolbox(build_aci_tools(), {ACI_READER_KEY: reader}, sharing=sharing, redactor=redactor)
 
 
 def _reader(*devices: AciDevice) -> FakeReaderAci:
@@ -149,42 +140,43 @@ def _reader(*devices: AciDevice) -> FakeReaderAci:
 def test_find_by_name_is_case_insensitive_with_wildcards() -> None:
     box = _box(_reader(LEAF1, LEAF2, SPINE))
     assert [
-        m["node_id"] for m in _json(_call(box, "find_aci_device", name="LEAF-1*"))["matches"]
+        m["node_id"]
+        for m in output_json(call_tool(box, "find_aci_device", name="LEAF-1*"))["matches"]
     ] == [101, 102]
 
 
 def test_find_keys_are_alternatives_first_hit_wins() -> None:
     box = _box(_reader(LEAF1, LEAF2))
-    out = _json(_call(box, "find_aci_device", node_id=102, name="leaf-101"))
+    out = output_json(call_tool(box, "find_aci_device", node_id=102, name="leaf-101"))
     assert [m["node_id"] for m in out["matches"]] == [102]
-    out = _json(_call(box, "find_aci_device", node_id=999, name="leaf-101"))
+    out = output_json(call_tool(box, "find_aci_device", node_id=999, name="leaf-101"))
     assert [m["node_id"] for m in out["matches"]] == [101]
 
 
 def test_find_hides_raw_and_dn_and_reports_misses() -> None:
     box = _box(_reader(LEAF1))
-    match = _json(_call(box, "find_aci_device", serial_number="sn101"))["matches"][0]
+    match = output_json(call_tool(box, "find_aci_device", serial_number="sn101"))["matches"][0]
     assert "raw" not in match and "dn" not in match and match["serial_number"] == "SN101"
-    out = _json(_call(box, "find_aci_device", name="nope"))
+    out = output_json(call_tool(box, "find_aci_device", name="nope"))
     assert out["matches"] == [] and "no leaf or spine" in out["message"].lower()
 
 
 def test_find_needs_one_key() -> None:
-    assert _call(_box(_reader(LEAF1)), "find_aci_device").is_error
+    assert call_tool(_box(_reader(LEAF1)), "find_aci_device").is_error
 
 
 def test_list_filters_and_pages() -> None:
     box = _box(_reader(LEAF1, LEAF2, SPINE))
-    out = _json(_call(box, "list_aci_devices", role="leaf", limit=1))
+    out = output_json(call_tool(box, "list_aci_devices", role="leaf", limit=1))
     assert out["total"] == 2 and out["has_more"] and len(out["devices"]) == 1
-    out = _json(_call(box, "list_aci_devices", name_contains="SPINE"))
+    out = output_json(call_tool(box, "list_aci_devices", name_contains="SPINE"))
     assert [d["node_id"] for d in out["devices"]] == [201]
 
 
 def test_several_sources_and_one_failing_source() -> None:
     good = _source([LEAF1], "a")
     bad = _source([], "b", error=AciAuthError(f"401 {SECRET}"))
-    out = _json(_call(_box(FakeReaderAci((good, bad))), "list_aci_devices"))
+    out = output_json(call_tool(_box(FakeReaderAci((good, bad))), "list_aci_devices"))
     assert out["devices"][0]["source_id"] == "a"
     assert out["source_errors"] == [
         {"source_id": "b", "error": aci_tools._failure_sentence(AciAuthError())}
@@ -194,15 +186,15 @@ def test_several_sources_and_one_failing_source() -> None:
 
 def test_all_sources_failing_is_an_error_without_upstream_text() -> None:
     bad = _source([], "b", error=AciAPIError(f"500 {SECRET}"))
-    out = _call(_box(FakeReaderAci((bad,))), "list_aci_devices")
+    out = call_tool(_box(FakeReaderAci((bad,))), "list_aci_devices")
     assert out.is_error and SECRET not in out.content
 
 
 def test_source_argument_narrows() -> None:
     reader = FakeReaderAci((_source([LEAF1], "a"), _source([LEAF2], "b")))
-    out = _json(_call(_box(reader), "list_aci_devices", source="b"))
+    out = output_json(call_tool(_box(reader), "list_aci_devices", source="b"))
     assert [d["node_id"] for d in out["devices"]] == [102]
-    assert _call(_box(reader), "list_aci_devices", source="zz").is_error
+    assert call_tool(_box(reader), "list_aci_devices", source="zz").is_error
 
 
 # -- gates -------------------------------------------------------------------------------------
@@ -218,19 +210,19 @@ def test_source_argument_narrows() -> None:
 )
 def test_no_inventory_switch_sends_nothing(tool: str, args: dict[str, Any]) -> None:
     reader = _reader(LEAF1)
-    out = _call(_box(reader, NOTHING), tool, **args)
+    out = call_tool(_box(reader, SHARE_NOTHING), tool, **args)
     assert "not_shared" in out.content and reader.calls == 0
 
 
 @pytest.mark.parametrize("key", ["serial_number", "management_ip"])
 def test_lookup_by_address_needs_the_addresses_switch(key: str) -> None:
     reader = _reader(LEAF1)
-    out = _call(_box(reader, INVENTORY_ONLY), "find_aci_device", **{key: "x"})
+    out = call_tool(_box(reader, SHARE_BASIC), "find_aci_device", **{key: "x"})
     assert "not_shared" in out.content and reader.calls == 0
 
 
 def test_without_addresses_the_fields_are_withheld_and_named() -> None:
-    out = _json(_call(_box(_reader(LEAF1), INVENTORY_ONLY), "list_aci_devices"))
+    out = output_json(call_tool(_box(_reader(LEAF1), SHARE_BASIC), "list_aci_devices"))
     row = out["devices"][0]
     assert not {"serial_number", "management_ip", "tep_address"} & set(row)
     assert {"serial_number", "management_ip", "tep_address"} <= set(out["withheld_fields"])
@@ -248,7 +240,7 @@ def test_without_addresses_the_fields_are_withheld_and_named() -> None:
     ],
 )
 def test_reader_errors_are_fixed_sentences(error: Exception, needle: str) -> None:
-    out = _call(_box(FakeReaderAci(error=error)), "list_aci_devices")
+    out = call_tool(_box(FakeReaderAci(error=error)), "list_aci_devices")
     assert out.is_error and needle in out.content
 
 
@@ -257,18 +249,20 @@ def test_reader_errors_are_fixed_sentences(error: Exception, needle: str) -> Non
 
 def test_details_default_facts_and_field_rules() -> None:
     box = _box(_reader(LEAF1))
-    out = _json(_call(box, "get_aci_device_details", node_id=101))
+    out = output_json(call_tool(box, "get_aci_device_details", node_id=101))
     assert list(out["facts"]) == ["device", "software"]
     assert out["facts"]["device"]["data"]["serial_number"] == "SN101"
     assert "dn" not in json.dumps(out)
-    inv = _json(_call(_box(_reader(LEAF1), INVENTORY_ONLY), "get_aci_device_details", node_id=101))
+    inv = output_json(
+        call_tool(_box(_reader(LEAF1), SHARE_BASIC), "get_aci_device_details", node_id=101)
+    )
     assert "serial_number" not in inv["facts"]["device"]["data"]
 
 
 def test_details_one_failing_fact_keeps_the_others_and_redacts() -> None:
     src = AciSource("fab", FakeDevices([LEAF1]), FakeDetails(fail={"interfaces"}), None, None, None)  # type: ignore[arg-type]
-    out = _json(
-        _call(
+    out = output_json(
+        call_tool(
             _box(FakeReaderAci((src,))),
             "get_aci_device_details",
             node_id=101,
@@ -281,8 +275,8 @@ def test_details_one_failing_fact_keeps_the_others_and_redacts() -> None:
 
 def test_details_pages_and_filters_interfaces_and_gates_descriptions() -> None:
     box = _box(_reader(LEAF1))
-    out = _json(
-        _call(
+    out = output_json(
+        call_tool(
             box,
             "get_aci_device_details",
             node_id=101,
@@ -294,8 +288,8 @@ def test_details_pages_and_filters_interfaces_and_gates_descriptions() -> None:
     data = out["facts"]["interfaces"]["data"]
     assert data["total"] == 11 and len(data["items"]) == 5 and data["has_more"]
     assert SECRET not in json.dumps(out)  # redacted description
-    no_content = _json(
-        _call(
+    no_content = output_json(
+        call_tool(
             _box(_reader(LEAF1), SharingPolicy(inventory=True, addresses=True)),
             "get_aci_device_details",
             node_id=101,
@@ -308,9 +302,9 @@ def test_details_pages_and_filters_interfaces_and_gates_descriptions() -> None:
 
 def test_details_ambiguous_and_missing() -> None:
     box = _box(_reader(LEAF1, LEAF2))
-    out = _call(box, "get_aci_device_details", name="leaf-*")
+    out = call_tool(box, "get_aci_device_details", name="leaf-*")
     assert out.is_error and "leaf-101" in out.content and "leaf-102" in out.content
-    assert _json(_call(box, "get_aci_device_details", name="x"))["found"] is False
+    assert output_json(call_tool(box, "get_aci_device_details", name="x"))["found"] is False
 
 
 def test_facts_match_the_step() -> None:
@@ -343,7 +337,7 @@ def _session(**overrides: Any):
         "user_id": 7,
         "reader": FakeReader(),
         "store": ResultStore(InMemoryResultBackend()),
-        "sharing": ALL,
+        "sharing": SHARE_ALL,
         "may_query_batfish": True,
         "aci_reader": _reader(LEAF1),
     }
@@ -392,13 +386,15 @@ class _ContractsDetails(FakeDetails):
 def test_contract_rules_and_filters_page_independently() -> None:
     src = AciSource("fab", FakeDevices([LEAF1]), _ContractsDetails(), None, None, None)  # type: ignore[arg-type]
     box = _box(FakeReaderAci((src,)))
-    first = _json(
-        _call(box, "get_aci_device_details", node_id=101, facts=["contracts"], limit=25, offset=25)
+    first = output_json(
+        call_tool(
+            box, "get_aci_device_details", node_id=101, facts=["contracts"], limit=25, offset=25
+        )
     )["facts"]["contracts"]["data"]
     assert first["rules"]["offset"] == 25 and len(first["rules"]["items"]) == 15
     assert first["filters"]["offset"] == 0 and len(first["filters"]["items"]) == 5
-    second = _json(
-        _call(box, "get_aci_device_details", node_id=101, facts=["contracts"], filter_offset=3)
+    second = output_json(
+        call_tool(box, "get_aci_device_details", node_id=101, facts=["contracts"], filter_offset=3)
     )["facts"]["contracts"]["data"]
     assert second["rules"]["offset"] == 0 and len(second["filters"]["items"]) == 2
 
@@ -407,14 +403,14 @@ def test_a_switch_without_a_pod_id_is_not_read_as_pod_one() -> None:
     nopod = LEAF1.model_copy(update={"pod_id": None})
     details = FakeDetails()
     src = AciSource("fab", FakeDevices([nopod]), details, None, None, None)  # type: ignore[arg-type]
-    out = _call(_box(FakeReaderAci((src,))), "get_aci_device_details", node_id=101)
+    out = call_tool(_box(FakeReaderAci((src,))), "get_aci_device_details", node_id=101)
     assert out.is_error and "pod id" in out.content and details.calls == []
 
 
 def test_the_ambiguity_error_is_redacted() -> None:
     tricky = _device(301, f"leaf-{SECRET}")
     other = _device(302, f"leaf-{SECRET}-b")
-    out = _call(_box(_reader(tricky, other)), "get_aci_device_details", name="leaf-*")
+    out = call_tool(_box(_reader(tricky, other)), "get_aci_device_details", name="leaf-*")
     assert out.is_error and SECRET not in out.content
 
 
@@ -436,8 +432,10 @@ def test_an_external_epg_keeps_a_readable_identity_without_the_dn() -> None:
             )
 
     src = AciSource("fab", FakeDevices([LEAF1]), ExtDetails(), None, None, None)  # type: ignore[arg-type]
-    out = _call(_box(FakeReaderAci((src,))), "get_aci_device_details", node_id=101, facts=["epgs"])
-    items = _json(out)["facts"]["epgs"]["data"]["items"]
+    out = call_tool(
+        _box(FakeReaderAci((src,))), "get_aci_device_details", node_id=101, facts=["epgs"]
+    )
+    items = output_json(out)["facts"]["epgs"]["data"]["items"]
     assert [i["epg_path"] for i in items] == [
         "Heroes/corp/default (external)",
         "Heroes/Save/web",
@@ -471,5 +469,5 @@ def test_asking_for_many_facts_costs_more_of_the_budget() -> None:
     ]
     # 9 facts = 1 + 8 // 4 = 3 slots, so six calls use 18 of 20 and the seventh does not fit.
     for _ in range(6):
-        assert not _call(box, "get_aci_device_details", node_id=101, facts=nine).is_error
-    assert _call(box, "get_aci_device_details", node_id=101, facts=nine).is_error
+        assert not call_tool(box, "get_aci_device_details", node_id=101, facts=nine).is_error
+    assert call_tool(box, "get_aci_device_details", node_id=101, facts=nine).is_error
