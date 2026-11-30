@@ -24,7 +24,7 @@ from typing import Any
 from pydantic import Field
 
 from services.aci.endpoint_service import normalize_mac
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.aci_lookup_tools import FindEndpointInput, _find_endpoint
 from services.ai_assistant.tools.aci_tools import Text, _SourceInput
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -33,6 +33,7 @@ from services.ai_assistant.tools.client_data_tools import (
     _classify,
     _find_client,
 )
+from services.ai_assistant.tools.output import gate
 
 _SHOWN = 5  # rows per source; the full lists are one call of find_client / find_aci_endpoint away
 
@@ -59,13 +60,6 @@ class FindHostInput(_SourceInput):
         description="A MAC address in any notation, an IPv4 or IPv6 address, or a hostname. The "
         "fabric is searched for a MAC or an IPv4 address only."
     )
-
-
-def _gate(ctx: ToolContext) -> ToolOutput | None:
-    for data_class in (DataClass.INVENTORY, DataClass.ADDRESSES):
-        if not ctx.sharing.allows(data_class):
-            return ToolOutput(json.dumps(not_shared_marker(data_class)))
-    return None
 
 
 def _acceptable_in_aci(address: str) -> bool:
@@ -126,7 +120,7 @@ def _aci_section(out: ToolOutput) -> dict[str, Any]:
 
 
 async def _find_host(ctx: ToolContext, args: FindHostInput) -> ToolOutput:
-    if (blocked := _gate(ctx)) is not None:
+    if (blocked := gate(ctx, DataClass.INVENTORY, DataClass.ADDRESSES)) is not None:
         return blocked  # before any read: existence must not leak
     if not _classify(args.address):
         return ToolOutput(
