@@ -24,7 +24,7 @@ from pydantic import Field, field_validator, model_validator
 from models.aci_endpoint import AciEndpoint
 from models.aci_subnets import AciSubnet
 from services.aci.common.exceptions import AciValidationError
-from services.aci.endpoint_service import MAX_EVENTS
+from services.aci.endpoint_service import MAX_EVENTS, is_endpoint_address
 from services.ai_assistant.aci_reader import AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld
 from services.ai_assistant.tools.aci_fields import project
@@ -83,8 +83,17 @@ class ListEndpointsInput(_SourceInput):
         return value
 
 
+def _endpoint_address(value: str) -> str:
+    """Refused here, before the reader: a malformed address costs no budget slot (AT8-07)."""
+    if not is_endpoint_address(value):
+        raise ValueError("give an IPv4 address or a MAC address")
+    return value
+
+
 class EndpointHistoryInput(_SourceInput):
     address: Text = Field(description="An IPv4 address or a MAC address in any notation.")
+
+    _valid_address = field_validator("address")(_endpoint_address)
 
 
 class FindEndpointInput(_SourceInput):
@@ -92,6 +101,8 @@ class FindEndpointInput(_SourceInput):
         description="An IPv4 address (10.1.1.5) or a MAC address in any notation "
         "(aa:bb:cc:00:01:00, aabb.cc00.0100)."
     )
+
+    _valid_address = field_validator("address")(_endpoint_address)
 
 
 def _network(value: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:

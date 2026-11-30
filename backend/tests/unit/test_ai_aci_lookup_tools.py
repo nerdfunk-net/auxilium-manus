@@ -145,6 +145,16 @@ def test_malformed_address_is_a_readable_error() -> None:
     assert out.is_error and "IPv4 address or a MAC" in out.content
 
 
+@pytest.mark.parametrize("tool", ["find_aci_endpoint", "get_aci_endpoint_history"])
+def test_a_malformed_address_is_refused_before_the_reader_and_costs_nothing(tool: str) -> None:
+    reader = Reader(_source())
+
+    out = call_tool(_box(reader), tool, address="10.1.1.300")
+
+    assert out.is_error and "IPv4 address or a MAC address" in out.content
+    assert reader.calls == 0 and reader.charged == []  # AT8-07: no permission read, no slot
+
+
 @pytest.mark.parametrize("sharing", [SharingPolicy(), SHARE_BASIC, ADDRESSES_ONLY])
 @pytest.mark.parametrize(
     "tool,args",

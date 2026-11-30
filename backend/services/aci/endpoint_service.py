@@ -108,6 +108,13 @@ def _ipv4(value: str) -> str | None:
         return None
 
 
+def is_endpoint_address(value: str) -> bool:
+    """True for what ``find`` and ``history`` accept: an IPv4 address or a MAC in any notation.
+
+    Public so a caller can refuse anything else before it spends a request (AT8-07)."""
+    return normalize_mac(value) is not None or _ipv4(value) is not None
+
+
 class AciEndpointService:
     """Read-only endpoint lookups for one APIC source (credentials already resolved)."""
 
