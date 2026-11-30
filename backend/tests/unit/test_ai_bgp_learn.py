@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import SHARE_ALL, FakeGenie, InMemoryResultBackend, call_handler, tool_context
 
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_exec_service import _shape_blocks
@@ -181,19 +181,6 @@ def test_vrf_commands_are_recognised() -> None:
 # -- the tool ----------------------------------------------------------------------------------
 
 
-class FakeGenie:
-    def __init__(self, answers: dict[str, Any]):
-        self.answers = answers
-        self.calls: list[list[str]] = []
-
-    async def parse(self, os_name: str, outputs: Sequence[tuple[str, str]]) -> list[ParsedCommand]:
-        self.calls.append([c for c, _ in outputs])
-        return [
-            ParsedCommand(c, self.answers.get(c), None if c in self.answers else "x")
-            for c, _ in outputs
-        ]
-
-
 @pytest.fixture
 def store() -> ResultStore:
     return ResultStore(InMemoryResultBackend())
@@ -217,18 +204,16 @@ def _store_run(store: ResultStore, commands: list[str], **meta: Any) -> str:
     )
 
 
-def _call(store: ResultStore, genie: Any, handle: str) -> ToolOutput:
+def _ctx(store: ResultStore, genie: Any) -> ToolContext:
     extras: dict[str, Any] = {RESULT_STORE_KEY: store}
     if genie is not None:
         extras[GENIE_PARSER_KEY] = genie
-    ctx = ToolContext(
-        user_id=USER,
-        redactor=Redactor(),
-        extras=extras,
-        sharing=SharingPolicy(inventory=True, addresses=True, content=True),
-    )
-    tool = build_bgp_learn_tools()[0]
-    return asyncio.run(tool.handler(ctx, tool.input_model(handle=handle)))
+    return tool_context(extras, sharing=SHARE_ALL, user_id=USER)
+
+
+def _call(store: ResultStore, genie: Any, handle: str) -> ToolOutput:
+    ctx = _ctx(store, genie)
+    return call_handler(build_bgp_learn_tools(), "get_bgp_learn_result", ctx, handle=handle)
 
 
 COMMANDS = [SUMMARY_CMD, NEIGHBORS_CMD, "show bgp all cluster-ids", "show bgp all detail"]
@@ -239,7 +224,7 @@ def test_tool_parses_only_summary_and_neighbors_and_returns_the_table(store) -> 
     out = _call(store, genie, _store_run(store, COMMANDS))
 
     assert not out.is_error
-    assert genie.calls == [[SUMMARY_CMD], [NEIGHBORS_CMD]]  # the big table is never sent
+    assert genie.commands == [[SUMMARY_CMD], [NEIGHBORS_CMD]]  # the big table is never sent
     body = json.loads(out.content)
     assert body["facts"]["local_as"] == "65000" and body["neighbors"] == 3
     assert {r["neighbor"] for r in body["rows"]} >= {"192.168.178.241"}
@@ -409,18 +394,9 @@ def _tagged_run(store: ResultStore, tag: str, commands: list[str] = COMMANDS, **
 
 
 def _compare(store: ResultStore, genie: Any, before: str, after: str, **args: Any) -> ToolOutput:
-    extras: dict[str, Any] = {RESULT_STORE_KEY: store}
-    if genie is not None:
-        extras[GENIE_PARSER_KEY] = genie
-    ctx = ToolContext(
-        user_id=USER,
-        redactor=Redactor(),
-        extras=extras,
-        sharing=SharingPolicy(inventory=True, addresses=True, content=True),
-    )
-    tool = build_bgp_learn_tools()[1]
-    assert tool.name == "compare_bgp_learns"
-    return asyncio.run(tool.handler(ctx, tool.input_model(before=before, after=after, **args)))
+    ctx = _ctx(store, genie)
+    tools = build_bgp_learn_tools()
+    return call_handler(tools, "compare_bgp_learns", ctx, before=before, after=after, **args)
 
 
 UP = {SUMMARY_CMD: _summary("1"), NEIGHBORS_CMD: _neighbors()}
