@@ -146,6 +146,23 @@ def test_find_by_name_is_case_insensitive_with_wildcards() -> None:
     ] == [101, 102]
 
 
+def _found_nodes(box: Toolbox, name: str) -> list[int]:
+    return [
+        m["node_id"] for m in output_json(call_tool(box, "find_aci_device", name=name))["matches"]
+    ]
+
+
+def test_find_by_name_uses_the_shared_matcher_any_case_and_brackets_are_literal() -> None:
+    bracketed = _device(103, "Leaf[1]")
+    box = _box(_reader(LEAF1, LEAF2, bracketed))
+
+    # Only * and ? are wildcards, in any case (H10: the same matcher as AciDeviceFilters).
+    assert _found_nodes(box, "leaf-10?") == [101, 102]
+    assert _found_nodes(box, "LEAF[1]") == [103]
+    # [...] is not a character class: 'leaf-[1]01' names nothing.
+    assert _found_nodes(box, "leaf-[1]01") == []
+
+
 def test_find_keys_are_alternatives_first_hit_wins() -> None:
     box = _box(_reader(LEAF1, LEAF2))
     out = output_json(call_tool(box, "find_aci_device", node_id=102, name="leaf-101"))

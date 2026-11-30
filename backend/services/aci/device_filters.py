@@ -5,7 +5,8 @@ is applied here, client-side, because a fabric is small and these semantics are 
 every APIC release:
 
 - values of one filter are OR, different filters are AND;
-- text filters are case-sensitive, whole-value matches;
+- text filters are case-sensitive, whole-value matches (``ignore_case=True``, set only in code,
+  makes them case-insensitive: Ask the Net's "any case" name lookup);
 - ``*`` (any text) and ``?`` (one character) are the only wildcards; every other character is
   literal, so regex syntax matches nothing special;
 - the CIDR is checked against the management IP, and a device without one never matches.
@@ -149,6 +150,8 @@ class AciDeviceFilters:
     versions: tuple[str, ...] = ()
     fabric_states: tuple[str, ...] = ()
     cidr: str | None = None
+    # Not a config key: the step and the preview API stay case-sensitive.
+    ignore_case: bool = False
 
     @classmethod
     def from_config(cls, raw: Mapping[str, Any] | None) -> Self:
@@ -188,10 +191,15 @@ class AciDeviceFilters:
         for key, attribute in _TEXT_FILTERS.items():
             patterns = getattr(self, key)
             if patterns and not any(
-                _wildcard_match(pattern, getattr(device, attribute)) for pattern in patterns
+                self._text_match(pattern, getattr(device, attribute)) for pattern in patterns
             ):
                 return False
         return self._matches_cidr(device.management_ip)
+
+    def _text_match(self, pattern: str, value: str | None) -> bool:
+        if self.ignore_case and value is not None:
+            return _wildcard_match(pattern.lower(), value.lower())
+        return _wildcard_match(pattern, value)
 
     def _matches_cidr(self, management_ip: str | None) -> bool:
         if self.cidr is None:

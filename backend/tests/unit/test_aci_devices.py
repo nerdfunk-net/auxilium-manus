@@ -190,6 +190,12 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(self._select(names=["DC1-leaf-1"]), [])
         self.assertEqual(self._select(names=["leaf"]), [])
 
+    def test_ignore_case_is_set_only_in_code_and_keeps_the_wildcard_rules(self) -> None:
+        flt = AciDeviceFilters(names=("DC1-LEAF-?", "dc1-leaf-[12]"), ignore_case=True)
+        self.assertEqual([d.node_id for d in self._devices() if flt.matches(d)], [101, 102])
+        with self.assertRaises(AciValidationError):
+            AciDeviceFilters.from_config({"ignore_case": True})
+
     def test_regex_characters_are_literal(self) -> None:
         self.assertEqual(self._select(names=["dc1-leaf-[12]"]), [])
         self.assertEqual(self._select(names=["dc1.leaf.1"]), [])

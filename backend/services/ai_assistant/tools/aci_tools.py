@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from fnmatch import fnmatchcase
 from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import (
@@ -34,6 +33,7 @@ from services.aci.common.exceptions import (
     AciRateLimitError,
     AciTooManyDevicesError,
 )
+from services.aci.device_filters import AciDeviceFilters
 from services.ai_assistant.aci_reader import (
     AciAccessError,
     AciNotConfiguredError,
@@ -265,7 +265,8 @@ def _match(device: AciDevice, kind: str, value: Any) -> bool:
         return (device.serial_number or "").lower() == str(value).lower()
     if kind == "management_ip":
         return value in (device.management_ip, device.oob_ip, device.inb_ip)
-    return fnmatchcase(device.name.lower(), str(value).lower())
+    # The shared matcher (H10): only * and ? are wildcards; "any case" is documented to the model.
+    return AciDeviceFilters(names=(str(value),), ignore_case=True).matches(device)
 
 
 class _Found:
