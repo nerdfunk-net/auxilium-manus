@@ -27,7 +27,7 @@ from models.report_definitions import (
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from services.ai_assistant.report_run_token import issue_report_token
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import json_output, no_access
 from services.ai_assistant.tools.report_gating import blocked_by_sharing
 from services.ai_assistant.tools.report_tools import (
     MAX_ROWS_SHOWN,
@@ -41,9 +41,8 @@ from services.reports.errors import ReportQueryError
 
 REPORTS_GENERAL_KEY = "reports_general"
 
-_NO_ACCESS = ToolOutput(
-    "You cannot read reports here (missing permission, or the source is not available).",
-    is_error=True,
+_NO_ACCESS = no_access(
+    "You cannot read reports here (missing permission, or the source is not available)."
 )
 
 
