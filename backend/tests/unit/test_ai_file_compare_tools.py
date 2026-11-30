@@ -7,7 +7,7 @@ import json
 from typing import Any
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import call_handler, InMemoryResultBackend
 from pydantic import ValidationError
 
 from services.ai_assistant import file_compare_reader as fc
@@ -93,8 +93,7 @@ def _ctx(reader: Any, *, content: bool = False, store: bool = True, everything: 
 
 
 def _call(name: str, ctx: ToolContext, **kwargs: Any):
-    tool = next(t for t in tools.build_file_compare_tools() if t.name == name)
-    return asyncio.run(tool.handler(ctx, tool.input_model(**kwargs)))
+    return call_handler(tools.build_file_compare_tools(), name, ctx, **kwargs)
 
 
 ARGS = {"file": "compare.csv", "key_column": "serial", "nautobot_field": "serial"}
