@@ -218,7 +218,17 @@ def test_unknown_reference_kind_lists_nothing(permissions: set) -> None:
 # -- inventory -------------------------------------------------------------------------------
 
 
-def test_inventory_reader_requires_nautobot_read(permissions: set) -> None:
+def test_inventory_reader_requires_nautobot_read(
+    permissions: set, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The source lookup would succeed, so only the permission can refuse (AT13-03: with the
+    # lookup failing on the dummy session, the test passed with the check removed).
+    looked_up: list[str] = []
+    monkeypatch.setattr(
+        inventory_reader,
+        "nautobot_credentials_from_source_id",
+        lambda source_id, _db: looked_up.append(source_id) or object(),
+    )
     reader = inventory_reader.DbInventoryReader(5, "tester", "nautobot")
 
     for call in (
@@ -229,8 +239,10 @@ def test_inventory_reader_requires_nautobot_read(permissions: set) -> None:
         lambda: run(reader.field_values("role")),
         lambda: run(reader.preview_operations([])),
     ):
-        with pytest.raises(InventoryAccessError):
+        with pytest.raises(InventoryAccessError) as refused:
             call()
+        assert refused.value.__cause__ is None  # the permission, not an unusable source
+    assert looked_up == []
 
 
 def test_an_unknown_nautobot_source_is_an_access_error(
