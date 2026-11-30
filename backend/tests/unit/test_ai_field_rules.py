@@ -83,8 +83,7 @@ def test_every_virtual_chassis_member_field_has_a_rule() -> None:
 
     assert stack["members"]
     for member in stack["members"]:
-        rules = set(nb._STACK_MEMBER_PLAIN + nb._STACK_MEMBER_ADDRESSES)
-        assert set(member) <= rules, set(member) - rules
+        assert set(member) <= set(nb._STACK_MEMBER_RULES), set(member) - set(nb._STACK_MEMBER_RULES)
 
 
 # -- Catalyst Center: every model field, per rule table --------------------------------------

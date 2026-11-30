@@ -33,7 +33,17 @@ from nautobot_read.queries import dcim, free_ip, ipam, organization, virtual_cha
 from nautobot_read.queries.common import MAX_LIMIT, ContentType
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from services.ai_assistant.data_sharing import DataClass, SharingPolicy, not_shared_marker
+from services.ai_assistant.data_sharing import (
+    ALWAYS,
+    NEVER,
+    DataClass,
+    Rule,
+    SharingPolicy,
+    Withheld,
+    not_shared_marker,
+    project_fields,
+    withheld_marker,
+)
 from services.ai_assistant.nautobot_query_reader import NautobotAccessError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
@@ -49,10 +59,6 @@ NAUTOBOT_READER_KEY = "nautobot_query_reader"
 # output cap (tools/base.py) or it is cut in the middle of a row.
 DEFAULT_PAGE = 20
 MAX_PAGE = 100
-
-ALWAYS = "always"
-NEVER = "never"
-Rule = DataClass | str
 
 _NO_ACCESS = no_access(
     "You cannot read Nautobot data here (missing permission or no usable Nautobot source)."
@@ -302,29 +308,32 @@ _STACK_RULES: Mapping[str, Rule] = {
     **dict.fromkeys(("id", "name", "member_count", "master", "members"), DataClass.INVENTORY),
     "master_primary_ip4": DataClass.ADDRESSES,
 }
-# Fields of a member record in ``get_virtual_chassis`` (a nested dict, so ``_project`` cannot
-# see them). Any field not named here is dropped.
-_STACK_MEMBER_PLAIN = ("id", "name", "position", "priority", "device_type", "is_master")
-_STACK_MEMBER_ADDRESSES = ("primary_ip4", "serial")
+# Fields of a member record in ``get_virtual_chassis`` (a nested dict inside ``members``, which
+# itself needs the inventory switch).
+_STACK_MEMBER_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        ("id", "name", "position", "priority", "device_type", "is_master"), DataClass.INVENTORY
+    ),
+    **dict.fromkeys(("primary_ip4", "serial"), DataClass.ADDRESSES),
+}
 
 
 def _shape_stack(policy: SharingPolicy, item: dict[str, Any]) -> dict[str, Any]:
     """One stack: the field rules, then the same rules for the member records inside it."""
-    kept, withheld = _project(policy, item, _STACK_RULES)
+    kept, withheld = project_fields(policy, item, _STACK_RULES)
     members = kept.get("members")
     if members and isinstance(members[0], dict):
-        allowed = _STACK_MEMBER_PLAIN + (
-            _STACK_MEMBER_ADDRESSES if policy.allows(DataClass.ADDRESSES) else ()
-        )
-        kept["members"] = [{k: v for k, v in m.items() if k in allowed} for m in members]
-        if not policy.allows(DataClass.ADDRESSES):
-            marker = not_shared_marker(DataClass.ADDRESSES)["not_shared"]
-            withheld.update(dict.fromkeys(_STACK_MEMBER_ADDRESSES, marker))
+        shaped = []
+        for member in members:
+            member_kept, member_withheld = project_fields(policy, member, _STACK_MEMBER_RULES)
+            shaped.append(member_kept)
+            withheld.update(member_withheld)
+        kept["members"] = shaped
     return {**kept, **({"withheld_fields": withheld} if withheld else {})}
 
 
 def _shape_stacks(policy: SharingPolicy, result: dict[str, Any]) -> dict[str, Any]:
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     items = []
     for item in result["items"]:
         shaped = _shape_stack(policy, item)
@@ -333,31 +342,14 @@ def _shape_stacks(policy: SharingPolicy, result: dict[str, Any]) -> dict[str, An
     return {**result, "items": items, **({"withheld_fields": withheld} if withheld else {})}
 
 
-def _project(
-    policy: SharingPolicy, item: Mapping[str, Any], rules: Mapping[str, Rule]
-) -> tuple[dict[str, Any], dict[str, str]]:
-    """Keep the fields the user's opt-ins allow; report the rest and what would release it."""
-    kept: dict[str, Any] = {}
-    withheld: dict[str, str] = {}
-    for key, value in item.items():
-        rule = rules.get(key, NEVER)
-        if rule == ALWAYS or (isinstance(rule, DataClass) and policy.allows(rule)):
-            kept[key] = value
-        elif isinstance(rule, DataClass):
-            withheld[key] = not_shared_marker(rule)["not_shared"]
-        else:
-            withheld[key] = NEVER
-    return kept, withheld
-
-
 def _shape_items(rules: Mapping[str, Rule]) -> Callable[[SharingPolicy, dict[str, Any]], dict]:
     """A shaper for a list result: project every item, report withheld fields once."""
 
     def shape(policy: SharingPolicy, result: dict[str, Any]) -> dict[str, Any]:
-        withheld: dict[str, str] = {}
+        withheld: Withheld = {}
         items = []
         for item in result["items"]:
-            kept, dropped = _project(policy, item, rules)
+            kept, dropped = project_fields(policy, item, rules)
             items.append(kept)
             withheld.update(dropped)
         return {**result, "items": items, **({"withheld_fields": withheld} if withheld else {})}
@@ -367,7 +359,7 @@ def _shape_items(rules: Mapping[str, Rule]) -> Callable[[SharingPolicy, dict[str
 
 def _shape_one(rules: Mapping[str, Rule]) -> Callable[[SharingPolicy, dict[str, Any]], dict]:
     def shape(policy: SharingPolicy, result: dict[str, Any]) -> dict[str, Any]:
-        kept, withheld = _project(policy, result, rules)
+        kept, withheld = project_fields(policy, result, rules)
         return {**kept, **({"withheld_fields": withheld} if withheld else {})}
 
     return shape
@@ -376,7 +368,7 @@ def _shape_one(rules: Mapping[str, Rule]) -> Callable[[SharingPolicy, dict[str, 
 # An interface description is free text someone typed (it can hold a password or an instruction),
 # the same kind of field the Batfish interface table withholds without the content opt-in.
 INTERFACE_DESCRIPTIONS = "interface_descriptions"
-_DESCRIPTIONS_WITHHELD = {INTERFACE_DESCRIPTIONS: DataClass.CONTENT.value}
+_DESCRIPTIONS_WITHHELD: Withheld = {INTERFACE_DESCRIPTIONS: withheld_marker(DataClass.CONTENT)}
 # A cable label is free text as well (a patch-panel note, a ticket number). It is reported as
 # withheld only when an interface actually had one, so an answer without cabling stays as short.
 CABLE_LABELS = "cable_labels"
@@ -403,12 +395,12 @@ def _without_cable_labels(
 
 def _without_private_text(
     interfaces: list[dict[str, Any]],
-) -> tuple[list[dict[str, Any]], dict[str, str]]:
+) -> tuple[list[dict[str, Any]], Withheld]:
     """Interfaces without descriptions and cable labels, plus which fields were withheld."""
     shaped, labels_removed = _without_cable_labels(_bare(interfaces))
     withheld = dict(_DESCRIPTIONS_WITHHELD)
     if labels_removed:
-        withheld[CABLE_LABELS] = DataClass.CONTENT.value
+        withheld[CABLE_LABELS] = withheld_marker(DataClass.CONTENT)
     return shaped, withheld
 
 

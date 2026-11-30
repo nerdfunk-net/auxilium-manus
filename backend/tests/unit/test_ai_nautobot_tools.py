@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -182,6 +183,10 @@ def _data(output) -> dict[str, Any]:
 
 FULL = SharingPolicy(inventory=True, addresses=True)
 BASIC = SharingPolicy(inventory=True)
+# A withheld field's entry in ``withheld_fields`` (data_sharing.withheld_marker).
+ADDRESSES_MARKER = {"not_shared": "device_addresses"}
+CONTENT_MARKER = {"not_shared": "content_data"}
+INVENTORY_MARKER = {"not_shared": "inventory_data"}
 
 
 # -- the tool set ----------------------------------------------------------------------------
@@ -230,7 +235,7 @@ def test_devices_with_only_the_inventory_switch_leave_out_addresses_and_say_why(
     assert item["location"] == "Germany → Berlin"
     assert "primary_ip4" not in item and "serial" not in item
     assert data["withheld_fields"] == {
-        "primary_ip4": "device_addresses", "serial": "device_addresses",
+        "primary_ip4": ADDRESSES_MARKER, "serial": ADDRESSES_MARKER,
     }
     assert "10.0.0.1" not in json.dumps(data) and "SN-1" not in json.dumps(data)
 
@@ -252,8 +257,9 @@ def test_get_device_withholds_interfaces_without_addresses_and_never_shows_comme
 
     assert data["name"] == "sw-1" and data["rack"] == "R1"
     assert "interfaces" not in data and "asset_tag" not in data
-    assert data["withheld_fields"]["interfaces"] == "device_addresses"
-    assert data["withheld_fields"]["comments"] == "never"
+    assert data["withheld_fields"]["interfaces"] == ADDRESSES_MARKER
+    # A field never shared at any setting is left out without an entry (D1-e).
+    assert "comments" not in data and "comments" not in data["withheld_fields"]
     assert "free text" not in json.dumps(data)
 
 
@@ -265,20 +271,20 @@ def test_get_device_with_addresses_includes_interfaces_but_still_not_comments() 
     assert data["interfaces"][0]["ip_addresses"] == ["10.0.0.1/24"]
     assert data["asset_tag"] == "AT-1"
     # The interface text is free text: withheld without the content opt-in, like comments.
-    assert data["withheld_fields"] == {
-        "comments": "never", "interface_descriptions": "content_data",
-    }
+    assert data["withheld_fields"] == {"interface_descriptions": CONTENT_MARKER}
     assert "description" not in data["interfaces"][0]
 
 
-def test_a_field_no_rule_names_is_never_sent() -> None:
+def test_a_field_no_rule_names_is_never_sent(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG, logger="services.ai_assistant.data_sharing")
     box, _ = _toolbox(sharing=FULL)
     with patch("nautobot_read.queries.dcim.device_item") as shaped:
         shaped.return_value = {"id": "x", "name": "sw-1", "surprise": "value"}
         data = _data(_call(box, "list_devices"))
 
-    assert "surprise" not in data["items"][0]
-    assert data["withheld_fields"] == {"surprise": "never"}
+    # Dropped without a withheld entry (no switch releases it), and logged for a developer.
+    assert "surprise" not in data["items"][0] and "withheld_fields" not in data
+    assert "Fields without a sharing rule left out: surprise" in caplog.messages
 
 
 # -- data sharing: locations, IPAM, vocabulary -----------------------------------------------
@@ -292,7 +298,7 @@ def test_locations_are_available_without_any_switch_but_details_need_inventory()
 
     assert [i["path"] for i in listed["items"]] == ["Germany", "Germany → Berlin"]
     assert "description" not in listed["items"][0]
-    assert listed["withheld_fields"]["description"] == "inventory_data"
+    assert listed["withheld_fields"]["description"] == INVENTORY_MARKER
     assert one["path"] == "Germany → Berlin" and "latitude" not in one
     assert "Country HQ" not in json.dumps([listed, one])
 
@@ -343,7 +349,7 @@ def test_ipam_descriptions_need_the_content_switch(name) -> None:
     data = _data(out)
     assert INJECTED not in out.content
     assert "description" not in data["items"][0]
-    assert data["withheld_fields"] == {"description": "content_data"}
+    assert data["withheld_fields"] == {"description": CONTENT_MARKER}
 
 
 @pytest.mark.parametrize("name", ["list_ip_addresses", "list_prefixes"])
@@ -376,8 +382,7 @@ def test_an_ipam_field_no_rule_names_is_never_sent(name) -> None:
     with patch.object(ipam, library.__name__, lambda row: {**library(row), "surprise": "x"}):
         data = _data(_call(box, name))
 
-    assert "surprise" not in data["items"][0]
-    assert data["withheld_fields"] == {"surprise": "never"}
+    assert "surprise" not in data["items"][0] and "withheld_fields" not in data
 
 
 # -- interfaces of a device with many of them ---------------------------------------------------
@@ -511,7 +516,7 @@ def test_interface_descriptions_need_the_content_opt_in_in_both_tools() -> None:
 
     listed = _data(_call(without, "list_interfaces", device=UUID_DEV))
     assert "description" not in listed["items"][0]
-    assert listed["withheld_fields"] == {"interface_descriptions": "content_data"}
+    assert listed["withheld_fields"] == {"interface_descriptions": CONTENT_MARKER}
     assert listed["items"][0]["name"] == "Gi1"
 
     shown = _data(_call(with_content, "list_interfaces", device=UUID_DEV))
@@ -1042,7 +1047,7 @@ def test_list_stacks_with_only_the_inventory_switch_leaves_out_the_master_addres
     assert item["name"] == "LAB.local.zz" and item["master"] == "LAB.local.zz"
     assert item["members"] == ["LAB.local.zz", "LAB:2.local.zz"] and item["member_count"] == 2
     assert "master_primary_ip4" not in item
-    assert data["withheld_fields"] == {"master_primary_ip4": "device_addresses"}
+    assert data["withheld_fields"] == {"master_primary_ip4": ADDRESSES_MARKER}
     assert "10.0.0.1" not in json.dumps(data)
 
 
@@ -1063,8 +1068,8 @@ def test_get_stack_without_addresses_drops_member_addresses_and_serials() -> Non
     assert [m["name"] for m in data["members"]] == ["LAB.local.zz", "LAB:2.local.zz"]
     assert data["members"][0]["is_master"] is True and data["members"][0]["position"] == 1
     assert all("primary_ip4" not in m and "serial" not in m for m in data["members"])
-    assert data["withheld_fields"]["primary_ip4"] == "device_addresses"
-    assert data["withheld_fields"]["serial"] == "device_addresses"
+    assert data["withheld_fields"]["primary_ip4"] == ADDRESSES_MARKER
+    assert data["withheld_fields"]["serial"] == ADDRESSES_MARKER
     assert "SN-1" not in json.dumps(data) and "10.0.0.1" not in json.dumps(data)
 
 
@@ -1186,9 +1191,9 @@ def test_cable_labels_need_the_content_opt_in_but_the_neighbour_does_not() -> No
         assert cabled["connected_to"] == {
             "device": "sw-2", "device_id": "dev-sw2", "interface": "Gi0/1",
         }
-    expected = {"interface_descriptions": "content_data", "cable_labels": "content_data"}
+    expected = {"interface_descriptions": CONTENT_MARKER, "cable_labels": CONTENT_MARKER}
     assert listed["withheld_fields"] == expected
-    assert device["withheld_fields"]["cable_labels"] == "content_data"
+    assert device["withheld_fields"]["cable_labels"] == CONTENT_MARKER
 
 
 def test_withheld_fields_do_not_mention_cable_labels_when_there_are_none() -> None:
@@ -1196,7 +1201,7 @@ def test_withheld_fields_do_not_mention_cable_labels_when_there_are_none() -> No
 
     listed = _data(_call(box, "list_interfaces", device=UUID_DEV))
 
-    assert listed["withheld_fields"] == {"interface_descriptions": "content_data"}
+    assert listed["withheld_fields"] == {"interface_descriptions": CONTENT_MARKER}
 
 
 def test_cabled_only_asks_nautobot_for_interfaces_with_a_cable() -> None:
@@ -1316,3 +1321,59 @@ def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
     box, _ = _toolbox(nautobot, sharing=BASIC)
     item = _data(_call(box, "list_devices"))["items"][0]
     assert item["name"] == "n" * 500 + "…"
+
+
+# -- field-level withholding reaches the choke point (AT8-05, D1-e) ---------------------------
+
+
+def test_withheld_device_fields_are_absent_and_reach_the_choke_point() -> None:
+    box, _ = _toolbox(sharing=BASIC)
+
+    out = _call(box, "list_devices")
+
+    data = _data(out)
+    assert "primary_ip4" not in data["items"][0] and "serial" not in data["items"][0]
+    assert data["withheld_fields"]["primary_ip4"] == ADDRESSES_MARKER
+    assert out.withheld == ("device_addresses",)
+
+
+def test_withheld_interface_descriptions_are_absent_and_reach_the_choke_point() -> None:
+    box, _ = _toolbox(sharing=FULL)
+
+    out = _call(box, "get_device", device=UUID_DEV)
+
+    data = _data(out)
+    assert all("description" not in i for i in data["interfaces"])
+    assert data["withheld_fields"] == {"interface_descriptions": CONTENT_MARKER}
+    assert out.withheld == ("content_data",)
+
+
+def test_a_withheld_ip_description_is_absent_and_reaches_the_choke_point() -> None:
+    box, _ = _toolbox(sharing=FULL)
+
+    out = _call(box, "list_ip_addresses")
+
+    data = _data(out)
+    assert "description" not in data["items"][0]
+    assert out.withheld == ("content_data",)
+
+
+def test_withheld_stack_member_fields_are_absent_and_reach_the_choke_point() -> None:
+    box, _ = _toolbox(sharing=BASIC)
+
+    out = _call(box, "get_virtual_chassis", virtual_chassis=UUID_VC)
+
+    data = _data(out)
+    assert all("primary_ip4" not in m and "serial" not in m for m in data["members"])
+    assert data["withheld_fields"]["serial"] == ADDRESSES_MARKER
+    assert out.withheld == ("device_addresses",)
+
+
+def test_a_never_field_is_dropped_without_a_withheld_entry() -> None:
+    box, _ = _toolbox(sharing=SharingPolicy(inventory=True, addresses=True, content=True))
+
+    out = _call(box, "get_device", device=UUID_DEV)
+
+    data = _data(out)
+    assert "comments" not in data and "free text" not in out.content
+    assert "withheld_fields" not in data and out.withheld == ()
