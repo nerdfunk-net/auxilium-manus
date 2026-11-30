@@ -1,0 +1,322 @@
+"""Pin the Ask the Net tools and prompt blocks per permission profile (AT2/AT13 profile pin).
+
+The general surface is assembled in several hand-kept places (the chat route's permission flags,
+``_session_for`` and ``build_general_session``; AT2-02). Before that is replaced by one capability
+table (WP-9), this test pins what each profile gets today, end to end through ``POST /ai/chat``:
+
+* ``viewer``: the seeded viewer role plus ``ai_assistant:use`` (a viewer must be granted it);
+* ``all``: every seeded permission;
+* ``assistant_only``: ``ai_assistant:use`` alone.
+
+Operator switches (device commands, DNS) and every data switch are on, a Nautobot source and one
+pyATS source exist, so only the permissions differ. A change to a set is a decision: update the
+pin in the same commit and say why.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from _ai_helpers import InMemoryResultBackend
+from fastapi.testclient import TestClient
+
+from core.config import settings
+from routers import ai_assistant as ai_router_module
+from services.ai_assistant import surfaces
+from services.ai_assistant.chat_service import ChatEvent
+from services.ai_assistant.results.store import ResultStore
+from services.auth.rbac_seed import DEFAULT_PERMISSIONS, VIEWER_PERMISSIONS
+from services.auth.rbac_service import RBACService
+from tests.unit.test_ai_assistant_router import (  # noqa: F401 (fixtures)
+    _configure,
+    allowed,
+    client,
+    repo,
+)
+
+USE = ("ai_assistant", "use")
+PROFILES: dict[str, frozenset[tuple[str, str]]] = {
+    "viewer": VIEWER_PERMISSIONS | {USE},
+    "all": frozenset((resource, action) for resource, action, _ in DEFAULT_PERMISSIONS),
+    "assistant_only": frozenset({USE}),
+}
+BLOCKS = {
+    name: getattr(surfaces, name)
+    for name in (
+        "BASE_SYSTEM_PROMPT",
+        "DEVICE_COMMANDS_PROMPT",
+        "NEIGHBOR_PROMPT",
+        "LEARN_PROMPT",
+        "PROBE_PROMPT",
+        "CONFIG_BACKUP_PROMPT",
+        "NAUTOBOT_PROMPT",
+        "FILE_COMPARE_PROMPT",
+        "CATALYST_PROMPT",
+        "ACI_PROMPT",
+        "CLIENT_DATA_PROMPT",
+        "HOST_LOOKUP_PROMPT",
+        "DNS_PROMPT",
+        "RUN_EXPLAIN_PROMPT",
+        "RELEASED_WORKFLOWS_PROMPT",
+        "REPORTS_GENERAL_PROMPT",
+    )
+}
+BLOCKS["general_prompt(device_commands=True)"] = surfaces.general_prompt(device_commands=True)
+BLOCKS["general_prompt(device_commands=False)"] = surfaces.general_prompt(device_commands=False)
+BLOCKS["no Batfish"] = "The user is not allowed to query Batfish"
+
+
+class _Sources:
+    def __init__(self, _db: object) -> None:
+        pass
+
+    def list_nautobot_source_summaries(self) -> Any:
+        return type("Summaries", (), {"sources": ["nautobot"]})()
+
+
+def _profile(
+    client: TestClient,  # noqa: F811 (the router-test fixture)
+    monkeypatch: pytest.MonkeyPatch,
+    granted: frozenset[tuple[str, str]],
+) -> tuple[list[str], list[str]]:
+    """The tool names and the prompt blocks the general surface offers this profile."""
+    monkeypatch.setattr(
+        RBACService,
+        "has_permission",
+        lambda self, _uid, resource, action: (resource, action) in granted,
+    )
+    monkeypatch.setattr(settings, "ai_device_commands_enabled", True)
+    monkeypatch.setattr(settings, "ai_dns_lookup_enabled", True)
+    monkeypatch.setattr(ai_router_module, "SettingsService", _Sources)
+    monkeypatch.setattr(ai_router_module, "has_pyats_source", lambda _user_id: True)
+    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    store = ResultStore(InMemoryResultBackend())
+    monkeypatch.setattr(ai_router_module, "get_result_store", lambda: store)
+    seen: dict[str, Any] = {}
+
+    async def fake_stream(config, messages, **kwargs):
+        seen["tools"] = [spec.name for spec in kwargs["toolbox"].specs()]
+        seen["system"] = kwargs["system"]
+        yield ChatEvent("done", {})
+
+    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    _configure(client)
+    everything = {
+        f"share_{name}": True
+        for name in (
+            "inventory_data",
+            "device_addresses",
+            "custom_fields",
+            "config_context",
+            "content_data",
+            "report_data",
+        )
+    }
+    assert client.patch("/api/ai/settings", json=everything).status_code == 200
+    body = {"messages": [{"role": "user", "content": "hi"}], "context": {"surface": "general"}}
+    response = client.post("/api/ai/chat", json=body)
+    assert response.status_code == 200, response.text
+    blocks = sorted(name for name, text in BLOCKS.items() if text in seen["system"])
+    return sorted(seen["tools"]), blocks
+
+
+EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
+    "all": {
+        "tools": (
+            "analyze_acl",
+            "check_aci_connectivity",
+            "check_reachability",
+            "compare_bgp_learns",
+            "compare_file_with_nautobot",
+            "compare_filters",
+            "describe_workflow",
+            "diff_results",
+            "differential_reachability",
+            "fetch_slice",
+            "find_aci_contracts_between",
+            "find_aci_device",
+            "find_aci_endpoint",
+            "find_catalyst_center_device",
+            "find_client",
+            "find_host",
+            "get_aci_contract",
+            "get_aci_device_details",
+            "get_aci_endpoint_history",
+            "get_aci_epg",
+            "get_artifact",
+            "get_bgp_learn_result",
+            "get_bgp_session_status",
+            "get_catalyst_center_device_details",
+            "get_catalyst_center_device_health",
+            "get_client_data_coverage",
+            "get_client_history",
+            "get_config_backup",
+            "get_config_section",
+            "get_device",
+            "get_device_facts",
+            "get_device_name_matches",
+            "get_discovery_result",
+            "get_dns_lookup",
+            "get_interface_properties",
+            "get_ip_owners",
+            "get_location",
+            "get_modelled_neighbors",
+            "get_neighbor_sources",
+            "get_next_free_ip",
+            "get_playbook",
+            "get_routes",
+            "get_run",
+            "get_run_result",
+            "get_run_workflow",
+            "get_snapshot_parse_issues",
+            "get_step_result",
+            "get_traceroute",
+            "get_virtual_chassis",
+            "list_aci_devices",
+            "list_aci_endpoints",
+            "list_aci_l3outs",
+            "list_aci_subnets",
+            "list_batfish_networks",
+            "list_batfish_snapshots",
+            "list_catalyst_center_border_handoffs",
+            "list_catalyst_center_devices",
+            "list_catalyst_center_fabric",
+            "list_catalyst_center_site_health",
+            "list_catalyst_center_sites",
+            "list_catalyst_center_transits",
+            "list_catalyst_center_virtual_networks",
+            "list_clients",
+            "list_config_backups",
+            "list_device_types",
+            "list_devices",
+            "list_file_repositories",
+            "list_interfaces",
+            "list_interfaces_by_mac",
+            "list_ip_addresses",
+            "list_location_types",
+            "list_locations",
+            "list_namespaces",
+            "list_platforms",
+            "list_playbooks",
+            "list_prefixes",
+            "list_released_workflows",
+            "list_report_datasets",
+            "list_report_sources",
+            "list_report_templates",
+            "list_roles",
+            "list_run_events",
+            "list_runs",
+            "list_snapshot_devices",
+            "list_statuses",
+            "list_tags",
+            "list_virtual_chassis",
+            "offer_config_download",
+            "parse_command_output",
+            "preview_report_query",
+            "propose_bgp_neighbor_detail",
+            "propose_device_command",
+            "propose_feature_learn",
+            "propose_neighbor_discovery",
+            "propose_ping_traceroute",
+            "propose_report",
+            "propose_workflow_run",
+            "query_result",
+            "search_aci_contracts",
+            "search_aci_epgs",
+            "search_config_backups",
+            "summarize_interface_errors",
+            "summarize_interface_utilization",
+        ),
+        "blocks": (
+            "ACI_PROMPT",
+            "BASE_SYSTEM_PROMPT",
+            "CATALYST_PROMPT",
+            "CLIENT_DATA_PROMPT",
+            "CONFIG_BACKUP_PROMPT",
+            "DEVICE_COMMANDS_PROMPT",
+            "DNS_PROMPT",
+            "FILE_COMPARE_PROMPT",
+            "HOST_LOOKUP_PROMPT",
+            "LEARN_PROMPT",
+            "NAUTOBOT_PROMPT",
+            "NEIGHBOR_PROMPT",
+            "PROBE_PROMPT",
+            "RELEASED_WORKFLOWS_PROMPT",
+            "REPORTS_GENERAL_PROMPT",
+            "RUN_EXPLAIN_PROMPT",
+            "general_prompt(device_commands=True)",
+        ),
+    },
+    "assistant_only": {
+        "tools": ("get_dns_lookup",),
+        "blocks": (
+            "BASE_SYSTEM_PROMPT",
+            "DNS_PROMPT",
+            "general_prompt(device_commands=False)",
+            "no Batfish",
+        ),
+    },
+    "viewer": {
+        "tools": (
+            "compare_file_with_nautobot",
+            "get_artifact",
+            "get_device",
+            "get_dns_lookup",
+            "get_location",
+            "get_next_free_ip",
+            "get_run",
+            "get_run_workflow",
+            "get_step_result",
+            "get_virtual_chassis",
+            "list_device_types",
+            "list_devices",
+            "list_file_repositories",
+            "list_interfaces",
+            "list_interfaces_by_mac",
+            "list_ip_addresses",
+            "list_location_types",
+            "list_locations",
+            "list_namespaces",
+            "list_platforms",
+            "list_prefixes",
+            "list_report_datasets",
+            "list_report_sources",
+            "list_report_templates",
+            "list_roles",
+            "list_run_events",
+            "list_runs",
+            "list_statuses",
+            "list_tags",
+            "list_virtual_chassis",
+            "preview_report_query",
+        ),
+        "blocks": (
+            "BASE_SYSTEM_PROMPT",
+            "DNS_PROMPT",
+            "FILE_COMPARE_PROMPT",
+            "NAUTOBOT_PROMPT",
+            "REPORTS_GENERAL_PROMPT",
+            "RUN_EXPLAIN_PROMPT",
+            "general_prompt(device_commands=False)",
+            "no Batfish",
+        ),
+    },
+}
+
+
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_each_profile_gets_todays_tools_and_prompt_blocks(
+    client: TestClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    tools, blocks = _profile(client, monkeypatch, PROFILES[profile])
+
+    assert tools == sorted(EXPECTED[profile]["tools"])
+    assert blocks == sorted(EXPECTED[profile]["blocks"])
+
+
+def test_every_block_name_still_matches_a_prompt_text() -> None:
+    """A renamed or emptied block would make the pin above vacuous."""
+    assert all(isinstance(text, str) and len(text) > 20 for text in BLOCKS.values())
