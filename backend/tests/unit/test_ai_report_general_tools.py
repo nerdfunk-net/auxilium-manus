@@ -17,7 +17,7 @@ from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.report_general_tools import (
     REPORTS_GENERAL_KEY,
     GeneralReportsState,
-    build_report_tools,
+    build_general_report_tools,
 )
 from services.ai_assistant.tools.report_tools import ReportAccessError, ReportNotFoundError
 from services.reports.errors import ReportQueryError
@@ -92,7 +92,7 @@ def toolbox(*, sharing: SharingPolicy | None = None, denied=False, propose=True)
         extras={REPORTS_GENERAL_KEY: GeneralReportsState(reader)},
         sharing=sharing or SharingPolicy(),
     )
-    return Toolbox(build_report_tools(can_propose=propose), ctx), reader, ctx
+    return Toolbox(build_general_report_tools(can_propose=propose), ctx), reader, ctx
 
 
 def call(box: Toolbox, tool: str, **input_: Any):
@@ -107,8 +107,8 @@ SECTION = {"title": "Serials", "query": query(select=["device_name", "serial"])}
 
 
 def test_the_propose_tool_is_offered_only_to_someone_who_may_generate() -> None:
-    assert "propose_report" in {t.name for t in build_report_tools(can_propose=True)}
-    assert "propose_report" not in {t.name for t in build_report_tools(can_propose=False)}
+    assert "propose_report" in {t.name for t in build_general_report_tools(can_propose=True)}
+    assert "propose_report" not in {t.name for t in build_general_report_tools(can_propose=False)}
 
 
 def test_catalog_has_names_and_types_but_no_sample_values() -> None:

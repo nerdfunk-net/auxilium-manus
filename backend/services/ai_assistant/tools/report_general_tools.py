@@ -249,7 +249,7 @@ async def _propose_report(ctx: ToolContext, args: ProposeReportInput) -> ToolOut
     return ToolOutput(message, proposal=proposal)
 
 
-def build_report_tools(*, can_propose: bool) -> tuple[Tool, ...]:
+def build_general_report_tools(*, can_propose: bool) -> tuple[Tool, ...]:
     tools = [
         Tool(
             "list_report_sources",

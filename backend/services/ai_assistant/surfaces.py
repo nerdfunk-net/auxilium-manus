@@ -136,7 +136,7 @@ from services.ai_assistant.tools.report_general_tools import (
     REPORTS_GENERAL_KEY,
     GeneralReportReader,
     GeneralReportsState,
-    build_report_tools,
+    build_general_report_tools,
 )
 from services.ai_assistant.tools.report_tools import REPORT_TOOLS, ReportReader, ReportsState
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY, build_result_tools
@@ -589,7 +589,7 @@ def build_general_session(
     # switches inside the tools.
     if report_reader is not None:
         extras[REPORTS_GENERAL_KEY] = GeneralReportsState(report_reader)
-        tools.extend(build_report_tools(can_propose=can_propose_reports))
+        tools.extend(build_general_report_tools(can_propose=can_propose_reports))
     if may_query_batfish and nautobot_reader is not None:
         # The two systems name a device differently (config hostname vs full name); this is the
         # explicit lookup between them (doc/AI_TOOL_CHAIN.md §33). Only useful with both.
