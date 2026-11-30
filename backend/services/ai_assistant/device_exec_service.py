@@ -47,8 +47,8 @@ from services.ai_assistant.parse_service import ParseOutcome, parse_stored_text
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import (
     ResultStore,
-    ResultStoreUnavailableError,
     StoredResult,
+    put_or_none,
 )
 
 logger = logging.getLogger(__name__)
@@ -370,21 +370,11 @@ class DeviceCommandExecutor:
     async def _store_output(
         self, user_id: int, output: str, meta: dict[str, object], truncated: bool
     ) -> str | None:
-        if self._store is None:
-            return None
-        try:
-            return await self._store.put(
-                user_id,
-                StoredResult(
-                    kind=HANDLE_KIND,
-                    data_classes=frozenset({DataClass.CONTENT}),
-                    text=output,
-                    partial=truncated,
-                    meta=meta,
-                ),
-            )
-        except ResultStoreUnavailableError:
-            logger.warning("Result store unavailable; device output returned without a handle")
-        except ValueError:
-            logger.info("Device output too large for one handle; returned without a handle")
-        return None
+        stored = StoredResult(
+            kind=HANDLE_KIND,
+            data_classes=frozenset({DataClass.CONTENT}),
+            text=output,
+            partial=truncated,
+            meta=meta,
+        )
+        return await put_or_none(self._store, user_id, stored, what="device output")
