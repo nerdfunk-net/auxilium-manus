@@ -207,17 +207,16 @@ def test_a_category_without_the_base_switch_shares_nothing() -> None:
 
 
 def test_attributes_are_allow_listed_by_category() -> None:
-    base = json.loads(
-        _call(_session(inventory=True), "get_device_attributes", device_id="id-1").content
-    )
+    out = _call(_session(inventory=True), "get_device_attributes", device_id="id-1")
+    base = json.loads(out.content)
 
     assert set(base["attributes"]) == {"name", "role"}
     assert base["withheld_attributes"] == {
-        "primary_ip4": "Addresses and serial numbers",
-        "custom_fields": "Custom fields",
-        "config_context": "Config context",
-        "comments": "never",
+        "primary_ip4": {"not_shared": "device_addresses"},
+        "custom_fields": {"not_shared": "custom_fields"},
+        "config_context": {"not_shared": "config_context"},
     }
+    assert out.withheld == ("config_context", "custom_fields", "device_addresses")
     assert "10.9.9.9" not in json.dumps(base) and "net-team" not in json.dumps(base)
 
 
@@ -240,7 +239,8 @@ def test_unknown_attributes_are_never_shared_even_with_every_switch_on() -> None
     )
 
     data = json.loads(out.content)
-    assert data["withheld_attributes"] == {"comments": "never"}
+    assert "comments" not in data["attributes"] and "withheld_attributes" not in data
+    assert out.withheld == ()  # no switch would release it, so none is reported
     assert "free text" not in out.content
 
 

@@ -46,12 +46,21 @@ def test_describe_lists_what_is_on() -> None:
     assert policy.describe() == "device basics, custom fields, run and device content"
 
 
-def test_filter_withholds_unknown_names_always() -> None:
+def test_filter_drops_unknown_names_always_and_does_not_report_them() -> None:
     policy = SharingPolicy(inventory=True, addresses=True, custom_fields=True, config_context=True)
 
     kept, withheld = filter_nautobot_attributes(policy, {"name": "a", "weird": 1, "serial": "S"})
 
-    assert kept == {"name": "a", "serial": "S"} and withheld == {"weird": "never"}
+    assert kept == {"name": "a", "serial": "S"} and withheld == {}
+
+
+def test_filter_marks_a_withheld_attribute_with_its_class() -> None:
+    kept, withheld = filter_nautobot_attributes(
+        SharingPolicy(inventory=True), {"name": "a", "serial": "S", "weird": 1}
+    )
+
+    assert kept == {"name": "a"}
+    assert withheld == {"serial": {"not_shared": "device_addresses"}}
 
 
 def test_nautobot_bag_goes_through_the_allow_list() -> None:
@@ -68,10 +77,7 @@ def test_nautobot_bag_goes_through_the_allow_list() -> None:
 
     assert masked["name"] == "sw" and masked["custom_fields"] == {"a": 1}
     assert "primary_ip4" not in masked and "comments" not in masked  # nautobot comments never sent
-    assert masked["withheld"] == {
-        "primary_ip4": "Addresses and serial numbers",
-        "comments": "never",
-    }
+    assert masked["withheld"] == {"primary_ip4": {"not_shared": "device_addresses"}}
     assert bag["nautobot"]["primary_ip4"] == {"address": "10.0.0.1"}  # input untouched
 
 

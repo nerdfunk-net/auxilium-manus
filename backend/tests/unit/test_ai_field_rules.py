@@ -151,6 +151,10 @@ class _GrownSiteHealth(CatalystCenterSiteHealth):
     remote_secret: str = "leak"
 
 
+class _GrownIpTransitHandoff(CatalystCenterIpTransitHandoff):
+    remote_secret: str = "leak"
+
+
 ALL_SWITCHES = SharingPolicy(inventory=True, addresses=True, content=True)
 
 
@@ -161,6 +165,13 @@ def test_a_field_a_catalyst_center_model_gains_later_is_not_sent() -> None:
         health._site_row(_GrownSiteHealth(site_name="Berlin"), ALL_SWITCHES),
     ]
 
-    assert [row.get("remote_secret") for row in rows] == [None, None, None]
+    withheld: dict = {}
+    handoffs = border._rows(
+        (_GrownIpTransitHandoff(transit_name="ip", vlan_id=10),), ALL_SWITCHES, withheld
+    )
+    rows.append(handoffs["items"][0])
+
+    assert [row.get("remote_secret") for row in rows] == [None, None, None, None]
     assert rows[0]["name"] == "ip" and rows[1]["vlan_name"] == "v10"
     assert rows[2]["site_name"] == "Berlin"
+    assert rows[3] == {"transit_name": "ip", "vlan_id": 10} and withheld == {}

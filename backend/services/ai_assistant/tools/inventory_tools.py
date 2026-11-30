@@ -273,7 +273,7 @@ async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> Too
     kept, withheld = filter_nautobot_attributes(ctx.sharing, attributes)
     result: dict[str, Any] = {"attributes": kept}
     if withheld:
-        # attribute -> the setting that releases it, or "never" for unknown attributes
+        # attribute -> {"not_shared": <class>}; an attribute in no category is not listed
         result["withheld_attributes"] = withheld
     return json_output(ctx, result)
 

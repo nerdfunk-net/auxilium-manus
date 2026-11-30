@@ -22,7 +22,8 @@ sharing switches of the service user (already ANDed with the operator's ``AI_ALL
 
 A path the policy withholds fails the step closed (``PromptWithheldError``); nothing is sent. A
 whole ``{nautobot}`` bag is the one exception: it is filtered the way the assistant filters it, and
-the withheld attribute names are listed in the JSON instead of failing the step.
+an attribute whose switch is off is listed under ``withheld`` with its ``not_shared`` marker
+instead of failing the step; an attribute in no category is left out without a listing.
 
 A structured value is tokenised before it is written into the prompt (``Redactor.tokenize_data``:
 secret-named keys and sealed envelopes become ``__SECRET_n__`` tokens, every other string gets the

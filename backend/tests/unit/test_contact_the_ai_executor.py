@@ -471,12 +471,21 @@ class StructuredPlaceholderTests(unittest.IsolatedAsyncioTestCase):
             "password": "pw-value-12345",
             "tacacs": {"shared_secret": {SEALED_MARKER: True, "v": 2, "ct": "abcdef"}},
         }
-        ctx = make_context([_device("r1", bags={"nautobot": bag})])
-        outcome, fake = await _run({"prompt": "{nautobot}"}, ctx, ai=_ai(**_ALL_SWITCHES))
+        # a bag other than nautobot keeps arbitrary keys, so the tokenisation is what hides them
+        ctx = make_context([_device("r1", bags={"custom": bag})])
+        outcome, fake = await _run({"prompt": "{custom}"}, ctx, ai=_ai(**_ALL_SWITCHES))
         self.assertEqual(outcome.name, "success")
         self.assertNotIn("pw-value-12345", fake.prompt)
         self.assertNotIn("abcdef", fake.prompt)
-        self.assertIn("__SECRET_", fake.prompt)
+        self.assertIn('"password":"__SECRET_', fake.prompt)
+        self.assertIn('"shared_secret":"__SECRET_', fake.prompt)
+
+    async def test_nautobot_attribute_in_no_category_is_not_sent_or_listed(self) -> None:
+        bag = {"name": "r1", "password": "pw-value-12345", "comments": "free text"}
+        ctx = make_context([_device("r1", bags={"nautobot": bag})])
+        outcome, fake = await _run({"prompt": "{nautobot}"}, ctx, ai=_ai(**_ALL_SWITCHES))
+        self.assertEqual(outcome.name, "success")
+        self.assertEqual(fake.prompt, '{"name":"r1"}')
 
     async def test_config_style_secret_inside_a_bag_value_is_tokenised(self) -> None:
         bag = {"running": f"hostname r1\n{_SECRET_LINE}"}

@@ -204,19 +204,24 @@ def attribute_class(name: str) -> DataClass | None:
 
 def filter_nautobot_attributes(
     policy: SharingPolicy, attributes: dict[str, Any]
-) -> tuple[dict[str, Any], dict[str, str]]:
-    """Allow-list a Nautobot attribute bag. Returns ``(kept, withheld)`` where ``withheld`` maps
-    each dropped name to the setting that would release it (or ``"never"``)."""
+) -> tuple[dict[str, Any], Withheld]:
+    """Allow-list a Nautobot attribute bag. Returns ``(kept, withheld)``.
+
+    ``withheld`` maps each attribute left out because its switch is off to ``withheld_marker`` of
+    that class, so the choke point (``tools/base.py``) reports it in ``ToolOutput.withheld``. An
+    attribute in no category is left out silently, like a ``NEVER`` field of ``project_fields``:
+    no switch would release it, so it must not be reported as one.
+    """
     kept: dict[str, Any] = {}
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     for name, value in attributes.items():
         needed = attribute_class(name)
         if needed is None:
-            withheld[name] = "never"
-        elif policy.allows(needed):
+            continue
+        if policy.allows(needed):
             kept[name] = value
         else:
-            withheld[name] = _SETTING_FOR[needed]
+            withheld[name] = withheld_marker(needed)
     return kept, withheld
 
 

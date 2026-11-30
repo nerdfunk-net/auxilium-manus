@@ -220,7 +220,8 @@ def test_run_attributes_hide_address_and_custom_field_keys_without_their_switch(
     )
 
     assert "HQ" in base.content and "10.9.9.9" not in base.content
-    assert "net-team" not in base.content and "Addresses and serial numbers" in base.content
+    assert "net-team" not in base.content
+    assert {"device_addresses", "custom_fields"} <= set(base.withheld)
     assert "10.9.9.9" in full.content and "net-team" in full.content
 
 
