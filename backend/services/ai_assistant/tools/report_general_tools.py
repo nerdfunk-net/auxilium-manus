@@ -27,15 +27,12 @@ from models.report_definitions import (
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from services.ai_assistant.report_run_token import issue_report_token
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.output import json_output, no_access
+from services.ai_assistant.tools.output import no_access
 from services.ai_assistant.tools.report_gating import blocked_by_sharing
+from services.ai_assistant.tools.report_shared import dataset_view, json_text, query_rows_output
 from services.ai_assistant.tools.report_tools import (
-    MAX_ROWS_SHOWN,
     ReportAccessError,
     ReportNotFoundError,
-    _dataset_view,
-    _json,
-    _rows_as_dicts,
 )
 from services.reports.errors import ReportQueryError
 
@@ -123,7 +120,7 @@ class ProposeReportInput(BaseModel):
 
 async def _list_sources(ctx: ToolContext, args: NoInput) -> ToolOutput:
     try:
-        return ToolOutput(_json(await _state(ctx).reader.list_sources()))
+        return ToolOutput(json_text(await _state(ctx).reader.list_sources()))
     except ReportAccessError:
         return _NO_ACCESS
 
@@ -135,14 +132,14 @@ async def _list_datasets(ctx: ToolContext, args: SourceInput) -> ToolOutput:
         return _NO_ACCESS
     if not datasets:
         return ToolOutput("No datasets in this source yet.")
-    return ToolOutput(_json([_dataset_view(d) for d in datasets]))
+    return ToolOutput(json_text([dataset_view(d) for d in datasets]))
 
 
 async def _run_query(ctx: ToolContext, args: RunReportQueryInput) -> ToolOutput:
     query = args.query
     marker = blocked_by_sharing(ctx.sharing, query)
     if marker is not None:
-        return ToolOutput(_json(marker))
+        return ToolOutput(json_text(marker))
     ctx.audit_refs.add(f"report_source:{query.source}")
     try:
         result = await _state(ctx).reader.run_query(query)
@@ -150,26 +147,7 @@ async def _run_query(ctx: ToolContext, args: RunReportQueryInput) -> ToolOutput:
         return _NO_ACCESS
     except ReportQueryError as exc:
         return ToolOutput(f"The query is invalid: {exc}", is_error=True)
-    columns = [c.model_dump() for c in result.columns]
-    shown = result.rows[:MAX_ROWS_SHOWN]
-    payload: dict[str, Any] = {
-        "columns": [c["key"] for c in columns],
-        "rows": _rows_as_dicts(columns, shown),
-    }
-    cut = len(shown) < len(result.rows)
-    if result.truncated:
-        payload["note"] = (
-            f"At least {len(result.rows)} rows matched (the query limit was reached); showing "
-            f"{len(shown)}. Use group_by + metrics for exact totals, or add filters."
-        )
-    else:
-        payload["total_rows"] = len(result.rows)
-        if cut:
-            payload["note"] = (
-                f"Showing {len(shown)} of {len(result.rows)} rows. Summarize (group_by + "
-                "metrics) for exact totals instead of counting rows."
-            )
-    return json_output(ctx, payload, truncated=cut or result.truncated)
+    return query_rows_output(ctx, result, reports_page=False)
 
 
 async def _list_templates(ctx: ToolContext, args: NoInput) -> ToolOutput:
@@ -179,7 +157,7 @@ async def _list_templates(ctx: ToolContext, args: NoInput) -> ToolOutput:
         return _NO_ACCESS
     if not templates:
         return ToolOutput("There are no report templates; the built-in layout is used.")
-    return ToolOutput(_json(templates))
+    return ToolOutput(json_text(templates))
 
 
 def _section_ids(sections: list[ProposedSection]) -> list[str]:

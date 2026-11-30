@@ -9,7 +9,6 @@ query is validated but never run, and nothing is saved.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -20,9 +19,14 @@ from models.reports import DatasetInfo, QueryResult, ReportQuery
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
 from services.ai_assistant.tools.report_gating import blocked_by_sharing
+from services.ai_assistant.tools.report_shared import (
+    dataset_view,
+    json_text,
+    query_rows_output,
+    rows_as_dicts,
+)
 from services.reports.errors import ReportQueryError
 
-MAX_ROWS_SHOWN = 100
 MAX_SECTION_ROWS_SHOWN = 50
 
 
@@ -126,26 +130,6 @@ _NO_ACCESS = no_access(
 )
 
 
-def _json(value: Any) -> str:
-    return json.dumps(value, default=str, indent=1)
-
-
-def _dataset_view(dataset: DatasetInfo) -> dict[str, Any]:
-    """Names and types only: sample values and null shares describe the data, so they stay out."""
-    return {
-        "name": dataset.name,
-        "mode": dataset.mode,
-        "fields": [{"name": f.name, "type": f.type} for f in dataset.fields],
-        "last_collected_at": dataset.last_collected_at,
-    }
-
-
-def _rows_as_dicts(columns: list[dict[str, Any]], rows: list[list[Any]]) -> list[dict[str, Any]]:
-    """Rows keyed by column so the structured redactor can mask secret-named columns."""
-    keys = [c["key"] for c in columns]
-    return [dict(zip(keys, row, strict=False)) for row in rows]
-
-
 # -- handlers ---------------------------------------------------------------------------------
 
 
@@ -157,7 +141,7 @@ async def _list_datasets(ctx: ToolContext, args: NoInput) -> ToolOutput:
         return _NO_ACCESS
     if not datasets:
         return ToolOutput("No datasets yet: no Store for Report step has collected data.")
-    return ToolOutput(_json([_dataset_view(d) for d in datasets]))
+    return ToolOutput(json_text([dataset_view(d) for d in datasets]))
 
 
 async def _describe_dataset(ctx: ToolContext, args: DescribeInput) -> ToolOutput:
@@ -168,14 +152,14 @@ async def _describe_dataset(ctx: ToolContext, args: DescribeInput) -> ToolOutput
         return _NO_ACCESS
     for dataset in datasets:
         if dataset.name == args.dataset:
-            return ToolOutput(_json(_dataset_view(dataset)))
+            return ToolOutput(json_text(dataset_view(dataset)))
     return ToolOutput(f"Unknown dataset {args.dataset!r}. Use list_datasets.", is_error=True)
 
 
 async def _run_query(ctx: ToolContext, args: RunQueryInput) -> ToolOutput:
     blocked = blocked_by_sharing(ctx.sharing, args.query)
     if blocked is not None:
-        return ToolOutput(_json(blocked))
+        return ToolOutput(json_text(blocked))
     ctx.audit_refs.add(f"report_source:{args.query.source}")
     try:
         result = await _state(ctx).reader.run_query(args.query)
@@ -183,29 +167,7 @@ async def _run_query(ctx: ToolContext, args: RunQueryInput) -> ToolOutput:
         return _NO_ACCESS
     except ReportQueryError as exc:
         return ToolOutput(f"The query is invalid: {exc}", is_error=True)
-    columns = [c.model_dump() for c in result.columns]
-    shown = result.rows[:MAX_ROWS_SHOWN]
-    payload: dict[str, Any] = {
-        "columns": [c["key"] for c in columns],
-        "rows": _rows_as_dicts(columns, shown),
-    }
-    if result.truncated:
-        # The query limit cut the result, so the row count is only a lower bound.
-        payload["rows_returned"] = len(result.rows)
-        payload["note"] = (
-            f"At least {len(result.rows)} rows matched (the query limit was reached)"
-            + (f"; showing {len(shown)}" if len(shown) < len(result.rows) else "")
-            + ". Use group_by + metrics for exact totals, or add filters."
-        )
-    else:
-        payload["total_rows"] = len(result.rows)
-        if len(shown) < len(result.rows):
-            payload["note"] = (
-                f"Showing {len(shown)} of {len(result.rows)} rows. Summarize (group_by + "
-                "metrics) for exact totals instead of counting rows."
-            )
-    truncated = result.truncated or len(shown) < len(result.rows)
-    return json_output(ctx, payload, truncated=truncated)
+    return query_rows_output(ctx, result, reports_page=True)
 
 
 async def _list_reports(ctx: ToolContext, args: NoInput) -> ToolOutput:
@@ -215,7 +177,7 @@ async def _list_reports(ctx: ToolContext, args: NoInput) -> ToolOutput:
         return _NO_ACCESS
     if not reports:
         return ToolOutput("No saved reports.")
-    return ToolOutput(_json(reports))
+    return ToolOutput(json_text(reports))
 
 
 def _section_view(entry: dict[str, Any]) -> dict[str, Any]:
@@ -233,7 +195,7 @@ def _section_view(entry: dict[str, Any]) -> dict[str, Any]:
         rows = result["rows"]
         view["columns"] = [c["key"] for c in result["columns"]]
         view["total_rows"] = len(rows)
-        view["rows"] = _rows_as_dicts(result["columns"], rows[:MAX_SECTION_ROWS_SHOWN])
+        view["rows"] = rows_as_dicts(result["columns"], rows[:MAX_SECTION_ROWS_SHOWN])
         if len(rows) > MAX_SECTION_ROWS_SHOWN or entry.get("truncated"):
             view["note"] = (
                 f"Showing {min(len(rows), MAX_SECTION_ROWS_SHOWN)} of {len(rows)} stored rows."
@@ -265,7 +227,7 @@ async def _get_report_results(ctx: ToolContext, args: ResultsInput) -> ToolOutpu
     ]
     with_rows = [(e, b) for e, b in verdicts if e.get("result")]
     if with_rows and all(marker is not None for _, marker in with_rows):
-        return ToolOutput(_json(with_rows[0][1]))
+        return ToolOutput(json_text(with_rows[0][1]))
     sections = []
     for entry, marker in verdicts:
         if marker is None:
