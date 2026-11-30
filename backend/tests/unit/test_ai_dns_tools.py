@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from typing import Any
+
+from _ai_helpers import output_json
 
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.dns_resolver import DnsAnswer
@@ -42,11 +43,6 @@ def _call(resolver: FakeResolver, sharing: SharingPolicy = ALL, **args: Any) -> 
     return asyncio.run(box.execute(ToolCall(id="1", name="get_dns_lookup", input=args)))
 
 
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
-
-
 def test_the_tool_is_one_read_and_known_to_the_playbooks() -> None:
     assert [t.name for t in build_dns_tools()] == ["get_dns_lookup"]
     assert "get_dns_lookup" in known_general_tool_names()
@@ -54,7 +50,7 @@ def test_the_tool_is_one_read_and_known_to_the_playbooks() -> None:
 
 def test_a_name_is_resolved_forward() -> None:
     resolver = FakeResolver()
-    data = _json(_call(resolver, query="LAB.local.zz"))
+    data = output_json(_call(resolver, query="LAB.local.zz"))
 
     assert resolver.calls == [("forward", "lab.local.zz")]
     assert data["kind"] == "forward"
@@ -67,7 +63,7 @@ def test_a_name_is_resolved_forward() -> None:
 
 def test_an_address_is_resolved_in_reverse() -> None:
     resolver = FakeResolver()
-    data = _json(_call(resolver, query="10.0.0.7"))
+    data = output_json(_call(resolver, query="10.0.0.7"))
 
     assert resolver.calls == [("reverse", "10.0.0.7")]
     assert data["kind"] == "reverse"
@@ -76,25 +72,25 @@ def test_an_address_is_resolved_in_reverse() -> None:
 
 def test_an_ipv6_address_is_normalised_before_the_reverse_lookup() -> None:
     resolver = FakeResolver()
-    _json(_call(resolver, query="2001:DB8:0:0:0:0:0:1"))
+    output_json(_call(resolver, query="2001:DB8:0:0:0:0:0:1"))
     assert resolver.calls == [("reverse", "2001:db8::1")]
 
 
 def test_not_found_is_a_status_with_a_caution_not_an_error() -> None:
     resolver = FakeResolver(forward=DnsAnswer("not_found", (), None))
-    data = _json(_call(resolver, query="nope.local.zz"))
+    data = output_json(_call(resolver, query="nope.local.zz"))
     assert data["status"] == "not_found"
     assert "does not exist" in data["note"]  # the note tells the model not to claim it
 
 
 def test_an_unavailable_resolver_is_reported() -> None:
     resolver = FakeResolver(reverse=DnsAnswer("unavailable", (), None))
-    assert _json(_call(resolver, query="10.0.0.7"))["status"] == "unavailable"
+    assert output_json(_call(resolver, query="10.0.0.7"))["status"] == "unavailable"
 
 
 def test_a_name_outside_the_suffixes_is_refused_without_a_lookup() -> None:
     resolver = FakeResolver()
-    data = _json(_call(resolver, query="secret.attacker.com"))
+    data = output_json(_call(resolver, query="secret.attacker.com"))
     assert resolver.calls == []
     assert data["status"] == "not_allowed"
     assert "local.zz" in data["message"]
@@ -102,7 +98,7 @@ def test_a_name_outside_the_suffixes_is_refused_without_a_lookup() -> None:
 
 def test_a_special_address_is_refused_without_a_lookup() -> None:
     resolver = FakeResolver()
-    data = _json(_call(resolver, query="169.254.169.254"))
+    data = output_json(_call(resolver, query="169.254.169.254"))
     assert resolver.calls == []
     assert data["status"] == "not_allowed"
 
