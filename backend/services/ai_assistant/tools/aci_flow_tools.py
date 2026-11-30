@@ -30,17 +30,17 @@ from services.aci.zoning import (
     epg_tag,
     leaves_to_check,
 )
-from services.ai_assistant.aci_reader import AciSource
+from services.ai_assistant.aci_reader import AciReader, AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_policy_tools import POLICY_CACHE
 from services.ai_assistant.tools.aci_tools import (
     _SOURCE_ERRORS,
+    ACI_READER_KEY,
     Text,
     _failure_sentence,
     _SourceInput,
     _sources_or_error,
-    _within_budget,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output
@@ -154,7 +154,7 @@ def _unavailable(verdict: AciFlowVerdict, why: str) -> AciFlowVerdict:
 
 
 async def _evaluate(
-    source: AciSource, args: CheckConnectivityInput, user_id: int
+    source: AciSource, args: CheckConnectivityInput, budget: AciReader
 ) -> list[AciFlowVerdict]:
     async def snapshot() -> AciPolicySnapshot:
         return await source.policy.snapshot(with_flow=True)
@@ -179,7 +179,7 @@ async def _evaluate(
         if v.reason not in SKIP_REASONS
         for leaf in leaves_to_check(v)[0]
     }
-    if needed and not await _within_budget(user_id, COST_PER_LEAF * len(needed)):
+    if needed and not await budget.charge(COST_PER_LEAF * len(needed)):
         return [v if v.reason in SKIP_REASONS else _unavailable(v, _BUDGET_NOTE) for v in verdicts]
     reader = _LeafCache(source.details)
     return [await _verify(reader, policy, v, args) for v in verdicts]
@@ -198,7 +198,9 @@ async def _check(ctx: ToolContext, args: CheckConnectivityInput) -> ToolOutput:
 
     async def one(source: AciSource) -> None:
         try:
-            results.append((source.source_id, await _evaluate(source, args, ctx.user_id)))
+            results.append(
+                (source.source_id, await _evaluate(source, args, ctx.extras[ACI_READER_KEY]))
+            )
         except _SOURCE_ERRORS as exc:
             errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
 

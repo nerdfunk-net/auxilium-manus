@@ -6,16 +6,23 @@ import json
 from typing import Any
 
 import pytest
-from _ai_helpers import SHARE_ALL, SHARE_BASIC, call_tool, output_json, toolbox
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    FakeControllerReader,
+    call_tool,
+    output_json,
+    toolbox,
+)
 
 from models.aci_endpoint import AciEndpoint, AciEndpointAttachment
 from models.aci_subnets import AciSubnet
 from services.aci.common.exceptions import AciAPIError, AciAuthError, AciValidationError
 from services.aci.endpoint_service import normalize_mac
-from services.ai_assistant.aci_reader import AciSource
+from services.ai_assistant.aci_reader import BUDGET, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools import aci_fields, aci_tools
+from services.ai_assistant.tools import aci_fields
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
 from services.ai_assistant.tools.base import Toolbox
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
@@ -99,13 +106,9 @@ class FakeSubnets:
         return self.subnets
 
 
-class Reader:
-    def __init__(self, *sources: AciSource) -> None:
-        self._sources, self.calls = sources, 0
-
-    async def sources(self):
-        self.calls += 1
-        return self._sources
+class Reader(FakeControllerReader):
+    def __init__(self, *sources: AciSource, error: Exception | None = None) -> None:
+        super().__init__(sources, budget=BUDGET, error=error)
 
 
 def _source(sid: str = "fab", endpoints: Any = None, subnets: Any = None) -> AciSource:
@@ -244,29 +247,26 @@ def test_reads_are_rate_limited_per_user_after_the_permission_check() -> None:
     box = _box(reader)
     outs = [
         call_tool(box, "find_aci_endpoint", address="10.193.101.4")
-        for _ in range(aci_tools.RATE_ATTEMPTS + 1)
+        for _ in range(BUDGET.attempts + 1)
     ]
     assert not any(o.is_error for o in outs[:-1])
     assert outs[-1].is_error and "Too many ACI reads" in outs[-1].content
-    assert reader.calls == aci_tools.RATE_ATTEMPTS + 1  # the permission is asked first
+    assert "each APIC a question reads counts" in outs[-1].content  # D4-f
+    assert reader.calls == BUDGET.attempts + 1  # the permission is asked first
 
 
 def test_a_denied_user_does_not_use_up_the_budget() -> None:
     from services.ai_assistant.aci_reader import AciAccessError
 
-    class Denied(Reader):
-        async def sources(self):
-            raise AciAccessError
-
-    box = _box(Denied())
-    for _ in range(aci_tools.RATE_ATTEMPTS + 3):
+    box = _box(Reader(error=AciAccessError()))
+    for _ in range(BUDGET.attempts + 3):
         out = call_tool(box, "list_aci_subnets")
         assert "lacks the permission" in out.content
 
 
 def test_a_full_subnet_read_costs_two_slots_of_the_budget() -> None:
     box = _box(Reader(_source()))
-    ok = [call_tool(box, "list_aci_subnets") for _ in range(aci_tools.RATE_ATTEMPTS // 2)]
+    ok = [call_tool(box, "list_aci_subnets") for _ in range(BUDGET.attempts // 2)]
     assert not any(o.is_error for o in ok)
     assert call_tool(box, "list_aci_subnets").is_error  # 10 calls x 2 slots used the whole budget
 
@@ -274,7 +274,7 @@ def test_a_full_subnet_read_costs_two_slots_of_the_budget() -> None:
 def test_a_call_that_is_too_expensive_for_what_is_left_spends_nothing_more() -> None:
     reader = Reader(_source())
     box = _box(reader)
-    for _ in range(aci_tools.RATE_ATTEMPTS - 1):
+    for _ in range(BUDGET.attempts - 1):
         assert not call_tool(box, "find_aci_endpoint", address="10.193.101.4").is_error
     assert call_tool(box, "list_aci_subnets").is_error  # needs 2, one is left
     assert not call_tool(box, "find_aci_endpoint", address="10.193.101.4").is_error  # the last slot
@@ -429,7 +429,7 @@ def test_history_unknown_address_bad_address_and_partial_reads() -> None:
 
 def test_endpoint_listing_and_history_cost_two_slots() -> None:
     box = _box(Reader(_source(endpoints=FakeListing(history=(_history(),)))))
-    for _ in range(aci_tools.RATE_ATTEMPTS // 2):
+    for _ in range(BUDGET.attempts // 2):
         assert not call_tool(box, "list_aci_endpoints", tenant="T").is_error
     assert call_tool(box, "get_aci_endpoint_history", address="10.193.101.4").is_error
 

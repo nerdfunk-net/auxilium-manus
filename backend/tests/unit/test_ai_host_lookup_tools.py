@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from _ai_helpers import SHARE_ALL, SHARE_BASIC, output_json
 
 from services.aci.common.exceptions import AciAPIError
 from services.ai_assistant.client_data_reader import ClientDataAccessError
+from services.ai_assistant.controller_reader import Budget
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
@@ -197,9 +198,11 @@ def test_both_sources_run_even_when_the_first_is_slow() -> None:
 
 
 def test_the_aci_budget_is_spent_once_per_call() -> None:
-    with patch(
-        "services.ai_assistant.tools.aci_tools._within_budget", return_value=False
-    ) as budget:
+    aci = AciReader(_source())
+    data = output_json(_call(ClientReader(), aci, address="aabb.ccdd.0001"))
+    assert aci.charged == [1] and data["aci"]["status"] == "found"
+
+    with patch.object(Budget, "charge", AsyncMock(return_value=False)) as budget:
         data = output_json(_call(ClientReader(), AciReader(_source()), address="aabb.ccdd.0001"))
 
     budget.assert_awaited_once()

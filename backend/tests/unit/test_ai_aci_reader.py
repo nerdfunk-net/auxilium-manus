@@ -16,6 +16,7 @@ from services.ai_assistant.aci_reader import (
     AciSourcesUnusableError,
     DbAciReader,
 )
+from services.ai_assistant.controller_reader import BudgetExceededError
 
 BUILDERS = ("device", "details", "endpoint", "subnet", "policy")
 
@@ -112,3 +113,49 @@ def test_an_unusable_source_is_skipped_and_none_left_is_its_own_error(wired) -> 
     wired["rows"] = []
     with pytest.raises(AciNotConfiguredError):
         asyncio.run(DbAciReader(7).sources())
+
+
+# -- the per-user budget lives in the reader (AT8-02, D4-f) ------------------------------------
+
+
+def _left(user_id: int = 7) -> int:
+    """Slots the user still has, by spending them one by one (the test limiter is in-memory)."""
+    reader, spent = DbAciReader(user_id), 0
+    while asyncio.run(reader.charge(1)):
+        spent += 1
+    return spent
+
+
+def test_each_apic_a_call_reads_costs_its_own_slots(wired) -> None:
+    reader = DbAciReader(7)
+
+    both = asyncio.run(reader.sources(cost=2))
+    one = asyncio.run(reader.sources(only="fab2", cost=2))
+
+    assert [s.source_id for s in both] == ["fab1", "fab2"] and [s.source_id for s in one] == [
+        "fab2"
+    ]
+    assert _left() == module.BUDGET.attempts - 2 * 2 - 2
+
+
+def test_an_unknown_source_costs_nothing(wired) -> None:
+    assert asyncio.run(DbAciReader(7).sources(only="nope", cost=5)) == ()
+    assert _left() == module.BUDGET.attempts
+
+
+def test_without_the_permission_nothing_is_charged(wired) -> None:
+    wired["allowed"] = False
+
+    with pytest.raises(AciAccessError):
+        asyncio.run(DbAciReader(7).sources(cost=3))
+    wired["allowed"] = True
+    assert _left() == module.BUDGET.attempts
+
+
+def test_a_call_that_does_not_fit_is_refused_and_spends_nothing(wired) -> None:
+    reader = DbAciReader(7)
+    asyncio.run(reader.sources(cost=module.BUDGET.attempts // 2 - 1))  # two sources: all but 2
+
+    with pytest.raises(BudgetExceededError):
+        asyncio.run(reader.sources(cost=2))  # needs 4
+    assert _left() == 2

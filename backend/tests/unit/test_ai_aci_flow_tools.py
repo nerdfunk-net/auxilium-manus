@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 import pytest
-from _ai_helpers import SHARE_ALL, call_tool, output_json, toolbox
+from _ai_helpers import SHARE_ALL, FakeControllerReader, call_tool, output_json, toolbox
 
 from models.aci_endpoint import AciEndpoint
 from models.aci_policy import (
@@ -18,10 +18,10 @@ from models.aci_policy import (
 )
 from services.aci.common.exceptions import AciAuthError
 from services.aci.policy_service import AciPolicySnapshot
-from services.ai_assistant.aci_reader import AciAccessError, AciSource
+from services.ai_assistant.aci_reader import BUDGET, AciAccessError, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools import aci_policy_tools, aci_tools
+from services.ai_assistant.tools import aci_policy_tools
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
 from services.ai_assistant.tools.base import Toolbox, ToolOutput
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
@@ -96,15 +96,9 @@ class FakeFinder:
         return self.by_address.get(address, ())
 
 
-class Reader:
+class Reader(FakeControllerReader):
     def __init__(self, *sources: AciSource, error: Exception | None = None) -> None:
-        self._sources, self.error, self.calls = sources, error, 0
-
-    async def sources(self):
-        self.calls += 1
-        if self.error is not None:
-            raise self.error
-        return self._sources
+        super().__init__(sources, budget=BUDGET, error=error)
 
 
 _counter = iter(range(10_000))
@@ -245,7 +239,7 @@ def test_one_failing_source_is_a_fixed_sentence_and_all_failing_is_an_error() ->
 
 def test_a_flow_check_costs_three_slots_of_the_budget() -> None:
     box = _box(Reader(_source()))
-    assert aci_tools.RATE_ATTEMPTS == 20  # 20 slots / 3 per check = 6 checks, the 7th is refused
+    assert BUDGET.attempts == 20  # 20 slots / 3 per check = 6 checks, the 7th is refused
     for _ in range(6):
         assert not _call(box, **ASK).is_error
     assert _call(box, **ASK).is_error
@@ -455,7 +449,7 @@ def test_an_outside_address_has_no_leaf_so_the_rules_are_not_read() -> None:
 
 def test_verifying_costs_five_slots_and_one_more_for_every_leaf_read() -> None:
     box = _box(Reader(_verify_source(FakeLeafDetails())))
-    assert aci_tools.RATE_ATTEMPTS == 20  # 3 + 2 + 2 leaves = 7 slots per verified call
+    assert BUDGET.attempts == 20  # 3 + 2 + 2 leaves = 7 slots per verified call
     for _ in range(2):
         out = output_json(_call(box, **VERIFY))
         assert _verdicts(out)[0]["programmed_summary"] == "permit"

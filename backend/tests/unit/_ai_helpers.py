@@ -1,7 +1,8 @@
 """Shared fakes for the AI assistant tests.
 
-Cross-family helpers only (decision D8-h): per-controller ``FakeReader`` classes stay in their
-modules until one reader contract exists (H5).
+Cross-family helpers (decision D8-h). The controller readers (Catalyst Center, ACI) share one
+contract since H5, so their fakes share ``FakeControllerReader``; the per-controller fake services
+stay in their modules.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from types import SimpleNamespace
 from typing import Any
 
+from services.ai_assistant.controller_reader import Budget, pick_and_charge
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.device_access import (
     DeviceNoAddressError,
@@ -33,6 +35,45 @@ SHARE_BASIC = SharingPolicy(inventory=True)
 #: Every switch the tool families read: inventory, addresses and content. Custom fields, config
 #: context and report data belong to single surfaces and stay off; a test that needs them says so.
 SHARE_ALL = SharingPolicy(inventory=True, addresses=True, content=True)
+
+
+# -- controller readers ----------------------------------------------------------------------
+
+
+class FakeControllerReader:
+    """A Catalyst Center or ACI reader over canned sources.
+
+    Only the permission check and the credentials are faked (``error`` stands for a reader
+    error such as no permission); the source pick and the per-user budget are the real
+    ``controller_reader.pick_and_charge`` and ``Budget``, so budget tests run the production code.
+    ``calls`` counts ``sources()`` calls, ``charged`` the slots asked for.
+    """
+
+    def __init__(
+        self,
+        sources: Sequence[Any] = (),
+        *,
+        budget: Budget,
+        error: Exception | None = None,
+        user_id: int = 1,
+    ) -> None:
+        self._sources, self.error, self.calls = tuple(sources), error, 0
+        self._budget, self._user_id = budget, user_id
+        self.charged: list[int] = []
+
+    async def sources(self, *, only: str | None = None, cost: int = 1) -> tuple[Any, ...]:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        picked = await pick_and_charge(
+            self._sources, only=only, cost=cost, budget=self._budget, user_id=self._user_id
+        )
+        self.charged.append(cost * len(picked))
+        return picked
+
+    async def charge(self, cost: int) -> bool:
+        self.charged.append(cost)
+        return await self._budget.charge(self._user_id, cost)
 
 
 # -- tool context and calls ------------------------------------------------------------------

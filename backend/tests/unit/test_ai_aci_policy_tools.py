@@ -6,7 +6,15 @@ import json
 from typing import Any
 
 import pytest
-from _ai_helpers import SHARE_ALL, SHARE_BASIC, SHARE_NOTHING, call_tool, output_json, toolbox
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    SHARE_NOTHING,
+    FakeControllerReader,
+    call_tool,
+    output_json,
+    toolbox,
+)
 
 from models import aci_policy
 from models.aci_policy import (
@@ -18,10 +26,10 @@ from models.aci_policy import (
 )
 from services.aci.common.exceptions import AciAuthError
 from services.aci.policy_service import AciPolicySnapshot
-from services.ai_assistant.aci_reader import AciAccessError, AciSource
+from services.ai_assistant.aci_reader import BUDGET, AciAccessError, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools import aci_fields, aci_policy_tools, aci_tools
+from services.ai_assistant.tools import aci_fields, aci_policy_tools
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
@@ -59,15 +67,9 @@ class FakePolicy:
         return self.snapshot_value
 
 
-class Reader:
+class Reader(FakeControllerReader):
     def __init__(self, *sources: AciSource, error: Exception | None = None) -> None:
-        self._sources, self.error, self.calls = sources, error, 0
-
-    async def sources(self):
-        self.calls += 1
-        if self.error is not None:
-            raise self.error
-        return self._sources
+        super().__init__(sources, budget=BUDGET, error=error)
 
 
 _counter = iter(range(10_000))
@@ -447,7 +449,7 @@ def test_a_leaf_walk_costs_five_slots() -> None:
     source, _, _ = _deploy_source([_Leaf(101)])
     box = _box(Reader(source))
     args = {"tenant": "T", "app_profile": "AP", "epg": "web", "include_deployed_on": True}
-    assert aci_tools.RATE_ATTEMPTS == 20  # 20 slots / 5 per leaf walk = 4 walks, the 5th is refused
+    assert BUDGET.attempts == 20  # 20 slots / 5 per leaf walk = 4 walks, the 5th is refused
     for _ in range(4):
         assert not call_tool(box, "get_aci_epg", **args).is_error
     assert call_tool(box, "get_aci_epg", **args).is_error

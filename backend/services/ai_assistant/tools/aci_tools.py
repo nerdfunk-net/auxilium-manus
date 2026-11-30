@@ -24,7 +24,6 @@ from pydantic import (
     model_validator,
 )
 
-import service_factory
 from models.aci import AciDevice
 from services.aci.common.exceptions import (
     AciAuthError,
@@ -41,22 +40,18 @@ from services.ai_assistant.aci_reader import (
     AciSource,
     AciSourcesUnusableError,
 )
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy, Withheld
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
 from services.ai_assistant.tools.output import gate, json_output, no_access
-from services.auth.login_rate_limiter import RateLimitExceededError
 
 ACI_READER_KEY = "aci_reader"
-# A call can cost the APIC many reads (a cold policy snapshot is about 17), so it has a budget of
-# its own per user, on top of the chat budget. Checked after the permission, before any request.
-RATE_BUCKET = "ai-aci-read"
-RATE_ATTEMPTS = 20
-RATE_WINDOW_SECONDS = 60
-# What a call costs in that budget: one slot per call is right for a cached or single read, but
-# a leaf walk (include_deployed_on: up to 50 leaves, three class reads each), a full subnet read or
-# a call that asks for many facts puts many requests on the APIC.
+# What a call costs in the reader's budget (``aci_reader.BUDGET``), per APIC it reads: one slot
+# per call is right for a cached or single read, but a leaf walk (include_deployed_on: up to 50
+# leaves, three class reads each), a full subnet read or a call that asks for many facts puts
+# many requests on the APIC.
 COST_FULL_SUBNET_READ = 2
 COST_LEAF_WALK = 5
 FACTS_PER_COST_UNIT = 4
@@ -111,7 +106,9 @@ _UNUSABLE = ToolOutput(
     is_error=True,
 )
 _RATE_LIMITED = ToolOutput(
-    "Too many ACI reads in a short time; ask the user to try again in a minute.", is_error=True
+    "Too many ACI reads in a short time (each APIC a question reads counts against the "
+    "budget); ask the user to try again in a minute.",
+    is_error=True,
 )
 _NO_ACCESS = no_access("You cannot read ACI data here (the user lacks the permission).")
 
@@ -205,41 +202,18 @@ async def _sources_or_error(
 ) -> tuple[AciSource, ...] | ToolOutput:
     reader: AciReader = ctx.extras[ACI_READER_KEY]
     try:
-        sources = await reader.sources()
+        sources = await reader.sources(only=only, cost=cost)
     except AciNotConfiguredError:
         return _NOT_CONFIGURED
     except AciSourcesUnusableError:
         return _UNUSABLE
     except AciAccessError:
         return _NO_ACCESS
-    if not await _within_budget(ctx.user_id, cost):
+    except BudgetExceededError:
         return _RATE_LIMITED
-    if only is not None:
-        sources = tuple(s for s in sources if s.source_id == only)
-        if not sources:
-            return ToolOutput(f"No usable ACI source '{only}'.", is_error=True)
+    if not sources:
+        return ToolOutput(f"No usable ACI source '{only}'.", is_error=True)
     return sources
-
-
-async def _within_budget(user_id: int, cost: int = 1) -> bool:
-    """Spend ``cost`` slots of the user's budget; False, with nothing spent, when it does not fit.
-
-    The slots are reserved one by one and all refunded when one is refused, so a call that is too
-    expensive for what is left does not eat the budget of cheaper calls.
-    """
-    limiter = service_factory.build_user_rate_limiter(
-        RATE_BUCKET, RATE_ATTEMPTS, RATE_WINDOW_SECONDS
-    )
-    key = f"{RATE_BUCKET}:{user_id}"
-    members: list[str] = []
-    try:
-        for _ in range(cost):
-            members.append(await asyncio.to_thread(limiter.reserve, key))
-    except RateLimitExceededError:
-        for member in members:
-            await asyncio.to_thread(limiter.release, key, member)
-        return False
-    return True
 
 
 def _gate(ctx: ToolContext, args: _SourceInput) -> ToolOutput | None:

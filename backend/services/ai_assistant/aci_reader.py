@@ -22,7 +22,12 @@ from services.aci.device_service import AciDeviceService
 from services.aci.endpoint_service import AciEndpointService
 from services.aci.policy_service import AciPolicyService
 from services.aci.subnet_service import AciSubnetService
-from services.ai_assistant.controller_reader import Controller, build_sources
+from services.ai_assistant.controller_reader import (
+    Budget,
+    Controller,
+    build_sources,
+    pick_and_charge,
+)
 from services.auth.rbac_service import RBACService
 
 logger = logging.getLogger(__name__)
@@ -60,10 +65,23 @@ def _cache_key(source_id: str, credentials: Any) -> str:
     return f"{source_id}:{digest}"
 
 
+# A call can cost the APIC many reads (a cold policy snapshot is about 17), so it has a budget of
+# its own per user, on top of the chat budget. Charged after the permission, before any request,
+# once per APIC the call reads (D4-f).
+BUDGET = Budget(bucket="ai-aci-read", attempts=20, window_seconds=60)
+
+
 class AciReader(Protocol):
     """What the ACI tools read through (the surface puts one in the context)."""
 
-    async def sources(self) -> tuple[AciSource, ...]: ...
+    async def sources(self, *, only: str | None = None, cost: int = 1) -> tuple[AciSource, ...]:
+        """The usable sources (or the one named ``only``), ``cost`` charged per source; raises
+        ``BudgetExceededError`` when the user's budget does not fit."""
+        ...
+
+    async def charge(self, cost: int) -> bool:
+        """A late charge (a leaf walk known only after the first read); ``False`` = refused."""
+        ...
 
 
 _CONTROLLER = Controller(
@@ -104,5 +122,11 @@ class DbAciReader:
             logger=logger,
         )
 
-    async def sources(self) -> tuple[AciSource, ...]:
-        return await asyncio.to_thread(self._build)
+    async def sources(self, *, only: str | None = None, cost: int = 1) -> tuple[AciSource, ...]:
+        built = await asyncio.to_thread(self._build)
+        return await pick_and_charge(
+            built, only=only, cost=cost, budget=BUDGET, user_id=self._user_id
+        )
+
+    async def charge(self, cost: int) -> bool:
+        return await BUDGET.charge(self._user_id, cost)

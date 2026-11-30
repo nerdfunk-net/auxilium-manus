@@ -11,6 +11,7 @@ from _ai_helpers import (
     SHARE_ALL,
     SHARE_BASIC,
     SHARE_NOTHING,
+    FakeControllerReader,
     InMemoryResultBackend,
     call_tool,
     output_json,
@@ -22,6 +23,7 @@ from models.aci import AciDevice
 from models.aci_facts import AciDeviceDetails, AciInterface, AciSoftware
 from services.aci.common.exceptions import AciAPIError, AciAuthError
 from services.ai_assistant.aci_reader import (
+    BUDGET,
     AciAccessError,
     AciNotConfiguredError,
     AciSource,
@@ -114,15 +116,9 @@ def _source(devices: list[AciDevice], source_id: str = "fab", **kw: Any) -> AciS
     return AciSource(source_id, FakeDevices(devices, **kw), FakeDetails(), None, None, None)  # type: ignore[arg-type]
 
 
-class FakeReaderAci:
+class FakeReaderAci(FakeControllerReader):
     def __init__(self, sources: tuple[AciSource, ...] = (), error: Exception | None = None) -> None:
-        self._sources, self.error, self.calls = sources, error, 0
-
-    async def sources(self):
-        self.calls += 1
-        if self.error is not None:
-            raise self.error
-        return self._sources
+        super().__init__(sources, budget=BUDGET, error=error)
 
 
 def _box(reader: Any, sharing: SharingPolicy = SHARE_ALL) -> Toolbox:
