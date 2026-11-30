@@ -47,6 +47,8 @@ MAX_LIMIT = 40  # a row is ~350 characters; the tool output cap is 20,000
 MAX_LISTED = 20  # fabric sites and virtual networks named per source
 DEFAULT_SITES = 100
 SITE_DEVICE_CAP = 1000
+# Budget slots of list_catalyst_center_devices without a site (up to SITE_DEVICE_CAP devices).
+COST_SITELESS_LIST = 3
 MAX_SITES = 200
 _NOT_AVAILABLE = (
     "This Catalyst Center has no SD-Access API (an older release, or SD-Access is off)."
@@ -298,7 +300,8 @@ _TOO_MANY = (
 async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx)
+    # Without a site the controller's whole device list is read (D4-b).
+    sources = await _sources_or_error(ctx, 1 if args.site else COST_SITELESS_LIST)
     if isinstance(sources, ToolOutput):
         return sources
     withheld: Withheld = {}

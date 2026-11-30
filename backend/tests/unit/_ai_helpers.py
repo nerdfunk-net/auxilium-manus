@@ -46,7 +46,8 @@ class FakeControllerReader:
     Only the permission check and the credentials are faked (``error`` stands for a reader
     error such as no permission); the source pick and the per-user budget are the real
     ``controller_reader.pick_and_charge`` and ``Budget``, so budget tests run the production code.
-    ``calls`` counts ``sources()`` calls, ``charged`` the slots asked for.
+    ``calls`` counts ``sources()`` calls, ``charged`` the slots asked for. A subclass whose
+    sources depend on attributes a test changes later overrides ``canned()``.
     """
 
     def __init__(
@@ -66,10 +67,13 @@ class FakeControllerReader:
         if self.error is not None:
             raise self.error
         picked = await pick_and_charge(
-            self._sources, only=only, cost=cost, budget=self._budget, user_id=self._user_id
+            self.canned(), only=only, cost=cost, budget=self._budget, user_id=self._user_id
         )
         self.charged.append(cost * len(picked))
         return picked
+
+    def canned(self) -> tuple[Any, ...]:
+        return self._sources
 
     async def charge(self, cost: int) -> bool:
         self.charged.append(cost)

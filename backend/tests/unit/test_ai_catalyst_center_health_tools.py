@@ -5,11 +5,20 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from _ai_helpers import SHARE_ALL, SHARE_BASIC, SHARE_NOTHING, call_tool, output_json, toolbox
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    SHARE_NOTHING,
+    FakeControllerReader,
+    call_tool,
+    output_json,
+    toolbox,
+)
 
 from models.catalyst_center import CatalystCenterDevice
 from models.catalyst_center_facts import CatalystCenterHealth, CatalystCenterSiteHealth
 from services.ai_assistant.catalyst_center_reader import (
+    BUDGET,
     CatalystAccessError,
     CatalystNotConfiguredError,
     CatalystSource,
@@ -103,17 +112,14 @@ class FakeSiteHealth:
         return tuple(r for r in self.rows if site_type is None or r.site_type == site_type)
 
 
-class FakeReader:
+class FakeReader(FakeControllerReader):
     def __init__(self, *, devices=None, health=None, site_health=None, error=None) -> None:
-        self.error, self.calls = error, 0
+        super().__init__(budget=BUDGET, error=error)
         self.health = health or FakeHealth()
         self.site_health = site_health or FakeSiteHealth()
         self.devices = devices or FakeDevices()
 
-    async def sources(self):
-        self.calls += 1
-        if self.error:
-            raise self.error
+    def canned(self) -> tuple[CatalystSource, ...]:
         return (
             CatalystSource(
                 "lab-dnac",

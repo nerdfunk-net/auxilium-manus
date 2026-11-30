@@ -5,7 +5,15 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from _ai_helpers import SHARE_ALL, SHARE_BASIC, SHARE_NOTHING, call_tool, output_json, toolbox
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    SHARE_NOTHING,
+    FakeControllerReader,
+    call_tool,
+    output_json,
+    toolbox,
+)
 
 from models.catalyst_center import CatalystCenterDevice, CatalystCenterSite
 from models.catalyst_center_facts import (
@@ -16,6 +24,7 @@ from models.catalyst_center_facts import (
     CatalystCenterVirtualNetwork,
 )
 from services.ai_assistant.catalyst_center_reader import (
+    BUDGET,
     CatalystAccessError,
     CatalystNotConfiguredError,
     CatalystSource,
@@ -23,6 +32,7 @@ from services.ai_assistant.catalyst_center_reader import (
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.tools.base import ToolOutput
 from services.ai_assistant.tools.catalyst_center_fabric_tools import (
+    COST_SITELESS_LIST,
     build_catalyst_center_fabric_tools,
 )
 from services.ai_assistant.tools.catalyst_center_tools import CATALYST_READER_KEY
@@ -115,16 +125,13 @@ class FakeDevices:
         return tuple(self._all[i] for i in ids if i in self._all)
 
 
-class FakeReader:
+class FakeReader(FakeControllerReader):
     def __init__(self, fabric: FakeFabric | None = None, error: Exception | None = None):
+        super().__init__(budget=BUDGET, error=error)
         self.fabric = fabric or FakeFabric()
         self.devices = FakeDevices()
-        self.error, self.calls = error, 0
 
-    async def sources(self):
-        self.calls += 1
-        if self.error:
-            raise self.error
+    def canned(self) -> tuple[CatalystSource, ...]:
         return (CatalystSource("lab-dnac", self.devices, None, self.fabric),)  # type: ignore[arg-type]
 
 
@@ -397,3 +404,12 @@ def test_withheld_fabric_addresses_are_absent_and_reach_the_choke_point() -> Non
         assert "10.0.0.1" not in out.content
         assert data["withheld_fields"]["management_ip"] == {"not_shared": "device_addresses"}
         assert out.withheld == ("device_addresses",)
+
+
+def test_a_device_list_without_a_site_costs_three_slots_of_the_budget() -> None:
+    everything, one_site = FakeReader(), FakeReader()
+
+    _site_devices(everything)
+    _site_devices(one_site, site="Global/Berlin")
+
+    assert everything.charged == [COST_SITELESS_LIST] == [3] and one_site.charged == [1]

@@ -12,6 +12,7 @@ from _ai_helpers import (
     SHARE_ALL,
     SHARE_BASIC,
     SHARE_NOTHING,
+    FakeControllerReader,
     InMemoryResultBackend,
     call_tool,
     output_json,
@@ -29,12 +30,14 @@ from models.catalyst_center_facts import (
 )
 from services.ai_assistant import catalyst_center_reader as reader_module
 from services.ai_assistant.catalyst_center_reader import (
+    BUDGET,
     CatalystAccessError,
     CatalystNotConfiguredError,
     CatalystSource,
     CatalystSourcesUnusableError,
     DbCatalystCenterReader,
 )
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
@@ -42,6 +45,7 @@ from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools.base import Toolbox
 from services.ai_assistant.tools.catalyst_center_tools import (
     CATALYST_READER_KEY,
+    COST_NAME_SCAN,
     build_catalyst_center_tools,
 )
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
@@ -164,21 +168,15 @@ class FakeDetails:
         )
 
 
-class FakeCatalystReader:
+class FakeCatalystReader(FakeControllerReader):
     def __init__(self, sources: tuple[CatalystSource, ...] | None = None, error=None) -> None:
-        self.error = error
-        self.calls = 0
-        self._sources = (
+        super().__init__(
             sources
             if sources is not None
-            else (CatalystSource("lab-dnac", FakeDevices([LAB, LAB2, OTHER]), FakeDetails()),)
+            else (CatalystSource("lab-dnac", FakeDevices([LAB, LAB2, OTHER]), FakeDetails()),),
+            budget=BUDGET,
+            error=error,
         )
-
-    async def sources(self):
-        self.calls += 1
-        if self.error is not None:
-            raise self.error
-        return self._sources
 
 
 def _box(reader: Any, sharing: SharingPolicy = SHARE_ALL, secrets: tuple[str, ...] = ()) -> Toolbox:
@@ -520,7 +518,7 @@ def test_secrets_are_redacted_in_results() -> None:
 CREDS = CatalystCenterCredentials(base_url="https://dnac", username="u", password="p")
 
 
-def _load(allowed: bool, rows: list[dict[str, Any]], resolve) -> Any:
+def _load(allowed: bool, rows: list[dict[str, Any]], resolve, cost: int = 1) -> Any:
     reader = DbCatalystCenterReader(user_id=5)
     config = MagicMock()
     config.list_sources.return_value = rows
@@ -543,11 +541,12 @@ def _load(allowed: bool, rows: list[dict[str, Any]], resolve) -> Any:
         patch.object(reader_module.service_factory, "build_catalyst_center_site_health_service"),
     ):
         try:
-            return asyncio.run(reader.sources()), rbac
+            return asyncio.run(reader.sources(cost=cost)), rbac
         except (
             CatalystAccessError,
             CatalystNotConfiguredError,
             CatalystSourcesUnusableError,
+            BudgetExceededError,
         ) as exc:
             return exc, rbac
 
@@ -902,3 +901,86 @@ def test_withheld_detail_fields_are_absent_and_reach_the_choke_point() -> None:
     assert "uplink to core" not in out.content and "10.0.0.1" not in out.content
     assert data["withheld_fields"]["description"] == {"not_shared": "content_data"}
     assert out.withheld == ("content_data", "device_addresses")
+
+
+# -- the per-user budget (AT8-01, D4-b) ------------------------------------------------------
+
+
+def test_reads_are_rate_limited_per_user_after_the_permission_check() -> None:
+    reader = FakeCatalystReader()
+    box = _box(reader)
+
+    outs = [
+        call_tool(box, "find_catalyst_center_device", name="LAB")
+        for _ in range(BUDGET.attempts + 1)
+    ]
+
+    assert not any(o.is_error for o in outs[:-1])
+    assert outs[-1].is_error and "Too many Catalyst Center reads" in outs[-1].content
+    assert "each Catalyst Center a question reads counts" in outs[-1].content  # D4-f
+    assert reader.calls == BUDGET.attempts + 1  # the permission is asked first
+
+
+def test_a_denied_user_does_not_use_up_the_budget() -> None:
+    box = _box(FakeCatalystReader(error=CatalystAccessError()))
+    for _ in range(BUDGET.attempts + 3):
+        assert (
+            "lacks the permission"
+            in call_tool(box, "find_catalyst_center_device", name="x").content
+        )
+
+    assert not call_tool(
+        _box(FakeCatalystReader()), "find_catalyst_center_device", name="LAB"
+    ).is_error
+
+
+def test_a_name_that_falls_back_to_the_inventory_scan_costs_three_slots() -> None:
+    mixed = _device("Lab-SW1.Local.zz", "id-mixed", "10.0.0.20", "SN-MIXED")
+    reader, _ = _reader_of(mixed, OTHER)
+
+    call_tool(_box(reader), "find_catalyst_center_device", name="lab-sw1")
+
+    assert reader.charged == [1, COST_NAME_SCAN] and 1 + COST_NAME_SCAN == 3
+
+
+def test_a_scan_the_budget_does_not_fit_is_not_read_and_says_why() -> None:
+    mixed = _device("Lab-SW1.Local.zz", "id-mixed", "10.0.0.20", "SN-MIXED")
+    reader, fake = _reader_of(mixed, OTHER)
+    box = _box(reader)
+    for _ in range(BUDGET.attempts - 1):  # one slot left: the call fits, its scan does not
+        assert not call_tool(box, "find_catalyst_center_device", name="core-1.local.zz").is_error
+    scans_before = len(fake.filters)
+
+    out = call_tool(box, "find_catalyst_center_device", name="lab-sw1")
+
+    assert out.is_error and "does not fit the user's Catalyst Center budget" in out.content
+    assert len(fake.filters) == scans_before + 1  # the targeted query only, never the scan
+    assert fake.filters[-1].hostnames
+
+
+def _slots_left(user_id: int = 5) -> int:
+    """Slots the user still has, by spending them all (call it last)."""
+    reader, spent = DbCatalystCenterReader(user_id=user_id), 0
+    while asyncio.run(reader.charge(1)):
+        spent += 1
+    return spent
+
+
+def test_a_denied_reader_call_spends_nothing() -> None:
+    _load(False, [{"source_id": "a"}, {"source_id": "b"}], lambda _id: CREDS, cost=3)
+
+    assert _slots_left() == BUDGET.attempts
+
+
+def test_the_reader_charges_each_catalyst_center_it_reads() -> None:
+    result, _ = _load(True, [{"source_id": "a"}, {"source_id": "b"}], lambda _id: CREDS, cost=3)
+
+    assert [s.source_id for s in result] == ["a", "b"]
+    assert _slots_left() == BUDGET.attempts - 2 * 3  # D4-f: cost x sources
+
+
+def test_the_reader_refuses_a_call_the_budget_does_not_fit() -> None:
+    result, _ = _load(True, [{"source_id": "a"}], lambda _id: CREDS, cost=BUDGET.attempts + 1)
+
+    assert isinstance(result, BudgetExceededError)
+    assert _slots_left() == BUDGET.attempts  # refunded

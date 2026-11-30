@@ -19,7 +19,12 @@ from typing import Any, Protocol
 
 import service_factory
 from core.database import SessionLocal
-from services.ai_assistant.controller_reader import Controller, build_sources
+from services.ai_assistant.controller_reader import (
+    Budget,
+    Controller,
+    build_sources,
+    pick_and_charge,
+)
 from services.auth.rbac_service import RBACService
 from services.catalyst_center.border_service import CatalystCenterBorderService
 from services.catalyst_center.details_service import CatalystCenterDetailsService
@@ -54,10 +59,26 @@ class CatalystSource:
     border: CatalystCenterBorderService | None = None
 
 
+# A name miss reads the whole inventory (up to 5 000 devices) and a site-less device list up to
+# 1 000, so the controller reads have a budget of their own per user, on top of the chat budget
+# (AT8-01, D4-b). Charged after the permission, before any request, once per Catalyst Center the
+# call reads (D4-f).
+BUDGET = Budget(bucket="ai-catalyst-read", attempts=20, window_seconds=60)
+
+
 class CatalystReader(Protocol):
     """What the Catalyst Center tools read through (the surface puts one in the context)."""
 
-    async def sources(self) -> tuple[CatalystSource, ...]: ...
+    async def sources(
+        self, *, only: str | None = None, cost: int = 1
+    ) -> tuple[CatalystSource, ...]:
+        """The usable sources (or the one named ``only``), ``cost`` charged per source; raises
+        ``BudgetExceededError`` when the user's budget does not fit."""
+        ...
+
+    async def charge(self, cost: int) -> bool:
+        """A late charge (a name scan known only after the first query); ``False`` = refused."""
+        ...
 
 
 _CONTROLLER = Controller(
@@ -98,5 +119,13 @@ class DbCatalystCenterReader:
             logger=logger,
         )
 
-    async def sources(self) -> tuple[CatalystSource, ...]:
-        return await asyncio.to_thread(self._build)
+    async def sources(
+        self, *, only: str | None = None, cost: int = 1
+    ) -> tuple[CatalystSource, ...]:
+        built = await asyncio.to_thread(self._build)
+        return await pick_and_charge(
+            built, only=only, cost=cost, budget=BUDGET, user_id=self._user_id
+        )
+
+    async def charge(self, cost: int) -> bool:
+        return await BUDGET.charge(self._user_id, cost)

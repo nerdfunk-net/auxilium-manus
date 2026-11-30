@@ -39,6 +39,7 @@ from services.ai_assistant.catalyst_center_reader import (
     CatalystSource,
     CatalystSourcesUnusableError,
 )
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import (
     DataClass,
     Rule,
@@ -67,6 +68,10 @@ MAX_INTERFACE_PAGE = 50
 # matches hostnames case-sensitively, so a miss is repeated over the whole inventory).
 SEARCH_CAP = 200
 SCAN_CAP = 5000
+# What a call costs in the reader's budget (``catalyst_center_reader.BUDGET``), per Catalyst
+# Center it reads: one slot, and two more when a name lookup falls back to reading the whole
+# inventory (D4-b: a name scan costs 3).
+COST_NAME_SCAN = 2
 
 Fact = Literal["device", "software", "interfaces", "vlans", "compliance"]
 DEFAULT_FACTS: tuple[Fact, ...] = ("device", "software")
@@ -85,6 +90,16 @@ _UNUSABLE = ToolOutput(
     is_error=True,
 )
 _NO_ACCESS = no_access("You cannot read Catalyst Center data here (the user lacks the permission).")
+_RATE_LIMITED = ToolOutput(
+    "Too many Catalyst Center reads in a short time (each Catalyst Center a question reads "
+    "counts against the budget); ask the user to try again in a minute.",
+    is_error=True,
+)
+_SCAN_REFUSED = (
+    "Not searched further: reading the whole inventory for this name does not fit the user's "
+    "Catalyst Center budget now. Try again in a minute, or look the device up by management IP "
+    "or serial number."
+)
 _BAD_LOOKUP = ToolOutput(
     "The lookup value is not valid (check the name, address or serial).", is_error=True
 )
@@ -331,11 +346,15 @@ class _Found:
         self.sources = sources
 
 
-async def _name_matches(source: CatalystSource, name: str) -> list[Any]:
+class _ScanRefused(Exception):
+    """The budget did not fit the whole-inventory read of a name lookup."""
+
+
+async def _name_matches(source: CatalystSource, name: str, reader: CatalystReader) -> list[Any]:
     """Devices of one source named ``name``, in any case.
 
     The targeted query goes first; when it finds nothing (or matches too much to read), the whole
-    inventory is read once and compared here.
+    inventory is read once and compared here, which costs ``COST_NAME_SCAN`` more of the budget.
     """
     try:
         devices = await source.devices.search_devices(
@@ -346,22 +365,29 @@ async def _name_matches(source: CatalystSource, name: str) -> list[Any]:
         kept = []
     if kept:
         return kept
+    if not await reader.charge(COST_NAME_SCAN):
+        raise _ScanRefused
     everything = await source.devices.search_devices(
         CatalystCenterDeviceFilters(), max_devices=SCAN_CAP
     )
     return [d for d in everything if _hostname_ok(d.hostname, name)]
 
 
-async def _search_key(sources: tuple[CatalystSource, ...], kind: str, value: str) -> _Found:
+async def _search_key(
+    sources: tuple[CatalystSource, ...], kind: str, value: str, reader: CatalystReader
+) -> _Found:
     found = _Found(len(sources))
     filters = None if kind == "name" else _filters(kind, value)
 
     async def one(source: CatalystSource) -> None:
         try:
             if filters is None:
-                devices = await _name_matches(source, value)
+                devices = await _name_matches(source, value, reader)
             else:
                 devices = list(await source.devices.search_devices(filters, max_devices=SEARCH_CAP))
+        except _ScanRefused:
+            found.errors.append({"source_id": source.source_id, "error": _SCAN_REFUSED})
+            return
         except _SOURCE_ERRORS as exc:
             found.errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
             return
@@ -375,11 +401,14 @@ async def _search_key(sources: tuple[CatalystSource, ...], kind: str, value: str
     return found
 
 
-async def _search(sources: tuple[CatalystSource, ...], args: FindDeviceInput) -> _Found:
+async def _search(
+    ctx: ToolContext, sources: tuple[CatalystSource, ...], args: FindDeviceInput
+) -> _Found:
     """Try the lookup keys in order; the first one that finds a device decides."""
+    reader: CatalystReader = ctx.extras[CATALYST_READER_KEY]
     found = _Found(len(sources))
     for kind, value in _keys(args):
-        found = await _search_key(sources, kind, value)
+        found = await _search_key(sources, kind, value, reader)
         if found.matches:
             break
     return found
@@ -392,16 +421,20 @@ def _gate(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput | None:
     return gate(ctx, *classes, indent=1)
 
 
-async def _sources_or_error(ctx: ToolContext) -> tuple[CatalystSource, ...] | ToolOutput:
+async def _sources_or_error(
+    ctx: ToolContext, cost: int = 1
+) -> tuple[CatalystSource, ...] | ToolOutput:
     reader: CatalystReader = ctx.extras[CATALYST_READER_KEY]
     try:
-        return await reader.sources()
+        return await reader.sources(cost=cost)
     except CatalystNotConfiguredError:
         return _NOT_CONFIGURED
     except CatalystSourcesUnusableError:
         return _UNUSABLE
     except CatalystAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return _RATE_LIMITED
 
 
 def _all_failed(found: _Found) -> ToolOutput | None:
@@ -448,7 +481,7 @@ async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
     if isinstance(sources, ToolOutput):
         return sources
     try:
-        found = await _search(sources, args)
+        found = await _search(ctx, sources, args)
     except CatalystCenterValidationError:
         return _BAD_LOOKUP
     if (failed := _all_failed(found)) is not None:
@@ -578,7 +611,7 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
     if isinstance(sources, ToolOutput):
         return sources
     try:
-        found = await _search(sources, args)
+        found = await _search(ctx, sources, args)
     except CatalystCenterValidationError:
         return _BAD_LOOKUP
     if (failed := _all_failed(found)) is not None:

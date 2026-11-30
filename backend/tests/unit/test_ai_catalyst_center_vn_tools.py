@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from _ai_helpers import SHARE_ALL, call_tool, output_json, toolbox
+from _ai_helpers import SHARE_ALL, FakeControllerReader, call_tool, output_json, toolbox
 
 from models.catalyst_center_facts import (
     CatalystCenterLayer2Network,
@@ -12,6 +12,7 @@ from models.catalyst_center_facts import (
     CatalystCenterVirtualNetworks,
 )
 from services.ai_assistant.catalyst_center_reader import (
+    BUDGET,
     CatalystAccessError,
     CatalystNotConfiguredError,
     CatalystSource,
@@ -64,14 +65,12 @@ class FakeFabric:
         return self.data
 
 
-class FakeReader:
+class FakeReader(FakeControllerReader):
     def __init__(self, fabric: FakeFabric | None = None, error: Exception | None = None) -> None:
-        self.fabric, self.error, self.calls = fabric or FakeFabric(), error, 0
+        super().__init__(budget=BUDGET, error=error)
+        self.fabric = fabric or FakeFabric()
 
-    async def sources(self):
-        self.calls += 1
-        if self.error:
-            raise self.error
+    def canned(self) -> tuple[CatalystSource, ...]:
         return (CatalystSource("lab-dnac", None, None, self.fabric),)  # type: ignore[arg-type]
 
 

@@ -90,7 +90,7 @@ async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
     if isinstance(sources, ToolOutput):
         return sources
     try:
-        found = await _search(sources, args)
+        found = await _search(ctx, sources, args)
     except CatalystCenterValidationError:
         return _BAD_LOOKUP
     if (failed := _all_failed(found)) is not None:

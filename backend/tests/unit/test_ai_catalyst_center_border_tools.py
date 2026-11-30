@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from _ai_helpers import SHARE_ALL, SHARE_BASIC, call_tool, output_json, toolbox
+from _ai_helpers import (
+    SHARE_ALL,
+    SHARE_BASIC,
+    FakeControllerReader,
+    call_tool,
+    output_json,
+    toolbox,
+)
 
 from models.catalyst_center import CatalystCenterDevice
 from models.catalyst_center_facts import (
@@ -16,6 +23,7 @@ from models.catalyst_center_facts import (
     CatalystCenterTransit,
 )
 from services.ai_assistant.catalyst_center_reader import (
+    BUDGET,
     CatalystAccessError,
     CatalystNotConfiguredError,
     CatalystSource,
@@ -121,14 +129,12 @@ class FakeDevices:
         )
 
 
-class FakeReader:
+class FakeReader(FakeControllerReader):
     def __init__(self, border: FakeBorder | None = None, error: Exception | None = None) -> None:
-        self.border, self.error, self.calls = border or FakeBorder(), error, 0
+        super().__init__(budget=BUDGET, error=error)
+        self.border = border or FakeBorder()
 
-    async def sources(self):
-        self.calls += 1
-        if self.error:
-            raise self.error
+    def canned(self) -> tuple[CatalystSource, ...]:
         return (CatalystSource("lab-dnac", FakeDevices(), None, border=self.border),)  # type: ignore[arg-type]
 
 
