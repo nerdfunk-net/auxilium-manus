@@ -25,8 +25,8 @@ from services.ai_assistant.output_parser import (
 )
 from services.ai_assistant.results.store import (
     ResultStore,
-    ResultStoreUnavailableError,
     StoredResult,
+    put_or_none,
 )
 
 logger = logging.getLogger(__name__)
@@ -127,19 +127,11 @@ async def _store_rows(
     if store is None:
         return None
     meta = {"parser": parser, "source_handle": source_handle}
-    try:
-        return await store.put(
-            user_id,
-            StoredResult(
-                kind=PARSED_KIND,
-                data_classes=frozenset({DataClass.CONTENT}),
-                rows=to_rows(entries),
-                partial=partial,
-                meta=meta,
-            ),
-        )
-    except ResultStoreUnavailableError:
-        logger.warning("Result store unavailable; parsed output returned without a handle")
-    except ValueError:
-        logger.info("Parsed output too large for one handle; returned without a handle")
-    return None
+    stored = StoredResult(
+        kind=PARSED_KIND,
+        data_classes=frozenset({DataClass.CONTENT}),
+        rows=to_rows(entries),
+        partial=partial,
+        meta=meta,
+    )
+    return await put_or_none(store, user_id, stored, what="parsed output")
