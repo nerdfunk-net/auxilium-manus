@@ -10,11 +10,12 @@ import json
 from typing import Any
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 
 from services.ai_assistant import interface_errors as ie
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore, StoredResult
+from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import interface_error_tools as iet
 from services.ai_assistant.tools.base import ToolContext
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY

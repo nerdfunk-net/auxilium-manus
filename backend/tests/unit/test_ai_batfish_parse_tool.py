@@ -7,10 +7,12 @@ import json
 import unittest
 from typing import Any
 
+from _ai_helpers import InMemoryResultBackend
+
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_tools import (
     BATFISH_READER_KEY,

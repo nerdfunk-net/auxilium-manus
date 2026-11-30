@@ -1,8 +1,216 @@
-"""Shared fakes for the AI assistant tests."""
+"""Shared fakes for the AI assistant tests.
+
+Cross-family helpers only (decision D8-h): per-controller ``FakeReader`` classes stay in their
+modules until one reader contract exists (H5).
+"""
 
 from __future__ import annotations
 
+import asyncio
+import json
+import time
+from collections.abc import Iterable, Mapping, Sequence
 from types import SimpleNamespace
+from typing import Any
+
+from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.device_access import (
+    DeviceNoAddressError,
+    DeviceNotFoundError,
+    ResolvedDevice,
+)
+from services.ai_assistant.output_parser import ParsedCommand
+from services.ai_assistant.providers.base import ToolCall
+from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.tools.base import Tool, Toolbox, ToolContext, ToolOutput
+
+# -- sharing presets -------------------------------------------------------------------------
+
+#: Nothing shared: the production default (fail closed).
+SHARE_NOTHING = SharingPolicy()
+#: Device basics only (the inventory switch).
+SHARE_BASIC = SharingPolicy(inventory=True)
+#: Every switch the tool families read: inventory, addresses and content. Custom fields, config
+#: context and report data belong to single surfaces and stay off; a test that needs them says so.
+SHARE_ALL = SharingPolicy(inventory=True, addresses=True, content=True)
+
+
+# -- tool context and calls ------------------------------------------------------------------
+
+
+def tool_context(
+    extras: Mapping[str, Any] | None = None,
+    *,
+    sharing: SharingPolicy = SHARE_NOTHING,
+    user_id: int = 1,
+    redactor: Redactor | None = None,
+) -> ToolContext:
+    """A ``ToolContext`` as the surfaces build it; shares nothing unless told to."""
+    return ToolContext(
+        user_id=user_id,
+        redactor=redactor if redactor is not None else Redactor(),
+        extras=dict(extras or {}),
+        sharing=sharing,
+    )
+
+
+def toolbox(
+    tools: Iterable[Tool], extras: Mapping[str, Any] | None = None, **context: Any
+) -> Toolbox:
+    """A ``Toolbox`` over ``tools`` with a ``tool_context(extras, **context)``."""
+    return Toolbox(tools, tool_context(extras, **context))
+
+
+def call_tool(box: Toolbox, name: str, /, **tool_input: Any) -> ToolOutput:
+    """One tool call through the choke point (``Toolbox.execute``), as the agent loop makes it.
+
+    Positional-only: a tool input may itself be called ``name``.
+    """
+    return asyncio.run(box.execute(ToolCall(id="1", name=name, input=tool_input)))
+
+
+def output_json(out: ToolOutput) -> Any:
+    """The JSON body of a successful tool answer (fails the test on an error answer)."""
+    assert not out.is_error, out.content
+    return json.loads(out.content)
+
+
+def call_json(box: Toolbox, name: str, /, **tool_input: Any) -> Any:
+    """``call_tool`` and the JSON body of its successful answer."""
+    return output_json(call_tool(box, name, **tool_input))
+
+
+# -- result store ----------------------------------------------------------------------------
+
+
+class InMemoryResultBackend:
+    """``ResultBackend`` for tests (moved out of production code, AT12 R1). Honours the TTL."""
+
+    def __init__(self) -> None:
+        self._data: dict[str, tuple[float, str]] = {}
+
+    def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        self._data[key] = (time.monotonic() + ttl_seconds, value)
+
+    def get(self, key: str) -> str | None:
+        entry = self._data.get(key)
+        if entry is None:
+            return None
+        if entry[0] <= time.monotonic():
+            del self._data[key]
+            return None
+        return entry[1]
+
+
+# -- device resolver -------------------------------------------------------------------------
+
+LAB_DEVICE = ResolvedDevice("nb1", "id-1", "LAB", "10.0.0.1", "cisco_ios", "cisco_ios")
+
+
+class FakeDeviceResolver:
+    """Recording ``DeviceResolver`` with the whole interface the tools use.
+
+    ``resolve`` answers ``device`` (or raises ``error``); ``resolve_by_ip`` answers ``device`` when
+    the address is its host; ``resolve_without_address`` is ``resolve`` without the address rule, as
+    in ``DbDeviceResolver``. With ``known``, a name is looked up there instead: ``None`` is a match
+    (a device named after it, upper case), an exception is raised, any other name is not found.
+
+    ``calls`` records ``(method, argument)`` in order; ``names`` the names asked by either name
+    lookup, ``ips`` the addresses asked.
+    """
+
+    def __init__(
+        self,
+        device: ResolvedDevice | None = LAB_DEVICE,
+        *,
+        error: Exception | None = None,
+        known: Mapping[str, Exception | None] | None = None,
+    ) -> None:
+        self.device, self.error, self.known = device, error, dict(known or {})
+        self.calls: list[tuple[str, str]] = []
+
+    @property
+    def names(self) -> list[str]:
+        return [arg for method, arg in self.calls if method != "resolve_by_ip"]
+
+    @property
+    def ips(self) -> list[str]:
+        return [arg for method, arg in self.calls if method == "resolve_by_ip"]
+
+    def _answer(self, name: str) -> ResolvedDevice:
+        if self.known:
+            if name not in self.known:
+                raise DeviceNotFoundError
+            found = self.known[name]
+            if found is not None:
+                raise found
+            return ResolvedDevice("nb1", f"id-{name}", name.upper(), "10.0.0.1", None, None)
+        if self.error is not None:
+            raise self.error
+        if self.device is None:
+            raise DeviceNotFoundError
+        return self.device
+
+    async def resolve(self, name: str) -> ResolvedDevice:
+        self.calls.append(("resolve", name))
+        return self._answer(name)
+
+    async def resolve_by_ip(self, ip: str) -> ResolvedDevice | None:
+        self.calls.append(("resolve_by_ip", ip))
+        if self.device is None or ip != self.device.host:
+            return None
+        return self.device
+
+    async def resolve_without_address(self, name: str) -> ResolvedDevice:
+        self.calls.append(("resolve_without_address", name))
+        try:
+            return self._answer(name)
+        except DeviceNoAddressError:
+            # The device exists; only its address is missing, which this lookup accepts.
+            device = self.device or LAB_DEVICE
+            return ResolvedDevice(
+                device.source_id, device.device_id, name, "", device.platform, device.network_driver
+            )
+
+
+# -- Genie -----------------------------------------------------------------------------------
+
+
+class FakeGenie:
+    """Recording ``GenieParser.parse``.
+
+    With ``answers``, a command in it parses to its value and any other command fails to parse
+    (error ``"x"``); without, every command parses to ``{"os": os_name}``. ``error`` is raised
+    instead of answering. ``calls`` records ``(os_name, commands)`` per call.
+    """
+
+    def __init__(
+        self, answers: Mapping[str, Any] | None = None, *, error: Exception | None = None
+    ) -> None:
+        self.answers, self.error = answers, error
+        self.calls: list[tuple[str, list[str]]] = []
+
+    @property
+    def commands(self) -> list[list[str]]:
+        return [commands for _, commands in self.calls]
+
+    @property
+    def os_names(self) -> list[str]:
+        return [os_name for os_name, _ in self.calls]
+
+    async def parse(self, os_name: str, outputs: Sequence[tuple[str, str]]) -> list[ParsedCommand]:
+        self.calls.append((os_name, [command for command, _ in outputs]))
+        if self.error is not None:
+            raise self.error
+        if self.answers is None:
+            return [ParsedCommand(c, {"os": os_name}, None) for c, _ in outputs]
+        return [
+            ParsedCommand(c, self.answers.get(c), None if c in self.answers else "x")
+            for c, _ in outputs
+        ]
+
+
+# -- settings repository and timing ----------------------------------------------------------
 
 
 class FakeRepo:
@@ -38,8 +246,6 @@ class FakeRepo:
 
 def assert_within_budget(fn, seconds: float) -> None:
     """Run ``fn()`` and fail if it takes longer than ``seconds`` (time-budget tests)."""
-    import time
-
     start = time.perf_counter()
     fn()
     elapsed = time.perf_counter() - start

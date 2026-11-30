@@ -8,6 +8,8 @@ import re
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from _ai_helpers import InMemoryResultBackend
+
 from models.catalyst_center import CatalystCenterDevice
 from models.catalyst_center_facts import (
     CatalystCenterCompliance,
@@ -28,7 +30,7 @@ from services.ai_assistant.catalyst_center_reader import (
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (

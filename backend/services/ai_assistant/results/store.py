@@ -14,8 +14,8 @@ conversation") is not done yet: the tool context carries no conversation id. Sco
 
 Redis is the only production backend. When it is unreachable ``put`` and ``get`` raise
 ``ResultStoreUnavailableError``; callers degrade (preview without handle) and never fall back to
-per-process memory, which would break with several workers. ``InMemoryResultBackend`` exists for
-tests and single-process development only.
+per-process memory, which would break with several workers. The in-memory fake the tests use lives
+in ``tests/unit/_ai_helpers.py``.
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ import json
 import logging
 import re
 import secrets
-import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -105,25 +104,6 @@ class RedisResultBackend:
         except redis.RedisError as exc:
             raise ResultStoreUnavailableError("result store unavailable") from exc
         return value if isinstance(value, str) else None
-
-
-class InMemoryResultBackend:
-    """Tests and single-process development. Honours the TTL."""
-
-    def __init__(self) -> None:
-        self._data: dict[str, tuple[float, str]] = {}
-
-    def set(self, key: str, value: str, ttl_seconds: int) -> None:
-        self._data[key] = (time.monotonic() + ttl_seconds, value)
-
-    def get(self, key: str) -> str | None:
-        entry = self._data.get(key)
-        if entry is None:
-            return None
-        if entry[0] <= time.monotonic():
-            del self._data[key]
-            return None
-        return entry[1]
 
 
 def _json_default(value: Any) -> Any:

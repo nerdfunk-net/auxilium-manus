@@ -7,12 +7,12 @@ import unittest
 
 import fakeredis
 import redis
+from _ai_helpers import InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.results.store import (
     HANDLE_PATTERN,
     MAX_STORED_BYTES,
-    InMemoryResultBackend,
     RedisResultBackend,
     ResultStore,
     ResultStoreUnavailableError,

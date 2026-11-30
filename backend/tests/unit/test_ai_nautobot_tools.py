@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 from nautobot_read.client import Count, Page
 from nautobot_read.client import NautobotError as QueryError
 from nautobot_read.context import QueryContext
@@ -23,7 +24,7 @@ from services.ai_assistant.nautobot_query_reader import (
 )
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.nautobot_tools import (

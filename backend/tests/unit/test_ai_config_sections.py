@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 from pydantic import ValidationError
 
 from services.ai_assistant import config_backup as cb
@@ -18,7 +19,7 @@ from services.ai_assistant.config_sections import (
 )
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools import config_backup_tools as tools
 from services.ai_assistant.tools.base import ToolContext
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY

@@ -1132,9 +1132,10 @@ def rows_client(device_client):
     """The device client with an in-memory result store holding a parsed handle of user 1."""
     import asyncio
 
+    from _ai_helpers import InMemoryResultBackend
+
     from services.ai_assistant.data_sharing import DataClass
     from services.ai_assistant.results.store import (
-        InMemoryResultBackend,
         ResultStore,
         StoredResult,
     )

@@ -6,13 +6,14 @@ import asyncio
 import json
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import DEVICE_DRIVERS
 from services.ai_assistant.device_exec_service import _shape_blocks
 from services.ai_assistant.output_parser import ParsedCommand
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore, StoredResult
+from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import output_parse_tools as opt
 from services.ai_assistant.tools.base import ToolContext
 from services.ai_assistant.tools.device_tools import GENIE_PARSER_KEY

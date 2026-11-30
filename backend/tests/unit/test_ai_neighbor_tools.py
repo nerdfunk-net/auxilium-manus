@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 from nautobot_read.queries import dcim
 
 from core.config import settings
@@ -21,7 +22,7 @@ from services.ai_assistant.device_access import (
 )
 from services.ai_assistant.device_exec_service import _shape_blocks
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore, StoredResult
+from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import neighbor_tools as nt
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, BatfishAnswer

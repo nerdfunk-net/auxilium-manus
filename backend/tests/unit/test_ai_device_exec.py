@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 
 from core.config import settings
 from services.ai_assistant import device_exec_service as ex
@@ -17,7 +18,7 @@ from services.ai_assistant.device_access import (
     ResolvedDevice,
 )
 from services.ai_assistant.device_token import issue_token
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+from services.ai_assistant.results.store import ResultStore
 
 USER = 7
 DEVICE = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "cisco_ios", "cisco_ios")

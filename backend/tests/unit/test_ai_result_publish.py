@@ -6,10 +6,11 @@ import json
 import unittest
 from typing import Any
 
+from _ai_helpers import InMemoryResultBackend
+
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import (
-    InMemoryResultBackend,
     ResultStore,
     ResultStoreUnavailableError,
 )

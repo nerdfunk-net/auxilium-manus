@@ -352,7 +352,9 @@ def test_the_general_surface_offers_reads_only_and_pins_its_proposal_names() -> 
     """Ask the Net (AI_TOOL_CHAIN.md §12.6 rule 7): reads use get_/list_/query_/fetch_/analyze_/
     check_/diff_, nothing is named run*/trigger*/execute*/start*/delete*,
     and no proposal tool exists yet."""
-    from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+    from _ai_helpers import InMemoryResultBackend
+
+    from services.ai_assistant.results.store import ResultStore
     from services.ai_assistant.surfaces import build_general_session
     from tests.unit.test_ai_batfish_tools import FakeReader
 

@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 
 from models import aci_facts
 from models.aci import AciDevice
@@ -21,7 +22,7 @@ from services.ai_assistant.aci_reader import (
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import aci_fields, aci_tools
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools

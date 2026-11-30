@@ -9,13 +9,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 from git import Repo
 
 from services.ai_assistant import config_backup as cb
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import DeviceNotFoundError, ResolvedDevice
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore, StoredResult
+from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import config_backup_tools as tools
 from services.ai_assistant.tools.base import ToolContext

@@ -7,10 +7,11 @@ import json
 from typing import Any
 
 import pytest
+from _ai_helpers import InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
-from services.ai_assistant.results.store import InMemoryResultBackend, ResultStore
+from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.surfaces import build_general_session
 from tests.unit.test_ai_general_surface import FakeReader
 from tests.unit.test_ai_run_tools import FakeRunReader
