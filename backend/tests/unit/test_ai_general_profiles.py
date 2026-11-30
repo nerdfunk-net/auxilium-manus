@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 
 from core.config import settings
 from routers import ai_assistant as ai_router_module
-from services.ai_assistant import surfaces
+from services.ai_assistant import prompts, surfaces
 from services.ai_assistant.chat_service import ChatEvent
 from services.ai_assistant.results.store import ResultStore
 from services.auth.rbac_seed import DEFAULT_PERMISSIONS, VIEWER_PERMISSIONS
@@ -41,26 +41,14 @@ PROFILES: dict[str, frozenset[tuple[str, str]]] = {
     "all": frozenset((resource, action) for resource, action, _ in DEFAULT_PERMISSIONS),
     "assistant_only": frozenset({USE}),
 }
+# Every prompt constant the assistant defines, not a hand list: a new block that reaches the general
+# session must show up in ``blocks`` and so fail the pin until EXPECTED names it. GENERAL_PROMPT is
+# the text ``general_prompt`` returns, keyed below by its two variants.
 BLOCKS = {
-    name: getattr(surfaces, name)
-    for name in (
-        "BASE_SYSTEM_PROMPT",
-        "DEVICE_COMMANDS_PROMPT",
-        "NEIGHBOR_PROMPT",
-        "LEARN_PROMPT",
-        "PROBE_PROMPT",
-        "CONFIG_BACKUP_PROMPT",
-        "NAUTOBOT_PROMPT",
-        "FILE_COMPARE_PROMPT",
-        "CATALYST_PROMPT",
-        "ACI_PROMPT",
-        "CLIENT_DATA_PROMPT",
-        "HOST_LOOKUP_PROMPT",
-        "DNS_PROMPT",
-        "RUN_EXPLAIN_PROMPT",
-        "RELEASED_WORKFLOWS_PROMPT",
-        "REPORTS_GENERAL_PROMPT",
-    )
+    name: text
+    for module in (prompts, surfaces)
+    for name, text in vars(module).items()
+    if name.endswith("_PROMPT") and isinstance(text, str) and name != "GENERAL_PROMPT"
 }
 BLOCKS["general_prompt(device_commands=True)"] = surfaces.general_prompt(device_commands=True)
 BLOCKS["general_prompt(device_commands=False)"] = surfaces.general_prompt(device_commands=False)
@@ -319,4 +307,13 @@ def test_each_profile_gets_todays_tools_and_prompt_blocks(
 
 def test_every_block_name_still_matches_a_prompt_text() -> None:
     """A renamed or emptied block would make the pin above vacuous."""
-    assert all(isinstance(text, str) and len(text) > 20 for text in BLOCKS.values())
+    expected = {name for profile in EXPECTED.values() for name in profile["blocks"]}
+
+    assert expected <= set(BLOCKS)
+    assert all(len(BLOCKS[name]) > 20 for name in expected)
+
+
+def test_the_blocks_are_collected_not_hand_listed() -> None:
+    """A prompt constant nobody listed is a block, so adding one to the session fails the pin."""
+    assert {"INVENTORY_PROMPT", "TEMPLATE_EDITOR_PROMPT", "ACI_PROMPT"} <= set(BLOCKS)
+    assert "GENERAL_PROMPT" not in BLOCKS
