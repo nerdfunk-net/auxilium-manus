@@ -28,11 +28,8 @@ from services.ai_assistant.data_sharing import (
     project_fields,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.catalyst_center_tools import (
-    _SOURCE_ERRORS,
-    _failure_sentence,
-    _sources_or_error,
-)
+from services.ai_assistant.tools.catalyst_center_tools import CATALYST
+from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import json_output
 from services.catalyst_center.common.exceptions import (
     CatalystCenterNotFoundError,
@@ -196,24 +193,21 @@ async def _source_result(
 async def _list_fabric(ctx: ToolContext, args: FabricInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     withheld: Withheld = {}
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    for source in sources:
-        try:
-            if source.fabric is None:  # pragma: no cover - the reader always builds it
-                raise CatalystCenterNotFoundError()
-            results.append(await _source_result(source, source.fabric, args, ctx.sharing, withheld))
-        except CatalystCenterNotFoundError:
-            errors.append({"source_id": source.source_id, "error": _NOT_AVAILABLE})
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
+
+    async def read(source: CatalystSource) -> dict[str, Any]:
+        if source.fabric is None:  # pragma: no cover - the reader always builds it
+            raise CatalystCenterNotFoundError()
+        return await _source_result(source, source.fabric, args, ctx.sharing, withheld)
+
+    results, errors = await read_each(
+        CATALYST, sources, read, known={CatalystCenterNotFoundError: _NOT_AVAILABLE}
+    )
     if not results:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)
+        return none_read(CATALYST, errors)
     payload: dict[str, Any] = {"network": args.network, "sources": results}
     if errors:
         payload["source_errors"] = errors
@@ -237,34 +231,28 @@ class SitesInput(BaseModel):
 async def _list_sites(ctx: ToolContext, args: SitesInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
     needle = args.name_contains.lower() if args.name_contains else None
-    for source in sources:
-        try:
-            sites = await source.devices.list_sites()
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            continue
+
+    async def read(source: CatalystSource) -> dict[str, Any]:
+        sites = await source.devices.list_sites()
         names = sorted(
             site.name_hierarchy
             for site in sites
             if needle is None or needle in site.name_hierarchy.lower()
         )
-        results.append(
-            {
-                "source_id": source.source_id,
-                "total": len(names),
-                "has_more": args.offset + args.limit < len(names),
-                "sites": names[args.offset : args.offset + args.limit],
-            }
-        )
+        return {
+            "source_id": source.source_id,
+            "total": len(names),
+            "has_more": args.offset + args.limit < len(names),
+            "sites": names[args.offset : args.offset + args.limit],
+        }
+
+    results, errors = await read_each(CATALYST, sources, read)
     if not results:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)
+        return none_read(CATALYST, errors)
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors
@@ -301,7 +289,7 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
     # Without a site the controller's whole device list is read (D4-b).
-    sources = await _sources_or_error(ctx, 1 if args.site else COST_SITELESS_LIST)
+    sources = await sources_or_error(ctx, CATALYST, cost=1 if args.site else COST_SITELESS_LIST)
     if isinstance(sources, ToolOutput):
         return sources
     withheld: Withheld = {}
@@ -310,24 +298,9 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
         include_child_sites=args.include_child_sites,
         roles=(args.role,) if args.role else (),
     )
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    for source in sources:
-        try:
-            found = await source.devices.search_devices(filters, max_devices=SITE_DEVICE_CAP)
-        except CatalystCenterTooManyDevicesError:
-            errors.append({"source_id": source.source_id, "error": _TOO_MANY})
-            continue
-        except CatalystCenterUnknownSiteError:
-            # Not an error for a controller that simply lacks the site.
-            errors.append({"source_id": source.source_id, "error": _BAD_SITE})
-            continue
-        except CatalystCenterTooManySitesError:
-            errors.append({"source_id": source.source_id, "error": _TOO_MANY_SITES})
-            continue
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            continue
+
+    async def read(source: CatalystSource) -> dict[str, Any]:
+        found = await source.devices.search_devices(filters, max_devices=SITE_DEVICE_CAP)
         ordered = sorted(found, key=lambda d: ((d.hostname or "").lower(), d.id))
         devices = []
         for d in ordered[args.offset : args.offset + args.limit]:
@@ -341,18 +314,27 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
                 "serial_number": d.serial_number,
             }
             devices.append(_shown(ctx.sharing, entry, _SITE_DEVICE_RULES, withheld))
-        results.append(
-            {
-                "source_id": source.source_id,
-                **({"site": args.site} if args.site else {}),
-                "total": len(ordered),
-                "has_more": args.offset + args.limit < len(ordered),
-                "devices": devices,
-            }
-        )
+        return {
+            "source_id": source.source_id,
+            **({"site": args.site} if args.site else {}),
+            "total": len(ordered),
+            "has_more": args.offset + args.limit < len(ordered),
+            "devices": devices,
+        }
+
+    results, errors = await read_each(
+        CATALYST,
+        sources,
+        read,
+        known={
+            CatalystCenterTooManyDevicesError: _TOO_MANY,
+            # Not an error for a controller that simply lacks the site.
+            CatalystCenterUnknownSiteError: _BAD_SITE,
+            CatalystCenterTooManySitesError: _TOO_MANY_SITES,
+        },
+    )
     if not results:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)
+        return none_read(CATALYST, errors)
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors

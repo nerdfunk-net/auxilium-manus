@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from services.ai_assistant.catalyst_center_reader import CatalystSource
 from services.ai_assistant.data_sharing import (
     NEVER,
     DataClass,
@@ -29,16 +30,15 @@ from services.ai_assistant.data_sharing import (
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
     _BAD_LOOKUP,
-    _SOURCE_ERRORS,
+    CATALYST,
     FindDeviceInput,
     _all_failed,
     _ambiguous,
-    _failure_sentence,
     _gate,
     _not_found,
     _search,
-    _sources_or_error,
 )
+from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import json_output
 from services.catalyst_center.common.exceptions import (
     CatalystCenterNotFoundError,
@@ -86,7 +86,7 @@ def _iso(epoch_ms: int | None) -> str | None:
 async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
     if (blocked := _gate(ctx, args)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     try:
@@ -113,8 +113,8 @@ async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         if source.health is None:  # pragma: no cover - the reader always builds it
             raise CatalystCenterNotFoundError()
         health = await source.health.get_device_health(device.id)
-    except _SOURCE_ERRORS as exc:
-        payload["health"] = {"error": _failure_sentence(exc)}
+    except CATALYST.source_errors as exc:
+        payload["health"] = {"error": CATALYST.failure_sentence(exc)}
         return json_output(ctx, payload)
     # An explicit projection: a field added to the model later is not offered by default.
     data = health.model_dump(include=_HEALTH_FIELDS, exclude_none=True)
@@ -188,23 +188,15 @@ def _site_sort_key(row: Any) -> tuple[bool, float, str]:
 async def _site_health(ctx: ToolContext, args: SiteHealthInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     needle = args.name_contains.lower() if args.name_contains else None
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    for source in sources:
-        try:
-            if source.site_health is None:  # pragma: no cover - the reader always builds it
-                raise CatalystCenterNotFoundError()
-            rows = await source.site_health.list_site_health(site_type=args.site_type)
-        except CatalystCenterNotFoundError:
-            errors.append({"source_id": source.source_id, "error": _SITE_NOT_AVAILABLE})
-            continue
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            continue
+
+    async def read(source: CatalystSource) -> dict[str, Any]:
+        if source.site_health is None:  # pragma: no cover - the reader always builds it
+            raise CatalystCenterNotFoundError()
+        rows = await source.site_health.list_site_health(site_type=args.site_type)
         # The controller's aggregate rows ("All Sites") are totals, not sites: listed apart.
         totals = [
             r for r in rows if r.is_total and (needle is None or needle in r.site_name.lower())
@@ -233,10 +225,13 @@ async def _site_health(ctx: ToolContext, args: SiteHealthInput) -> ToolOutput:
         }
         if totals and not (args.max_network_health is not None or args.offset):
             result["overall"] = [_site_row(r, ctx.sharing) for r in totals]
-        results.append(result)
+        return result
+
+    results, errors = await read_each(
+        CATALYST, sources, read, known={CatalystCenterNotFoundError: _SITE_NOT_AVAILABLE}
+    )
     if not results:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)
+        return none_read(CATALYST, errors)
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors

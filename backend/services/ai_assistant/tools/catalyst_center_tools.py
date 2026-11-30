@@ -39,7 +39,6 @@ from services.ai_assistant.catalyst_center_reader import (
     CatalystSource,
     CatalystSourcesUnusableError,
 )
-from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import (
     DataClass,
     Rule,
@@ -48,6 +47,12 @@ from services.ai_assistant.data_sharing import (
     project_fields,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.controller_common import (
+    Controller,
+    all_failed,
+    read_each,
+    sources_or_error,
+)
 from services.ai_assistant.tools.output import gate, json_output, no_access
 from services.catalyst_center.common.exceptions import (
     CatalystCenterAuthError,
@@ -265,7 +270,7 @@ def _dump(model: BaseModel) -> dict[str, Any]:
 # -- errors ----------------------------------------------------------------------------------
 
 
-def _failure_sentence(exc: Exception) -> str:
+def _failure_sentence(exc: BaseException) -> str:
     """A short, fixed sentence for a failed call; never text from the response."""
     if isinstance(exc, CatalystCenterAuthError):
         return "Catalyst Center rejected the credentials of this source (check the source)."
@@ -281,6 +286,22 @@ def _failure_sentence(exc: Exception) -> str:
 
 
 _SOURCE_ERRORS = (CatalystCenterError, TimeoutError, OSError)
+
+#: The family's reader key, reader errors and fixed sentences (``controller_common``).
+CATALYST = Controller(
+    reader_key=CATALYST_READER_KEY,
+    subject="Catalyst Center",
+    access_error=CatalystAccessError,
+    not_configured_error=CatalystNotConfiguredError,
+    unusable_error=CatalystSourcesUnusableError,
+    not_configured=_NOT_CONFIGURED,
+    unusable=_UNUSABLE,
+    no_access=_NO_ACCESS,
+    rate_limited=_RATE_LIMITED,
+    unknown_source="No usable Catalyst Center source '{only}'.",
+    failure_sentence=_failure_sentence,
+    source_errors=_SOURCE_ERRORS,
+)
 
 
 # -- lookup ----------------------------------------------------------------------------------
@@ -379,21 +400,17 @@ async def _search_key(
     found = _Found(len(sources))
     filters = None if kind == "name" else _filters(kind, value)
 
-    async def one(source: CatalystSource) -> None:
-        try:
-            if filters is None:
-                devices = await _name_matches(source, value, reader)
-            else:
-                devices = list(await source.devices.search_devices(filters, max_devices=SEARCH_CAP))
-        except _ScanRefused:
-            found.errors.append({"source_id": source.source_id, "error": _SCAN_REFUSED})
-            return
-        except _SOURCE_ERRORS as exc:
-            found.errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            return
-        found.matches.extend((source, device) for device in devices)
+    async def one(source: CatalystSource) -> list[tuple[CatalystSource, Any]]:
+        if filters is None:
+            devices = await _name_matches(source, value, reader)
+        else:
+            devices = list(await source.devices.search_devices(filters, max_devices=SEARCH_CAP))
+        return [(source, device) for device in devices]
 
-    await asyncio.gather(*(one(s) for s in sources))
+    per_source, found.errors = await read_each(
+        CATALYST, sources, one, known={_ScanRefused: _SCAN_REFUSED}
+    )
+    found.matches = [match for matches in per_source for match in matches]
     # Completion order of the sources must not decide which rows survive the cap.
     found.matches.sort(key=lambda m: (m[0].source_id, (m[1].hostname or "").lower(), m[1].id))
     found.more = len(found.matches) > MAX_MATCHES
@@ -421,27 +438,14 @@ def _gate(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput | None:
     return gate(ctx, *classes, indent=1)
 
 
-async def _sources_or_error(
-    ctx: ToolContext, cost: int = 1
-) -> tuple[CatalystSource, ...] | ToolOutput:
-    reader: CatalystReader = ctx.extras[CATALYST_READER_KEY]
-    try:
-        return await reader.sources(cost=cost)
-    except CatalystNotConfiguredError:
-        return _NOT_CONFIGURED
-    except CatalystSourcesUnusableError:
-        return _UNUSABLE
-    except CatalystAccessError:
-        return _NO_ACCESS
-    except BudgetExceededError:
-        return _RATE_LIMITED
-
-
 def _all_failed(found: _Found) -> ToolOutput | None:
-    if found.matches or not found.errors or len(found.errors) < found.sources:
-        return None
-    detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in found.errors)
-    return ToolOutput(f"Catalyst Center could not be searched. {detail}", is_error=True)
+    return all_failed(
+        CATALYST,
+        found=bool(found.matches),
+        errors=found.errors,
+        sources=found.sources,
+        verb="searched",
+    )
 
 
 def _not_found(args: FindDeviceInput) -> str:
@@ -477,7 +481,7 @@ def _match_record(source: CatalystSource, device: Any) -> dict[str, Any]:
 async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
     if (blocked := _gate(ctx, args)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     try:
@@ -607,7 +611,7 @@ def _ambiguous(found: _Found) -> ToolOutput:
 async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
     if (blocked := _gate(ctx, args)) is not None:
         return blocked
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     try:

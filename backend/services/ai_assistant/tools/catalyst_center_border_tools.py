@@ -31,11 +31,8 @@ from services.ai_assistant.data_sharing import (
     project_fields,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.catalyst_center_tools import (
-    _SOURCE_ERRORS,
-    _failure_sentence,
-    _sources_or_error,
-)
+from services.ai_assistant.tools.catalyst_center_tools import CATALYST
+from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import json_output
 from services.catalyst_center.common.exceptions import CatalystCenterNotFoundError
 
@@ -155,14 +152,14 @@ def _border_entry(
 
 
 def _failed_entry(border: Any, record: Any, error: BaseException) -> dict[str, Any]:
-    if not isinstance(error, _SOURCE_ERRORS):
+    if not isinstance(error, CATALYST.source_errors):
         raise error  # a programming error is not a controller failure
     return {
         "hostname": record.hostname if record else None,
         "device_id": border.device_id,
         "fabric_site": border.fabric_site,
         "roles": list(border.roles),
-        "error": _failure_sentence(error),
+        "error": CATALYST.failure_sentence(error),
     }
 
 
@@ -223,24 +220,21 @@ async def _source_result(
 async def _list_borders(ctx: ToolContext, args: BorderInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     withheld: Withheld = {}
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    for source in sources:
-        try:
-            if source.border is None:  # pragma: no cover - the reader always builds it
-                raise CatalystCenterNotFoundError()
-            results.append(await _source_result(source, source.border, args, ctx.sharing, withheld))
-        except CatalystCenterNotFoundError:
-            errors.append({"source_id": source.source_id, "error": _NOT_AVAILABLE})
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
+
+    async def read(source: CatalystSource) -> dict[str, Any]:
+        if source.border is None:  # pragma: no cover - the reader always builds it
+            raise CatalystCenterNotFoundError()
+        return await _source_result(source, source.border, args, ctx.sharing, withheld)
+
+    results, errors = await read_each(
+        CATALYST, sources, read, known={CatalystCenterNotFoundError: _NOT_AVAILABLE}
+    )
     if not results:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)
+        return none_read(CATALYST, errors)
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors
@@ -308,23 +302,20 @@ async def _transit_result(
 async def _list_transits(ctx: ToolContext, args: TransitInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    for source in sources:
-        try:
-            if source.border is None:  # pragma: no cover - the reader always builds it
-                raise CatalystCenterNotFoundError()
-            results.append(await _transit_result(source, source.border, args, ctx.sharing))
-        except CatalystCenterNotFoundError:
-            errors.append({"source_id": source.source_id, "error": _NOT_AVAILABLE})
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
+
+    async def read(source: CatalystSource) -> dict[str, Any]:
+        if source.border is None:  # pragma: no cover - the reader always builds it
+            raise CatalystCenterNotFoundError()
+        return await _transit_result(source, source.border, args, ctx.sharing)
+
+    results, errors = await read_each(
+        CATALYST, sources, read, known={CatalystCenterNotFoundError: _NOT_AVAILABLE}
+    )
     if not results:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)
+        return none_read(CATALYST, errors)
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors

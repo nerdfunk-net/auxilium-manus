@@ -17,6 +17,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from models.catalyst_center_facts import CatalystCenterVirtualNetworks
+from services.ai_assistant.catalyst_center_reader import CatalystSource
 from services.ai_assistant.data_sharing import (
     NEVER,
     DataClass,
@@ -26,11 +27,8 @@ from services.ai_assistant.data_sharing import (
     project_fields,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.catalyst_center_tools import (
-    _SOURCE_ERRORS,
-    _failure_sentence,
-    _sources_or_error,
-)
+from services.ai_assistant.tools.catalyst_center_tools import CATALYST
+from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import json_output
 from services.catalyst_center.common.exceptions import CatalystCenterNotFoundError
 
@@ -131,26 +129,21 @@ def _source_result(
 async def _list_virtual_networks(ctx: ToolContext, args: VirtualNetworksInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
-    sources = await _sources_or_error(ctx)
+    sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    for source in sources:
-        try:
-            if source.fabric is None:  # pragma: no cover - the reader always builds it
-                raise CatalystCenterNotFoundError()
-            found = await source.fabric.list_virtual_networks()
-        except CatalystCenterNotFoundError:
-            errors.append({"source_id": source.source_id, "error": _NOT_AVAILABLE})
-            continue
-        except _SOURCE_ERRORS as exc:
-            errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
-            continue
-        results.append(_source_result(source.source_id, found, args, ctx.sharing))
+
+    async def read(source: CatalystSource) -> dict[str, Any]:
+        if source.fabric is None:  # pragma: no cover - the reader always builds it
+            raise CatalystCenterNotFoundError()
+        found = await source.fabric.list_virtual_networks()
+        return _source_result(source.source_id, found, args, ctx.sharing)
+
+    results, errors = await read_each(
+        CATALYST, sources, read, known={CatalystCenterNotFoundError: _NOT_AVAILABLE}
+    )
     if not results:
-        detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
-        return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)
+        return none_read(CATALYST, errors)
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors
