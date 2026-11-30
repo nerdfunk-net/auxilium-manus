@@ -2765,7 +2765,10 @@ the config backup in a `device_configs` git repository, with the backup's age, n
   settings; other sections that mention authentication, such as an interface's `dot1x`, are not part of it); fixed prefix
   lists in `TOPICS`, the model writes no pattern), `starts_with` (whole-word prefix of the first line,
   e.g. `router ospf 100`, which does not also match `router ospf 1000`; a plain prefix when nothing matches, so
-  `interface Loopback` works) or `header_regex` (on first lines only, 200 characters, run off the event loop). No selector
+  `interface Loopback` works) or `header_regex` (on first lines only, 200 characters, run in the killable regex child `core/regex_isolated.py`, op
+  `match_any`, the same 0.25 s per header / 1.5 s budget as `search_config_backups`; a stopped pattern is an `is_error` answer
+  that points to `starts_with` or a topic, never "no match". A worker thread would not do: `re` holds the GIL while it
+  matches, so a backtracking pattern froze the whole web process, AT9b-01). No selector
   returns the outline (headers, line ranges). The answer carries up to 14,000 characters of section text; if the part is
   bigger, the rest is listed in `not_shown` and the whole part is stored behind a `config_backup` handle (`no_paging`,
   `meta.part`) for `offer_config_download`. The library `cisco_config_parser` (used by the `parse-cisco-config` step) was

@@ -1,4 +1,5 @@
-"""Cut sections out of a device configuration text (pure functions, no I/O).
+"""Cut sections out of a device configuration text (pure functions, no I/O, except
+``select_by_regex``, which runs the model's pattern in the killable regex child).
 
 A section is a top-level line (column 0) plus the lines under it that are indented, e.g.
 ``router ospf 100`` and its children. This holds for IOS, IOS-XE, NX-OS and IOS-XR; ``!`` lines
@@ -13,6 +14,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Literal
+
+from core.regex_isolated import run_regex
 
 # A topic is a list of top-level line prefixes (lower case, matched at a word boundary). The
 # model picks the topic name; it never writes a pattern for it.
@@ -181,21 +184,43 @@ def select_by_topic(sections: list[Section], topic: str) -> list[Section]:
     ]
 
 
-def select_by_regex(
+# Answers for a header pattern the child could not finish (AT9b-01). The model gets a way out
+# that needs no pattern at all.
+PATTERN_STOPPED = (
+    "The pattern took too long and was stopped; use starts_with or a topic instead of header_regex."
+)
+PATTERN_BUSY = "The pattern could not be run right now (busy); try again or use starts_with."
+
+
+async def select_by_regex(
     sections: list[Section], pattern: str, *, case_sensitive: bool = False
 ) -> list[Section]:
     """Sections whose header line matches ``pattern`` (``re.search``).
 
-    Raises ``ValueError`` for an invalid or over-long pattern. The pattern runs on header lines
-    only (short), and is capped, but it is model-written: the caller runs it off the event loop.
+    The pattern is model-written. ``re`` holds the GIL while it matches, so a worker thread would
+    not protect the event loop: the match runs in the killable child (``core.regex_isolated``,
+    op ``match_any``; 0.25 s per header, 1.5 s for all, like ``search_config_backups``).
+    Raises ``ValueError`` for an invalid or over-long pattern, and for one the child stopped or
+    could not run (never answered as "no match").
     """
     if len(pattern) > MAX_PATTERN_CHARS:
         raise ValueError(f"pattern is longer than {MAX_PATTERN_CHARS} characters")
-    try:
-        compiled = re.compile(pattern, 0 if case_sensitive else re.IGNORECASE)
-    except re.error as exc:
-        raise ValueError(f"invalid regular expression: {exc}") from exc
-    return [s for s in sections if compiled.search(s.header[:500])]
+    outcome = await run_regex(
+        {
+            "op": "match_any",
+            "patterns": [pattern],
+            "texts": [s.header[:500] for s in sections],
+            "ignore_case": not case_sensitive,
+        }
+    )
+    if not outcome.ok:
+        error = outcome.error or ""
+        if error.startswith("invalid"):
+            raise ValueError("invalid regular expression")
+        raise ValueError(PATTERN_BUSY if "busy" in error else PATTERN_STOPPED)
+    if any(answer == "stopped" for answer in outcome.result):
+        raise ValueError(PATTERN_STOPPED)
+    return [s for s, matched in zip(sections, outcome.result, strict=True) if matched is True]
 
 
 def outline(sections: list[Section]) -> list[dict[str, object]]:

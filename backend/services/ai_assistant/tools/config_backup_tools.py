@@ -387,15 +387,23 @@ def _select_by_prefix_any_spelling(sections: list[Section], prefix: str) -> list
     return found
 
 
-def _select(sections: list[Section], args: GetConfigSectionInput) -> list[Section] | None:
-    """The sections the arguments ask for; ``None`` when no selector was given."""
+def _select_plain(sections: list[Section], args: GetConfigSectionInput) -> list[Section] | None:
+    """Sections for a topic or a prefix (no model pattern); ``None`` when no selector was given."""
     if args.topic:
         return select_by_topic(sections, args.topic)
     if args.starts_with and args.starts_with.strip():
         return _select_by_prefix_any_spelling(sections, args.starts_with.strip())
-    if args.header_regex:
-        return select_by_regex(sections, args.header_regex)
     return None
+
+
+async def _select(sections: list[Section], args: GetConfigSectionInput) -> list[Section] | None:
+    """The sections the arguments ask for; ``None`` when no selector was given.
+
+    ``topic`` and ``starts_with`` run in a thread (a large config); ``header_regex`` is
+    model-written and runs in the killable child (``select_by_regex``)."""
+    if args.header_regex:
+        return await select_by_regex(sections, args.header_regex)
+    return await asyncio.to_thread(_select_plain, sections, args)
 
 
 def _section_answer(
@@ -434,7 +442,7 @@ async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> 
     backup, redacted, _store_cut = read
     sections = split_sections(redacted)
     try:
-        selected = await asyncio.to_thread(_select, sections, args)
+        selected = await _select(sections, args)
     except ValueError as exc:
         return ToolOutput(str(exc), is_error=True)
     if selected is None:

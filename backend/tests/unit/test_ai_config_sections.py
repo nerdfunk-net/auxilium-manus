@@ -164,11 +164,58 @@ def test_interfaces_access_lists_vty_lines_and_authentication_topics() -> None:
 def test_regex_and_its_errors() -> None:
     sections = split_sections(CONFIG)
 
-    assert len(select_by_regex(sections, r"^interface Gig.*0/1$")) == 1
+    assert len(asyncio.run(select_by_regex(sections, r"^interface Gig.*0/1$"))) == 1
     with pytest.raises(ValueError, match="invalid"):
-        select_by_regex(sections, "(")
+        asyncio.run(select_by_regex(sections, "("))
     with pytest.raises(ValueError, match="longer"):
-        select_by_regex(sections, "a" * 300)
+        asyncio.run(select_by_regex(sections, "a" * 300))
+
+
+# AT9b-01: the header pattern is model-written. ``re`` holds the GIL while it matches, so a
+# worker thread does not protect the event loop; the match runs in the killable child.
+SLOW_HEADER_CONFIG = (
+    "hostname LAB\n!\nip access-list extended " + "A" * 40 + "!\n permit ip any any\n!\n"
+)
+SLOW_PATTERN = r"^ip access-list extended (A+)+$"
+
+
+def test_a_header_pattern_runs_in_the_killable_child(monkeypatch) -> None:
+    from core import regex_isolated
+
+    requests: list[dict] = []
+    real = regex_isolated.run_regex
+
+    async def recording(request, **kwargs):
+        requests.append(request)
+        return await real(request, **kwargs)
+
+    monkeypatch.setattr("services.ai_assistant.config_sections.run_regex", recording)
+
+    found = asyncio.run(select_by_regex(split_sections(CONFIG), r"^interface Gig.*0/1$"))
+
+    assert [s.header for s in found] == ["interface GigabitEthernet0/1"]
+    assert len(requests) == 1 and requests[0]["op"] == "match_any"
+    assert requests[0]["patterns"] == [r"^interface Gig.*0/1$"]
+
+
+def test_a_catastrophic_header_pattern_is_stopped_and_is_a_tool_error() -> None:
+    out = _call(_ctx(SLOW_HEADER_CONFIG), header_regex=SLOW_PATTERN)
+
+    assert out.is_error
+    assert "took too long" in out.content and "starts_with" in out.content
+
+
+def test_a_busy_regex_runner_is_a_tool_error_not_an_empty_answer(monkeypatch) -> None:
+    from core.regex_isolated import RegexOutcome
+
+    async def busy(request, **kwargs):
+        return RegexOutcome(ok=False, error="The regular expression runner is busy")
+
+    monkeypatch.setattr("services.ai_assistant.config_sections.run_regex", busy)
+
+    out = _call(_ctx(CONFIG), header_regex="^interface")
+
+    assert out.is_error and "sections_found" not in out.content
 
 
 def test_outline_lists_headers_with_ranges() -> None:
