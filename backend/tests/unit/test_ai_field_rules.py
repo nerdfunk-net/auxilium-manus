@@ -27,12 +27,18 @@ from models.catalyst_center_facts import (
     CatalystCenterInterface,
     CatalystCenterIpTransitHandoff,
     CatalystCenterLayer2Handoff,
+    CatalystCenterLayer2Network,
     CatalystCenterSdaTransitHandoff,
+    CatalystCenterSiteHealth,
     CatalystCenterSoftware,
+    CatalystCenterTransit,
     CatalystCenterVlan,
 )
+from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.tools import catalyst_center_border_tools as border
+from services.ai_assistant.tools import catalyst_center_health_tools as health
 from services.ai_assistant.tools import catalyst_center_tools as cc
+from services.ai_assistant.tools import catalyst_center_vn_tools as vn
 from services.ai_assistant.tools import nautobot_tools as nb
 from tests.unit.test_ai_catalyst_center_tools import _device
 from tests.unit.test_ai_nautobot_tools import UUID_BER, UUID_DEV, UUID_VC, FakeNautobot
@@ -114,6 +120,9 @@ CATALYST_CASES: list[tuple[str, set[str], Mapping[str, Any]]] = [
     ("ip_transit_handoff", _model_fields(CatalystCenterIpTransitHandoff), border.HANDOFF_RULES),
     ("sda_transit_handoff", _model_fields(CatalystCenterSdaTransitHandoff), border.HANDOFF_RULES),
     ("layer2_handoff", _model_fields(CatalystCenterLayer2Handoff), border.HANDOFF_RULES),
+    ("transit", _model_fields(CatalystCenterTransit), border.TRANSIT_RULES),
+    ("layer2_network", _model_fields(CatalystCenterLayer2Network), vn.LAYER2_RULES),
+    ("site_health", _model_fields(CatalystCenterSiteHealth), health.SITE_HEALTH_RULES),
 ]
 
 
@@ -125,3 +134,33 @@ CATALYST_CASES: list[tuple[str, set[str], Mapping[str, Any]]] = [
 def test_every_catalyst_center_field_has_a_rule(fields: set[str], rules: Mapping[str, Any]) -> None:
     assert fields
     assert fields <= set(rules), fields - set(rules)
+
+
+# -- AT8-06: the former deny-list shapers send only what a rule names ------------------------
+
+
+class _GrownTransit(CatalystCenterTransit):
+    remote_secret: str = "leak"
+
+
+class _GrownLayer2(CatalystCenterLayer2Network):
+    remote_secret: str = "leak"
+
+
+class _GrownSiteHealth(CatalystCenterSiteHealth):
+    remote_secret: str = "leak"
+
+
+ALL_SWITCHES = SharingPolicy(inventory=True, addresses=True, content=True)
+
+
+def test_a_field_a_catalyst_center_model_gains_later_is_not_sent() -> None:
+    rows = [
+        border._transit_row(_GrownTransit(id="t1", name="ip"), {}, ALL_SWITCHES),
+        vn._vlan(_GrownLayer2(vlan_name="v10"), ALL_SWITCHES),
+        health._site_row(_GrownSiteHealth(site_name="Berlin"), ALL_SWITCHES),
+    ]
+
+    assert [row.get("remote_secret") for row in rows] == [None, None, None]
+    assert rows[0]["name"] == "ip" and rows[1]["vlan_name"] == "v10"
+    assert rows[2]["site_name"] == "Berlin"

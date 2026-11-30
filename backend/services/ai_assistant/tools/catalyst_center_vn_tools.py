@@ -11,12 +11,20 @@ model.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from models.catalyst_center_facts import CatalystCenterVirtualNetworks
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import (
+    NEVER,
+    DataClass,
+    Rule,
+    SharingPolicy,
+    not_shared_marker,
+    project_fields,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
     _SOURCE_ERRORS,
@@ -51,12 +59,24 @@ class VirtualNetworksInput(BaseModel):
     offset: Annotated[int, Field(ge=0, le=100_000)] = 0
 
 
-def _vlan(v: Any) -> dict[str, Any]:
-    return v.model_dump(exclude_none=True, exclude={"layer3_virtual_network"})
+# A layer 2 network is listed under its layer 3 network, so that name is not repeated.
+LAYER2_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(("vlan_name", "vlan_id", "traffic_type", "fabric_site"), DataClass.INVENTORY),
+    "layer3_virtual_network": NEVER,
+}
+
+
+def _vlan(v: Any, policy: SharingPolicy) -> dict[str, Any]:
+    # The tool is gated on the inventory switch before any read, and no field here needs more.
+    row, _ = project_fields(policy, v.model_dump(), LAYER2_RULES, skip_empty=True)
+    return row
 
 
 def _source_result(
-    source_id: str, found: CatalystCenterVirtualNetworks, args: VirtualNetworksInput
+    source_id: str,
+    found: CatalystCenterVirtualNetworks,
+    args: VirtualNetworksInput,
+    policy: SharingPolicy,
 ) -> dict[str, Any]:
     needle = args.name_contains.lower() if args.name_contains else None
     networks = [
@@ -83,7 +103,7 @@ def _source_result(
                 if args.fabric_site is None or v.fabric_site == args.fabric_site
             ]
             row["layer2_count"] = len(vlans)
-            row["layer2_networks"] = [_vlan(v) for v in vlans[:MAX_VLANS_PER_NETWORK]]
+            row["layer2_networks"] = [_vlan(v, policy) for v in vlans[:MAX_VLANS_PER_NETWORK]]
         rows.append(row)
     result: dict[str, Any] = {
         "source_id": source_id,
@@ -102,7 +122,9 @@ def _source_result(
     ]
     if args.include_layer2 and args.name_contains is None and orphans:
         result["layer2_without_virtual_network_count"] = len(orphans)
-        result["layer2_without_virtual_network"] = [_vlan(v) for v in orphans[:MAX_OTHER_VLANS]]
+        result["layer2_without_virtual_network"] = [
+            _vlan(v, policy) for v in orphans[:MAX_OTHER_VLANS]
+        ]
     return result
 
 
@@ -125,7 +147,7 @@ async def _list_virtual_networks(ctx: ToolContext, args: VirtualNetworksInput) -
         except _SOURCE_ERRORS as exc:
             errors.append({"source_id": source.source_id, "error": _failure_sentence(exc)})
             continue
-        results.append(_source_result(source.source_id, found, args))
+        results.append(_source_result(source.source_id, found, args, ctx.sharing))
     if not results:
         detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
         return ToolOutput(f"Catalyst Center could not be read. {detail}", is_error=True)

@@ -70,6 +70,20 @@ HANDOFF_RULES: Mapping[str, Rule] = {
     **dict.fromkeys(_ADDRESS_FIELDS, DataClass.ADDRESSES),
     "transit_id": NEVER,
 }
+# A transit definition: the device ids are replaced by a count and the hostnames.
+TRANSIT_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        (
+            "name",
+            "transit_type",
+            "routing_protocol",
+            "autonomous_system_number",
+            "multicast_over_transit",
+        ),
+        DataClass.INVENTORY,
+    ),
+    **dict.fromkeys(("id", "control_plane_device_ids"), NEVER),
+}
 _BORDER_RULES: Mapping[str, Rule] = {
     **dict.fromkeys(
         (
@@ -254,12 +268,10 @@ class TransitInput(BaseModel):
     offset: Annotated[int, Field(ge=0, le=100_000)] = 0
 
 
-def _transit_row(transit: Any, hostnames: dict[str, str]) -> dict[str, Any]:
-    row = transit.model_dump(
-        exclude_none=True, exclude={"id", "control_plane_device_ids", "multicast_over_transit"}
-    )
-    if transit.multicast_over_transit is not None:
-        row["multicast_over_transit"] = transit.multicast_over_transit
+def _transit_row(transit: Any, hostnames: dict[str, str], policy: SharingPolicy) -> dict[str, Any]:
+    # The tool is gated on the inventory switch before any read, and no transit field needs
+    # more, so nothing is withheld here.
+    row, _ = project_fields(policy, transit.model_dump(), TRANSIT_RULES, skip_empty=True)
     ids = transit.control_plane_device_ids
     if ids:
         row["control_plane_count"] = len(ids)
@@ -268,7 +280,7 @@ def _transit_row(transit: Any, hostnames: dict[str, str]) -> dict[str, Any]:
 
 
 async def _transit_result(
-    source: CatalystSource, border_service: Any, args: TransitInput
+    source: CatalystSource, border_service: Any, args: TransitInput, policy: SharingPolicy
 ) -> dict[str, Any]:
     transits = list((await border_service.list_transits(missing_ok=False)).values())
     needle = args.name_contains.lower() if args.name_contains else None
@@ -289,7 +301,7 @@ async def _transit_result(
         "source_id": source.source_id,
         "total": len(kept),
         "has_more": args.offset + args.limit < len(kept),
-        "transits": [_transit_row(t, hostnames) for t in page],
+        "transits": [_transit_row(t, hostnames, policy) for t in page],
     }
 
 
@@ -305,7 +317,7 @@ async def _list_transits(ctx: ToolContext, args: TransitInput) -> ToolOutput:
         try:
             if source.border is None:  # pragma: no cover - the reader always builds it
                 raise CatalystCenterNotFoundError()
-            results.append(await _transit_result(source, source.border, args))
+            results.append(await _transit_result(source, source.border, args, ctx.sharing))
         except CatalystCenterNotFoundError:
             errors.append({"source_id": source.source_id, "error": _NOT_AVAILABLE})
         except _SOURCE_ERRORS as exc:

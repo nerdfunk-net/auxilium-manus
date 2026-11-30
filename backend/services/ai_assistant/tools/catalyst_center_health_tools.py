@@ -12,12 +12,20 @@ text never reaches the model.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import (
+    NEVER,
+    DataClass,
+    Rule,
+    SharingPolicy,
+    not_shared_marker,
+    project_fields,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
     _BAD_LOOKUP,
@@ -137,8 +145,38 @@ class SiteHealthInput(BaseModel):
     offset: Annotated[int, Field(ge=0, le=100_000)] = 0
 
 
-def _site_row(row: Any) -> dict[str, Any]:
-    return row.model_dump(exclude_none=True, exclude={"is_total"})
+# A site's health scores and counts; ``is_total`` decides where the row is listed instead.
+SITE_HEALTH_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        (
+            "site_name",
+            "site_type",
+            "parent_site_name",
+            "network_health_average",
+            "number_of_network_devices",
+            "health_access",
+            "health_core",
+            "health_distribution",
+            "health_router",
+            "health_switch",
+            "health_ap",
+            "health_wlc",
+            "health_wireless",
+            "health_others",
+            "number_of_clients",
+            "client_health_wired",
+            "client_health_wireless",
+        ),
+        DataClass.INVENTORY,
+    ),
+    "is_total": NEVER,
+}
+
+
+def _site_row(row: Any, policy: SharingPolicy) -> dict[str, Any]:
+    # The tool is gated on the inventory switch before any read, and no field here needs more.
+    shown, _ = project_fields(policy, row.model_dump(), SITE_HEALTH_RULES, skip_empty=True)
+    return shown
 
 
 def _site_sort_key(row: Any) -> tuple[bool, float, str]:
@@ -189,10 +227,12 @@ async def _site_health(ctx: ToolContext, args: SiteHealthInput) -> ToolOutput:
             "source_id": source.source_id,
             "total": len(kept),
             "has_more": args.offset + args.limit < len(kept),
-            "sites": [_site_row(r) for r in kept[args.offset : args.offset + args.limit]],
+            "sites": [
+                _site_row(r, ctx.sharing) for r in kept[args.offset : args.offset + args.limit]
+            ],
         }
         if totals and not (args.max_network_health is not None or args.offset):
-            result["overall"] = [_site_row(r) for r in totals]
+            result["overall"] = [_site_row(r, ctx.sharing) for r in totals]
         results.append(result)
     if not results:
         detail = "; ".join(f"source '{e['source_id']}': {e['error']}" for e in errors)
