@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from typing import Any
 
 import pytest
+from _ai_helpers import SHARE_ALL, call_tool, output_json, toolbox
 
 from models.aci_endpoint import AciEndpoint
 from models.aci_policy import (
@@ -20,14 +20,12 @@ from services.aci.common.exceptions import AciAuthError
 from services.aci.policy_service import AciPolicySnapshot
 from services.ai_assistant.aci_reader import AciAccessError, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools import aci_policy_tools, aci_tools
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
-from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
+from services.ai_assistant.tools.base import Toolbox, ToolOutput
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
 SECRET = "hunter2hunter2"
 WEB_DN = "uni/tn-T/ap-AP/epg-web"
 DB_DN = "uni/tn-T/ap-AP/epg-db"
@@ -131,24 +129,16 @@ def _clean_cache():
     yield
 
 
-def _box(reader: Reader, sharing: SharingPolicy = ALL, secrets: tuple[str, ...] = ()) -> Toolbox:
+def _box(
+    reader: Reader, sharing: SharingPolicy = SHARE_ALL, secrets: tuple[str, ...] = ()
+) -> Toolbox:
     redactor = Redactor()
     redactor.add_known_secrets(secrets)
-    ctx = ToolContext(
-        user_id=1, redactor=redactor, extras={ACI_READER_KEY: reader}, sharing=sharing
-    )
-    return Toolbox(build_aci_tools(), ctx)
+    return toolbox(build_aci_tools(), {ACI_READER_KEY: reader}, sharing=sharing, redactor=redactor)
 
 
 def _call(box: Toolbox, **tool_input: Any) -> ToolOutput:
-    return asyncio.run(
-        box.execute(ToolCall(id="1", name="check_aci_connectivity", input=tool_input))
-    )
-
-
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
+    return call_tool(box, "check_aci_connectivity", **tool_input)
 
 
 def _verdicts(out: dict[str, Any]) -> list[dict[str, Any]]:
@@ -159,7 +149,7 @@ ASK = {"source_ip": "10.0.0.1", "destination_ip": "10.0.0.2", "protocol": "tcp",
 
 
 def test_a_permitted_flow_names_the_contract_and_the_epgs() -> None:
-    out = _json(_call(_box(Reader(_source())), **ASK))
+    out = output_json(_call(_box(Reader(_source())), **ASK))
     (verdict,) = _verdicts(out)
     assert (verdict["verdict"], verdict["reason"]) == ("permitted", "contract_permits")
     assert (
@@ -179,18 +169,18 @@ def test_a_permitted_flow_names_the_contract_and_the_epgs() -> None:
 
 def test_the_wrong_port_and_the_wrong_direction_are_not_permitted() -> None:
     box = _box(Reader(_source()))
-    wrong = _verdicts(_json(_call(box, **{**ASK, "port": 443})))[0]
+    wrong = _verdicts(output_json(_call(box, **{**ASK, "port": 443})))[0]
     assert wrong["reason"] == "contract_wrong_port" and wrong["contracts"][0]["entries"] == [
         "tcp 1433"
     ]
     flipped = _verdicts(
-        _json(_call(box, **{**ASK, "source_ip": "10.0.0.2", "destination_ip": "10.0.0.1"}))
+        output_json(_call(box, **{**ASK, "source_ip": "10.0.0.2", "destination_ip": "10.0.0.1"}))
     )[0]
     assert flipped["reason"] == "no_contract" and flipped["notes"]
 
 
 def test_an_unlearned_address_is_unknown_not_an_error() -> None:
-    out = _json(_call(_box(Reader(_source())), **{**ASK, "destination_ip": "10.9.9.9"}))
+    out = output_json(_call(_box(Reader(_source())), **{**ASK, "destination_ip": "10.9.9.9"}))
     (verdict,) = _verdicts(out)
     assert (verdict["verdict"], verdict["reason"]) == ("unknown", "destination_not_found")
 
@@ -199,7 +189,7 @@ def test_icmp_needs_no_port_and_tcp_needs_one() -> None:
     box = _box(Reader(_source()))
     assert _call(box, source_ip="10.0.0.1", destination_ip="10.0.0.2", protocol="tcp").is_error
     assert _call(box, **{**ASK, "protocol": "icmp"}).is_error  # a port with icmp
-    out = _json(_call(box, source_ip="10.0.0.1", destination_ip="10.0.0.2", protocol="icmp"))
+    out = output_json(_call(box, source_ip="10.0.0.1", destination_ip="10.0.0.2", protocol="icmp"))
     assert _verdicts(out)[0]["reason"] == "contract_wrong_port"  # sql has no icmp entry
 
 
@@ -232,22 +222,22 @@ def test_both_switches_gate_the_call_before_any_request(sharing: SharingPolicy) 
 def test_the_policy_is_read_with_the_flow_switches_and_cached_under_its_own_key() -> None:
     policy = FakeFlowPolicy()
     box = _box(Reader(_source(policy)))
-    _json(_call(box, **ASK))
-    _json(_call(box, **{**ASK, "port": 443}))
+    output_json(_call(box, **ASK))
+    output_json(_call(box, **{**ASK, "port": 443}))
     assert policy.calls == 1 and policy.kwargs == [True]
 
 
 def test_the_permission_is_asked_before_the_cache_is_read() -> None:
     policy = FakeFlowPolicy()
     source = _source(policy)
-    _json(_call(_box(Reader(source)), **ASK))
+    output_json(_call(_box(Reader(source)), **ASK))
     out = _call(_box(Reader(source, error=AciAccessError())), **ASK)
     assert out.is_error and "lacks the permission" in out.content and policy.calls == 1
 
 
 def test_one_failing_source_is_a_fixed_sentence_and_all_failing_is_an_error() -> None:
     bad = _source(FakeFlowPolicy(error=AciAuthError(f"401 {SECRET}")), sid="b")
-    out = _json(_call(_box(Reader(_source(sid="a"), bad)), **ASK))
+    out = output_json(_call(_box(Reader(_source(sid="a"), bad)), **ASK))
     assert out["source_errors"][0]["source_id"] == "b" and SECRET not in json.dumps(out)
     only_bad = _call(_box(Reader(bad)), **ASK)
     assert only_bad.is_error and SECRET not in only_bad.content
@@ -274,7 +264,7 @@ def test_names_from_the_fabric_are_redacted() -> None:
 def test_several_endpoints_for_one_address_give_one_verdict_each_and_are_capped() -> None:
     twins = tuple(_ep(f"AA:BB:CC:00:00:0{i}", "10.0.0.1", "web") for i in range(1, 5))
     finder = FakeFinder({"10.0.0.1": twins, "10.0.0.2": (DB_EP,)})
-    out = _json(_call(_box(Reader(_source(finder=finder))), **ASK))
+    out = output_json(_call(_box(Reader(_source(finder=finder))), **ASK))
     assert len(_verdicts(out)) == 3
 
 
@@ -374,7 +364,7 @@ VERIFY = {**ASK, "verify_on_leaf": True}
 
 def test_the_leaves_rules_agree_with_the_contract_intent() -> None:
     details = FakeLeafDetails()
-    out = _json(_call(_box(Reader(_verify_source(details))), **VERIFY))
+    out = output_json(_call(_box(Reader(_verify_source(details))), **VERIFY))
     (verdict,) = _verdicts(out)
     assert verdict["verdict"] == "permitted" and verdict["programmed_summary"] == "permit"
     assert "enforce what the contracts intend" in verdict["programmed_note"]
@@ -385,7 +375,7 @@ def test_the_leaves_rules_agree_with_the_contract_intent() -> None:
 
 
 def test_a_leaf_that_denies_what_the_contracts_permit_is_called_out() -> None:
-    out = _json(_call(_box(Reader(_verify_source(FakeLeafDetails("deny")))), **VERIFY))
+    out = output_json(_call(_box(Reader(_verify_source(FakeLeafDetails("deny")))), **VERIFY))
     verdict = _verdicts(out)[0]
     assert verdict["verdict"] == "permitted" and verdict["programmed_summary"] == "deny"
     assert verdict["programmed_note"].startswith("Differs")
@@ -393,14 +383,14 @@ def test_a_leaf_that_denies_what_the_contracts_permit_is_called_out() -> None:
 
 def test_without_the_flag_no_leaf_is_read() -> None:
     details = FakeLeafDetails()
-    verdict = _verdicts(_json(_call(_box(Reader(_verify_source(details))), **ASK)))[0]
+    verdict = _verdicts(output_json(_call(_box(Reader(_verify_source(details))), **ASK)))[0]
     assert details.contract_calls == [] and verdict["programmed"] == []
     assert "programmed_summary" not in verdict
 
 
 def test_a_flow_that_could_not_be_placed_reads_no_leaf() -> None:
     details = FakeLeafDetails()
-    out = _json(
+    out = output_json(
         _call(_box(Reader(_verify_source(details))), **{**VERIFY, "destination_ip": "10.9.9.9"})
     )
     assert _verdicts(out)[0]["reason"] == "destination_not_found" and details.contract_calls == []
@@ -408,7 +398,7 @@ def test_a_flow_that_could_not_be_placed_reads_no_leaf() -> None:
 
 def test_a_failing_leaf_is_flagged_and_the_summary_is_partial_not_permit() -> None:
     details = FakeLeafDetails(fail={101})
-    out = _json(_call(_box(Reader(_verify_source(details))), **VERIFY))
+    out = output_json(_call(_box(Reader(_verify_source(details))), **VERIFY))
     verdict = _verdicts(out)[0]
     outcomes = {c["node_id"]: c["outcome"] for c in verdict["programmed"]}
     assert outcomes == {101: "unreadable", 102: "permit"}
@@ -422,7 +412,7 @@ def test_each_leaf_is_read_once_however_many_verdicts_need_it() -> None:
     twins = tuple(_on(_ep(f"AA:BB:CC:00:00:0{i}", "10.0.0.1", "web"), 101) for i in range(1, 4))
     finder = FakeFinder({"10.0.0.1": twins, "10.0.0.2": (_on(DB_EP, 102),)})
     details = FakeLeafDetails()
-    out = _json(_call(_box(Reader(_verify_source(details, finder))), **VERIFY))
+    out = output_json(_call(_box(Reader(_verify_source(details, finder))), **VERIFY))
     assert len(_verdicts(out)) == 3 and sorted(details.contract_calls) == [101, 102]
 
 
@@ -455,7 +445,7 @@ def test_an_outside_address_has_no_leaf_so_the_rules_are_not_read() -> None:
         FakeFlowPolicy(snap),
         cache_key=f"fab:{next(_counter)}",  # type: ignore[arg-type]
     )
-    out = _json(_call(_box(Reader(source)), **{**VERIFY, "destination_ip": "8.8.8.8"}))
+    out = output_json(_call(_box(Reader(source)), **{**VERIFY, "destination_ip": "8.8.8.8"}))
     verdict = _verdicts(out)[0]
     # The outside side has no leaf; the one leaf that is read (the source's) has no rule towards
     # the external EPG's tag, so there is no hardware answer.
@@ -467,10 +457,10 @@ def test_verifying_costs_five_slots_and_one_more_for_every_leaf_read() -> None:
     box = _box(Reader(_verify_source(FakeLeafDetails())))
     assert aci_tools.RATE_ATTEMPTS == 20  # 3 + 2 + 2 leaves = 7 slots per verified call
     for _ in range(2):
-        out = _json(_call(box, **VERIFY))
+        out = output_json(_call(box, **VERIFY))
         assert _verdicts(out)[0]["programmed_summary"] == "permit"
     # 6 slots are left: the call itself (5) is allowed, its two leaves (2 more) are not.
-    third = _json(_call(box, **VERIFY))
+    third = output_json(_call(box, **VERIFY))
     assert _verdicts(third)[0]["programmed_summary"] == "unavailable"
     assert _call(box, **VERIFY).is_error  # 1 slot left: not even the call
 
@@ -481,7 +471,7 @@ def test_when_the_leaves_do_not_fit_the_budget_they_are_not_read_and_it_says_so(
     for _ in range(5):  # 5 plain checks use 15 of the 20 slots
         assert not _call(box, **ASK).is_error
     # The verified call's base cost (5) still fits; the two leaves (2 more) do not.
-    out = _json(_call(box, **VERIFY))
+    out = output_json(_call(box, **VERIFY))
     verdict = _verdicts(out)[0]
     assert details.contract_calls == []
     assert verdict["programmed_summary"] == "unavailable"
@@ -493,14 +483,14 @@ def test_more_than_four_leaves_are_counted_as_skipped_and_the_summary_is_partial
         {"10.0.0.1": (_on(WEB_EP, 101, 102, 103),), "10.0.0.2": (_on(DB_EP, 104, 105, 106),)}
     )
     details = FakeLeafDetails()
-    out = _json(_call(_box(Reader(_verify_source(details, finder))), **VERIFY))
+    out = output_json(_call(_box(Reader(_verify_source(details, finder))), **VERIFY))
     verdict = _verdicts(out)[0]
     assert sorted(details.contract_calls) == [101, 102, 103, 104]
     assert verdict["programmed_leaves_skipped"] == 2 and verdict["programmed_summary"] == "partial"
 
 
 def test_the_limits_of_the_leaf_check_travel_with_its_answer() -> None:
-    out = _json(_call(_box(Reader(_verify_source(FakeLeafDetails()))), **VERIFY))
+    out = output_json(_call(_box(Reader(_verify_source(FakeLeafDetails()))), **VERIFY))
     assert "priority" in out["programmed_limits"] and "unsure" in out["programmed_limits"]
-    plain = _json(_call(_box(Reader(_source())), **ASK))
+    plain = output_json(_call(_box(Reader(_source())), **ASK))
     assert "programmed_limits" not in plain
