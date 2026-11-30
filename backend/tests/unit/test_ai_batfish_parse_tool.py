@@ -7,7 +7,7 @@ import json
 import unittest
 from typing import Any
 
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import SHARE_ALL, InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
@@ -24,7 +24,6 @@ from services.ai_assistant.tools.batfish_tools import (
 )
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
 NO_CONTENT = SharingPolicy(inventory=True, addresses=True)
 
 DIAGNOSTICS = SnapshotDiagnostics(
@@ -69,7 +68,9 @@ class ParseIssuesToolTests(unittest.IsolatedAsyncioTestCase):
         self.reader = FakeReader()
         self.store = ResultStore(InMemoryResultBackend())
 
-    async def _call(self, sharing: SharingPolicy = ALL, **args: Any) -> tuple[ToolOutput, Any]:
+    async def _call(
+        self, sharing: SharingPolicy = SHARE_ALL, **args: Any
+    ) -> tuple[ToolOutput, Any]:
         ctx = ToolContext(
             user_id=7,
             redactor=Redactor(),
@@ -96,7 +97,7 @@ class ParseIssuesToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sections, {"file", "warning"})
 
     async def test_config_text_needs_the_content_opt_in(self) -> None:
-        _, with_content = await self._call(ALL, network="net1")
+        _, with_content = await self._call(SHARE_ALL, network="net1")
         _, without = await self._call(NO_CONTENT, network="net1")
 
         self.assertIn("secret-ish line", json.dumps(with_content))
@@ -206,7 +207,7 @@ class ParseIssuesToolTests(unittest.IsolatedAsyncioTestCase):
             ],
             issues=[],
         )
-        _, data = await self._call(ALL, network="net1")
+        _, data = await self._call(SHARE_ALL, network="net1")
         ctx = ToolContext(
             user_id=7,
             redactor=Redactor(),
