@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
 from typing import Any
+
+from _ai_helpers import SHARE_ALL, call_tool, output_json, toolbox
 
 from models.catalyst_center_facts import (
     CatalystCenterLayer2Network,
@@ -17,9 +17,7 @@ from services.ai_assistant.catalyst_center_reader import (
     CatalystSource,
 )
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
-from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
+from services.ai_assistant.tools.base import ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import CATALYST_READER_KEY
 from services.ai_assistant.tools.catalyst_center_vn_tools import build_catalyst_center_vn_tools
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
@@ -28,7 +26,6 @@ from services.catalyst_center.common.exceptions import (
     CatalystCenterNotFoundError,
 )
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
 BERLIN, MUNICH = "Global/Berlin", "Global/Munich"
 
 
@@ -78,22 +75,13 @@ class FakeReader:
         return (CatalystSource("lab-dnac", None, None, self.fabric),)  # type: ignore[arg-type]
 
 
-def _call(reader: Any, sharing: SharingPolicy = ALL, **tool_input: Any) -> ToolOutput:
-    ctx = ToolContext(
-        user_id=1, redactor=Redactor(), extras={CATALYST_READER_KEY: reader}, sharing=sharing
-    )
-    box = Toolbox(build_catalyst_center_vn_tools(), ctx)
-    call = ToolCall(id="1", name="list_catalyst_center_virtual_networks", input=tool_input)
-    return asyncio.run(box.execute(call))
-
-
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
+def _call(reader: Any, sharing: SharingPolicy = SHARE_ALL, **tool_input: Any) -> ToolOutput:
+    box = toolbox(build_catalyst_center_vn_tools(), {CATALYST_READER_KEY: reader}, sharing=sharing)
+    return call_tool(box, "list_catalyst_center_virtual_networks", **tool_input)
 
 
 def test_networks_are_sorted_with_sites_deployment_and_vlans() -> None:
-    source = _json(_call(FakeReader()))["sources"][0]
+    source = output_json(_call(FakeReader()))["sources"][0]
     rows = {r["name"]: r for r in source["virtual_networks"]}
 
     assert list(rows) == ["CORP", "GUEST", "INFRA_VN"] and source["total"] == 3
@@ -114,10 +102,10 @@ def test_networks_are_sorted_with_sites_deployment_and_vlans() -> None:
 
 def test_filters_page_and_layer2_switch() -> None:
     reader = FakeReader()
-    named = _json(_call(reader, name_contains="GU"))["sources"][0]
-    munich = _json(_call(reader, fabric_site=MUNICH))["sources"][0]
-    page = _json(_call(reader, limit=1, offset=1))["sources"][0]
-    bare = _json(_call(reader, include_layer2=False))["sources"][0]
+    named = output_json(_call(reader, name_contains="GU"))["sources"][0]
+    munich = output_json(_call(reader, fabric_site=MUNICH))["sources"][0]
+    page = output_json(_call(reader, limit=1, offset=1))["sources"][0]
+    bare = output_json(_call(reader, include_layer2=False))["sources"][0]
 
     assert [r["name"] for r in named["virtual_networks"]] == ["GUEST"]
     assert "layer2_without_virtual_network" not in named  # a name filter is about networks only
@@ -130,7 +118,7 @@ def test_filters_page_and_layer2_switch() -> None:
 
 def test_missing_layer2_api_is_noted() -> None:
     data = CatalystCenterVirtualNetworks(networks=DATA.networks, layer2_available=False)
-    source = _json(_call(FakeReader(FakeFabric(data))))["sources"][0]
+    source = output_json(_call(FakeReader(FakeFabric(data))))["sources"][0]
 
     assert "layer 2" in source["layer2_note"]
     assert "layer2_networks" not in source["virtual_networks"][0]
@@ -138,7 +126,7 @@ def test_missing_layer2_api_is_noted() -> None:
 
 def test_inventory_switch_off_sends_nothing() -> None:
     reader = FakeReader()
-    out = _json(_call(reader, SharingPolicy()))
+    out = output_json(_call(reader, SharingPolicy()))
 
     assert out["not_shared"] == "inventory_data" and reader.calls == 0
 
@@ -163,6 +151,6 @@ def test_unknown_input_is_refused_and_tool_is_registered() -> None:
 
 
 def test_a_fabric_site_filter_also_limits_the_vlans_without_a_network() -> None:
-    munich = _json(_call(FakeReader(), fabric_site=MUNICH))["sources"][0]
+    munich = output_json(_call(FakeReader(), fabric_site=MUNICH))["sources"][0]
 
     assert "layer2_without_virtual_network" not in munich  # "stray" is not in Munich
