@@ -284,3 +284,56 @@ def test_a_template_with_unknowable_section_ids_is_refused() -> None:
     assert not call(
         box, "propose_report", name="R", summary="s", template_id=6, sections=[SECTION]
     ).is_error
+
+
+_LIMIT_NOTE = "Use group_by + metrics for exact totals, or add filters."
+
+
+@pytest.mark.parametrize(
+    ("rows", "truncated", "keys", "note"),
+    [
+        pytest.param(
+            120,
+            True,
+            {},
+            f"At least 120 rows matched (the query limit was reached); showing 100. {_LIMIT_NOTE}",
+            id="limit-and-cut",
+        ),
+        pytest.param(
+            50,
+            True,
+            {},
+            f"At least 50 rows matched (the query limit was reached); showing 50. {_LIMIT_NOTE}",
+            id="limit-not-cut",
+        ),
+        pytest.param(
+            120,
+            False,
+            {"total_rows": 120},
+            "Showing 100 of 120 rows. Summarize (group_by + metrics) for exact totals instead of "
+            "counting rows.",
+            id="cut",
+        ),
+        pytest.param(50, False, {"total_rows": 50}, None, id="whole"),
+    ],
+)
+def test_preview_counts_and_notes_are_pinned(rows, truncated, keys, note) -> None:
+    """The general copy of the query tail (AT9a-05 keeps it apart from the reports copy)."""
+    box, reader, _ = toolbox(sharing=SharingPolicy(inventory=True))
+
+    async def answer(query):
+        return QueryResult(
+            columns=RESULT.columns,
+            rows=[[f"sw{i}", "x"] for i in range(rows)],
+            truncated=truncated,
+        )
+
+    reader.run_query = answer  # type: ignore[method-assign]
+
+    out = call(box, "preview_report_query", query=query(select=["device_name", "location"]))
+    data = json.loads(out.content)
+
+    assert {k: data[k] for k in ("rows_returned", "total_rows") if k in data} == keys
+    assert data.get("note") == note
+    assert len(data["rows"]) == min(rows, 100)
+    assert out.truncated is (truncated or rows > 100)

@@ -633,3 +633,52 @@ def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
     reader.run_query = long_rows
     data = json.loads(_call(session, "run_query", query=QUERY).content)
     assert data["rows"][0]["location"] == "L" * 500 + "…"
+
+
+_LIMIT_NOTE = "Use group_by + metrics for exact totals, or add filters."
+
+
+@pytest.mark.parametrize(
+    ("rows", "truncated", "keys", "note"),
+    [
+        pytest.param(
+            120,
+            True,
+            {"rows_returned": 120},
+            f"At least 120 rows matched (the query limit was reached); showing 100. {_LIMIT_NOTE}",
+            id="limit-and-cut",
+        ),
+        pytest.param(
+            50,
+            True,
+            {"rows_returned": 50},
+            f"At least 50 rows matched (the query limit was reached). {_LIMIT_NOTE}",
+            id="limit-not-cut",
+        ),
+        pytest.param(
+            120,
+            False,
+            {"total_rows": 120},
+            "Showing 100 of 120 rows. Summarize (group_by + metrics) for exact totals instead of "
+            "counting rows.",
+            id="cut",
+        ),
+        pytest.param(50, False, {"total_rows": 50}, None, id="whole"),
+    ],
+)
+def test_run_query_counts_and_notes_are_pinned(rows, truncated, keys, note) -> None:
+    """The reports copy of the query tail (AT9a-05 keeps it apart from the general copy)."""
+    session, reader = _session(report_data=True)
+
+    async def answer(query):
+        return QueryResult(columns=RESULT.columns, rows=RESULT.rows[:rows], truncated=truncated)
+
+    reader.run_query = answer  # type: ignore[method-assign]
+
+    out = _call(session, "run_query", query=QUERY)
+    data = json.loads(out.content)
+
+    assert {k: data[k] for k in ("rows_returned", "total_rows") if k in data} == keys
+    assert data.get("note") == note
+    assert len(data["rows"]) == min(rows, 100)
+    assert out.truncated is (truncated or rows > 100)
