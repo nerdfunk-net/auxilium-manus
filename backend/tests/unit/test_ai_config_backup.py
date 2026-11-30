@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import InMemoryResultBackend, call_handler
 from git import Repo
 
 from services.ai_assistant import config_backup as cb
@@ -261,8 +261,7 @@ def _ctx(reader, *, content=True, secrets=("hunter2hunter2",)):
 
 
 def _call(name, ctx, **kwargs):
-    tool = next(t for t in tools.build_config_backup_tools() if t.name == name)
-    return asyncio.run(tool.handler(ctx, tool.input_model(**kwargs)))
+    return call_handler(tools.build_config_backup_tools(), name, ctx, **kwargs)
 
 
 BACKUP = cb.ConfigBackup(
