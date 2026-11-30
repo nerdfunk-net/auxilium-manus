@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
 from typing import Any
+
+from _ai_helpers import SHARE_ALL, SHARE_BASIC, call_tool, output_json, toolbox
 
 from models.catalyst_center import CatalystCenterDevice
 from models.catalyst_center_facts import (
@@ -21,9 +21,7 @@ from services.ai_assistant.catalyst_center_reader import (
     CatalystSource,
 )
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
-from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
+from services.ai_assistant.tools.base import ToolOutput
 from services.ai_assistant.tools.catalyst_center_border_tools import (
     build_catalyst_center_border_tools,
 )
@@ -34,8 +32,6 @@ from services.catalyst_center.common.exceptions import (
     CatalystCenterNotFoundError,
 )
 
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
-INVENTORY_ONLY = SharingPolicy(inventory=True)
 BERLIN, MUNICH = "Global/Berlin", "Global/Munich"
 
 
@@ -138,27 +134,20 @@ class FakeReader:
 
 def _call(
     reader: Any,
-    sharing: SharingPolicy = ALL,
+    sharing: SharingPolicy = SHARE_ALL,
     /,
     tool: str = "list_catalyst_center_border_handoffs",
     **tool_input: Any,
 ) -> ToolOutput:
-    ctx = ToolContext(
-        user_id=1, redactor=Redactor(), extras={CATALYST_READER_KEY: reader}, sharing=sharing
+    box = toolbox(
+        build_catalyst_center_border_tools(), {CATALYST_READER_KEY: reader}, sharing=sharing
     )
-    box = Toolbox(build_catalyst_center_border_tools(), ctx)
-    call = ToolCall(id="1", name=tool, input=tool_input)
-    return asyncio.run(box.execute(call))
-
-
-def _json(out: ToolOutput) -> dict[str, Any]:
-    assert not out.is_error, out.content
-    return json.loads(out.content)
+    return call_tool(box, tool, **tool_input)
 
 
 def test_borders_are_sorted_by_name_with_all_three_handoff_kinds() -> None:
     reader = FakeReader()
-    source = _json(_call(reader))["sources"][0]
+    source = output_json(_call(reader))["sources"][0]
     first = source["borders"][0]
 
     assert [b["hostname"] for b in source["borders"]] == ["border-a", "border-b", "border-c"]
@@ -181,10 +170,10 @@ def test_borders_are_sorted_by_name_with_all_three_handoff_kinds() -> None:
 
 def test_filters_and_paging_read_only_the_page() -> None:
     reader = FakeReader()
-    named = _json(_call(reader, name_contains="BORDER-B"))["sources"][0]
-    site = _json(_call(reader, fabric_site=MUNICH))["sources"][0]
+    named = output_json(_call(reader, name_contains="BORDER-B"))["sources"][0]
+    site = output_json(_call(reader, fabric_site=MUNICH))["sources"][0]
     reader.border.asked.clear()
-    page = _json(_call(reader, limit=1, offset=1))["sources"][0]
+    page = output_json(_call(reader, limit=1, offset=1))["sources"][0]
 
     assert [b["hostname"] for b in named["borders"]] == ["border-b"]
     assert [b["hostname"] for b in site["borders"]] == ["border-a"]
@@ -195,13 +184,15 @@ def test_filters_and_paging_read_only_the_page() -> None:
 
 def test_rows_per_kind_are_capped_with_a_count() -> None:
     reader = FakeReader(FakeBorder(n_ip=25))
-    ip = _json(_call(reader, limit=1))["sources"][0]["borders"][0]["layer3_ip_transit_handoffs"]
+    ip = output_json(_call(reader, limit=1))["sources"][0]["borders"][0][
+        "layer3_ip_transit_handoffs"
+    ]
 
     assert ip["count"] == 25 and len(ip["items"]) == 10
 
 
 def test_addresses_need_the_addresses_switch() -> None:
-    out = _json(_call(FakeReader(), INVENTORY_ONLY))
+    out = output_json(_call(FakeReader(), SHARE_BASIC))
     border = out["sources"][0]["borders"][0]
     item = border["layer3_ip_transit_handoffs"]["items"][0]
 
@@ -212,9 +203,9 @@ def test_addresses_need_the_addresses_switch() -> None:
 
 def test_inventory_switch_off_sends_nothing_and_no_border_is_an_answer() -> None:
     reader = FakeReader()
-    assert _json(_call(reader, SharingPolicy()))["not_shared"] == "inventory_data"
+    assert output_json(_call(reader, SharingPolicy()))["not_shared"] == "inventory_data"
     assert reader.calls == 0
-    empty = _json(_call(FakeReader(FakeBorder(borders=()))))
+    empty = output_json(_call(FakeReader(FakeBorder(borders=()))))
     assert "No SD-Access border node" in empty["message"]
 
 
@@ -233,12 +224,12 @@ def test_errors_are_fixed_sentences_and_input_is_checked() -> None:
     assert "list_catalyst_center_border_handoffs" in known_general_tool_names()
 
 
-def _transits(reader: Any, sharing: SharingPolicy = ALL, **tool_input: Any) -> ToolOutput:
+def _transits(reader: Any, sharing: SharingPolicy = SHARE_ALL, **tool_input: Any) -> ToolOutput:
     return _call(reader, sharing, tool="list_catalyst_center_transits", **tool_input)
 
 
 def test_transits_show_type_settings_and_control_plane_names() -> None:
-    source = _json(_transits(FakeReader()))["sources"][0]
+    source = output_json(_transits(FakeReader()))["sources"][0]
     rows = {t["name"]: t for t in source["transits"]}
 
     assert list(rows) == ["Campus-SDA", "WAN"] and source["total"] == 2
@@ -257,9 +248,9 @@ def test_transits_show_type_settings_and_control_plane_names() -> None:
 
 def test_transits_filter_and_page() -> None:
     reader = FakeReader()
-    by_type = _json(_transits(reader, transit_type="IP_BASED_TRANSIT"))["sources"][0]
-    named = _json(_transits(reader, name_contains="CAMPUS"))["sources"][0]
-    page = _json(_transits(reader, limit=1, offset=1))["sources"][0]
+    by_type = output_json(_transits(reader, transit_type="IP_BASED_TRANSIT"))["sources"][0]
+    named = output_json(_transits(reader, name_contains="CAMPUS"))["sources"][0]
+    page = output_json(_transits(reader, limit=1, offset=1))["sources"][0]
 
     assert [t["name"] for t in by_type["transits"]] == ["WAN"]
     assert [t["name"] for t in named["transits"]] == ["Campus-SDA"]
@@ -269,9 +260,9 @@ def test_transits_filter_and_page() -> None:
 
 def test_transits_need_the_inventory_switch_and_report_none_as_an_answer() -> None:
     reader = FakeReader()
-    assert _json(_transits(reader, SharingPolicy()))["not_shared"] == "inventory_data"
+    assert output_json(_transits(reader, SharingPolicy()))["not_shared"] == "inventory_data"
     assert reader.calls == 0
-    empty = _json(_transits(FakeReader(FakeBorder(transits=()))))
+    empty = output_json(_transits(FakeReader(FakeBorder(transits=()))))
     assert "No transit network" in empty["message"]
 
 
@@ -299,7 +290,7 @@ def test_one_failing_border_does_not_discard_the_others() -> None:
 
     border.read_handoffs = flaky  # type: ignore[method-assign]
     out = _call(FakeReader(border), limit=5)
-    rows = _json(out)["sources"][0]["borders"]
+    rows = output_json(out)["sources"][0]["borders"]
 
     assert len(rows) == len(BORDERS)
     failed = [r for r in rows if "error" in r]
@@ -308,7 +299,7 @@ def test_one_failing_border_does_not_discard_the_others() -> None:
 
 
 def test_rows_past_the_cap_are_flagged_truncated() -> None:
-    source = _json(_call(FakeReader(FakeBorder(n_ip=12))))["sources"][0]
+    source = output_json(_call(FakeReader(FakeBorder(n_ip=12))))["sources"][0]
     ip = source["borders"][0]["layer3_ip_transit_handoffs"]
 
     assert ip["count"] == 12 and len(ip["items"]) == 10 and ip["truncated"] is True
