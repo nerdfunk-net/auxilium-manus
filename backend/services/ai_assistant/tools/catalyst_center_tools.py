@@ -38,7 +38,13 @@ from services.ai_assistant.catalyst_center_reader import (
     CatalystSource,
     CatalystSourcesUnusableError,
 )
-from services.ai_assistant.data_sharing import DataClass, SharingPolicy, not_shared_marker
+from services.ai_assistant.data_sharing import (
+    DataClass,
+    Rule,
+    SharingPolicy,
+    Withheld,
+    project_fields,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import gate, json_output, no_access
 from services.catalyst_center.common.exceptions import (
@@ -63,9 +69,6 @@ SCAN_CAP = 5000
 
 Fact = Literal["device", "software", "interfaces", "vlans", "compliance"]
 DEFAULT_FACTS: tuple[Fact, ...] = ("device", "software")
-
-ALWAYS = "always"
-Rule = DataClass | str
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -233,20 +236,13 @@ def _project(
     policy: SharingPolicy,
     item: Mapping[str, Any],
     rules: Mapping[str, Rule],
-    withheld: dict[str, str],
+    withheld: Withheld,
 ) -> dict[str, Any]:
-    """Keep what the opt-ins allow and what has a value; record what a switch would release."""
-    kept: dict[str, Any] = {}
-    for key, value in item.items():
-        rule = rules.get(key)
-        if rule is None:
-            continue  # fail closed: a field no rule names is never sent
-        if isinstance(rule, DataClass) and not policy.allows(rule):
-            if value not in (None, ""):
-                withheld[key] = not_shared_marker(rule)["not_shared"]
-            continue
-        if value is not None:
-            kept[key] = value
+    """``project_fields`` for one record of an answer that reports its withheld fields once:
+    what has a value and is allowed is kept, what a switch would release is added to
+    ``withheld``."""
+    kept, dropped = project_fields(policy, item, rules, skip_empty=True)
+    withheld.update(dropped)
     return kept
 
 
@@ -460,7 +456,7 @@ async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         return _BAD_LOOKUP
     if (failed := _all_failed(found)) is not None:
         return failed
-    withheld: dict[str, str] = {}
+    withheld: Withheld = {}
     matches = [
         _project(ctx.sharing, _match_record(source, device), _MATCH_RULES, withheld)
         for source, device in found.matches
@@ -484,7 +480,7 @@ def _interfaces_page(
     policy: SharingPolicy,
     items: tuple[Any, ...],
     args: DeviceDetailsInput,
-    withheld: dict[str, str],
+    withheld: Withheld,
 ) -> dict[str, Any]:
     wanted = (args.interface_name_contains or "").lower()
     rows = [i for i in items if wanted in (i.name or "").lower()]
@@ -497,7 +493,7 @@ def _interfaces_page(
     }
 
 
-def _compliance(policy: SharingPolicy, value: Any, withheld: dict[str, str]) -> dict[str, Any]:
+def _compliance(policy: SharingPolicy, value: Any, withheld: Withheld) -> dict[str, Any]:
     data = _project(policy, {**_dump(value), "items": []}, _COMPLIANCE_RULES, withheld)
     data["items"] = [
         _project(policy, _dump(item), _COMPLIANCE_ITEM_RULES, withheld) for item in value.items
@@ -507,7 +503,7 @@ def _compliance(policy: SharingPolicy, value: Any, withheld: dict[str, str]) -> 
 
 async def _read_facts(
     ctx: ToolContext, source: CatalystSource, device_id: str, args: DeviceDetailsInput
-) -> tuple[dict[str, Any], dict[str, str]]:
+) -> tuple[dict[str, Any], Withheld]:
     """One entry per requested fact; a failing fact is an error entry, the others still return."""
     policy, withheld = ctx.sharing, {}
     wanted = [f for f in dict.fromkeys(args.facts)]

@@ -874,3 +874,31 @@ def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
         )
     )
     assert out["matches"][0]["software_version"] == "V" * 500 + "…"
+
+
+# -- field-level withholding reaches the choke point (AT8-05) --------------------------------
+
+
+def test_withheld_match_fields_are_absent_and_reach_the_choke_point() -> None:
+    out = call_tool(
+        _box(FakeCatalystReader(), SHARE_BASIC), "find_catalyst_center_device", name="LAB"
+    )
+
+    data = output_json(out)
+    assert "management_ip" not in data["matches"][0]
+    assert data["withheld_fields"]["management_ip"] == {"not_shared": "device_addresses"}
+    assert out.withheld == ("device_addresses",)
+
+
+def test_withheld_detail_fields_are_absent_and_reach_the_choke_point() -> None:
+    out = call_tool(
+        _box(FakeCatalystReader(), SHARE_BASIC),
+        "get_catalyst_center_device_details",
+        name="LAB",
+        facts=["device", "software", "interfaces"],
+    )
+
+    data = output_json(out)
+    assert "uplink to core" not in out.content and "10.0.0.1" not in out.content
+    assert data["withheld_fields"]["description"] == {"not_shared": "content_data"}
+    assert out.withheld == ("content_data", "device_addresses")
