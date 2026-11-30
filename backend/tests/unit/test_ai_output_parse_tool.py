@@ -6,12 +6,11 @@ import asyncio
 import json
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import FakeGenie, InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import DEVICE_DRIVERS
 from services.ai_assistant.device_exec_service import _shape_blocks
-from services.ai_assistant.output_parser import ParsedCommand
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import output_parse_tools as opt
@@ -34,15 +33,6 @@ META = {
     "network_driver": "cisco_ios",
     "platform": "cisco_ios",
 }
-
-
-class FakeGenie:
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    async def parse(self, os_name, outputs):
-        self.calls.append(os_name)
-        return [ParsedCommand(c, {"os": os_name}, None) for c, _ in outputs]
 
 
 def _put(store: ResultStore, **overrides) -> str:
@@ -157,7 +147,7 @@ def test_without_the_content_opt_in_nothing_is_parsed(store) -> None:
     out = _call(_ctx(store, genie=genie, content=False), handle=_put(store), parser="genie")
 
     assert "not_shared" in out.content
-    assert genie.calls == []
+    assert genie.os_names == []
 
 
 def test_only_the_output_of_a_device_command_can_be_parsed(store) -> None:
@@ -191,7 +181,7 @@ def test_genie_uses_the_session_parser_and_the_stored_device_type(store) -> None
     out = _call(_ctx(store, genie=genie), handle=_put(store), parser="genie")
 
     assert not out.is_error
-    assert genie.calls == ["ios"]
+    assert genie.os_names == ["ios"]
     assert json.loads(out.content)["rows"][0]["parsed"] == {"os": "ios"}
 
 
@@ -239,7 +229,7 @@ def test_genie_is_refused_for_an_output_that_was_not_approved_for_it(store) -> N
 
     assert out.is_error and "approve" in out.content
     assert "propose" in out.content.lower()
-    assert genie.calls == []
+    assert genie.os_names == []
 
 
 def test_genie_is_refused_when_the_run_had_no_parser_at_all(store) -> None:
@@ -251,7 +241,7 @@ def test_genie_is_refused_when_the_run_had_no_parser_at_all(store) -> None:
         parser="genie",
     )
 
-    assert out.is_error and genie.calls == []
+    assert out.is_error and genie.os_names == []
 
 
 def test_textfsm_still_works_on_an_output_that_was_never_approved_for_genie(store) -> None:
