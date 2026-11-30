@@ -12,7 +12,6 @@ model: a failed source is a fixed sentence.
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Mapping
 from fnmatch import fnmatchcase
 from typing import Annotated, Any, Literal, Protocol
@@ -41,10 +40,11 @@ from services.ai_assistant.aci_reader import (
     AciSource,
     AciSourcesUnusableError,
 )
-from services.ai_assistant.data_sharing import DataClass, SharingPolicy, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
+from services.ai_assistant.tools.output import gate, json_output, no_access
 from services.auth.login_rate_limiter import RateLimitExceededError
 
 ACI_READER_KEY = "aci_reader"
@@ -62,7 +62,6 @@ FACTS_PER_COST_UNIT = 4
 MAX_MATCHES = 10
 DEFAULT_PAGE = 25
 MAX_PAGE = 50
-MAX_FIELD_CHARS = 500
 MAX_PARALLEL_FACTS = 4
 
 Fact = Literal[
@@ -113,9 +112,7 @@ _UNUSABLE = ToolOutput(
 _RATE_LIMITED = ToolOutput(
     "Too many ACI reads in a short time; ask the user to try again in a minute.", is_error=True
 )
-_NO_ACCESS = ToolOutput(
-    "You cannot read ACI data here (the user lacks the permission).", is_error=True
-)
+_NO_ACCESS = no_access("You cannot read ACI data here (the user lacks the permission).")
 
 
 class AciReader(Protocol):
@@ -206,21 +203,6 @@ def _failure_sentence(exc: Exception) -> str:
 _SOURCE_ERRORS = (AciError, TimeoutError, OSError)
 
 
-def _cap(value: Any) -> Any:
-    if isinstance(value, str):
-        return value[:MAX_FIELD_CHARS] + "…" if len(value) > MAX_FIELD_CHARS else value
-    if isinstance(value, dict):
-        return {k: _cap(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_cap(v) for v in value]
-    return value
-
-
-def _finish(ctx: ToolContext, payload: dict[str, Any]) -> ToolOutput:
-    shaped = _cap(ctx.redactor.redact_data(payload))
-    return ToolOutput(json.dumps(shaped, default=str, indent=1))
-
-
 async def _sources_or_error(
     ctx: ToolContext, only: str | None, cost: int = 1
 ) -> tuple[AciSource, ...] | ToolOutput:
@@ -265,12 +247,9 @@ async def _within_budget(user_id: int, cost: int = 1) -> bool:
 
 def _gate(ctx: ToolContext, args: _SourceInput) -> ToolOutput | None:
     """The switches a call needs, checked before any request."""
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
     by_address = getattr(args, "serial_number", None) or getattr(args, "management_ip", None)
-    if by_address and not ctx.sharing.allows(DataClass.ADDRESSES):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.ADDRESSES), indent=1))
-    return None
+    classes = (DataClass.INVENTORY, DataClass.ADDRESSES) if by_address else (DataClass.INVENTORY,)
+    return gate(ctx, *classes, indent=1)
 
 
 # -- lookup ------------------------------------------------------------------------------------
@@ -373,7 +352,7 @@ async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         payload["source_errors"] = found.errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 async def _list(ctx: ToolContext, args: ListDevicesInput) -> ToolOutput:
@@ -406,7 +385,7 @@ async def _list(ctx: ToolContext, args: ListDevicesInput) -> ToolOutput:
         payload["source_errors"] = found.errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 # -- get_aci_device_details --------------------------------------------------------------------
@@ -519,7 +498,7 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
         payload: dict[str, Any] = {"found": False, "message": _not_found(args)}
         if found.errors:
             payload["source_errors"] = found.errors
-        return _finish(ctx, payload)
+        return json_output(ctx, payload)
     if len(found.matches) > 1:
         return _ambiguous(ctx, found)
     source, device = found.matches[0]
@@ -539,7 +518,7 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
     }
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 def build_aci_tools() -> tuple[Tool, ...]:

@@ -34,12 +34,12 @@ from services.ai_assistant.tools.aci_tools import (
     COST_FULL_SUBNET_READ,
     Text,
     _failure_sentence,
-    _finish,
     _SourceInput,
     _sources_or_error,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
+from services.ai_assistant.tools.output import json_output
 
 _BAD_ADDRESS = ToolOutput(
     "The address is not valid: give an IPv4 address or a MAC address.", is_error=True
@@ -176,7 +176,7 @@ async def _find_endpoint(ctx: ToolContext, args: FindEndpointInput) -> ToolOutpu
         payload["source_errors"] = errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 # -- list_aci_endpoints ------------------------------------------------------------------------
@@ -244,7 +244,7 @@ async def _list_endpoints(ctx: ToolContext, args: ListEndpointsInput) -> ToolOut
         payload["source_errors"] = errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 # -- get_aci_endpoint_history ------------------------------------------------------------------
@@ -294,7 +294,7 @@ async def _endpoint_history(ctx: ToolContext, args: EndpointHistoryInput) -> Too
         payload["source_errors"] = errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 # -- list_aci_subnets --------------------------------------------------------------------------
@@ -362,7 +362,7 @@ async def _list_subnets(ctx: ToolContext, args: ListSubnetsInput) -> ToolOutput:
         payload["source_errors"] = errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 def build_aci_lookup_tools() -> tuple[Tool, ...]:

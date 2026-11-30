@@ -38,12 +38,12 @@ from services.ai_assistant.tools.aci_tools import (
     _SOURCE_ERRORS,
     Text,
     _failure_sentence,
-    _finish,
     _SourceInput,
     _sources_or_error,
     _within_budget,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import json_output
 
 # Two endpoint lookups and a policy snapshot with the flow switches (about 22 reads when cold).
 COST_FLOW_CHECK = 3
@@ -231,7 +231,7 @@ async def _check(ctx: ToolContext, args: CheckConnectivityInput) -> ToolOutput:
         payload["source_errors"] = errors
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, payload)
+    return json_output(ctx, payload)
 
 
 def build_aci_flow_tools() -> tuple[Tool, ...]:

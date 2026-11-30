@@ -37,13 +37,13 @@ from services.ai_assistant.tools.aci_tools import (
     COST_LEAF_WALK,
     Text,
     _failure_sentence,
-    _finish,
     _SourceInput,
     _sources_or_error,
     redacted_error,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
+from services.ai_assistant.tools.output import json_output
 
 # One cache for the process: the snapshot is the same for anybody who may read the source.
 POLICY_CACHE = PolicyCache()
@@ -237,7 +237,7 @@ async def _search_epgs(ctx: ToolContext, args: SearchEpgsInput) -> ToolOutput:
         )
     ]
     window, meta = _page(rows, args.limit, args.offset)
-    return _finish(ctx, _envelope(snaps, {**meta, "epgs": window}))
+    return json_output(ctx, _envelope(snaps, {**meta, "epgs": window}))
 
 
 async def _deployed_on(source: AciSource, epg_dn: str) -> dict[str, Any]:
@@ -304,7 +304,7 @@ async def _get_epg(ctx: ToolContext, args: GetEpgInput) -> ToolOutput:
             found.append(row)
             carriers.append((row, epg.epg_dn))
     if not found:
-        return _finish(
+        return json_output(
             ctx,
             _envelope(
                 snaps,
@@ -318,7 +318,7 @@ async def _get_epg(ctx: ToolContext, args: GetEpgInput) -> ToolOutput:
     if args.include_deployed_on:
         for row, epg_dn in carriers:
             row["deployed_on"] = await _deployed_on(snaps.sources[row["source_id"]], epg_dn)
-    return _finish(ctx, _envelope(snaps, {"found": True, "epgs": found}))
+    return json_output(ctx, _envelope(snaps, {"found": True, "epgs": found}))
 
 
 # -- search_aci_contracts / get_aci_contract ---------------------------------------------------
@@ -353,7 +353,7 @@ async def _search_contracts(ctx: ToolContext, args: SearchContractsInput) -> Too
             "Contracts with a filter entry that matches; an entry without a protocol or port "
             "means any. " + CONTRACT_LIMITS
         )
-    return _finish(ctx, _envelope(snaps, payload))
+    return json_output(ctx, _envelope(snaps, payload))
 
 
 async def _get_contract(ctx: ToolContext, args: GetContractInput) -> ToolOutput:
@@ -373,7 +373,7 @@ async def _get_contract(ctx: ToolContext, args: GetContractInput) -> ToolOutput:
                 }
             )
     if not found:
-        return _finish(
+        return json_output(
             ctx,
             _envelope(
                 snaps,
@@ -385,7 +385,7 @@ async def _get_contract(ctx: ToolContext, args: GetContractInput) -> ToolOutput:
             ),
         )
     payload: dict[str, Any] = {"found": True, "contracts": found, "note": CONTRACT_LIMITS}
-    return _finish(ctx, _envelope(snaps, payload))
+    return json_output(ctx, _envelope(snaps, payload))
 
 
 # -- find_aci_contracts_between ----------------------------------------------------------------
@@ -439,7 +439,7 @@ async def _between(ctx: ToolContext, args: ContractsBetweenInput) -> ToolOutput:
             "No contract links these EPGs in either direction. Without one, traffic between "
             "EPGs is denied unless the VRF is unenforced or both are in one preferred group."
         )
-    return _finish(ctx, _envelope(snaps, payload))
+    return json_output(ctx, _envelope(snaps, payload))
 
 
 # -- list_aci_l3outs ---------------------------------------------------------------------------
@@ -470,7 +470,7 @@ async def _l3outs(ctx: ToolContext, args: ListL3OutsInput) -> ToolOutput:
     payload: dict[str, Any] = {**meta, "l3outs": window}
     if withheld:
         payload["withheld_fields"] = withheld
-    return _finish(ctx, _envelope(snaps, payload))
+    return json_output(ctx, _envelope(snaps, payload))
 
 
 def build_aci_policy_tools() -> tuple[Tool, ...]:
