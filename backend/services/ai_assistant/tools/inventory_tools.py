@@ -23,12 +23,12 @@ from services.ai_assistant.data_sharing import (
     not_shared_marker,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import json_output, no_access
 
 if TYPE_CHECKING:
     from models.sources_nautobot import LogicalOperation
 
 MAX_DEVICES_LISTED = 50
-MAX_FIELD_CHARS = 500
 GROUPING_FIELDS = ("role", "platform", "location", "status", "device_type", "manufacturer")
 TOP_GROUP_VALUES = 15
 DEVICE_FIELDS = (
@@ -134,9 +134,8 @@ class AttributesInput(BaseModel):
 # -- helpers ----------------------------------------------------------------------------------
 
 _NOT_FOUND = ToolOutput("That inventory does not exist or you cannot access it.", is_error=True)
-_NO_ACCESS = ToolOutput(
-    "You cannot read Nautobot data here (missing permission or the source is unavailable).",
-    is_error=True,
+_NO_ACCESS = no_access(
+    "You cannot read Nautobot data here (missing permission or the source is unavailable)."
 )
 _QUERY_FAILED = ToolOutput(
     "Nautobot could not evaluate that inventory: a condition failed, so the device list would be "
@@ -147,16 +146,6 @@ _QUERY_FAILED = ToolOutput(
 
 def _json(value: Any) -> str:
     return json.dumps(value, default=str, indent=1)
-
-
-def _cap(value: Any) -> Any:
-    if isinstance(value, str):
-        return value[:MAX_FIELD_CHARS] + "…" if len(value) > MAX_FIELD_CHARS else value
-    if isinstance(value, dict):
-        return {k: _cap(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_cap(v) for v in value]
-    return value
 
 
 # Device fields that need more than the base inventory switch.
@@ -247,7 +236,7 @@ async def _resolve_inventory(ctx: ToolContext, args: ResolveInput) -> ToolOutput
             )
     else:
         result["devices"] = not_shared_marker(DataClass.INVENTORY)
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(result))), truncated=truncated)
+    return json_output(ctx, result, truncated=truncated)
 
 
 async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
@@ -263,7 +252,7 @@ async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
         ctx.sharing, ["name", "role", "platform", "location", "primary_ip4"]
     )
     rows = [_project(d, fields) for d in devices]
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(rows))))
+    return json_output(ctx, rows)
 
 
 async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> ToolOutput:
@@ -282,7 +271,7 @@ async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> Too
     if withheld:
         # attribute -> the setting that releases it, or "never" for unknown attributes
         result["withheld_attributes"] = withheld
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(result))))
+    return json_output(ctx, result)
 
 
 INVENTORY_TOOLS: tuple[Tool, ...] = (

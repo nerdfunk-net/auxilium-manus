@@ -27,10 +27,10 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inventory_tools import (
     _NO_ACCESS,
     InventoryAccessError,
-    _cap,
     _json,
     _state,
 )
+from services.ai_assistant.tools.output import json_output
 
 
 class GlossaryInput(BaseModel):
@@ -136,7 +136,7 @@ async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
             "A stale entry names a value Nautobot no longer has: do not use its filter as is; "
             "check list_field_values and ask the user. No filter is given for it."
         )
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(result))))
+    return json_output(ctx, result)
 
 
 GLOSSARY_TOOLS: tuple[Tool, ...] = (
@@ -209,7 +209,7 @@ async def _get_step_alias(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
         )
     else:
         result["note"] = "Call get_step_schema for the step before configuring it."
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(result))))
+    return json_output(ctx, result)
 
 
 STEP_ALIAS_TOOLS: tuple[Tool, ...] = (

@@ -30,12 +30,12 @@ from services.ai_assistant.tools.inventory_tools import (
     InventoryAccessError,
     InventoryQueryError,
     _allowed_fields,
-    _cap,
     _group_counts,
     _json,
     _project,
     _state,
 )
+from services.ai_assistant.tools.output import json_output
 from utils.inventory_converter import tree_to_operations
 
 MAX_VALUES_LISTED = 100
@@ -162,9 +162,7 @@ async def _list_field_values(ctx: ToolContext, args: FieldValuesInput) -> ToolOu
     }
     if len(names) > MAX_VALUES_LISTED:
         result["note"] = f"Showing {MAX_VALUES_LISTED}; narrow it with `contains`."
-    return ToolOutput(
-        _json(_cap(ctx.redactor.redact_data(result))), truncated=len(names) > MAX_VALUES_LISTED
-    )
+    return json_output(ctx, result, truncated=len(names) > MAX_VALUES_LISTED)
 
 
 def _summary(ctx: ToolContext, devices: list[dict[str, Any]]) -> dict[str, Any]:
@@ -194,7 +192,7 @@ async def _preview_filter(ctx: ToolContext, args: FilterInput) -> ToolOutput:
     result = _summary(ctx, devices)
     if prepared.warnings:
         result["warnings"] = prepared.warnings
-    return ToolOutput(_json(_cap(ctx.redactor.redact_data(result))))
+    return json_output(ctx, result)
 
 
 async def _propose_inventory(ctx: ToolContext, args: ProposeInput) -> ToolOutput:
