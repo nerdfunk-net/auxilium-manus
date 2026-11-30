@@ -26,7 +26,7 @@ from pydantic import Field
 from services.aci.endpoint_service import normalize_mac
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.aci_lookup_tools import FindEndpointInput, _find_endpoint
-from services.ai_assistant.tools.aci_tools import Text, _SourceInput
+from services.ai_assistant.tools.aci_tools import SourceInput, Text
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.client_data_tools import (
     FindClientInput,
@@ -55,7 +55,7 @@ _NOTE = (
 )
 
 
-class FindHostInput(_SourceInput):
+class FindHostInput(SourceInput):
     address: Text = Field(
         description="A MAC address in any notation, an IPv4 or IPv6 address, or a hostname. The "
         "fabric is searched for a MAC or an IPv4 address only."

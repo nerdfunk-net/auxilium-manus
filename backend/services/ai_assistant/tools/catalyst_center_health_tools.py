@@ -29,14 +29,14 @@ from services.ai_assistant.data_sharing import (
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
-    _BAD_LOOKUP,
+    BAD_LOOKUP,
     CATALYST,
     FindDeviceInput,
-    _all_failed,
-    _ambiguous,
-    _gate,
-    _not_found,
-    _search,
+    ambiguous,
+    lookup_failed,
+    lookup_gate,
+    not_found,
+    search,
 )
 from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import json_output
@@ -84,24 +84,24 @@ def _iso(epoch_ms: int | None) -> str | None:
 
 
 async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
-    if (blocked := _gate(ctx, args)) is not None:
+    if (blocked := lookup_gate(ctx, args)) is not None:
         return blocked
     sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     try:
-        found = await _search(ctx, sources, args)
+        found = await search(ctx, sources, args)
     except CatalystCenterValidationError:
-        return _BAD_LOOKUP
-    if (failed := _all_failed(found)) is not None:
+        return BAD_LOOKUP
+    if (failed := lookup_failed(found)) is not None:
         return failed
     if not found.matches:
-        payload: dict[str, Any] = {"found": False, "message": _not_found(args)}
+        payload: dict[str, Any] = {"found": False, "message": not_found(args)}
         if found.errors:
             payload["source_errors"] = found.errors
         return json_output(ctx, payload)
     if len(found.matches) > 1:
-        return _ambiguous(found)
+        return ambiguous(found)
     source, device = found.matches[0]
     payload = {
         "found": True,

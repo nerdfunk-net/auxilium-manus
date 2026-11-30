@@ -30,11 +30,10 @@ from services.aci.zoning import (
     epg_tag,
     leaves_to_check,
 )
-from services.ai_assistant.aci_reader import AciReader, AciSource
+from services.ai_assistant.aci_reader import POLICY_CACHE, AciReader, AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
 from services.ai_assistant.tools.aci_fields import project
-from services.ai_assistant.tools.aci_policy_tools import POLICY_CACHE
-from services.ai_assistant.tools.aci_tools import ACI, ACI_READER_KEY, Text, _SourceInput
+from services.ai_assistant.tools.aci_tools import ACI, ACI_READER_KEY, SourceInput, Text
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import json_output
@@ -52,7 +51,7 @@ _BUDGET_NOTE = (
 )
 
 
-class CheckConnectivityInput(_SourceInput):
+class CheckConnectivityInput(SourceInput):
     source_ip: Text = Field(description="IPv4 address of the host that opens the connection.")
     destination_ip: Text = Field(description="IPv4 address of the host that is connected to.")
     protocol: Literal["tcp", "udp", "icmp"] = "tcp"

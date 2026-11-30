@@ -20,6 +20,7 @@ from core.database import SessionLocal
 from services.aci.details_service import AciDetailsService
 from services.aci.device_service import AciDeviceService
 from services.aci.endpoint_service import AciEndpointService
+from services.aci.policy_cache import PolicyCache
 from services.aci.policy_service import AciPolicyService
 from services.aci.subnet_service import AciSubnetService
 from services.ai_assistant.controller_reader import (
@@ -69,6 +70,13 @@ def _cache_key(source_id: str, credentials: Any) -> str:
 # its own per user, on top of the chat budget. Charged after the permission, before any request,
 # once per APIC the call reads (D4-f).
 BUDGET = Budget(bucket="ai-aci-read", attempts=20, window_seconds=60)
+
+
+# The policy snapshots, one cache for the process: a snapshot is the same for anybody who may read
+# the source, and it is keyed by ``AciSource.cache_key`` (a changed password is a new key). It
+# lives with the reader, not in a tool module (AT8-04): a tool keeps no state. The permission is
+# still checked on every call, before the cache is read.
+POLICY_CACHE = PolicyCache()
 
 
 class AciReader(Protocol):

@@ -26,6 +26,7 @@ from models.aci_policy import (
 )
 from services.aci.common.exceptions import AciAuthError
 from services.aci.policy_service import AciPolicySnapshot
+from services.ai_assistant import aci_reader
 from services.ai_assistant.aci_reader import BUDGET, AciAccessError, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
@@ -89,8 +90,8 @@ def _source(policy: FakePolicy | None = None, sid: str = "fab") -> AciSource:
 
 @pytest.fixture(autouse=True)
 def _clean_cache():
-    aci_policy_tools.POLICY_CACHE._entries.clear()
-    aci_policy_tools.POLICY_CACHE._locks.clear()
+    aci_reader.POLICY_CACHE._entries.clear()
+    aci_reader.POLICY_CACHE._locks.clear()
     yield
 
 

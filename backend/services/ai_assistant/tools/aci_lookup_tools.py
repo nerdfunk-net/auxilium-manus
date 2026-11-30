@@ -30,8 +30,8 @@ from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
     ACI,
     COST_FULL_SUBNET_READ,
+    SourceInput,
     Text,
-    _SourceInput,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.controller_common import all_failed, read_each, sources_or_error
@@ -57,7 +57,7 @@ HISTORY_NOTE = (
 )
 
 
-class ListEndpointsInput(_SourceInput):
+class ListEndpointsInput(SourceInput):
     tenant: Text = Field(description="The tenant whose learned endpoints to list.")
     app_profile: Text | None = Field(None, description="Only this application profile.")
     epg: Text | None = Field(None, description="Only this EPG (needs app_profile).")
@@ -88,13 +88,13 @@ def _endpoint_address(value: str) -> str:
     return value
 
 
-class EndpointHistoryInput(_SourceInput):
+class EndpointHistoryInput(SourceInput):
     address: Text = Field(description="An IPv4 address or a MAC address in any notation.")
 
     _valid_address = field_validator("address")(_endpoint_address)
 
 
-class FindEndpointInput(_SourceInput):
+class FindEndpointInput(SourceInput):
     address: Text = Field(
         description="An IPv4 address (10.1.1.5) or a MAC address in any notation "
         "(aa:bb:cc:00:01:00, aabb.cc00.0100)."
@@ -107,7 +107,7 @@ def _network(value: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
     return ipaddress.ip_network(value, strict=False)
 
 
-class ListSubnetsInput(_SourceInput):
+class ListSubnetsInput(SourceInput):
     contains_ip: Text | None = Field(None, description="Only subnets that contain this address.")
     within: Text | None = Field(None, description="Only subnets inside this prefix (10.0.0.0/8).")
     prefix: Text | None = Field(None, description="Only this exact subnet (10.1.1.0/24).")

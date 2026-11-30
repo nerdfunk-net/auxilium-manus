@@ -105,7 +105,7 @@ _SCAN_REFUSED = (
     "Catalyst Center budget now. Try again in a minute, or look the device up by management IP "
     "or serial number."
 )
-_BAD_LOOKUP = ToolOutput(
+BAD_LOOKUP = ToolOutput(
     "The lookup value is not valid (check the name, address or serial).", is_error=True
 )
 
@@ -419,7 +419,7 @@ async def _search_key(
     return found
 
 
-async def _search(
+async def search(
     ctx: ToolContext, sources: tuple[CatalystSource, ...], args: FindDeviceInput
 ) -> _Found:
     """Try the lookup keys in order; the first one that finds a device decides."""
@@ -432,14 +432,14 @@ async def _search(
     return found
 
 
-def _gate(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput | None:
+def lookup_gate(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput | None:
     """The switches a lookup needs, checked before any request."""
     by_address = args.management_ip or args.serial_number
     classes = (DataClass.INVENTORY, DataClass.ADDRESSES) if by_address else (DataClass.INVENTORY,)
     return gate(ctx, *classes, indent=1)
 
 
-def _all_failed(found: _Found) -> ToolOutput | None:
+def lookup_failed(found: _Found) -> ToolOutput | None:
     return all_failed(
         CATALYST,
         found=bool(found.matches),
@@ -449,7 +449,7 @@ def _all_failed(found: _Found) -> ToolOutput | None:
     )
 
 
-def _not_found(args: FindDeviceInput) -> str:
+def not_found(args: FindDeviceInput) -> str:
     key = args.name or args.management_ip or args.serial_number
     return (
         f"Device '{key}' not found in Catalyst Center. It may exist only in Nautobot or be named "
@@ -480,16 +480,16 @@ def _match_record(source: CatalystSource, device: Any) -> dict[str, Any]:
 
 
 async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
-    if (blocked := _gate(ctx, args)) is not None:
+    if (blocked := lookup_gate(ctx, args)) is not None:
         return blocked
     sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     try:
-        found = await _search(ctx, sources, args)
+        found = await search(ctx, sources, args)
     except CatalystCenterValidationError:
-        return _BAD_LOOKUP
-    if (failed := _all_failed(found)) is not None:
+        return BAD_LOOKUP
+    if (failed := lookup_failed(found)) is not None:
         return failed
     withheld: Withheld = {}
     matches = [
@@ -498,7 +498,7 @@ async def _find(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
     ]
     payload: dict[str, Any] = {"matches": matches}
     if not matches:
-        payload["message"] = _not_found(args)
+        payload["message"] = not_found(args)
     if found.more:
         payload["has_more"] = True
     if found.errors:
@@ -597,7 +597,7 @@ async def _read_facts(
     return {name: out[name] for name in wanted}, withheld
 
 
-def _ambiguous(found: _Found) -> ToolOutput:
+def ambiguous(found: _Found) -> ToolOutput:
     names = "; ".join(
         f"{d.hostname} (source '{s.source_id}', role {d.role or 'unknown'})"
         for s, d in found.matches
@@ -610,24 +610,24 @@ def _ambiguous(found: _Found) -> ToolOutput:
 
 
 async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
-    if (blocked := _gate(ctx, args)) is not None:
+    if (blocked := lookup_gate(ctx, args)) is not None:
         return blocked
     sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources
     try:
-        found = await _search(ctx, sources, args)
+        found = await search(ctx, sources, args)
     except CatalystCenterValidationError:
-        return _BAD_LOOKUP
-    if (failed := _all_failed(found)) is not None:
+        return BAD_LOOKUP
+    if (failed := lookup_failed(found)) is not None:
         return failed
     if not found.matches:
-        payload: dict[str, Any] = {"found": False, "message": _not_found(args)}
+        payload: dict[str, Any] = {"found": False, "message": not_found(args)}
         if found.errors:
             payload["source_errors"] = found.errors
         return json_output(ctx, payload)
     if len(found.matches) > 1:
-        return _ambiguous(found)
+        return ambiguous(found)
     source, device = found.matches[0]
     facts, withheld = await _read_facts(ctx, source, device.id, args)
     payload = {

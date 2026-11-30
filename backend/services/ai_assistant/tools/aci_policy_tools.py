@@ -18,7 +18,6 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, model_validator
 
 from models.aci_policy import AciPolicyContract, AciPolicyEpg, AciPolicyL3Out
-from services.aci.policy_cache import PolicyCache
 from services.aci.policy_search import (
     CONTRACT_LIMITS,
     closest_names,
@@ -29,14 +28,14 @@ from services.aci.policy_search import (
     search_epgs,
 )
 from services.aci.policy_service import AciPolicySnapshot
-from services.ai_assistant.aci_reader import AciSource
+from services.ai_assistant.aci_reader import POLICY_CACHE, AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
     ACI,
     COST_LEAF_WALK,
+    SourceInput,
     Text,
-    _SourceInput,
     redacted_error,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -44,8 +43,6 @@ from services.ai_assistant.tools.controller_common import none_read, read_each, 
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
 from services.ai_assistant.tools.output import json_output
 
-# One cache for the process: the snapshot is the same for anybody who may read the source.
-POLICY_CACHE = PolicyCache()
 # ``include_deployed_on`` reads one leaf at a time (a few APIC requests each): bounded.
 MAX_DEPLOYED_LEAVES = 50
 MAX_PARALLEL_LEAVES = 4
@@ -55,7 +52,7 @@ Page = Annotated[int, Field(ge=1, le=PREVIEW_ROWS)]
 Offset = Annotated[int, Field(ge=0, le=100_000)]
 
 
-class SearchEpgsInput(_SourceInput):
+class SearchEpgsInput(SourceInput):
     name_contains: Text | None = None
     tenant: Text | None = None
     app_profile: Text | None = None
@@ -67,7 +64,7 @@ class SearchEpgsInput(_SourceInput):
     offset: Offset = 0
 
 
-class GetEpgInput(_SourceInput):
+class GetEpgInput(SourceInput):
     tenant: Text
     app_profile: Text
     epg: Text
@@ -77,7 +74,7 @@ class GetEpgInput(_SourceInput):
     )
 
 
-class SearchContractsInput(_SourceInput):
+class SearchContractsInput(SourceInput):
     name_contains: Text | None = None
     tenant: Text | None = None
     scope: Text | None = Field(None, description="Contract scope, e.g. context, tenant, global.")
@@ -103,17 +100,17 @@ class SearchContractsInput(_SourceInput):
         return self
 
 
-class GetContractInput(_SourceInput):
+class GetContractInput(SourceInput):
     tenant: Text
     name: Text
 
 
-class ContractsBetweenInput(_SourceInput):
+class ContractsBetweenInput(SourceInput):
     epg_a: Text = Field(description="'tenant/app_profile/epg', or an EPG name when unique.")
     epg_b: Text = Field(description="'tenant/app_profile/epg', or an EPG name when unique.")
 
 
-class ListL3OutsInput(_SourceInput):
+class ListL3OutsInput(SourceInput):
     tenant: Text | None = None
     name_contains: Text | None = None
     node: Annotated[int, Field(ge=1, le=100_000)] | None = Field(

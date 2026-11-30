@@ -121,13 +121,13 @@ class _Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class _SourceInput(_Input):
+class SourceInput(_Input):
     source: Text | None = Field(
         None, description="Only this ACI source (its id). Without it every source is searched."
     )
 
 
-class FindDeviceInput(_SourceInput):
+class FindDeviceInput(SourceInput):
     name: Text | None = Field(
         None, description="Switch name, any case; * and ? are wildcards ('leaf-1*')."
     )
@@ -144,7 +144,7 @@ class FindDeviceInput(_SourceInput):
         return self
 
 
-class ListDevicesInput(_SourceInput):
+class ListDevicesInput(SourceInput):
     role: Literal["leaf", "spine"] | None = None
     pod_id: Annotated[int, Field(ge=1, le=1000)] | None = None
     name_contains: Text | None = None
@@ -218,7 +218,7 @@ ACI = Controller(
 )
 
 
-def _gate(ctx: ToolContext, args: _SourceInput) -> ToolOutput | None:
+def _gate(ctx: ToolContext, args: SourceInput) -> ToolOutput | None:
     """The switches a call needs, checked before any request."""
     by_address = getattr(args, "serial_number", None) or getattr(args, "management_ip", None)
     classes = (DataClass.INVENTORY, DataClass.ADDRESSES) if by_address else (DataClass.INVENTORY,)
