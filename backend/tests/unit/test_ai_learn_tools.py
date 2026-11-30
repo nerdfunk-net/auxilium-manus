@@ -6,6 +6,7 @@ import asyncio
 from typing import Any
 
 import pytest
+from _ai_helpers import SHARE_ALL, FakeDeviceResolver, tool_context
 
 from core.config import settings
 from services.ai_assistant import device_token
@@ -16,10 +17,8 @@ from services.ai_assistant.command_policy import (
     check_command,
     check_commands,
 )
-from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.device_access import DeviceNotFoundError, ResolvedDevice
+from services.ai_assistant.device_access import ResolvedDevice
 from services.ai_assistant.learn import catalogue
-from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
 from services.ai_assistant.tools.device_tools import (
     DEVICE_RESOLVER_KEY,
@@ -38,26 +37,9 @@ def _secret(monkeypatch) -> None:
     monkeypatch.setattr(settings, "secret_key", "k" * 40)
 
 
-class FakeResolver:
-    def __init__(self, device: ResolvedDevice | None = IOS):
-        self.device = device
-
-    async def resolve(self, name: str) -> ResolvedDevice:
-        if self.device is None:
-            raise DeviceNotFoundError
-        return self.device
-
-    async def resolve_by_ip(self, ip: str) -> ResolvedDevice | None:
-        return self.device if self.device is not None and ip == self.device.host else None
-
-
 def _ctx(resolver: Any = None, **extras: Any) -> ToolContext:
-    return ToolContext(
-        user_id=USER,
-        redactor=Redactor(),
-        extras={DEVICE_RESOLVER_KEY: resolver or FakeResolver(), **extras},
-        sharing=SharingPolicy(inventory=True, addresses=True, content=True),
-    )
+    extras = {DEVICE_RESOLVER_KEY: resolver or FakeDeviceResolver(IOS), **extras}
+    return tool_context(extras, sharing=SHARE_ALL, user_id=USER)
 
 
 def _call(ctx: ToolContext, **args: Any) -> ToolOutput:
@@ -120,14 +102,14 @@ def test_proposal_asks_for_genie_parsing_when_genie_is_offered() -> None:
 
 
 def test_unsupported_platform_is_refused_and_nothing_is_signed() -> None:
-    out = _call(_ctx(FakeResolver(NXOS)), device="NX1", feature="ospf")
+    out = _call(_ctx(FakeDeviceResolver(NXOS)), device="NX1", feature="ospf")
 
     assert out.is_error and out.proposal is None
     assert "IOS" in out.content
 
 
 def test_unknown_device_is_reported() -> None:
-    out = _call(_ctx(FakeResolver(None)), device="nope", feature="ospf")
+    out = _call(_ctx(FakeDeviceResolver(None)), device="nope", feature="ospf")
 
     assert out.is_error and out.proposal is None
 
@@ -239,8 +221,9 @@ def test_neighbor_detail_refuses_anything_but_one_address(neighbor: str) -> None
 
 
 def test_neighbor_detail_refuses_other_platforms_and_unknown_devices() -> None:
-    assert _neighbor_call(_ctx(FakeResolver(NXOS)), device="NX1", neighbor="192.0.2.1").is_error
-    assert _neighbor_call(_ctx(FakeResolver(None)), device="x", neighbor="192.0.2.1").is_error
+    nxos, unknown = _ctx(FakeDeviceResolver(NXOS)), _ctx(FakeDeviceResolver(None))
+    assert _neighbor_call(nxos, device="NX1", neighbor="192.0.2.1").is_error
+    assert _neighbor_call(unknown, device="x", neighbor="192.0.2.1").is_error
 
 
 def test_neighbor_commands_pass_the_policy_within_the_free_form_limit() -> None:
