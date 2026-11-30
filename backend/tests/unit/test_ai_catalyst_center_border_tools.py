@@ -303,3 +303,16 @@ def test_rows_past_the_cap_are_flagged_truncated() -> None:
     ip = source["borders"][0]["layer3_ip_transit_handoffs"]
 
     assert ip["count"] == 12 and len(ip["items"]) == 10 and ip["truncated"] is True
+
+
+# -- field-level withholding reaches the choke point (AT8-05) --------------------------------
+
+
+def test_withheld_handoff_addresses_are_absent_and_reach_the_choke_point() -> None:
+    out = _call(FakeReader(), SHARE_BASIC)
+
+    data = output_json(out)
+    item = data["sources"][0]["borders"][0]["layer3_ip_transit_handoffs"]["items"][0]
+    assert "remote_ip" not in item and "local_ip" not in item
+    assert data["withheld_fields"]["remote_ip"] == {"not_shared": "device_addresses"}
+    assert out.withheld == ("device_addresses",)

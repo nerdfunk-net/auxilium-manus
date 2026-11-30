@@ -19,7 +19,14 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from models.catalyst_center_facts import CatalystCenterFabric
 from services.ai_assistant.catalyst_center_reader import CatalystSource
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import (
+    DataClass,
+    Rule,
+    SharingPolicy,
+    Withheld,
+    not_shared_marker,
+    project_fields,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
     _SOURCE_ERRORS,
@@ -47,6 +54,38 @@ _NOT_AVAILABLE = (
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 _ADDRESS_FIELDS = ("management_ip", "serial_number")
+# What each field of a device row needs (a field no rule names is never sent).
+_FABRIC_ROW_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        (
+            "device_id",
+            "fabric_site",
+            "roles",
+            "in_overlay",
+            "in_underlay",
+            "hostname",
+            "platform_id",
+            "reachability_status",
+        ),
+        DataClass.INVENTORY,
+    ),
+    **dict.fromkeys(_ADDRESS_FIELDS, DataClass.ADDRESSES),
+}
+_SITE_DEVICE_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        ("hostname", "role", "platform_id", "software_version", "reachability_status"),
+        DataClass.INVENTORY,
+    ),
+    **dict.fromkeys(_ADDRESS_FIELDS, DataClass.ADDRESSES),
+}
+
+
+def _shown(
+    policy: SharingPolicy, entry: dict[str, Any], rules: Mapping[str, Rule], withheld: Withheld
+) -> dict[str, Any]:
+    kept, dropped = project_fields(policy, entry, rules)
+    withheld.update(dropped)
+    return kept
 
 
 class FabricInput(BaseModel):
@@ -102,7 +141,11 @@ def _rows(fabric: CatalystCenterFabric, args: FabricInput) -> list[dict[str, Any
 
 
 async def _source_result(
-    source: CatalystSource, fabric_service: Any, args: FabricInput, show_addresses: bool
+    source: CatalystSource,
+    fabric_service: Any,
+    args: FabricInput,
+    policy: SharingPolicy,
+    withheld: Withheld,
 ) -> dict[str, Any]:
     fabric = await fabric_service.read_fabric(
         include_underlay=args.network == "underlay", fabric_site=args.fabric_site
@@ -120,11 +163,10 @@ async def _source_result(
             "hostname": record.hostname if record else None,
             "platform_id": record.platform_id if record else None,
             "reachability_status": record.reachability_status if record else None,
+            "management_ip": record.management_ip if record else None,
+            "serial_number": record.serial_number if record else None,
         }
-        if show_addresses:
-            entry["management_ip"] = record.management_ip if record else None
-            entry["serial_number"] = record.serial_number if record else None
-        devices.append(entry)
+        devices.append(_shown(policy, entry, _FABRIC_ROW_RULES, withheld))
     names = [s.site_name for s in fabric.sites]
     networks = [
         {"name": n.name, "fabric_sites": list(n.fabric_sites[:MAX_LISTED])}
@@ -155,14 +197,14 @@ async def _list_fabric(ctx: ToolContext, args: FabricInput) -> ToolOutput:
     sources = await _sources_or_error(ctx)
     if isinstance(sources, ToolOutput):
         return sources
-    show_addresses = ctx.sharing.allows(DataClass.ADDRESSES)
+    withheld: Withheld = {}
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     for source in sources:
         try:
             if source.fabric is None:  # pragma: no cover - the reader always builds it
                 raise CatalystCenterNotFoundError()
-            results.append(await _source_result(source, source.fabric, args, show_addresses))
+            results.append(await _source_result(source, source.fabric, args, ctx.sharing, withheld))
         except CatalystCenterNotFoundError:
             errors.append({"source_id": source.source_id, "error": _NOT_AVAILABLE})
         except _SOURCE_ERRORS as exc:
@@ -173,11 +215,8 @@ async def _list_fabric(ctx: ToolContext, args: FabricInput) -> ToolOutput:
     payload: dict[str, Any] = {"network": args.network, "sources": results}
     if errors:
         payload["source_errors"] = errors
-    if not show_addresses:
-        withheld: Mapping[str, str] = dict.fromkeys(
-            _ADDRESS_FIELDS, not_shared_marker(DataClass.ADDRESSES)["message"]
-        )
-        payload["withheld_fields"] = dict(withheld)
+    if withheld:
+        payload["withheld_fields"] = withheld
     if all(not r["fabric_site_count"] for r in results):
         payload["message"] = "No SD-Access fabric site is configured on this Catalyst Center."
     return json_output(ctx, payload)
@@ -262,7 +301,7 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
     sources = await _sources_or_error(ctx)
     if isinstance(sources, ToolOutput):
         return sources
-    show_addresses = ctx.sharing.allows(DataClass.ADDRESSES)
+    withheld: Withheld = {}
     filters = CatalystCenterDeviceFilters(
         sites=(args.site,) if args.site else (),
         include_child_sites=args.include_child_sites,
@@ -295,11 +334,10 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
                 "platform_id": d.platform_id,
                 "software_version": d.software_version,
                 "reachability_status": d.reachability_status,
+                "management_ip": d.management_ip,
+                "serial_number": d.serial_number,
             }
-            if show_addresses:
-                entry["management_ip"] = d.management_ip
-                entry["serial_number"] = d.serial_number
-            devices.append(entry)
+            devices.append(_shown(ctx.sharing, entry, _SITE_DEVICE_RULES, withheld))
         results.append(
             {
                 "source_id": source.source_id,
@@ -315,9 +353,8 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors
-    if not show_addresses:
-        message = not_shared_marker(DataClass.ADDRESSES)["message"]
-        payload["withheld_fields"] = dict.fromkeys(_ADDRESS_FIELDS, message)
+    if withheld:
+        payload["withheld_fields"] = withheld
     return json_output(ctx, payload)
 
 

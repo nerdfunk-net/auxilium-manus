@@ -25,9 +25,13 @@ from models.catalyst_center_facts import (
     CatalystCenterComplianceItem,
     CatalystCenterDeviceDetails,
     CatalystCenterInterface,
+    CatalystCenterIpTransitHandoff,
+    CatalystCenterLayer2Handoff,
+    CatalystCenterSdaTransitHandoff,
     CatalystCenterSoftware,
     CatalystCenterVlan,
 )
+from services.ai_assistant.tools import catalyst_center_border_tools as border
 from services.ai_assistant.tools import catalyst_center_tools as cc
 from services.ai_assistant.tools import nautobot_tools as nb
 from tests.unit.test_ai_catalyst_center_tools import _device
@@ -106,6 +110,10 @@ CATALYST_CASES: list[tuple[str, set[str], Mapping[str, Any]]] = [
     ("vlan", _model_fields(CatalystCenterVlan), cc._VLAN_RULES),
     ("compliance", _model_fields(CatalystCenterCompliance), cc._COMPLIANCE_RULES),
     ("compliance_item", _model_fields(CatalystCenterComplianceItem), cc._COMPLIANCE_ITEM_RULES),
+    # AT8-06: the handoff rows were a deny-list dump before they got a rule table.
+    ("ip_transit_handoff", _model_fields(CatalystCenterIpTransitHandoff), border.HANDOFF_RULES),
+    ("sda_transit_handoff", _model_fields(CatalystCenterSdaTransitHandoff), border.HANDOFF_RULES),
+    ("layer2_handoff", _model_fields(CatalystCenterLayer2Handoff), border.HANDOFF_RULES),
 ]
 
 

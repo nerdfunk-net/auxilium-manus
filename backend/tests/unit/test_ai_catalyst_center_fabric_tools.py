@@ -383,3 +383,17 @@ def test_without_a_site_every_managed_device_is_listed() -> None:
     assert [d["hostname"] for d in source["devices"]] == ["border-1", "edge-1"]
     assert "site" not in source and source["total"] == 2
     assert reader.devices.filters[0].sites == ()
+
+
+# -- field-level withholding reaches the choke point (AT8-05) --------------------------------
+
+
+def test_withheld_fabric_addresses_are_absent_and_reach_the_choke_point() -> None:
+    for out in (
+        _call(FakeReader(), SHARE_BASIC),
+        _site_devices(FakeReader(), SHARE_BASIC, site="Global/Berlin"),
+    ):
+        data = output_json(out)
+        assert "10.0.0.1" not in out.content
+        assert data["withheld_fields"]["management_ip"] == {"not_shared": "device_addresses"}
+        assert out.withheld == ("device_addresses",)

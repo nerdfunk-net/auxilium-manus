@@ -14,13 +14,22 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from models.catalyst_center_facts import CatalystCenterBorderHandoffs
 from services.ai_assistant.catalyst_center_reader import CatalystSource
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import (
+    NEVER,
+    DataClass,
+    Rule,
+    SharingPolicy,
+    Withheld,
+    not_shared_marker,
+    project_fields,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import (
     _SOURCE_ERRORS,
@@ -41,6 +50,42 @@ _NOT_AVAILABLE = (
     "This Catalyst Center has no SD-Access API (an older release, or SD-Access is off)."
 )
 _ADDRESS_FIELDS = ("local_ip", "remote_ip", "local_ipv6", "remote_ipv6")
+# What each field of a handoff needs, for all three handoff models (the fields are named
+# consistently). A field no rule names is never sent; the transit id is resolved to its name.
+HANDOFF_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        (
+            "transit_name",
+            "interface_name",
+            "virtual_network",
+            "vlan_id",
+            "ip_pool",
+            "connected_to_internet",
+            "multicast_over_transit",
+            "internal_vlan_id",
+            "external_vlan_id",
+        ),
+        DataClass.INVENTORY,
+    ),
+    **dict.fromkeys(_ADDRESS_FIELDS, DataClass.ADDRESSES),
+    "transit_id": NEVER,
+}
+_BORDER_RULES: Mapping[str, Rule] = {
+    **dict.fromkeys(
+        (
+            "hostname",
+            "device_id",
+            "fabric_site",
+            "roles",
+            "layer3_ip_transit_handoffs",
+            "layer3_sda_transit_handoffs",
+            "layer2_handoffs",
+            "unavailable",
+        ),
+        DataClass.INVENTORY,
+    ),
+    "management_ip": DataClass.ADDRESSES,
+}
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -58,13 +103,11 @@ class BorderInput(BaseModel):
     offset: Annotated[int, Field(ge=0, le=100_000)] = 0
 
 
-def _rows(items: tuple[Any, ...], show_addresses: bool) -> dict[str, Any]:
+def _rows(items: tuple[Any, ...], policy: SharingPolicy, withheld: Withheld) -> dict[str, Any]:
     out = []
     for item in items[:MAX_ROWS_PER_KIND]:
-        row = item.model_dump(exclude_none=True, exclude={"transit_id"})
-        if not show_addresses:
-            for key in _ADDRESS_FIELDS:
-                row.pop(key, None)
+        row, dropped = project_fields(policy, item.model_dump(), HANDOFF_RULES, skip_empty=True)
+        withheld.update(dropped)
         out.append(row)
     shown: dict[str, Any] = {"count": len(items), "items": out}
     if len(items) > MAX_ROWS_PER_KIND:
@@ -73,22 +116,28 @@ def _rows(items: tuple[Any, ...], show_addresses: bool) -> dict[str, Any]:
 
 
 def _border_entry(
-    border: Any, record: Any, handoffs: CatalystCenterBorderHandoffs, show_addresses: bool
+    border: Any,
+    record: Any,
+    handoffs: CatalystCenterBorderHandoffs,
+    policy: SharingPolicy,
+    withheld: Withheld,
 ) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "hostname": record.hostname if record else None,
         "device_id": border.device_id,
         "fabric_site": border.fabric_site,
         "roles": list(border.roles),
-        "layer3_ip_transit_handoffs": _rows(handoffs.ip_transits, show_addresses),
-        "layer3_sda_transit_handoffs": _rows(handoffs.sda_transits, show_addresses),
-        "layer2_handoffs": _rows(handoffs.layer2, show_addresses),
+        "layer3_ip_transit_handoffs": _rows(handoffs.ip_transits, policy, withheld),
+        "layer3_sda_transit_handoffs": _rows(handoffs.sda_transits, policy, withheld),
+        "layer2_handoffs": _rows(handoffs.layer2, policy, withheld),
     }
-    if show_addresses and record is not None:
+    if record is not None:
         entry["management_ip"] = record.management_ip
     if handoffs.unavailable:
         entry["unavailable"] = list(handoffs.unavailable)
-    return entry
+    kept, dropped = project_fields(policy, entry, _BORDER_RULES)
+    withheld.update(dropped)
+    return kept
 
 
 def _failed_entry(border: Any, record: Any, error: BaseException) -> dict[str, Any]:
@@ -104,7 +153,11 @@ def _failed_entry(border: Any, record: Any, error: BaseException) -> dict[str, A
 
 
 async def _source_result(
-    source: CatalystSource, border_service: Any, args: BorderInput, show_addresses: bool
+    source: CatalystSource,
+    border_service: Any,
+    args: BorderInput,
+    policy: SharingPolicy,
+    withheld: Withheld,
 ) -> dict[str, Any]:
     borders, incomplete = await border_service.list_borders(fabric_site=args.fabric_site)
     borders_truncated = len(borders) > MAX_BORDERS
@@ -137,7 +190,7 @@ async def _source_result(
         "total": len(kept),
         "has_more": args.offset + args.limit < len(kept),
         "borders": [
-            _border_entry(b, inventory.get(b.device_id), h, show_addresses)
+            _border_entry(b, inventory.get(b.device_id), h, policy, withheld)
             if isinstance(h, CatalystCenterBorderHandoffs)
             else _failed_entry(b, inventory.get(b.device_id), h)
             for b, h in zip(page, handoffs, strict=True)
@@ -159,14 +212,14 @@ async def _list_borders(ctx: ToolContext, args: BorderInput) -> ToolOutput:
     sources = await _sources_or_error(ctx)
     if isinstance(sources, ToolOutput):
         return sources
-    show_addresses = ctx.sharing.allows(DataClass.ADDRESSES)
+    withheld: Withheld = {}
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     for source in sources:
         try:
             if source.border is None:  # pragma: no cover - the reader always builds it
                 raise CatalystCenterNotFoundError()
-            results.append(await _source_result(source, source.border, args, show_addresses))
+            results.append(await _source_result(source, source.border, args, ctx.sharing, withheld))
         except CatalystCenterNotFoundError:
             errors.append({"source_id": source.source_id, "error": _NOT_AVAILABLE})
         except _SOURCE_ERRORS as exc:
@@ -177,9 +230,8 @@ async def _list_borders(ctx: ToolContext, args: BorderInput) -> ToolOutput:
     payload: dict[str, Any] = {"sources": results}
     if errors:
         payload["source_errors"] = errors
-    if not show_addresses:
-        message = not_shared_marker(DataClass.ADDRESSES)["message"]
-        payload["withheld_fields"] = dict.fromkeys((*_ADDRESS_FIELDS, "management_ip"), message)
+    if withheld:
+        payload["withheld_fields"] = withheld
     if all(not r["total"] for r in results):
         payload["message"] = "No SD-Access border node was found on this Catalyst Center."
     return json_output(ctx, payload)
