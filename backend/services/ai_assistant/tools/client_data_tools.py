@@ -11,7 +11,6 @@ device names only and needs the inventory switch. The reader checks ``client_dat
 from __future__ import annotations
 
 import ipaddress
-import json
 import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -19,9 +18,10 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from services.ai_assistant.client_data_reader import ClientDataAccessError, ClientDataReader
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS, ResultEnvelope, envelope_output
+from services.ai_assistant.tools.output import gate, no_access
 
 # Key of the ``ClientDataReader`` in ``ToolContext.extras``; the surface builder puts it there.
 CLIENT_DATA_READER_KEY = "client_data_reader"
@@ -35,9 +35,8 @@ _DIGITS_AND_DOTS = re.compile(r"^[0-9.]+$")
 _HEX_ONLY = re.compile(r"^[0-9a-fA-F]{12}$")
 _IP_PREFIX = r"^[0-9A-Fa-f:.]{1,45}$"
 
-_NO_PERMISSION = ToolOutput(
-    "You are not allowed to read client data (client_data:read is required). Tell the user.",
-    is_error=True,
+_NO_PERMISSION = no_access(
+    "You are not allowed to read client data (client_data:read is required). Tell the user."
 )
 _COLLECTED_NOTE = (
     "This is not the live network: each row was collected by the Collect Client Data workflow "
@@ -125,10 +124,7 @@ def _reader(ctx: ToolContext) -> ClientDataReader:
 
 def _gate(ctx: ToolContext, *, addresses: bool = True) -> ToolOutput | None:
     classes = (DataClass.INVENTORY, DataClass.ADDRESSES) if addresses else (DataClass.INVENTORY,)
-    for data_class in classes:
-        if not ctx.sharing.allows(data_class):
-            return ToolOutput(json.dumps(not_shared_marker(data_class)))
-    return None
+    return gate(ctx, *classes)
 
 
 def _age_seconds(collected_at: str | None) -> int | None:
