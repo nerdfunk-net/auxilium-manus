@@ -5,16 +5,15 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from _ai_helpers import FakeDeviceResolver, tool_context
 from pydantic import ValidationError
 
 from core.config import settings
 from services.ai_assistant import device_token
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.device_access import DeviceNotFoundError, ResolvedDevice
-from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools import device_tools as dtools
 from services.ai_assistant.tools import probe_tools
-from services.ai_assistant.tools.base import ToolContext
 
 TARGET = "192.168.178.241"
 IOS = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "cisco_ios", "cisco_ios")
@@ -26,26 +25,9 @@ def _secret(monkeypatch) -> None:
     monkeypatch.setattr(settings, "secret_key", "k" * 40)
 
 
-class FakeResolver:
-    def __init__(self, device=IOS, error=None) -> None:
-        self.device, self.error = device, error
-
-    async def resolve(self, name):
-        if self.error:
-            raise self.error
-        return self.device
-
-    async def resolve_by_ip(self, ip):
-        return self.device if ip == self.device.host else None
-
-
 def _ctx(resolver=None):
-    return ToolContext(
-        user_id=7,
-        redactor=Redactor(),
-        extras={dtools.DEVICE_RESOLVER_KEY: resolver or FakeResolver()},
-        sharing=SharingPolicy(content=True),
-    )
+    extras = {dtools.DEVICE_RESOLVER_KEY: resolver or FakeDeviceResolver(IOS)}
+    return tool_context(extras, sharing=SharingPolicy(content=True), user_id=7)
 
 
 def _run(ctx=None, **args):
@@ -101,13 +83,13 @@ def test_unsafe_or_unknown_inputs_never_become_a_proposal(bad) -> None:
 
 
 def test_an_unsupported_platform_is_refused_with_a_message() -> None:
-    out = _run(_ctx(FakeResolver(COMWARE)))
+    out = _run(_ctx(FakeDeviceResolver(COMWARE)))
 
     assert out.is_error and "Ping and traceroute support" in out.content
 
 
 def test_an_unknown_device_is_an_error_not_a_proposal() -> None:
-    out = _run(_ctx(FakeResolver(error=DeviceNotFoundError())))
+    out = _run(_ctx(FakeDeviceResolver(IOS, error=DeviceNotFoundError())))
 
     assert out.is_error and out.proposal is None
 
