@@ -279,3 +279,44 @@ def test_report_template_trial_render_uses_sample_report_variables() -> None:
     )
 
     assert not out.is_error and "12 devices" in out.content
+
+
+# -- AT3-01: a template proposal restores only tokens of the editor state --------------------------
+
+
+def test_a_token_from_another_template_is_refused_in_the_proposal() -> None:
+    other = {
+        "name": "Other",
+        "template_type": "jinja2",
+        "category": "config",
+        "content": "tacacs-server key 7 OtherTemplateKey99",
+    }
+    session = _session(reader=FakeReader({4: other}))
+    read = _call(session, "get_template", template_id=4)
+    assert "OtherTemplateKey99" not in read.content
+    token = read.content.split()[-1]
+    assert token.startswith("__SECRET_")
+
+    out = _call(
+        session,
+        "propose_template",
+        content=f"hostname {{{{ device.name }}}}\ntacacs-server key 7 {token}",
+        summary="copy the key",
+    )
+
+    assert out.is_error and out.proposal is None
+    assert "OtherTemplateKey99" not in out.content
+
+
+def test_editor_tokens_still_restore_next_to_a_refused_one() -> None:
+    context = _context(content="enable secret 5 abc123hash\nhostname {{ device.name }}")
+    session = _session(context)
+
+    out = _call(
+        session,
+        "propose_template",
+        content="enable secret 5 __SECRET_1__\nhostname {{ device.name }}\n! more",
+        summary="s",
+    )
+
+    assert not out.is_error and "abc123hash" in out.proposal["content"]

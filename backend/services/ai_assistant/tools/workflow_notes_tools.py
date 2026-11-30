@@ -3,7 +3,8 @@
 The notes are free text the user (or a colleague) wrote, so before the model sees them they are
 redacted: credentials (patterns plus the exact values of the credentials the user can see) and,
 unless the user shared addresses, IPv4 / IPv6 / MAC addresses. Both become restorable tokens, so
-a proposal that keeps a token writes the original value back.
+a proposal that keeps a token writes the original value back. Only the notes' own tokens: a token
+of a canvas field, the chat or a tool result is refused in a notes proposal.
 
 ``propose_workflow_notes`` never saves. It hands the client a proposal; the user's click on
 Save notes saves it through the ordinary notes endpoint, with the user's own permissions.
@@ -20,7 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from models.workflows import MAX_NOTES_CHARS
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.knowledge_loader import load_knowledge
-from services.ai_assistant.redaction import PLACEHOLDER_MARKER, Redactor
+from services.ai_assistant.redaction import (
+    PLACEHOLDER_MARKER,
+    Redactor,
+    SecretRelocationError,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 
 NOTES_EXTRAS_KEY = "workflow_notes"
@@ -69,10 +74,16 @@ def cut_notes(text: str, limit: int) -> tuple[str, bool]:
     return text[:end], True
 
 
+# Scope under which the notes' tokens are issued; ``propose_workflow_notes`` restores only these.
+NOTES_TOKEN_SCOPE = "workflow_notes"
+
+
 def redact_notes(redactor: Redactor, notes: str, *, mask_addresses: bool) -> str:
-    """Credentials first, then (unless shared) addresses; both restorable."""
-    text = redactor.redact(notes)
-    return redactor.redact_addresses(text) if mask_addresses else text
+    """Credentials first, then (unless shared) addresses; both restorable, by notes proposals
+    only (tokens issued under ``NOTES_TOKEN_SCOPE``)."""
+    with redactor.issuing(NOTES_TOKEN_SCOPE):
+        text = redactor.redact(notes)
+        return redactor.redact_addresses(text) if mask_addresses else text
 
 
 class NoInput(BaseModel):
@@ -120,7 +131,17 @@ async def _propose_notes(ctx: ToolContext, args: ProposeNotesInput) -> ToolOutpu
     if current is None:
         # No notes the user may read, or the workflow is gone.
         return ToolOutput(UNREADABLE_MESSAGE, is_error=True)
-    restored = ctx.redactor.restore(args.notes)
+    try:
+        # Only the notes' own tokens: a token of a step field, the chat or a tool result stays
+        # out of the wiki (AT3-01).
+        restored = ctx.redactor.restore_issued(args.notes, NOTES_TOKEN_SCOPE)
+    except SecretRelocationError:
+        return ToolOutput(
+            "The notes contain a __SECRET_n__ / __ADDR_n__ token that does not come from the "
+            "current notes (it stands for a value of a step, the chat or a tool result). Never "
+            "write such a value into the wiki; remove the token and propose again.",
+            is_error=True,
+        )
     if Redactor.has_unresolved_token(restored) or PLACEHOLDER_MARKER in restored:
         return ToolOutput(
             "The notes contain a redaction token (__SECRET_n__ / __ADDR_n__) that does not come "

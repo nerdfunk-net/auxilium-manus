@@ -147,6 +147,7 @@ from services.ai_assistant.tools.run_tools import (
     run_viewer_extras,
 )
 from services.ai_assistant.tools.template_tools import (
+    EDITOR_TOKEN_SCOPE,
     TEMPLATE_EDITOR_TOOLS,
     TemplateEditorState,
     TemplateReader,
@@ -188,6 +189,12 @@ class AssistantSession:
 
 
 def _editor_state_block(context: TemplateEditorContext, redactor: Redactor) -> str:
+    # Tokens issued here are the only ones ``propose_template`` restores (AT3-01).
+    with redactor.issuing(EDITOR_TOKEN_SCOPE):
+        return _editor_state_text(context, redactor)
+
+
+def _editor_state_text(context: TemplateEditorContext, redactor: Redactor) -> str:
     custom = [v for v in context.variables if not v.is_auto]
     withheld = [v.name for v in context.variables if v.is_auto]
     variable_lines = [

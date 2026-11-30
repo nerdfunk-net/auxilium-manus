@@ -17,7 +17,8 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from core.address_masking import AddressMasker
@@ -329,6 +330,12 @@ class Redactor:
         # Exact values (longest first) replaced wherever they occur, see ``add_known_secrets``.
         self._known: list[str] = []
         self._addr_token_by_value: dict[str, str] = {}
+        # Tokens handed out while a text was redacted under ``issuing(scope)`` (AT3-01): the wiki
+        # notes, the template editor state. A free-text proposal for that text restores only
+        # these (``restore_issued``), so a token from a canvas field or a tool result cannot be
+        # turned back into its secret inside the wiki or the template.
+        self._issued_in: dict[str, set[str]] = {}
+        self._issuing: str | None = None
 
     def _address_token(self, value: str) -> str:
         token = self._addr_token_by_value.get(value)
@@ -336,7 +343,21 @@ class Redactor:
             token = f"__ADDR_{len(self._addr_token_by_value) + 1}__"
             self._addr_token_by_value[value] = token
             self._secret_by_token[token] = value
+        self._record_issued(token)
         return token
+
+    def _record_issued(self, token: str) -> None:
+        if self._issuing is not None:
+            self._issued_in.setdefault(self._issuing, set()).add(token)
+
+    @contextmanager
+    def issuing(self, scope: str) -> Iterator[None]:
+        """Record every token handed out inside the block as issued for ``scope``."""
+        previous, self._issuing = self._issuing, scope
+        try:
+            yield
+        finally:
+            self._issuing = previous
 
     def redact_addresses(self, text: str, *, inside_jinja: bool = False) -> str:
         """Replace IPv4 / IPv6 / MAC addresses by restorable ``__ADDR_n__`` tokens.
@@ -418,6 +439,7 @@ class Redactor:
             self._secret_by_token[token] = secret
         if self._active_key is not None:
             self._origin_keys.setdefault(token, set()).add((self._active_scope, self._active_key))
+        self._record_issued(token)
         return token
 
     def add_known_secrets(self, values: Iterable[str]) -> None:
@@ -585,6 +607,25 @@ class Redactor:
                     raise SecretRelocationError(token, key, scope)
                 self._check_origin(token, key, scope)
             return self._secret_by_token.get(token, token)
+
+        return _TOKEN.sub(put_back, text)
+
+    def restore_issued(self, text: str, scope: str) -> str:
+        """``restore`` for a free-text proposal of the text redacted under ``issuing(scope)``.
+
+        Only tokens issued for ``scope`` come back; any other token this request knows raises
+        ``SecretRelocationError`` (it stands for a secret of another field, step, template or
+        tool result). Unknown tokens stay as they are, as in ``restore``.
+        """
+        issued = self._issued_in.get(scope, set())
+
+        def put_back(match: re.Match[str]) -> str:
+            token = match.group(0)
+            if token in issued:
+                return self._secret_by_token.get(token, token)
+            if token in self._secret_by_token:
+                raise SecretRelocationError(token, None, scope)
+            return token
 
         return _TOKEN.sub(put_back, text)
 

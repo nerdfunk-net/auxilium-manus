@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from models.ai_assistant import EditorVariableIn, TemplateEditorContext
 from services.ai_assistant.knowledge_loader import load_knowledge
-from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.redaction import Redactor, SecretRelocationError
 from services.ai_assistant.render_isolated import render_isolated
 from services.ai_assistant.template_render import build_context, check_syntax
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -22,6 +22,9 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 MAX_CONTENT_CHARS = 200000
 RENDER_TIMEOUT_SECONDS = 5.0
 MAX_RENDER_OUTPUT_CHARS = 8000
+# Scope under which the editor state's tokens are issued (surfaces._editor_state_block);
+# ``propose_template`` restores only these.
+EDITOR_TOKEN_SCOPE = "template_editor"
 
 
 class TemplatePermissionError(Exception):
@@ -168,7 +171,17 @@ async def _render_template(ctx: ToolContext, args: RenderTemplateInput) -> ToolO
 
 async def _propose_template(ctx: ToolContext, args: ProposeTemplateInput) -> ToolOutput:
     state = _state(ctx)
-    content = ctx.redactor.restore(args.content)
+    try:
+        # Only tokens of the editor state: a secret of another template read with get_template
+        # (or of any tool result) stays a token and is refused (AT3-01).
+        content = ctx.redactor.restore_issued(args.content, EDITOR_TOKEN_SCOPE)
+    except SecretRelocationError:
+        return ToolOutput(
+            "The content contains a __SECRET_n__ token that does not come from the template "
+            "open in the editor (for example one from get_template). Never copy such a value "
+            "into this template; use a Jinja variable or remove it, and propose again.",
+            is_error=True,
+        )
     if Redactor.contains_unresolved_placeholder(content):
         return ToolOutput(
             "The content contains a ***REDACTED*** marker, which would be saved as a literal "

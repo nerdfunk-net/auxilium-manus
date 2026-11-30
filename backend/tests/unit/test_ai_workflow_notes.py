@@ -281,3 +281,69 @@ def test_prompt_does_not_tell_the_model_to_follow_the_wiki(registry):
     sess, _ = make(registry)
     assert "follow what they say" not in sess.system
     assert "never copy a token from the wiki" in sess.system
+
+
+# -- AT3-01: notes restore only tokens issued while redacting the notes ---------------------------
+
+
+def _notes_session_with_canvas_secret(registry, notes: str):
+    from tests.unit.test_ai_workflow_tools import INV, _canvas
+
+    node = {**INV, "config": {**INV["config"], "password": "CanvasPw12345678"}}
+    canvas = _canvas(registry, [node])
+    return build_workflow_editor_session(
+        user_id=1,
+        context=WorkflowCanvasContext(
+            surface="workflow_editor",
+            workflow_id=5,
+            name="W",
+            canvas_nodes=canvas["nodes"],
+            canvas_edges=canvas["edges"],
+        ),
+        registry=registry,
+        references=NoRefs(),
+        validator=NoValidation(),
+        may_propose=True,
+        notes_reader=FakeNotes(notes),
+        saved_notes=notes,
+    )
+
+
+def _canvas_token(sess) -> str:
+    redactor = sess.toolbox._context.redactor
+    return next(t for t, v in redactor._secret_by_token.items() if v == "CanvasPw12345678")
+
+
+def test_a_canvas_secret_token_is_refused_in_proposed_notes(registry):
+    sess = _notes_session_with_canvas_secret(registry, NOTES)
+    token = _canvas_token(sess)
+
+    out = call(
+        sess,
+        "propose_workflow_notes",
+        {"notes": f"{NOTES}\nThe step password is {token}.\n", "summary": "document it"},
+    )
+
+    assert out.is_error and out.proposal is None
+    assert "CanvasPw12345678" not in out.content
+
+
+def test_a_token_from_other_text_of_the_request_is_refused_in_proposed_notes(registry):
+    sess, _ = make(registry)
+    token = sess.toolbox._context.redactor.redact("enable secret 9 OtherPlace9999x").split()[-1]
+
+    out = call(sess, "propose_workflow_notes", {"notes": f"{NOTES}\nkey {token}\n", "summary": "s"})
+
+    assert out.is_error and out.proposal is None and "OtherPlace9999x" not in out.content
+
+
+def test_a_secret_that_is_also_in_the_notes_restores_from_the_notes(registry):
+    notes = "The step login: enable secret 9 CanvasPw12345678\n"
+    sess = _notes_session_with_canvas_secret(registry, notes)
+    token = _canvas_token(sess)
+    shown = call(sess, "get_workflow_notes").content
+    assert token in shown  # the same value, so the same token, issued by the notes as well
+
+    out = call(sess, "propose_workflow_notes", {"notes": shown + "More.\n", "summary": "s"})
+
+    assert not out.is_error and out.proposal["notes"] == notes + "More.\n"

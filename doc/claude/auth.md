@@ -224,6 +224,8 @@ what the prompt may contain (each placeholder is checked with the assistant's da
 **Ask the Net / builder assistant wiki notes** (`get_workflow_notes`, `propose_workflow_notes`, `doc/ai_integration/AI_ASSISTANT.md` §24). Reading
 needs `workflows:read` and the workflow's visibility; the text is redacted (credentials always, addresses unless the user shares them). Proposing is
 offered with `workflows:write`; a proposal saves nothing: the user's click calls `PATCH /workflows/{id}/notes`, which applies the creator/admin rule.
+A notes proposal (and a template-editor proposal) turns back into secrets only the tokens of its own text; a token of a step field,
+another template or a tool result is refused.
 
 **Assistant glossary** (inventory terms and workflow step aliases). `ai_glossary_terms` is global
 and its words steer the model, so every `/ai/glossary` route, for both kinds, needs the `admin` role (P3 style); the seeded `viewer` and other roles have no

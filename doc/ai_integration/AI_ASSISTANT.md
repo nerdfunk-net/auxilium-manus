@@ -572,7 +572,10 @@ capped and redacted.
 variable values are class A but can contain pasted secrets. A text redactor replaces secrets with
 **restorable tokens** (`__SECRET_1__`), and `propose_template` restores them, so redaction never
 corrupts an edit: if the model keeps the token the original secret line round-trips; if it deletes
-it the secret is gone. Patterns are the §4.3 set (PEM blocks, Cisco `enable|username` secrets,
+it the secret is gone. Only the tokens issued while the editor state was redacted come back
+(`Redactor.issuing` / `restore_issued`, scope `template_editor`): a token from another template read
+with `get_template`, or from any tool result, is refused (`SecretRelocationError` → `is_error`), so a
+secret cannot move from one template into another (AT3-01). Patterns are the §4.3 set (PEM blocks, Cisco `enable|username` secrets,
 tacacs/radius keys, SNMP communities/v3 keys, routing/NTP/HSRP keys, generic `password=` style
 assignments, bearer/basic headers) and never touch Jinja expressions (`{{ ... }}`).
 
@@ -1549,11 +1552,13 @@ credentials the user can see (`known_secrets`) become `__SECRET_n__`. Addresses:
 (`Redactor.redact_addresses`; Jinja untouched; clock times such as `12:30:45` are not addresses) **unless** the user switched on
 "Addresses and serial numbers". Both token kinds are restorable, but only in notes: `__ADDR_n__` has no field origin, so `Redactor.restore_data` (used by
 `propose_workflow` for canvas plans) refuses it in every field (`SecretRelocationError`) and the prompt forbids copying a wiki token into the canvas.
-`__SECRET_n__` keeps its field binding. Fail closed: when the credential values cannot be loaded the wiki
+`__SECRET_n__` keeps its field binding. A notes proposal restores only the tokens issued while the notes were redacted
+(`redact_notes` runs under `Redactor.issuing("workflow_notes")`; `propose_workflow_notes` calls `restore_issued`): a token of a
+step field, the chat or a tool result is refused, so a step secret cannot land in the wiki (AT3-01). Fail closed: when the credential values cannot be loaded the wiki
 is withheld (prompt says so, no propose tool), as pattern redaction alone is not enough for free text.
 
 **Writing.** `propose_workflow_notes` (offered with `workflows:write` and a saved workflow) takes the COMPLETE new notes. It
-restores tokens, refuses unknown tokens, `***REDACTED***`, more than 100 000 characters and a no-op, warns when the new text
+restores the notes' own tokens, refuses any other token, `***REDACTED***`, more than 100 000 characters and a no-op, warns when the new text
 contains something that looks like a credential, and returns a `workflow_notes` proposal (`notes`, `base_notes`, `warnings`).
 Like every tool it saves nothing. The card (`workflow-notes-proposal-card.tsx`) shows a diff; **only the user's click on
 "Save notes"** calls `PATCH /workflows/{id}/notes` (`useAssistantNotesTarget`), i.e. `workflows:write` plus the creator/admin rule
