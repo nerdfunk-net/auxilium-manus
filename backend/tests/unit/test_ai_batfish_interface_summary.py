@@ -10,9 +10,8 @@ import json
 import unittest
 from typing import Any
 
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import SHARE_ALL, InMemoryResultBackend
 
-from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
@@ -25,8 +24,6 @@ from services.ai_assistant.tools.batfish_tools import (
 )
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY, build_result_tools
 from tests.unit.test_ai_batfish_tools import FakeReader
-
-ALL = SharingPolicy(inventory=True, addresses=True, content=True)
 
 
 def _row(
@@ -113,7 +110,7 @@ class InterfaceToolTests(unittest.IsolatedAsyncioTestCase):
             user_id=1,
             redactor=Redactor(),
             extras={BATFISH_READER_KEY: self.reader, RESULT_STORE_KEY: self.store},
-            sharing=ALL,
+            sharing=SHARE_ALL,
         )
         box = Toolbox([*build_batfish_tools(), *build_result_tools()], ctx)
         out = await box.execute(ToolCall("1", "get_interface_properties", args))
@@ -180,7 +177,7 @@ class InterfaceToolTests(unittest.IsolatedAsyncioTestCase):
             user_id=1,
             redactor=Redactor(),
             extras={BATFISH_READER_KEY: self.reader},
-            sharing=ALL,
+            sharing=SHARE_ALL,
         )
         out = await Toolbox(build_batfish_tools(), ctx).execute(
             ToolCall("1", "get_interface_properties", {"network": "n", "status": "broken"})
