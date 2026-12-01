@@ -1,6 +1,9 @@
 # AI Assistant Tool Chain: execution tools, long chains, PydanticAI
 
-Status: **design notes, nothing built yet.** This file records the reasoning behind letting the
+Status (2026-12-01): **built**, about 135 tools (§27 onwards). The file grew as a log: §1-§26 are the design notes of
+2026-10-28 to 2026-10-31, and a section whose design was changed says so in a banner at its top; §27 onwards record
+what was built, newest last. For the state of a feature read its newest section and `doc/OPEN_TODOS.md`; for the
+gates of a tool, `doc/claude/auth.md`. Originally: this file records the reasoning behind letting the
 in-app AI assistant run device tasks (run a command, fetch configs, parse them with TextFSM) and
 how to keep the door open for (a) chains longer than eight steps over many devices and (b) a later
 switch to PydanticAI. Read `doc/ai_integration/AI_ASSISTANT.md` first; this file extends it and
@@ -34,7 +37,7 @@ released* workflow is a separate capability and is allowed (§16).
 
 The tools matter at least as much as the agent loop, and in practice more.
 
-- **The loop is replaceable, the tools are not.** The loop is ~106 lines and can later be swapped for
+- **The loop is replaceable, the tools are not.** The loop was ~106 lines (~230 now) and can later be swapped for
   PydanticAI (§7). The tools hold the app logic: what may run, with whose rights, what the result looks
   like, what the model gets to see.
 - **Safety lives in the tools.** The model can only do what a tool allows. Allow-list, confirmation,
@@ -57,6 +60,8 @@ Consequences for the work plan:
    models misfill parameters even with good tools (see "Local models" in `AI_ASSISTANT.md` §3.1).
 
 ## 2. Facts about the current code (verified by reading)
+
+> **Historical (2026-12-01):** facts of 2026-10-28. The loop (`agent_loop.py`, now ~230 lines) is bounded by a per-surface `RunBudget` (steps, tokens, seconds; `general` 16 steps, clamped to `HARD_MAX_TOOL_STEPS = 24`): see §28 "Facts".
 
 | Topic | Finding |
 |---|---|
@@ -106,6 +111,8 @@ the §17 injection paragraph and the `tools/base.py` docstring now state: no too
 
 ## 4. Execution path
 
+> **Superseded (2026-12-01)** by §19 D4 and §29: a confirmed command runs in the confirm endpoint `POST /ai/exec/device-command`; there is no Hatchet task `AiToolExecution` and no `propose_execution` tool.
+
 ```
 tool (propose_execution)  ->  SSE proposal  ->  user confirms  ->  POST /ai/exec
       -> Hatchet task "AiToolExecution" (thin, own @hatchet.task)
@@ -130,7 +137,7 @@ A throwaway, never-committed `WorkflowRun` is not enough: artifacts and step res
 
 PydanticAI is sensible in principle, but replacing the loop does not shrink the code:
 
-- The loop is 106 lines. The large parts of the assistant are app-specific and would stay or be
+- The loop was 106 lines (~230 now, with the per-surface budget). The large parts of the assistant are app-specific and would stay or be
   rebuilt: SSRF policy for base URLs (`base_url_policy.py`), error mapping (429, context overflow,
   truncated stream -> `provider_unavailable`), per-user keys and proxy key, redaction and opt-in per
   data class, SSE events and the proposal concept.
@@ -153,6 +160,8 @@ devices later. The real bottleneck there is **context size and state**, not the 
 rules apply to either loop.
 
 ### 6.1 Result handles instead of raw output in the prompt
+
+> **Superseded in part (2026-12-01)** by §19 D6: a handle belongs to the user (Redis, 4 h), not to a conversation, and is stored with every data class its rows were read under. Ownership is the store key plus `result_tools.load_stored_result`, not the choke point.
 
 A config can be thousands of lines; 50 devices cannot be pasted. Every execution tool returns a
 bounded summary plus a **handle**:
@@ -200,6 +209,8 @@ same tool functions and writes progress to the scratchpad / conversation. Same c
 
 ## 7. Loop-agnostic structure (the "do not block PydanticAI" rules)
 
+> **Correction (2026-12-01)** to rule 3 (and §12.6 rule 4): the choke point (`tools/base.py`) does input validation, error containment, redaction of the output and the size cap. Rights are checked by the readers on every call, data switches by each tool, handle ownership by the result store, audit refs by each tool (`doc/claude/auth.md`).
+
 Keep these seams stable so the loop can be swapped behind them:
 
 1. **Tools are plain functions with Pydantic input/output models**, in `tools/*.py`, knowing nothing
@@ -237,6 +248,8 @@ intact, no extra network egress.
 
 ## 9. Worked examples
 
+> **Superseded (2026-12-01):** the tools named here were built under other names and shapes: device commands §29 (`propose_device_command`), config backups §30, parsing §43.
+
 - **Fetch config -> parse -> Jinja2 template** (short chain, 3-4 steps, works with the current loop):
   `get_device_config(r1)` returns a handle + preview; `parse_output(handle, template)` returns a parsed
   handle + preview; `propose_template(...)` emits a template proposal. User confirms the execution
@@ -247,6 +260,8 @@ intact, no extra network egress.
   confirmation (§3).
 
 ## 10. Implementation order (tools §12, security §13, run shell §14; step 0 in §10a; layout §17)
+
+> **Superseded (2026-12-01):** the order of work became §19.1; what was built is recorded from §27 onwards.
 
 0. **First increment: Batfish read tools (§15.4, §10a).** Proves the tool layer without touching a
    device. Needs no change to Rules 3 and 4 as long as the tools only read from the Batfish service;
@@ -321,6 +336,8 @@ storage, released-workflow rules. Still open:
 - Exact permissions and rate limits of `routers/netmiko.py` (to be read before phase 3, §18 fact 11).
 
 ## 12. Tools (deep dive)
+
+> **Superseded in part (2026-12-01):** §12.2-§12.4 propose tools that were never built under these names (`propose_show_command`, `propose_get_config`, `propose_execution`, `propose_config_change`, `list_inventory`, `resolve_ssh_credential`); see `propose_device_command` (§29) and `get_config_backup` (§30). No tool changes a configuration. §12.6 rule 4: see the correction at §7.
 
 ### 12.1 What exists
 
@@ -412,6 +429,8 @@ A confirmed execution produces a result that arrives after the model turn ended.
 
 ## 13. Security (deep dive)
 
+> **Superseded in part (2026-12-01)** by §19 D1/D3/D4 and §29 (§13.2 layers 4-7, §13.4, §13.5): no Hatchet task, no stored confirmation hash, no `exec_proposal` event and no `ai_assistant:run_commands` permission. A signed token is verified in `POST /ai/exec/device-command`; the permission is `netmiko:execute` (`doc/claude/auth.md`).
+
 ### 13.1 Threat model
 
 Assets: device access (SSH credentials, write access to network gear), device data (configs,
@@ -477,6 +496,8 @@ a click. This is a separate decision (open question in §11) and must be documen
   mismatch), RBAC test (user without permission cannot confirm), secret-leak test on results.
 
 ## 14. Run shell (deep dive)
+
+> **Not built (2026-12-01):** deferred by §19 D5.
 
 ### 14.1 What the executors really require
 
@@ -875,6 +896,8 @@ return the result envelope (§15.2) or a handle (§6.1). Anything beyond that is
 
 ### 17.2 Proposed tree (all Python under `backend/`)
 
+> **Superseded (2026-12-01):** the built layout differs (no `execution/` package); the modules are listed in §27 and the newer sections.
+
 ```
 backend/
   services/
@@ -973,6 +996,8 @@ after:   step ──┐
 
 ## 18. Pre-checks before implementation (plan item 0.3), facts by reading the code
 
+> **Historical (2026-12-01):** facts of 2026-10-28; several changed since. Re-read the code before relying on one.
+
 Read on 2026-10-28; nothing was run. Each fact says what it changes in this document.
 
 1. **Run status and result reading already exist as tools.** `services/ai_assistant/run_reader.py::DbRunReader`
@@ -1065,10 +1090,10 @@ already guards. Costly decisions are deferred until real use informs them.
 | D4 | Where execution runs | After the click, in the exec endpoint, for small sets (about 10 devices, hard time limit, to be fixed in config). Hatchet only for large sets and long runs. The contract (payload, handle, confirmation hash) is designed so the same code runs in a Hatchet task later. | Preview endpoints work this way; fewer moving parts, faster feedback, easier tests. A deliberate concession to simplicity versus the initial Hatchet idea (§4, §14.6). |
 | D5 | Run shell | Deferred. Until then an audit record with ids only (`audit_refs`). Decide §14 when artifacts must persist or runs get long. | Real requirements will make the choice easier. |
 | D6 | Handles (§6.1) | Short-lived store with expiry (hours), per user, not in the database; Redis is the candidate. An expired handle returns a clear "expired, fetch again" message. | No migration, no retention job; matches intermediate results. Move to DB or run artifacts if results must live for weeks. Limit the size per handle. |
-| D7 | Released workflows: version | Any edit of a released workflow clears the release (no hash pinning). | Simple to explain and safe; the admin re-releases deliberately. |
+| D7 | Released workflows: version | ~~Any edit of a released workflow clears the release (no hash pinning).~~ **Replaced:** the release is hash-pinned (§16, `doc/claude/auth.md`). | ~~Simple to explain and safe; the admin re-releases deliberately.~~ |
 | D8 | Released workflows: result | At release the admin marks one step output or artifact as the assistant result. Without it only status and step summary are returned. | The model gets a defined return value. |
 | D9 | Released workflows: visibility and start | Only non-private workflows can be released. Starting always needs the user's click in the first version. | A private workflow is accessible to its creator only. A workflow may change devices. |
-| D10 | PydanticAI | Not now. Spike only on the triggers in §8. | The loop is ~106 lines; the work is in the tools; seams in §7 keep the switch local. |
+| D10 | PydanticAI | Not now. Spike only on the triggers in §8. | The loop was ~106 lines (~230 now); the work is in the tools; seams in §7 keep the switch local. |
 
 ### 19.1 Order of work (from the plan)
 
@@ -1096,6 +1121,8 @@ already guards. Costly decisions are deferred until real use informs them.
   size (D4); otherwise lower the limit or move to Hatchet earlier, which brings §14 forward.
 
 ## 20. Handover: continuing locally
+
+> **Historical (2026-12-01):** "no feature code exists yet" and the branch named below are the state of 2026-10-28; see §27 and the newer sections.
 
 State on 2026-10-28: design and decisions are complete (§19); the invariants in
 `doc/ai_integration/AI_ASSISTANT.md` and the `tools/base.py` docstring are amended; **no feature code
@@ -1158,6 +1185,8 @@ The cloud session could not run tests (no venv); the docstring change in `tools/
 > execute or write by itself; names follow the rule in `AI_ASSISTANT.md` §3.5.
 
 ## 21. Playbook tools (proposal for the tool list)
+
+> **Built (2026-12-01)** as the playbooks of §27.2 (`knowledge/playbooks/`, 17 built-in); the tool names in the examples below (`propose_show_command`) were never built.
 
 ### 21.1 Idea
 
@@ -2125,6 +2154,8 @@ does not include VRFs and need not be extended now.
 
 ## 25. Local, organisation-specific playbooks
 
+> **Built in part (2026-12-01):** local playbooks and knowledge overlays exist (`knowledge_loader.py`, §27.2, `AI_ASSISTANT.md` §23); `get_organisation_reference` was not built.
+
 Status 2026-10-30: requirement and proposal, no code.
 
 ### 25.1 Requirement
@@ -2591,6 +2622,8 @@ not written). The playbook text was checked against the tool inputs by reading, 
 > columns, the Nautobot `name__ie` / `name__isw` / interface `name__ic` filters, the interface `Active` / `Admin_Up`
 > columns, the parse diagnostics columns. Test count after §39: backend unit suite 8440 passed.
 
+> **Update (2026-12-01):** items 5 and 7 are built (neighbour discovery §45, released workflows §16, device tools §29).
+
 > **Update (end of session, 2026-11-01):** this list was written before §29 and §30. Since then: playbooks are
 > built (item 1, §27.2, still not tried with a model), device commands from Ask the Net are built (§29, item 7
 > phase 3), and device configs from the git backup are built and live-checked by the product owner (§30). The
@@ -2646,8 +2679,9 @@ the guard scripts, `ruff`, `pyright`, `tsc` and `eslint` were clean.
   (`surfaces.GENERAL_BUDGET`; the user may set their own token figure, §35a), the others keep 8 steps. The time limit is checked before every model call and
   tool and cancels a tool that outlives it.
 - Tool names: reads start with `get_`, `list_`, `query_`, `fetch_`, `analyze_`, `check_`, `diff_`, `compare_` or
-  `differential_`; nothing starts with `run`, `trigger`, `execute`, `start`, `delete` or `propose` on the `general`
-  surface (pinned by `test_ai_hardening` and `test_ai_general_surface`). Add a prefix there on purpose.
+  `differential_`; nothing starts with `run`, `trigger`, `execute`, `start` or `delete` on the `general`
+  surface (pinned by `test_ai_hardening` and `test_ai_general_surface`). Add a prefix there on purpose. (Correction
+  2026-12-01: seven `propose_*` tools are offered there since §29, §45, §49, §51, §16 and §53; `AI_ASSISTANT.md` §23 lists them.)
 - `surface` is a closed set: a new surface needs `models/ai_assistant.py`, `models/ai_conversations.py`, the
   router dispatch, `surfaces.py`, and the frontend `AssistantContext` / `AssistantSurface` types.
 - Batfish nests several facts under a section (`Syslog`, `NTP`, `DNS`, `SNMP`, `TACACS`); the shaping folds them.
