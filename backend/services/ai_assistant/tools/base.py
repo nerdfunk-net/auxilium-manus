@@ -35,7 +35,9 @@ def inline_schema_refs(schema: dict[str, Any]) -> dict[str, Any]:
     used for tool inputs; a self-reference would raise rather than loop forever.
 
     Pydantic's ``title`` keywords only repeat the property and model names and are re-sent on every
-    request (WP-15); a *property* called ``title`` (a key of ``properties``) is kept.
+    request (WP-15); a *property* called ``title`` (a key of ``properties``) is kept. An optional
+    property (not in its object's ``required``) loses its null branch and ``"default": null``
+    (D6-d, ``_without_null``).
     """
     defs = schema.get("$defs", {})
 
@@ -48,10 +50,11 @@ def inline_schema_refs(schema: dict[str, Any]) -> dict[str, Any]:
                     raise ValueError(f"recursive tool input schema: {name}")
                 merged = {k: v for k, v in node.items() if k != "$ref"}
                 return resolve({**defs[name], **merged}, (*stack, name))
+            required = frozenset(node.get("required", ()))
             # ``discriminator`` only maps values to the $defs dropped here; the ``const`` on the
             # discriminating property already tells the union members apart.
             return {
-                k: resolve_member(k, v, stack)
+                k: resolve_member(k, v, stack, required)
                 for k, v in node.items()
                 if k not in ("$defs", "discriminator", "title")
             }
@@ -59,13 +62,42 @@ def inline_schema_refs(schema: dict[str, Any]) -> dict[str, Any]:
             return [resolve(item, stack) for item in node]
         return node
 
-    def resolve_member(key: str, value: Any, stack: tuple[str, ...]) -> Any:
+    def resolve_member(
+        key: str, value: Any, stack: tuple[str, ...], required: frozenset[str]
+    ) -> Any:
         # The keys of ``properties`` are field names (one may be called "title"), not keywords.
         if key == "properties" and isinstance(value, dict):
-            return {name: resolve(sub, stack) for name, sub in value.items()}
+            return {
+                name: resolve(sub, stack)
+                if name in required
+                else _without_null(resolve(sub, stack))
+                for name, sub in value.items()
+            }
         return resolve(value, stack)
 
     return resolve(schema, ())
+
+
+_NULL = {"type": "null"}
+
+
+def _without_null(prop: Any) -> Any:
+    """An optional field as sent: no ``{"type": "null"}`` branch and no ``"default": null`` (D6-d).
+
+    Leaving a field out already means "no value", so the null branch only repeats it on every
+    request. The input model still accepts null; only the sent schema is shorter.
+    """
+    if not isinstance(prop, dict):
+        return prop
+    out = {k: v for k, v in prop.items() if not (k == "default" and v is None)}
+    members = out.get("anyOf")
+    if not isinstance(members, list) or _NULL not in members:
+        return out
+    rest = [m for m in members if m != _NULL]
+    outer = {k: v for k, v in out.items() if k != "anyOf"}
+    if len(rest) == 1 and isinstance(rest[0], dict):
+        return {**rest[0], **outer}
+    return {"anyOf": rest, **outer}
 
 
 @dataclass(frozen=True)
