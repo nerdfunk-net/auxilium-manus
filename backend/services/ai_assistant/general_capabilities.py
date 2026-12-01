@@ -109,8 +109,9 @@ from services.ai_assistant.tools.interface_utilization_tools import (
 from services.ai_assistant.tools.learn_tools import build_learn_tools
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, build_nautobot_tools
 from services.ai_assistant.tools.neighbor_tools import (
+    build_modelled_neighbor_tools,
     build_neighbor_live_tools,
-    build_neighbor_read_tools,
+    build_neighbor_source_tools,
 )
 from services.ai_assistant.tools.output_parse_tools import build_output_parse_tools
 from services.ai_assistant.tools.playbook_tools import build_playbook_tools, playbook_tool_names
@@ -284,17 +285,22 @@ CAPABILITIES: tuple[Capability, ...] = (
         tools=lambda _offer: build_batfish_tools(),
         blocks=_blocks(BATFISH_PROMPT),
     ),
+    # Batfish's layer 3 edges: the one neighbour tool that needs Batfish (D5-a).
     Capability(
-        "neighbor_reads", requires=("batfish",), tools=lambda _offer: build_neighbor_read_tools()
+        "modelled_neighbors",
+        requires=("batfish",),
+        tools=lambda _offer: build_modelled_neighbor_tools(),
     ),
+    # Device commands, neighbour discovery, feature learn and probes (D5-a): their own capability,
+    # no Batfish needed.
     Capability(
         "device_commands",
+        label="device command",
         permissions=(("netmiko", "execute"),),
         switch="ai_device_commands_enabled",
         needs_content=True,
         argument="device_resolver",
         factory=DbDeviceResolver,
-        requires=("batfish",),
         produces_handles=True,
         tools=_device_tools,
         extras=_extra(DEVICE_RESOLVER_KEY, "device_resolver"),
@@ -305,6 +311,12 @@ CAPABILITIES: tuple[Capability, ...] = (
         requires=("device_commands",),
         needs_store=True,
         tools=_device_result_tools,
+    ),
+    # Which evidence about a device's neighbours exists: with the model or the live tools.
+    Capability(
+        "neighbor_sources",
+        requires_any=("modelled_neighbors", "device_commands"),
+        tools=lambda _offer: build_neighbor_source_tools(),
     ),
     Capability(
         "genie",
@@ -338,7 +350,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         "neighbor_model",
-        requires=("device_commands", "neighbor_reads"),
+        requires=("device_commands", "modelled_neighbors"),
         blocks=_blocks(NEIGHBOR_MODEL_PROMPT),
     ),
     # Documented inventory (DCIM / IPAM); the tools gate each field by the sharing policy.

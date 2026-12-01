@@ -55,6 +55,7 @@ from services.ai_assistant.tools.batfish_tools import (
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
 from services.ai_assistant.tools.inputs import DeviceName, VrfName
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
+from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
 from services.ai_assistant.tools.result_publish import publish_table
 from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_result
 
@@ -376,13 +377,19 @@ async def _get_sources(ctx: ToolContext, args: NeighborSourcesInput) -> ToolOutp
             )
             live["platform_family"] = family
             live["supported"] = catalogue.supported(family) if family else _UNSUPPORTED_PLATFORM
+    offered = ctx.extras.get(AVAILABLE_TOOLS_KEY)
     sources = {
         "live": live,
-        "model": {
-            "tool": "get_modelled_neighbors",
-            "covers": "layer 3 and routing protocol edges from the snapshot; no layer 2",
-            "age": "see list_batfish_snapshots",
-        },
+        "model": (
+            {
+                "tool": "get_modelled_neighbors",
+                "covers": "layer 3 and routing protocol edges from the snapshot; no layer 2",
+                "age": "see list_batfish_snapshots",
+            }
+            # A session without Batfish (D5-a) does not offer the model tool.
+            if offered is None or "get_modelled_neighbors" in offered
+            else {"available": False, "reason": "the user may not query Batfish"}
+        ),
         "documented": (
             {"tool": "list_interfaces", "use": "cabled_only=true", "covers": "cabling in Nautobot"}
             if NAUTOBOT_READER_KEY in ctx.extras
@@ -441,14 +448,22 @@ def build_neighbor_live_tools(*, with_results: bool) -> list[Tool]:
     return tools
 
 
-def build_neighbor_read_tools() -> list[Tool]:
-    """Offered with the Batfish tools."""
+def build_modelled_neighbor_tools() -> list[Tool]:
+    """Offered with the Batfish tools (the only neighbour tool that needs Batfish, D5-a)."""
     return [
-        Tool("get_modelled_neighbors", _MODEL_DESCRIPTION, ModelledNeighborsInput, _get_modelled),
-        Tool("get_neighbor_sources", _SOURCES_DESCRIPTION, NeighborSourcesInput, _get_sources),
+        Tool("get_modelled_neighbors", _MODEL_DESCRIPTION, ModelledNeighborsInput, _get_modelled)
     ]
+
+
+def build_neighbor_source_tools() -> list[Tool]:
+    """Offered with the Batfish tools or the device tools."""
+    return [Tool("get_neighbor_sources", _SOURCES_DESCRIPTION, NeighborSourcesInput, _get_sources)]
 
 
 def build_neighbor_tools() -> list[Tool]:
     """Every neighbour tool (for the list of known tool names)."""
-    return [*build_neighbor_live_tools(with_results=True), *build_neighbor_read_tools()]
+    return [
+        *build_neighbor_live_tools(with_results=True),
+        *build_modelled_neighbor_tools(),
+        *build_neighbor_source_tools(),
+    ]

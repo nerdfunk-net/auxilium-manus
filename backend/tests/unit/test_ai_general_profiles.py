@@ -6,6 +6,7 @@ This test pins what each profile gets, end to end through ``POST /ai/chat``:
 * ``viewer``: the seeded viewer role plus ``ai_assistant:use`` (a viewer must be granted it);
 * ``all``: every seeded permission;
 * ``assistant_only``: ``ai_assistant:use`` alone;
+* ``netmiko_only``: ``ai_assistant:use`` and ``netmiko:execute`` (device commands without Batfish);
 * ``git_files_only``: ``ai_assistant:use`` and ``git.files:read`` without ``sources.nautobot:read``
   (file comparison needs both; config backups need ``git.files:read`` and content).
 
@@ -48,6 +49,8 @@ PROFILES: dict[str, frozenset[tuple[str, str]]] = {
     # One of the two permissions file comparison needs (WP-2 follow-up): the comparison must not
     # be offered with git.files:read alone.
     "git_files_only": frozenset({USE, ("git.files", "read")}),
+    # D5-a: device commands without Batfish (operator switch, netmiko:execute, content).
+    "netmiko_only": frozenset({USE, ("netmiko", "execute")}),
 }
 # Every prompt constant the assistant defines, not a hand list: a new block that reaches the general
 # session must show up in ``blocks`` and so fail the pin until EXPECTED names it. GENERAL_PROMPT is
@@ -270,6 +273,44 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "DNS_PROMPT",
             "PLAYBOOK_PROMPT",
             "general_prompt()",
+            "no Batfish",
+        ),
+    },
+    "netmiko_only": {
+        # D5-a: the device-command family is its own capability; only get_modelled_neighbors
+        # stays with Batfish. Its outputs are handles, so the result tools come along (D5-b), and
+        # playbooks name the device tools (D5-c).
+        "tools": (
+            "compare_bgp_learns",
+            "diff_results",
+            "fetch_slice",
+            "get_bgp_learn_result",
+            "get_discovery_result",
+            "get_dns_lookup",
+            "get_neighbor_sources",
+            "get_playbook",
+            "list_playbooks",
+            "parse_command_output",
+            "propose_bgp_neighbor_detail",
+            "propose_device_command",
+            "propose_feature_learn",
+            "propose_neighbor_discovery",
+            "propose_ping_traceroute",
+            "query_result",
+            "summarize_interface_errors",
+            "summarize_interface_utilization",
+        ),
+        "blocks": (
+            "BASE_SYSTEM_PROMPT",
+            "DEVICE_COMMANDS_PROMPT",
+            "DNS_PROMPT",
+            "LEARN_GENIE_PROMPT",
+            "LEARN_PROMPT",
+            "NEIGHBOR_PROMPT",
+            "PLAYBOOK_PROMPT",
+            "PROBE_PROMPT",
+            "RESULT_HANDLES_PROMPT",
+            "general_prompt(device_commands)",
             "no Batfish",
         ),
     },

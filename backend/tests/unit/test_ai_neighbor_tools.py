@@ -34,6 +34,7 @@ from services.ai_assistant.tools.base import ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, BatfishAnswer
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY
+from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 USER = 7
@@ -546,6 +547,22 @@ def test_sources_without_a_device_resolver_say_live_is_off() -> None:
     out = _call("get_neighbor_sources", ctx)
 
     assert json.loads(out.content)["live"]["available"] is False
+
+
+@pytest.mark.parametrize("with_batfish", [True, False])
+def test_sources_name_the_model_only_when_the_session_offers_it(with_batfish: bool) -> None:
+    """D5-a: without Batfish the device tools still come, get_modelled_neighbors does not."""
+    offered = {"get_neighbor_sources", "propose_neighbor_discovery"}
+    if with_batfish:
+        offered.add("get_modelled_neighbors")
+
+    out = _call("get_neighbor_sources", _ctx(**{AVAILABLE_TOOLS_KEY: frozenset(offered)}))
+
+    model = json.loads(out.content)["model"]
+    if with_batfish:
+        assert model["tool"] == "get_modelled_neighbors"
+    else:
+        assert model == {"available": False, "reason": "the user may not query Batfish"}
 
 
 def test_a_catalogue_command_that_breaks_the_policy_never_reaches_a_card(monkeypatch) -> None:

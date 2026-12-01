@@ -260,12 +260,15 @@ def test_the_prompt_says_the_command_is_not_run_by_the_model() -> None:
     assert "not run" in system.lower() or "does not run" in system.lower()
 
 
-def test_without_the_batfish_permission_a_resolver_gives_no_tool() -> None:
+def test_without_the_batfish_permission_a_resolver_still_gives_the_device_tools() -> None:
+    """D5-a: device commands are their own capability; only get_modelled_neighbors needs Batfish."""
     session = _session(device_resolver=_Resolver(), may_query_batfish=False)
+    names = {spec.name for spec in session.toolbox.specs()}
 
-    assert session.toolbox.specs() == []
-    assert "propose_device_command" not in session.system
-    assert "cannot run commands on devices" in session.system  # no tool, so the old line stands
+    assert {"propose_device_command", "propose_neighbor_discovery", "get_neighbor_sources"} <= names
+    assert "get_modelled_neighbors" not in names
+    assert "cannot run commands on devices" not in session.system
+    assert "only the device command tools" in session.system
 
 
 def test_playbooks_may_name_the_device_tool() -> None:

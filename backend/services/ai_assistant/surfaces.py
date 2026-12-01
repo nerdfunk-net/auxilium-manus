@@ -447,9 +447,9 @@ def build_general_session(
     extras: dict[str, Any] = {BATFISH_READER_KEY: reader, **offer.extras}
     if store is not None and offer.needs_store:
         extras[RESULT_STORE_KEY] = store
-    if offer.has("playbooks"):
-        # Lets list_playbooks tell the model which of a playbook's tools this user lacks.
-        extras[AVAILABLE_TOOLS_KEY] = frozenset(t.name for t in offer.tools)
+    # Lets list_playbooks tell the model which of a playbook's tools this user lacks, and
+    # get_neighbor_sources whether the model tool is there.
+    extras[AVAILABLE_TOOLS_KEY] = frozenset(t.name for t in offer.tools)
     tool_context = ToolContext(user_id=user_id, redactor=redactor, extras=extras, sharing=sharing)
     parts = [
         BASE_SYSTEM_PROMPT,
