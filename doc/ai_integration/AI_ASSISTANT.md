@@ -1573,6 +1573,8 @@ turn naming the stored handle (never the output), and the model reads it with `f
 **No new setting.** Results are gated by the existing opt-ins (inventory for discovery, addresses for the
 query tools) ANDed with the operator's `AI_ALLOWED_DATA`, as for the other surfaces.
 
+Per-user read budgets of the tool readers (Nautobot, report queries, parse, learn replay; after the permission, before the request): `doc/AI_TOOL_CHAIN.md` §62.
+
 ## 24. Workflow wiki notes (surface `workflow_editor`)
 
 The builder assistant reads the open workflow's wiki (`workflows.notes`) and can propose new notes.

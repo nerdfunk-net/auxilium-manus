@@ -4433,3 +4433,22 @@ download.
   need their own virtualenv and were not run after the `list_devices` refactor (the library tests cover it). Later: a way to talk about single values
   (would need the data switches and a second tool), more fields, other sources than Nautobot.
 
+## 62. Per-user read budgets of the remaining readers (2026-12-01)
+
+Each bucket is per user, on top of the chat budget (30 turns a minute), and is charged **after** the permission and the gates that answer
+without reading anything, **before** the backend call. A refused call answers with one fixed sentence ("... each call counts against the
+budget; ask the user to try again in a minute") and sends nothing. Catalyst Center (`ai-catalyst-read`) and ACI (`ai-aci-read`) are §42 and §47.
+
+| Bucket | Size | Covers | Charged |
+|---|---|---|---|
+| `ai-nautobot-read` | 60 / 60 s | the Nautobot tools (`DbNautobotQueryReader.context()`: also device-name check, neighbour comparison with Nautobot, file comparison) and the inventory surface (`DbInventoryReader`: resolve, search, attributes, field values, filter preview) | one slot per Nautobot request; not for the saved-inventory list or the glossary (no Nautobot), not for an `isolated` context (a report the user clicked, bucket `ai-report-generate`); not shared with the REST routes |
+| `reports-query` | 60 / 60 s | `preview_report_query` of both report tool sets (`DbReportReader._run`) | one slot; **the REST bucket** of `POST /reports/sources/{id}/query`, as `batfish-query` is shared; the catalog and the checks of a proposal cost nothing |
+| `ai-parse` | 12 / 60 s | `parse_command_output` | one slot, after the handle, content switch and Genie gates |
+| `ai-learn-replay` | 4 / 600 s | `compare_bgp_learns(detail=true)` | one slot per replay (two per comparison), after the local checks; a spent budget degrades `model_diff` like a failed replay (the record comparison stays); a failed replay cancels the other (`TaskGroup`) |
+
+`get_device_name_matches` spends one `batfish-query` slot: the network listing that finds the Batfish network is not charged
+(`list_networks(charge=False)`, permission still checked), the node read is. Its Nautobot side is a Nautobot read like any other.
+An inventory filter check reads one value list per field it names plus the preview, so it costs more than one `ai-nautobot-read` slot.
+Not metered here: device resolution for device commands and config backups (`device_access.py`, `config_backup.py`; their own buckets are
+`ai-device-command` and `ai-config-backup`).
+
