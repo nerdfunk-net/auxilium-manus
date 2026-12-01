@@ -237,8 +237,8 @@ def aggregate_routes(routes: Sequence[Record], step: Step) -> tuple[list[Record]
     """Routes grouped by ``(protocol, next hop, interface)``, with counts and a few examples.
 
     A routing table is large: the records say which next hops carry how many routes of which
-    protocol, the full list stays with the caller. The summary always reports the number of routes
-    per protocol and the default route.
+    protocol, with a few example prefixes; the per-prefix list is not kept (only the raw output
+    holds it). The summary always reports the number of routes per protocol and the default route.
     """
     groups: dict[tuple[str, str, str], list[Record]] = defaultdict(list)
     per_protocol: dict[str, int] = defaultdict(int)

@@ -403,7 +403,9 @@ _PROPOSE_DESCRIPTION = (
     "(ospf, bgp, eigrp, isis); protocol 'discover' lists the routing protocols and VRFs the "
     "device uses. The commands come from a reviewed list, you never write them. This only "
     "proposes: nothing runs until the user confirms in the card. Read the result with "
-    "get_discovery_result."
+    "get_discovery_result. For the list of BGP or OSPF peers with their state use this tool; "
+    "for timers, reset reasons, per-neighbour detail and comparisons use propose_feature_learn "
+    "(IOS / IOS-XE only)."
 )
 _RESULT_DESCRIPTION = (
     "Neighbours from the output of a discovery the user ran: one record per CDP/LLDP neighbour or "

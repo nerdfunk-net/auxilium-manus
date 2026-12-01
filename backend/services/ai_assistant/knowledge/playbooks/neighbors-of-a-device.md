@@ -60,8 +60,9 @@ Only read-only commands from a reviewed list are ever run, and only after the us
 - `errors` in a result list commands that returned nothing, had no parser, or returned rows that
   were not usable (for example for another VRF): say which, do not invent rows and do not say
   there are no neighbours. An empty CDP table with a filled LLDP table is normal on some platforms.
-- A routing-table result is grouped by next hop with counts and example prefixes; the full list is
-  behind the handle (`query_result`, `fetch_slice`). Always mention the default route when present.
+- A routing-table result is grouped by next hop with counts and example prefixes; the per-prefix
+  routes are only in the raw output (`fetch_slice` on the RAW handle, unparsed text). Always mention
+  the default route when present.
 
 ## Stop conditions
 - The user rejects the card or does not confirm: stop and say nothing ran.

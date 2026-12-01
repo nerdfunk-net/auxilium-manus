@@ -89,7 +89,9 @@ _DESCRIPTION = (
     "(process, areas, interfaces, neighbours, database) or 'bgp' (address families, neighbours, "
     "sessions). The commands come from a reviewed list, you never write them. This only "
     "proposes: nothing runs until the user confirms in the card. Use it for 'learn OSPF/BGP of X' "
-    "or 'show me the BGP state of X'; for one value use propose_device_command."
+    "or 'show me the BGP state of X'; for one value use propose_device_command. For only the "
+    "list of peers with their state use propose_neighbor_discovery (layer 'l3'), which also "
+    "works on other platforms; this learn is IOS / IOS-XE only."
 )
 
 
