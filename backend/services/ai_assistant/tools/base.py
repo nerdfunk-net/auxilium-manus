@@ -28,11 +28,14 @@ _NOT_SHARED = re.compile(r'"not_shared":\s*"([a-z_]+)"')
 
 
 def inline_schema_refs(schema: dict[str, Any]) -> dict[str, Any]:
-    """Resolve ``$ref`` into the definitions in place and drop ``$defs``.
+    """Resolve ``$ref`` into the definitions in place and drop ``$defs`` and ``title``.
 
     Pydantic emits ``$defs`` for nested models. Not every provider (nor every small local model)
     handles references well, so tool input schemas are sent fully inlined. Recursive models are not
     used for tool inputs; a self-reference would raise rather than loop forever.
+
+    Pydantic's ``title`` keywords only repeat the property and model names and are re-sent on every
+    request (WP-15); a *property* called ``title`` (a key of ``properties``) is kept.
     """
     defs = schema.get("$defs", {})
 
@@ -48,11 +51,19 @@ def inline_schema_refs(schema: dict[str, Any]) -> dict[str, Any]:
             # ``discriminator`` only maps values to the $defs dropped here; the ``const`` on the
             # discriminating property already tells the union members apart.
             return {
-                k: resolve(v, stack) for k, v in node.items() if k not in ("$defs", "discriminator")
+                k: resolve_member(k, v, stack)
+                for k, v in node.items()
+                if k not in ("$defs", "discriminator", "title")
             }
         if isinstance(node, list):
             return [resolve(item, stack) for item in node]
         return node
+
+    def resolve_member(key: str, value: Any, stack: tuple[str, ...]) -> Any:
+        # The keys of ``properties`` are field names (one may be called "title"), not keywords.
+        if key == "properties" and isinstance(value, dict):
+            return {name: resolve(sub, stack) for name, sub in value.items()}
+        return resolve(value, stack)
 
     return resolve(schema, ())
 

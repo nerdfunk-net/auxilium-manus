@@ -270,6 +270,50 @@ def test_tool_spec_is_a_json_schema_object() -> None:
     assert spec.input_schema["additionalProperties"] is False
 
 
+class _Section(BaseModel):
+    title: str
+    rows: int | None = None
+
+
+class _Outline(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    sections: list[_Section]
+
+
+def _schema_titles(node: Any, in_properties: bool = False) -> list[str]:
+    """Every ``title`` annotation keyword (not a property that happens to be called title)."""
+    found: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "title" and not in_properties and isinstance(value, str):
+                found.append(value)
+            found += _schema_titles(value, in_properties=key == "properties")
+    elif isinstance(node, list):
+        for item in node:
+            found += _schema_titles(item)
+    return found
+
+
+def test_tool_spec_drops_the_schema_titles_but_keeps_a_property_called_title() -> None:
+    """WP-15 (D6-a, trim): pydantic's ``title`` keywords only repeat the property and model names,
+    ≈ 13k characters on every request with every permission. A field named ``title`` stays."""
+
+    async def handler(ctx: ToolContext, args: _Outline) -> ToolOutput:
+        return ToolOutput("ok")
+
+    spec = Tool("outline", "d", _Outline, handler).spec
+    schema = spec.input_schema
+
+    assert _schema_titles(schema) == []
+    assert schema["required"] == ["title", "sections"]
+    assert schema["properties"]["title"]["type"] == "string"
+    section = schema["properties"]["sections"]["items"]
+    assert set(section["properties"]) == {"title", "rows"}
+    assert section["properties"]["title"]["type"] == "string"
+
+
 def test_usage_is_reported_before_a_turn_that_then_fails() -> None:
     provider = ScriptedProvider([[_text("cut"), _turn(stop="max_tokens", i=50, o=16000)]])
     events: list[ChatEvent] = []
