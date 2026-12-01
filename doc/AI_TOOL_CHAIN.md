@@ -2391,7 +2391,7 @@ Phase 1 (§20.3) on branch `feature/ask-the-net`. Built, each with tests that ru
 | 1 | `BatfishService.traceroute`, `query_traceroute`, `BatfishPreviewService.run_traceroute`, `run_interface_rows` | `services/batfish/` |
 | 2 | Result envelope `{rows, total_rows, total_rows_exact, truncated, handle, note}`; shrinks to fit the output cap | `tools/envelope.py` |
 | 3 | Handle store (Redis, 4 h, per user, 2 MB, class re-checked on read); `query_result`, `fetch_slice` | `results/store.py`, `tools/result_tools.py` |
-| 4 | Six Batfish tools, shaping, `publish_table`, DB-backed reader | `tools/batfish_tools.py`, `tools/batfish_shaping.py`, `tools/result_publish.py`, `batfish_reader.py` |
+| 4 | Six Batfish tools, shaping, `publish_table`, DB-backed reader | `tools/batfish_tools.py` (handlers), `tools/batfish_inputs.py` (input models), `tools/batfish_shaping.py`, `tools/result_publish.py`, `batfish_contract.py` (reader contract, offered fact names), `batfish_reader.py` |
 | 5 | `general` surface: `GeneralContext`, prompt, `build_general_session`, router dispatch, result store factory | `surfaces.py`, `routers/ai_assistant/chat.py`, `results/factory.py` |
 
 Decisions taken while building (2026-11-01, answered by the product owner): the model chooses network and
@@ -3163,7 +3163,7 @@ three OSPF) with every property for every node and then builds a dict. Every fac
 **What changed.** `DbBatfishReader._run_facts` asks `BatfishPreviewService.run_node_properties` once, restricted to the
 requested columns (`properties="Hostname, Logging_Servers, ..."`; the tool passes its `facts` list, the reader refuses
 any name that is not in `FACT_KEYS`, so key material such as `IKE_*` / `IPsec_*` is never requested, not just never
-shown; no list means all offered facts). `facts_from_node_properties` (pure, `batfish_shaping.py`) applies the cleanup
+shown; no list means all offered facts). `facts_from_node_properties` (pure, `services/batfish/node_facts.py`) applies the cleanup
 `extract_facts` does after the same question: drop the `Interfaces` column, remove Batfish-constructed names (strings
 starting with `~`) from list values. Raw rows are flat, while `extract_facts` files servers under a section
 (`Syslog`, `NTP`, ...); `_node_facts` already reads both, and a parity test pins that a flat and a sectioned record
