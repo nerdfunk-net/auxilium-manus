@@ -98,7 +98,9 @@ page-side query (`use-settings-mutations.ts`).
 `viewer` role has no `read`, and `POST /sources/aci/test-connection` needs `write`. The password is a global credential referenced by id;
 no response or query carries it. The ACI workflow steps read only (nothing is written to the APIC); `backup-aci-config` writes to a git
 repository and needs that repository's own rules. The Ask the Net ACI tools (14 tools, `doc/AI_TOOL_CHAIN.md` §47) need `sources.aci:read` checked on every call, so a
-viewer has none (`doc/plans/ACI_TOOL_CHAIN.md`, `doc/CISCO_ACI_INTEGRATION.md`).
+viewer has none (`doc/plans/ACI_TOOL_CHAIN.md`, `doc/CISCO_ACI_INTEGRATION.md`). The user's inventory switch gates every ACI tool; the
+addresses switch gates management addresses and serials (and lookups by them) and the endpoint and subnet tools as a whole; the content
+switch gates descriptions. Each call is charged to the per-user bucket `ai-aci-read` (20 per minute), its cost once per APIC it reads.
 
 **Agent sources.** `sources.agent` (`read` / `write` / `delete`) follows the same rules: writes are admin-only
 (P3), the seeded `viewer` role has no `read`, and `POST /sources/agent/test-connection` needs `write` and is
@@ -131,6 +133,27 @@ writes that input. Credential run inputs the releaser marks (`ai_credential_inpu
 user** on the card with one of their own SSH credentials: `credentials` in `POST /ai/exec/workflow-run`, checked by the
 reference resolver as that user (`RunService.trigger_ai_run`). `get_run_result` reads only the designated step,
 through the `get_step_result` gates (content opt-in, redaction, truncation). `doc/AI_TOOL_CHAIN.md` §16.
+
+**Ask the Net device commands** (`propose_device_command` and the other proposals on this path: neighbour discovery, feature learn,
+ping / traceroute; `doc/AI_TOOL_CHAIN.md` §29). The only way the assistant reaches a device. The model only proposes; the card is offered
+with the operator switch `AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute` and the content opt-in. The user's click calls
+`POST /ai/exec/device-command` (`netmiko:execute` again, per-user bucket `ai-device-command`, 10 per minute), which verifies the signed
+token (device, commands and user, 10 minutes), re-checks the content opt-in, and runs the read-only commands with an SSH credential the
+user picks from their **own** credentials (checked against them). At most two runs per user are open at once (counted per web process);
+a run is cut after 300 s (longer only for long-read commands, at most 600 s). **The confirmation is not single-use:** within its
+10 minutes the same request re-runs the same read-only commands, bounded by the bucket and the two open runs (`doc/SECURITY-NOTES.md`).
+
+**Ask the Net Batfish tools** (14 tools plus `get_device_name_matches`, `doc/AI_TOOL_CHAIN.md` §27). Offered with
+`sources.batfish:query` (checked on every call by `DbBatfishReader`, which also charges the per-user bucket `batfish-query`,
+30 per minute, shared with the REST query endpoints). Data switches: listing networks, snapshots and snapshot devices needs inventory;
+every query tool (routes, traceroute, reachability, BGP sessions, interfaces, facts, IP owners, filters, parse issues) needs addresses;
+the content switch adds interface descriptions, the matched ACL lines and the parse-issue text. Today neighbour discovery, feature learn and
+the device-command tools are offered only together with the Batfish tools, so they also need `sources.batfish:query`.
+
+**Ask the Net stored results** (`query_result`, `fetch_slice`, `diff_results`, the result downloads under `/ai/results/{handle}/*`). No
+permission of their own. A handle is stored under the user who produced it (another user's handle reads as unknown) together with every
+data class its rows were read under; each read requires all of them to be switched on now, so turning a switch off closes the handles
+that need it. Handles expire after 4 hours.
 
 **Ask the Net run tools** (`list_runs`, `get_run`, `get_step_result`, ...). The same tools as the runs-page assistant. They
 need `workflow_runs:read` (checked on every call) and follow run visibility; the user's inventory and content opt-ins gate

@@ -259,6 +259,15 @@ The URL policy resolves a host name and the client resolves it again; a name tha
 administrator-only settings. On a cloud VM the policy does not block the AWS IPv6 metadata address
 `fd00:ec2::254` or `100.100.100.200`: restrict egress to metadata services at the network level.
 
+## Device-command confirmations are not single-use
+
+A confirmed device command (`propose_device_command` and the other proposals on the device-command
+path) is a signed token, not a one-time secret: within its 10 minutes the same request re-runs the
+same read-only commands on the same device as the same user. The per-user bucket
+`ai-device-command` (10 per minute) and at most two open runs per user bound it. The commands come
+from the token, never from the request, and are read-only by policy. Released-workflow
+confirmations, which may change devices, are single-use (`token_once`).
+
 ## Refresh tokens are not single-use
 
 A refresh token is not single-use: a stolen token can be refreshed in parallel with its owner until
