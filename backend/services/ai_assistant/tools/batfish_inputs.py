@@ -20,9 +20,8 @@ from pydantic import (
     model_validator,
 )
 
+from services.ai_assistant.batfish_contract import DEFAULT_FACT_KEYS, FactKey
 from services.ai_assistant.tools.batfish_shaping import (
-    DEFAULT_FACT_KEYS,
-    FactKey,
     InterfaceStatus,
     ParseSection,
 )

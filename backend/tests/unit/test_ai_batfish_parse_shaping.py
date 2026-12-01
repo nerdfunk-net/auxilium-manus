@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from services.ai_assistant.tools.batfish_shaping import (
-    facts_from_node_properties,
     shape_facts,
     shape_parse_issues,
     summarize_facts,
 )
+from services.batfish.node_facts import facts_from_node_properties
 
 FILES: list[dict[str, Any]] = [
     {
@@ -211,4 +211,3 @@ def test_flat_and_sectioned_facts_shape_and_summarise_identically() -> None:
 
     assert shape_facts(flat_rows, keys) == shape_facts(sectioned_rows, keys)
     assert summarize_facts(flat_rows, keys) == summarize_facts(sectioned_rows, keys)
-

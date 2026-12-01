@@ -16,7 +16,7 @@ from __future__ import annotations
 import ipaddress
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from typing import Any, Literal, get_args
+from typing import Any, Literal
 
 from services.ai_assistant.tools.envelope import drop_columns
 
@@ -249,38 +249,6 @@ def summarize_traces(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], 
 
 # -- device facts ------------------------------------------------------------------------------
 
-# The facts Batfish's extract_facts reports that are safe and small enough to offer to the model:
-# names, addresses and settings. Left out on purpose: key material (``IKE_Phase1_Keys``,
-# ``Authentication_Key_Chains``, ``IPsec_*``) and the large structures that have their own tools or
-# would flood the prompt (``Interfaces``, the access lists, routing policies, route filters).
-FactKey = Literal[
-    "Hostname",
-    "Domain_Name",
-    "Configuration_Format",
-    "DNS_Servers",
-    "DNS_Source_Interface",
-    "Logging_Servers",
-    "Logging_Source_Interface",
-    "NTP_Servers",
-    "NTP_Source_Interface",
-    "SNMP_Trap_Servers",
-    "SNMP_Source_Interface",
-    "TACACS_Servers",
-    "TACACS_Source_Interface",
-    "VRFs",
-    "Zones",
-]
-FACT_KEYS: tuple[str, ...] = get_args(FactKey)
-DEFAULT_FACT_KEYS: tuple[FactKey, ...] = (
-    "Hostname",
-    "Logging_Servers",
-    "NTP_Servers",
-    "DNS_Servers",
-    "TACACS_Servers",
-    "SNMP_Trap_Servers",
-)
-
-
 # Batfish groups these facts under a section name (pybatfish ``NODE_PROPERTIES_REORG``): a node's
 # syslog servers are ``Facts["Syslog"]["Logging_Servers"]``, not ``Facts["Logging_Servers"]``.
 # Plain facts (Hostname, Domain_Name, VRFs, ...) stay top-level. ``IPsec`` is deliberately absent:
@@ -302,29 +270,6 @@ def _node_facts(row: Mapping[str, Any]) -> Mapping[str, Any]:
         elif section in facts:
             flat.setdefault(section, facts[section])  # not the expected shape: keep it visible
     return flat
-
-
-def facts_from_node_properties(
-    facts_by_node: Mapping[str, Mapping[str, Any]],
-) -> dict[str, dict[str, Any]]:
-    """Raw ``nodeProperties`` records as the facts ``extract_facts`` would report for them.
-
-    ``extract_facts`` runs this question too, then drops the ``Interfaces`` column and removes the
-    names Batfish constructs itself (strings starting with ``~``) from list values. The same
-    cleanup here, so a fact reads the same whichever way it was fetched. Returns new data.
-    """
-    return {
-        node: {
-            column: (
-                [item for item in value if not (isinstance(item, str) and item.startswith("~"))]
-                if isinstance(value, list)
-                else value
-            )
-            for column, value in record.items()
-            if column != "Interfaces"
-        }
-        for node, record in facts_by_node.items()
-    }
 
 
 def _has_value(value: Any) -> bool:

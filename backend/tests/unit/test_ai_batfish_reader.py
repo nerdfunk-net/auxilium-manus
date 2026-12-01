@@ -287,7 +287,7 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(request.nodes)
 
     async def test_facts_without_a_fact_list_ask_for_the_offered_facts_only(self) -> None:
-        from services.ai_assistant.tools.batfish_shaping import FACT_KEYS
+        from services.ai_assistant.batfish_contract import FACT_KEYS
 
         await self.reader.query("facts", "lab", "net1", None, {})
 

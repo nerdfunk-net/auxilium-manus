@@ -10,7 +10,40 @@ imports a tool module (AT4-02, AT1-04).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, get_args
+
+# -- device facts: the only fact names a reader may be asked for ------------------------------
+
+# The facts Batfish's extract_facts reports that are safe and small enough to offer to the model:
+# names, addresses and settings. Left out on purpose: key material (``IKE_Phase1_Keys``,
+# ``Authentication_Key_Chains``, ``IPsec_*``) and the large structures that have their own tools or
+# would flood the prompt (``Interfaces``, the access lists, routing policies, route filters).
+FactKey = Literal[
+    "Hostname",
+    "Domain_Name",
+    "Configuration_Format",
+    "DNS_Servers",
+    "DNS_Source_Interface",
+    "Logging_Servers",
+    "Logging_Source_Interface",
+    "NTP_Servers",
+    "NTP_Source_Interface",
+    "SNMP_Trap_Servers",
+    "SNMP_Source_Interface",
+    "TACACS_Servers",
+    "TACACS_Source_Interface",
+    "VRFs",
+    "Zones",
+]
+FACT_KEYS: tuple[str, ...] = get_args(FactKey)
+DEFAULT_FACT_KEYS: tuple[FactKey, ...] = (
+    "Hostname",
+    "Logging_Servers",
+    "NTP_Servers",
+    "DNS_Servers",
+    "TACACS_Servers",
+    "SNMP_Trap_Servers",
+)
 
 
 class BatfishAccessError(Exception):

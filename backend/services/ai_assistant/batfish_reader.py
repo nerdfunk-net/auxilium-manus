@@ -47,6 +47,7 @@ from models.batfish import (
     BatfishTracerouteQueryRequest,
 )
 from services.ai_assistant.batfish_contract import (
+    FACT_KEYS,
     BatfishAccessError,
     BatfishAnswer,
     BatfishInputError,
@@ -57,7 +58,6 @@ from services.ai_assistant.batfish_contract import (
     SnapshotDiagnostics,
 )
 from services.ai_assistant.node_names import NodeNameCache, resolve_node_names
-from services.ai_assistant.tools.batfish_shaping import FACT_KEYS, facts_from_node_properties
 from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.batfish.client import PREVIEW_ROW_LIMIT
@@ -68,6 +68,7 @@ from services.batfish.common.exceptions import (
     FilterNotFoundError,
 )
 from services.batfish.credentials import BatfishConnection
+from services.batfish.node_facts import facts_from_node_properties
 from services.batfish.preview_service import BatfishPreviewService
 from services.batfish.query_helpers import (
     assert_batfish_network_exists,
