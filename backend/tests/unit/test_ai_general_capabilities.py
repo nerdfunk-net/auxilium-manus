@@ -166,3 +166,18 @@ def test_playbooks_come_with_a_tool_some_playbook_names() -> None:
     assert not catalyst_only.has("playbooks")
     assert with_dns.has("playbooks")
     assert {"list_playbooks", "get_playbook"} <= {tool.name for tool in with_dns.tools}
+
+
+def test_the_result_tools_come_with_a_store_and_a_handle_producer() -> None:
+    """D5-b: query_result / fetch_slice whenever a store exists and a producer is offered."""
+    batfish = {"may_query_batfish": True}
+
+    assert caps.assemble(batfish, has_store=True, sharing=CONTENT).has("results")
+    assert not caps.assemble(batfish, has_store=False, sharing=CONTENT).has("results")
+    no_producer = caps.assemble({"nautobot_reader": object()}, has_store=True, sharing=CONTENT)
+    assert not no_producer.has("results")
+    assert {c.name for c in caps.CAPABILITIES if c.produces_handles} == {
+        "batfish",
+        "device_commands",
+        "config_backups",
+    }

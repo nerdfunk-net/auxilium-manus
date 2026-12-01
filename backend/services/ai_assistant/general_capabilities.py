@@ -193,6 +193,8 @@ class Capability:
     blocks: Callable[[Offer], Sequence[str]] = _no_blocks
     # A further condition on what was offered before it.
     when: Callable[[Offer], bool] | None = None
+    # Its tools store results behind a handle that query_result / fetch_slice read (D5-b).
+    produces_handles: bool = False
 
     @property
     def grantable(self) -> bool:
@@ -269,14 +271,8 @@ CAPABILITIES: tuple[Capability, ...] = (
         permissions=(("sources.batfish", "query"),),
         argument="may_query_batfish",
         factory=_flag,
+        produces_handles=True,
         tools=lambda _offer: build_batfish_tools(),
-    ),
-    # Handles and the paging tools (query_result, fetch_slice, diff_results).
-    Capability(
-        "results",
-        requires=("batfish",),
-        needs_store=True,
-        tools=lambda _offer: build_result_tools(),
     ),
     Capability(
         "neighbor_reads", requires=("batfish",), tools=lambda _offer: build_neighbor_read_tools()
@@ -289,6 +285,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         argument="device_resolver",
         factory=DbDeviceResolver,
         requires=("batfish",),
+        produces_handles=True,
         tools=_device_tools,
         extras=_extra(DEVICE_RESOLVER_KEY, "device_resolver"),
         blocks=_blocks(DEVICE_COMMANDS_PROMPT, NEIGHBOR_PROMPT, LEARN_PROMPT, PROBE_PROMPT),
@@ -317,6 +314,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         argument="config_reader",
         factory=lambda user_id: DbConfigBackupReader(user_id, DbDeviceResolver(user_id)),
         requires=("batfish",),
+        produces_handles=True,
         tools=lambda _offer: build_config_backup_tools(),
         extras=_extra(CONFIG_READER_KEY, "config_reader"),
         blocks=_blocks(CONFIG_BACKUP_PROMPT),
@@ -441,6 +439,14 @@ CAPABILITIES: tuple[Capability, ...] = (
         "device_names",
         requires=("batfish", "nautobot"),
         tools=lambda _offer: build_device_name_tools(),
+    ),
+    # Handles and the paging tools (query_result, fetch_slice, diff_results), D5-b: whenever a
+    # store exists and any entry above that produces handles is offered.
+    Capability(
+        "results",
+        needs_store=True,
+        tools=lambda _offer: build_result_tools(),
+        when=lambda offer: any(_BY_NAME[name].produces_handles for name in offer.offered),
     ),
     # Playbooks (D5-c): in every session that has a tool some playbook names. Last, so every
     # other tool is known when it is decided.
