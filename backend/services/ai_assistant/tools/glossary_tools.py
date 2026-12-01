@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.glossary_kinds import fold
+from services.ai_assistant.inventory_contract import InventoryAccessError
 from services.ai_assistant.inventory_filter import (
     VALUE_LIST_FIELDS,
     FilterInput,
@@ -24,12 +25,7 @@ from services.ai_assistant.inventory_filter import (
     field_data_class,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.inventory_tools import (
-    _NO_ACCESS,
-    InventoryAccessError,
-    _json,
-    _state,
-)
+from services.ai_assistant.tools.inventory_tools import _NO_ACCESS, _json, _state
 from services.ai_assistant.tools.output import json_output
 
 

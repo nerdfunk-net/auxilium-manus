@@ -17,6 +17,7 @@ from typing import Any, Protocol
 from core.domain_exceptions import ConflictError, ValidationFailedError
 from models.ai_glossary import InventoryTermBody, StepAliasBody
 from models.plugins import PluginDefinition
+from services.ai_assistant.inventory_contract import InventoryAccessError
 from services.ai_assistant.inventory_filter import (
     VALUE_LIST_FIELDS,
     FilterInput,
@@ -24,7 +25,6 @@ from services.ai_assistant.inventory_filter import (
     conditions_of,
     structure_errors,
 )
-from services.ai_assistant.tools.inventory_tools import InventoryAccessError
 
 logger = logging.getLogger(__name__)
 

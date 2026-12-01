@@ -8,9 +8,9 @@ from typing import Any
 
 from models.ai_assistant import InventoryContext
 from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryQueryError
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.surfaces import build_inventory_session
-from services.ai_assistant.tools.inventory_tools import InventoryAccessError, InventoryQueryError
 
 VALUES = {
     "role": [{"value": "Network", "label": "Network"}, {"value": "Server", "label": "Server"}],

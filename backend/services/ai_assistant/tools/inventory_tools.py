@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,11 +25,14 @@ from services.ai_assistant.data_sharing import (
     not_shared_marker,
     withheld_marker,
 )
+from services.ai_assistant.inventory_contract import (
+    InventoryAccessError,
+    InventoryNotFoundError,
+    InventoryQueryError,
+    InventoryReader,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
-
-if TYPE_CHECKING:
-    from models.sources_nautobot import LogicalOperation
 
 MAX_DEVICES_LISTED = 50
 GROUPING_FIELDS = ("role", "platform", "location", "status", "device_type", "manufacturer")
@@ -48,46 +51,6 @@ DEVICE_FIELDS = (
     "tags",
     "custom_fields",
 )
-
-
-class InventoryAccessError(Exception):
-    """The calling user may not read Nautobot data, or the source is unavailable."""
-
-
-class InventoryQueryError(Exception):
-    """Nautobot could not evaluate a filter (a condition failed): the result is not an answer."""
-
-
-class InventoryNotFoundError(Exception):
-    """No such inventory, or it is private to someone else (indistinguishable on purpose)."""
-
-
-class InventoryReader(Protocol):
-    async def list_inventories(self) -> list[dict[str, Any]]: ...
-
-    async def resolve_inventory(self, inventory_id: int) -> dict[str, Any]: ...
-
-    async def search_devices(self, search: str, limit: int) -> list[dict[str, Any]]: ...
-
-    async def get_device_attributes(
-        self, device_id: str, attributes: list[str] | None
-    ) -> dict[str, Any]: ...
-
-    async def field_values(self, field: str) -> list[dict[str, str]]:
-        """Nautobot's names for a builder field (roles, statuses, locations, ...)."""
-        ...
-
-    async def preview_operations(self, operations: list[LogicalOperation]) -> list[dict[str, Any]]:
-        """Devices a filter selects now, as dicts (the same shape as ``resolve_inventory``)."""
-        ...
-
-    async def glossary_lookup(self, term: str) -> list[dict[str, Any]]:
-        """Glossary entries for a word: ``{term, aliases, payload}`` (doc: AI_ASSISTANT.md)."""
-        ...
-
-    async def glossary_suggest(self, term: str) -> list[str]:
-        """Glossary names close to a word that matched nothing (names only, no payload)."""
-        ...
 
 
 @dataclass(frozen=True)

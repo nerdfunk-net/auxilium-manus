@@ -20,6 +20,7 @@ import service_factory
 from services.ai_assistant import inventory_reader as inv_module
 from services.ai_assistant import nautobot_query_reader as module
 from services.ai_assistant.controller_reader import Budget, BudgetExceededError
+from services.ai_assistant.inventory_contract import InventoryAccessError
 from services.ai_assistant.inventory_reader import DbInventoryReader
 from services.ai_assistant.nautobot_query_reader import (
     BUDGET,
@@ -30,11 +31,7 @@ from services.ai_assistant.nautobot_query_reader import (
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools.base import Toolbox, ToolContext
-from services.ai_assistant.tools.inventory_tools import (
-    INVENTORY_TOOLS,
-    InventoryAccessError,
-    InventoryState,
-)
+from services.ai_assistant.tools.inventory_tools import INVENTORY_TOOLS, InventoryState
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, build_nautobot_tools
 from services.nautobot.credentials import NautobotCredentials
 

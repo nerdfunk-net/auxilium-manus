@@ -22,17 +22,17 @@ from services.ai_assistant import (
     workflow_reader,
 )
 from services.ai_assistant.exceptions import AiSettingsValidationError
+from services.ai_assistant.inventory_contract import (
+    InventoryAccessError,
+    InventoryNotFoundError,
+    InventoryQueryError,
+)
 from services.ai_assistant.providers.anthropic_provider import AnthropicProvider
 from services.ai_assistant.providers.gemini_provider import GeminiProvider
 from services.ai_assistant.providers.openai_compat_provider import OpenAiCompatProvider
 from services.ai_assistant.providers.registry import build_provider
 from services.ai_assistant.run_reader import RunAccessError
 from services.ai_assistant.template_reader import TemplatePermissionError
-from services.ai_assistant.tools.inventory_tools import (
-    InventoryAccessError,
-    InventoryNotFoundError,
-    InventoryQueryError,
-)
 from services.ai_assistant.workflow_reader import ReferencePermissionError
 from services.auth.rbac_service import RBACService
 from services.sources.nautobot.evaluator import InventoryEvaluationError

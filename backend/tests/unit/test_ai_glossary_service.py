@@ -16,7 +16,7 @@ from models.ai_glossary import parse_term_body
 from services.ai_assistant import glossary_service
 from services.ai_assistant.glossary_kinds import SaveContext
 from services.ai_assistant.glossary_service import GlossaryService
-from services.ai_assistant.tools.inventory_tools import InventoryAccessError
+from services.ai_assistant.inventory_contract import InventoryAccessError
 
 KIND = "inventory_filter"
 VALUES = {

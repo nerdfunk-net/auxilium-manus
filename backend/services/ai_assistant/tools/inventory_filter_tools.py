@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from models.sources_nautobot import LogicalOperation
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryQueryError
 from services.ai_assistant.inventory_filter import (
     VALUE_LIST_FIELDS,
     FilterInput,
@@ -29,8 +30,6 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inventory_tools import (
     _NO_ACCESS,
     _RATE_LIMITED,
-    InventoryAccessError,
-    InventoryQueryError,
     _allowed_fields,
     _group_counts,
     _json,

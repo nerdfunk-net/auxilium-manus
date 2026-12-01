@@ -18,12 +18,12 @@ from dependencies import nautobot_credentials_from_source_id
 from models.sources_nautobot import LogicalOperation
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.glossary_service import GlossaryService
-from services.ai_assistant.nautobot_query_reader import BUDGET
-from services.ai_assistant.tools.inventory_tools import (
+from services.ai_assistant.inventory_contract import (
     InventoryAccessError,
     InventoryNotFoundError,
     InventoryQueryError,
 )
+from services.ai_assistant.nautobot_query_reader import BUDGET
 from services.auth.rbac_service import RBACService
 from services.nautobot.credentials import NautobotCredentials
 from services.sources.nautobot.evaluator import InventoryEvaluationError
