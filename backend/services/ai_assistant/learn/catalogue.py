@@ -21,8 +21,6 @@ import ipaddress
 import re
 from dataclasses import dataclass
 
-FEATURES: tuple[str, ...] = ("ospf", "bgp")
-
 # Order matters: the stored output is cut at a total size (device_exec_service.MAX_OUTPUT_CHARS)
 # and the cut drops the LAST commands. The small outputs the report is built from come first; the
 # link-state database, which can be larger than the whole cap on a real area, comes last.
@@ -129,11 +127,6 @@ def is_plan(commands: tuple[str, ...] | list[str]) -> bool:
     """
     wanted = tuple(commands)
     return any(wanted == plan for features in _TABLE.values() for plan in features.values())
-
-
-def supported(family: str | None) -> list[str]:
-    """The features the catalogue offers for a platform family."""
-    return sorted(_TABLE.get(family or "", {}))
 
 
 # One neighbour of a BGP learn (doc/plans/BGP_PLAYBOOK.md step 1). The address is substituted into

@@ -48,8 +48,8 @@ def _call(ctx: ToolContext, **args: Any) -> ToolOutput:
 
 
 def test_every_catalogued_command_passes_the_read_only_policy() -> None:
-    for family in ("ios",):
-        for feature in catalogue.supported(family):
+    for family, features in catalogue._TABLE.items():
+        for feature in features:
             plan = catalogue.plan_learn(family, feature)
             assert len(plan.commands) <= MAX_SIGNED_COMMANDS
             assert len(set(plan.commands)) == len(plan.commands)
@@ -166,8 +166,8 @@ def test_run_budget_grows_only_for_commands_beyond_five() -> None:
 def test_learn_database_shows_get_the_long_read_timeout() -> None:
     from services.ai_assistant.device_access import _LONG_COMMANDS
 
-    for feature in catalogue.FEATURES:
-        for command in catalogue.plan_learn("ios", feature).commands:
+    for family, features in catalogue._TABLE.items():
+        for command in (c for f in features for c in catalogue.plan_learn(family, f).commands):
             if command.startswith(("show ip ospf database", "show bgp all detail")):
                 assert command.lower().startswith(_LONG_COMMANDS), command
 

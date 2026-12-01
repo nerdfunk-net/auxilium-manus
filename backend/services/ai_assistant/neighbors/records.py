@@ -16,7 +16,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from services.ai_assistant.neighbors.catalogue import Step
-from services.network.interface_names import canonical_interface_name
 from services.parsing.neighbors import neighbor_fields
 
 Row = Mapping[str, Any]
@@ -302,10 +301,3 @@ def normalize_rows(step: Step, rows: Sequence[Row]) -> list[Record]:
 def routing_summary(step: Step, rows: Sequence[Row]) -> Record:
     """Counts per protocol and the default route of a routing-table command's rows."""
     return aggregate_routes(_route_rows(rows, step), step)[1]
-
-
-def canonical_local_interface(record: Record) -> str:
-    """The canonical local interface of a record, for comparisons."""
-    return canonical_interface_name(
-        str(record.get("local_interface") or record.get("interface") or "")
-    )

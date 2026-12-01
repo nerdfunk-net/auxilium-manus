@@ -14,10 +14,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Literal
-
-Layer = Literal["l2", "l3"]
-Family = Literal["ios", "nxos", "xr", "eos", "junos"]
 
 FAMILIES: tuple[str, ...] = ("ios", "nxos", "xr", "eos", "junos")
 DEFAULT_VRF = "default"
