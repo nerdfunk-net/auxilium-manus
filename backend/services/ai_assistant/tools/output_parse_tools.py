@@ -14,6 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from models.ai_assistant import DeviceDriver
+from services.ai_assistant.controller_reader import Budget
 from services.ai_assistant.output_parser import GenieParser, to_rows
 from services.ai_assistant.parse_service import parse_stored_text
 from services.ai_assistant.results.store import ResultStore
@@ -61,6 +62,17 @@ class ParseCommandOutputInput(BaseModel):
     )
 
 
+# TextFSM runs in a killable child process and Genie goes to the pyATS shim, which has two slots
+# for all users: a per-user budget of its own, on top of the chat budget (D4-d). Worst case in a
+# turn: eight calls (the default tool steps); a user who parses more than twelve outputs a
+# minute is looping.
+PARSE_BUDGET = Budget(bucket="ai-parse", attempts=12, window_seconds=60)
+RATE_LIMITED_TEXT = (
+    "Too many parse requests in a short time (each parse_command_output call counts against "
+    "the budget); ask the user to try again in a minute."
+)
+
+
 async def _parse_command_output(ctx: ToolContext, args: ParseCommandOutputInput) -> ToolOutput:
     loaded = await load_stored_result(ctx, args.handle)
     if isinstance(loaded, ToolOutput):
@@ -90,6 +102,9 @@ async def _parse_command_output(ctx: ToolContext, args: ParseCommandOutputInput)
         # Genie sends the stored text to the pyATS service. The user saw that on the card only for
         # a command proposed with Genie, so any other output needs a new proposal (finding 6).
         return ToolOutput(_GENIE_NOT_APPROVED, is_error=True)
+    # After every gate above (a refused call costs nothing), before anything is parsed (AT6-04).
+    if not await PARSE_BUDGET.charge(ctx.user_id, 1):
+        return ToolOutput(RATE_LIMITED_TEXT, is_error=True)
     stored_driver = meta.get("network_driver")
     store: ResultStore = ctx.extras[RESULT_STORE_KEY]
     outcome = await parse_stored_text(
