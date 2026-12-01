@@ -30,6 +30,8 @@ _KEY_PREFIX = "manus-ai-workflow-token:"
 _IN_FLIGHT_SECONDS = 60
 # A little longer than the token lives, so the record outlasts the token.
 _USED_SECONDS = TOKEN_TTL_SECONDS + 60
+# As the result store (results/factory.py): a Redis that does not answer fails closed quickly.
+_SOCKET_TIMEOUT_SECONDS = 2.0
 
 _client: Any = None
 
@@ -41,7 +43,12 @@ class ConfirmationStoreUnavailableError(Exception):
 def _redis() -> Any:
     global _client
     if _client is None:
-        _client = redis.from_url(settings.redis_url, decode_responses=True)
+        _client = redis.from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_timeout=_SOCKET_TIMEOUT_SECONDS,
+            socket_connect_timeout=_SOCKET_TIMEOUT_SECONDS,
+        )
     return _client
 
 
