@@ -137,6 +137,52 @@ class ResultToolsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(out.content, unknown.content, name)  # same as an expired handle
             self.assertNotIn("SN-HIDDEN", out.content)
 
+    # -- a result stored as a prefix (AT9a-02) ----------------------------------------------
+
+    async def test_a_partial_table_is_paged_as_a_lower_bound(self) -> None:
+        handle = await self.store.put(
+            7,
+            StoredResult(
+                kind="parsed_output",
+                data_classes=frozenset({DataClass.INVENTORY}),
+                rows=ROWS,
+                partial=True,
+            ),
+        )
+        for name in ("query_result", "fetch_slice"):
+            out, data = await self._call(name, handle=handle, limit=PREVIEW_ROWS)
+            self.assertFalse(out.is_error, name)
+            self.assertIs(data["total_rows_exact"], False, name)
+            self.assertIn("was cut when it was stored", data["note"], name)
+
+    async def test_a_whole_table_is_paged_as_an_exact_count(self) -> None:
+        for name in ("query_result", "fetch_slice"):
+            _, data = await self._call(name, handle=self.handle, limit=PREVIEW_ROWS)
+            self.assertIs(data["total_rows_exact"], True, name)
+            self.assertNotIn("note", data, name)
+
+    async def test_the_last_slice_of_a_partial_text_says_it_is_not_the_end(self) -> None:
+        handle = await self.store.put(
+            7,
+            StoredResult(
+                kind="device_output",
+                data_classes=frozenset({DataClass.CONTENT}),
+                text="line\n" * 10,
+                partial=True,
+            ),
+        )
+        out, _ = await self._call("fetch_slice", handle=handle, limit=1000)
+        header, _ = _split_text(out.content)
+        self.assertIsNone(header["next_offset"])
+        self.assertIs(header["stored_partial"], True)
+        self.assertIn("was cut when it was stored", header["note"])
+
+    async def test_a_whole_text_has_no_partial_marker(self) -> None:
+        out, _ = await self._call("fetch_slice", handle=self.text_handle)
+        header, _ = _split_text(out.content)
+        self.assertNotIn("stored_partial", header)
+        self.assertNotIn("note", header)
+
     # -- query_result ------------------------------------------------------------------------
 
     async def test_query_without_filters_returns_a_bounded_envelope(self) -> None:

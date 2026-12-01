@@ -234,6 +234,14 @@ def _project(row: dict[str, Any], fields: list[str]) -> dict[str, Any]:
     return projected
 
 
+# A handle stored as a prefix (a device output cut at the run cap, a backup cut, a table halved to
+# fit): its last page is not the end of the original (AT9a-02).
+_STORED_PARTIAL = (
+    "The stored result was cut when it was stored, so its end is not the end of the original: "
+    "say so, and do not conclude that something is missing from it."
+)
+
+
 async def _page_output(
     ctx: ToolContext,
     rows: list[dict[str, Any]],
@@ -242,10 +250,20 @@ async def _page_output(
     limit: int,
     total: int,
     kind: str,
+    partial: bool,
 ) -> ToolOutput:
-    """One window of rows as a redacted envelope. ``truncated`` means 'more rows follow'."""
+    """One window of rows as a redacted envelope. ``truncated`` means 'more rows follow'.
+
+    ``partial``: the stored table is itself a prefix, so ``total`` is only a lower bound.
+    """
     window = rows[:limit]
-    envelope = ResultEnvelope(rows=window, total_rows=total, truncated=offset + len(window) < total)
+    envelope = ResultEnvelope(
+        rows=window,
+        total_rows=total,
+        truncated=offset + len(window) < total,
+        total_rows_exact=not partial,
+        note=_STORED_PARTIAL if partial else None,
+    )
     envelope = await asyncio.to_thread(redact_envelope, envelope, ctx.redactor)
     return envelope_output(envelope, extra={"offset": offset, "handle_kind": kind})
 
@@ -299,7 +317,13 @@ async def _query_result(ctx: ToolContext, args: QueryResultInput) -> ToolOutput:
     matching = [r for r in loaded.rows if all(_matches(r, f) for f in args.filters)]
     window = [_project(r, args.fields) for r in matching[args.offset : args.offset + args.limit]]
     return await _page_output(
-        ctx, window, offset=args.offset, limit=args.limit, total=len(matching), kind=loaded.kind
+        ctx,
+        window,
+        offset=args.offset,
+        limit=args.limit,
+        total=len(matching),
+        kind=loaded.kind,
+        partial=loaded.partial,
     )
 
 
@@ -318,6 +342,7 @@ async def _fetch_slice(ctx: ToolContext, args: FetchSliceInput) -> ToolOutput:
             limit=args.limit,
             total=len(loaded.rows),
             kind=loaded.kind,
+            partial=loaded.partial,
         )
     if loaded.meta and loaded.meta.get("no_paging"):
         # The producing tool marked it: a large file is for a download, not for the chat. The
@@ -341,6 +366,9 @@ async def _fetch_slice(ctx: ToolContext, args: FetchSliceInput) -> ToolOutput:
         "truncated": more,
         "handle_kind": loaded.kind,
     }
+    if loaded.partial:
+        header["stored_partial"] = True
+        header["note"] = _STORED_PARTIAL
     return ToolOutput(f"{json.dumps(header)}\n<text>\n{body}\n</text>", truncated=more)
 
 
