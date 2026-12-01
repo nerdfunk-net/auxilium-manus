@@ -74,6 +74,10 @@ def check_syntax(content: str) -> SyntaxProblem | None:
         return SyntaxProblem(message=exc.message or "syntax error", line=exc.lineno)
     except TemplateError as exc:
         return SyntaxProblem(message=str(exc), line=None)
+    except RecursionError:
+        # Deep nesting (brackets, blocks) exhausts the parser's recursion: tell the model what to
+        # fix instead of letting the tool fail without a reason (AT9b-09).
+        return SyntaxProblem(message="the template is nested too deeply", line=None)
     return None
 
 

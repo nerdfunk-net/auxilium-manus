@@ -320,3 +320,15 @@ def test_editor_tokens_still_restore_next_to_a_refused_one() -> None:
     )
 
     assert not out.is_error and "abc123hash" in out.proposal["content"]
+
+
+def test_a_too_deeply_nested_template_is_a_syntax_problem_not_a_tool_failure() -> None:
+    from services.ai_assistant.template_render import check_syntax
+
+    nested = "{{ " + "(" * 2000 + "x" + ")" * 2000 + " }}"
+    problem = check_syntax(nested)
+    assert problem is not None and problem.message == "the template is nested too deeply"
+
+    out = _call(_session(), "propose_template", content=nested, summary="s")
+    assert out.is_error and "nested too deeply" in out.content and out.proposal is None
+    assert "failed unexpectedly" not in out.content
