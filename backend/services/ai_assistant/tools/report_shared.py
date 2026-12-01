@@ -2,9 +2,8 @@
 (``report_general_tools``) share (AT9a-05): the catalogue view, rows keyed by column and the
 answer to a query.
 
-The access error classes still live in ``report_tools`` (their move to the reader is WP-12), so the
-part of a query handler that calls the reader stays in each module; everything after the read is
-here.
+The reader contracts and their errors live in ``report_reader``, so the read of a query and the
+mapping of its errors are here too; each surface passes its own no-access answer.
 """
 
 from __future__ import annotations
@@ -12,9 +11,19 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from models.reports import DatasetInfo, QueryResult
+from models.reports import DatasetInfo, QueryResult, ReportQuery
+from services.ai_assistant.controller_reader import BudgetExceededError
+from services.ai_assistant.report_reader import GeneralReportReader, ReportAccessError, ReportReader
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output
+from services.reports.errors import ReportQueryError
+
+# What the model is told when its report-query budget is spent (D4-c; same shape as the other
+# per-user read budgets). The budget itself is ``report_reader.BUDGET_*``.
+BUDGET_REFUSAL = (
+    "Too many report queries in a short time (each query counts against the budget); "
+    "ask the user to try again in a minute."
+)
 
 #: Query rows shown to the model; the counts and the note cover the rest.
 MAX_ROWS_SHOWN = 100
@@ -41,7 +50,31 @@ def rows_as_dicts(columns: list[dict[str, Any]], rows: list[list[Any]]) -> list[
     return [dict(zip(keys, row, strict=False)) for row in rows]
 
 
-def query_rows_output(ctx: ToolContext, result: QueryResult, *, reports_page: bool) -> ToolOutput:
+async def query_rows_output(
+    ctx: ToolContext,
+    reader: ReportReader | GeneralReportReader,
+    query: ReportQuery,
+    *,
+    no_access: ToolOutput,
+    reports_page: bool,
+) -> ToolOutput:
+    """Runs the query as the reader's user and answers it; every reader error has its answer.
+
+    ``no_access`` is the surface's own sentence for a user without the permission. A spent
+    ``reports-query`` budget answers ``BUDGET_REFUSAL``; an invalid query says why.
+    """
+    try:
+        result = await reader.run_query(query)
+    except ReportAccessError:
+        return no_access
+    except BudgetExceededError:
+        return ToolOutput(BUDGET_REFUSAL, is_error=True)
+    except ReportQueryError as exc:
+        return ToolOutput(f"The query is invalid: {exc}", is_error=True)
+    return rows_output(ctx, result, reports_page=reports_page)
+
+
+def rows_output(ctx: ToolContext, result: QueryResult, *, reports_page: bool) -> ToolOutput:
     """The answer to a report query: the first ``MAX_ROWS_SHOWN`` rows, the count and a note.
 
     When the query limit cut the result, the count is only a lower bound. The two surfaces word

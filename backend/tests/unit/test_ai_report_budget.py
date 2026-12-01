@@ -33,11 +33,8 @@ from services.ai_assistant.tools.report_general_tools import (
     GeneralReportsState,
     build_general_report_tools,
 )
-from services.ai_assistant.tools.report_tools import (
-    BUDGET_REFUSAL,
-    REPORT_TOOLS,
-    ReportsState,
-)
+from services.ai_assistant.tools.report_shared import BUDGET_REFUSAL
+from services.ai_assistant.tools.report_tools import REPORT_TOOLS, ReportsState
 
 QUERY = ReportQuery(source="report_data", dataset="devices")
 EMPTY = QueryResult(columns=[], rows=[])

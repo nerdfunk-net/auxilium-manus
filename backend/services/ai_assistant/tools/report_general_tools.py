@@ -24,7 +24,6 @@ from models.report_definitions import (
     ReportSection,
 )
 from models.reports import ReportQuery
-from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.report_reader import (
     GeneralReportReader,
     ReportAccessError,
@@ -36,7 +35,6 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import no_access
 from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
 from services.ai_assistant.tools.report_shared import dataset_view, json_text, query_rows_output
-from services.ai_assistant.tools.report_tools import BUDGET_REFUSAL
 from services.reports.errors import ReportQueryError
 
 REPORTS_GENERAL_KEY = "reports_general"
@@ -128,15 +126,9 @@ async def _run_query(ctx: ToolContext, args: RunReportQueryInput) -> ToolOutput:
     if marker is not None:
         return ToolOutput(json_text(marker))
     ctx.audit_refs.add(f"report_source:{query.source}")
-    try:
-        result = await _state(ctx).reader.run_query(query)
-    except ReportAccessError:
-        return _NO_ACCESS
-    except BudgetExceededError:
-        return ToolOutput(BUDGET_REFUSAL, is_error=True)
-    except ReportQueryError as exc:
-        return ToolOutput(f"The query is invalid: {exc}", is_error=True)
-    return query_rows_output(ctx, result, reports_page=False)
+    return await query_rows_output(
+        ctx, _state(ctx).reader, query, no_access=_NO_ACCESS, reports_page=False
+    )
 
 
 async def _list_templates(ctx: ToolContext, args: NoInput) -> ToolOutput:
