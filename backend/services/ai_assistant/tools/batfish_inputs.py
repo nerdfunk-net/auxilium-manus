@@ -60,6 +60,13 @@ BatfishName = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 SourceId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.\-]+$")]
 
 
+# D6-e: one short text per repeated field (sent 13-14 times with every Batfish tool). Where the
+# names come from (list_batfish_networks, list_batfish_snapshots) is said once in BATFISH_PROMPT.
+NETWORK_DESCRIPTION = "Batfish network name"
+SNAPSHOT_DESCRIPTION = "Snapshot name; omit for the newest"
+SOURCE_ID_DESCRIPTION = "Batfish source id; omit when there is only one"
+
+
 class _Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -67,24 +74,17 @@ class _Input(BaseModel):
 class Target(_Input):
     """Which Batfish data to read. Names come from the discovery tools."""
 
-    network: BatfishName = Field(description="Batfish network name, from list_batfish_networks")
-    snapshot: BatfishName | None = Field(
-        default=None, description="Snapshot name from list_batfish_snapshots; omit for the newest"
-    )
-    source_id: SourceId | None = Field(
-        default=None,
-        description="Batfish source id; only needed when several sources are configured",
-    )
+    network: BatfishName = Field(description=NETWORK_DESCRIPTION)
+    snapshot: BatfishName | None = Field(default=None, description=SNAPSHOT_DESCRIPTION)
+    source_id: SourceId | None = Field(default=None, description=SOURCE_ID_DESCRIPTION)
 
 
 class NetworksInput(_Input):
-    source_id: SourceId | None = Field(
-        default=None, description="Batfish source id; omit when there is only one"
-    )
+    source_id: SourceId | None = Field(default=None, description=SOURCE_ID_DESCRIPTION)
 
 
 class SnapshotsInput(NetworksInput):
-    network: BatfishName = Field(description="Name from list_batfish_networks")
+    network: BatfishName = Field(description=NETWORK_DESCRIPTION)
 
 
 def _ip(value: str) -> str:

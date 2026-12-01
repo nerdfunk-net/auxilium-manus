@@ -123,9 +123,7 @@ class _Input(BaseModel):
 
 
 class SourceInput(_Input):
-    source: Text | None = Field(
-        None, description="Only this ACI source (its id). Without it every source is searched."
-    )
+    source: Text | None = Field(None, description="ACI source id; omit to search every source")
 
 
 class FindDeviceInput(SourceInput):

@@ -98,9 +98,7 @@ def run_viewer_extras(
 class RunRef(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    run_id: int | None = Field(
-        default=None, description="Run id; omit to use the run open in the UI"
-    )
+    run_id: int | None = Field(default=None, description="Run id; omit for the open run")
 
 
 # A closed set: an unknown value ('parse') is an input error, never silently ignored (AT9a-11).

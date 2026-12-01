@@ -28,7 +28,12 @@ from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.nautobot_query_reader import NautobotAccessError
 from services.ai_assistant.node_names import resolve_node_names
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.batfish_inputs import BatfishName, SourceId
+from services.ai_assistant.tools.batfish_inputs import (
+    SNAPSHOT_DESCRIPTION,
+    SOURCE_ID_DESCRIPTION,
+    BatfishName,
+    SourceId,
+)
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, single_source
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
 
@@ -57,13 +62,8 @@ class DeviceNameInput(BaseModel):
             "Batfish network, from list_batfish_networks; only needed when there are several"
         ),
     )
-    snapshot: BatfishName | None = Field(
-        default=None, description="Snapshot name; omit for the newest"
-    )
-    source_id: SourceId | None = Field(
-        default=None,
-        description="Batfish source id; only needed when several sources are configured",
-    )
+    snapshot: BatfishName | None = Field(default=None, description=SNAPSHOT_DESCRIPTION)
+    source_id: SourceId | None = Field(default=None, description=SOURCE_ID_DESCRIPTION)
 
 
 async def _choose(reader: BatfishReader, args: DeviceNameInput) -> tuple[str, str] | dict[str, Any]:
