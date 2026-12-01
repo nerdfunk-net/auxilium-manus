@@ -155,7 +155,8 @@ _DESCRIPTION = (
     "Ask the user to run read-only 'show' commands on one device, for live data the Batfish model "
     "does not have (for example the running or startup config). This only proposes: nothing runs "
     "until the user confirms in the card. Use full commands such as 'show running-config' or "
-    "'show startup-config'; configuration, reload, copy, ping and abbreviations are refused."
+    "'show startup-config'; configuration, reload, copy, ping and abbreviations are refused. "
+    "Needs the content switch."
 )
 
 

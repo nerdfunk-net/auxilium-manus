@@ -205,7 +205,7 @@ _DESCRIPTION = (
     "the server. With only='neighbor_facing' it keeps the ports that have a CDP or LLDP "
     "neighbour (uplinks and downlinks); that needs 'show cdp neighbors' (or 'show lldp "
     "neighbors') in the same proposal as 'show interfaces'. Rates are the 5-minute average of the "
-    "device. Nothing is run on the device."
+    "device. Nothing is run on the device. Needs the content switch."
 )
 
 

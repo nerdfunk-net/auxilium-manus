@@ -262,3 +262,27 @@ def test_a_device_whose_card_would_be_too_large_gets_no_card() -> None:
     assert out.is_error and out.proposal is None
     assert "too large" in out.content
     assert not ctx.audit_refs
+
+
+def test_the_device_command_family_names_the_content_switch_once() -> None:
+    """AT6-06 / D6-b: each description of the family ends with the switch its answer needs."""
+    import re
+
+    from services.ai_assistant.tools.interface_error_tools import build_interface_error_tools
+    from services.ai_assistant.tools.interface_utilization_tools import (
+        build_interface_utilization_tools,
+    )
+    from services.ai_assistant.tools.output_parse_tools import build_output_parse_tools
+    from services.ai_assistant.tools.probe_tools import build_probe_tools
+
+    tools = [
+        *dtools.build_device_tools(),
+        *build_probe_tools(),
+        *build_output_parse_tools(),
+        *build_interface_error_tools(),
+        *build_interface_utilization_tools(),
+    ]
+    assert len(tools) == 5
+    for tool in tools:
+        assert tool.description.endswith(" Needs the content switch."), tool.name
+        assert len(re.findall(r"\bswitch(?:es)?\b", tool.description)) == 1, tool.name

@@ -126,7 +126,7 @@ _DESCRIPTION = (
     "questions about values in 'show version', 'show ip interface brief' and similar output. "
     "Nothing is run on the device. The rows carry the command in '_command' and come with a "
     "handle for query_result / fetch_slice; a command with no template or no match is listed "
-    "under 'errors'."
+    "under 'errors'. Needs the content switch."
 )
 
 

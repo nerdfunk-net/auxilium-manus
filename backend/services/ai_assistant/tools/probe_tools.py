@@ -89,7 +89,7 @@ _DESCRIPTION = (
     "for questions such as 'can LAB reach 192.168.178.241?'. This only proposes: nothing runs "
     "until the user confirms in the card. You pass the device, target, kind, VRF and count; the "
     "tool writes the platform's commands. Names and IPv6 are not supported; loopback, multicast "
-    "and link-local targets are refused."
+    "and link-local targets are refused. Needs the content switch."
 )
 
 

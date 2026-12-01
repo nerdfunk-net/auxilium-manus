@@ -152,7 +152,8 @@ _DESCRIPTION = (
     "queue_output_drops and the NX-OS stomped_crc, short_frame, discards), worst first, with the "
     "packet counts and the error rate. 'summary' says how many interfaces were checked, how many "
     "have a problem and whether the device is clean: 'clean' is true only when 'complete' is too "
-    "(the output was not cut and every command parsed). Nothing is run on the device."
+    "(the output was not cut and every command parsed). Nothing is run on the device. Needs the "
+    "content switch."
 )
 
 
