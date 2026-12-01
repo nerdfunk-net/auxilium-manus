@@ -22,6 +22,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from typing import Any, cast
 
 import service_factory
@@ -90,6 +93,35 @@ NODE_CACHE = NodeNameCache()
 MAX_LISTED_NODES = 10
 
 
+# What the model is told when Batfish answers without a table: a name the snapshot lacks (AT4-03).
+_ANSWER_FAILED = (
+    "Batfish could not answer: a device, interface or location in the request does "
+    "not exist in this snapshot. Check the names with get_interface_properties or "
+    "get_routes."
+)
+
+
+@dataclass(frozen=True)
+class _Session:
+    """One authorised, charged call's view of the coordinator (``DbBatfishReader._session``)."""
+
+    connection: BatfishConnection
+    batfish: Any
+    preview: BatfishPreviewService
+    network: str
+    snapshot: str | None
+
+
+@contextmanager
+def _row_limit() -> Iterator[None]:
+    """The preview row cap (``MAX_PREVIEW_ROWS``) for the questions run inside."""
+    token = PREVIEW_ROW_LIMIT.set(MAX_PREVIEW_ROWS)
+    try:
+        yield
+    finally:
+        PREVIEW_ROW_LIMIT.reset(token)
+
+
 class _ResolvedSource:
     """Hands the preview service a connection that was already resolved in a worker thread."""
 
@@ -152,38 +184,17 @@ class DbBatfishReader:
         snapshot: str | None,
         params: dict[str, Any],
     ) -> BatfishAnswer:
-        # The existence guard and the call must see the same string.
-        network = network.strip()
-        snapshot = (snapshot or "").strip() or None
-        await self._authorize()
-        connection = await self._connection(source_id)
-        batfish = service_factory.get_batfish_app_service()
-        preview = BatfishPreviewService(
-            source_config_service=cast(Any, _ResolvedSource(connection)), batfish_service=batfish
-        )
-        # Names the user or Nautobot wrote (``LAB.local.zz``) become the Batfish node names
-        # (``lab``) before anything reaches the coordinator.
-        snapshot, params, nodes_resolved = await self._resolve_device_names(
-            batfish, connection, network, snapshot, params
-        )
-        token = PREVIEW_ROW_LIMIT.set(MAX_PREVIEW_ROWS)
-        try:
-            response = await self._run(preview, kind, source_id, network, snapshot, params)
-        except BatfishInputError:
-            raise
-        except BatfishAnswerFailedError as exc:
-            logger.info("Batfish could not answer a %s question: %s", kind, exc)
-            raise BatfishInputError(
-                "Batfish could not answer: a device, interface or location in the request does "
-                "not exist in this snapshot. Check the names with get_interface_properties or "
-                "get_routes."
-            ) from exc
-        except (ValueError, BatfishValidationError) as exc:
-            raise BatfishInputError(client_error_message(exc)) from exc
-        except Exception as exc:
-            raise self._unavailable(f"{kind} query", exc) from exc
-        finally:
-            PREVIEW_ROW_LIMIT.reset(token)
+        async with self._session(source_id, network, snapshot) as session:
+            connection, network = session.connection, session.network
+            # Names the user or Nautobot wrote (``LAB.local.zz``) become the Batfish node names
+            # (``lab``) before anything reaches the coordinator.
+            snapshot, params, nodes_resolved = await self._resolve_device_names(
+                session.batfish, connection, network, session.snapshot, params
+            )
+            with _row_limit(), self._mapped_errors(f"{kind} query"):
+                response = await self._run(
+                    session.preview, kind, source_id, network, snapshot, params
+                )
         created = await self._snapshot_created(connection, network, response.snapshot)
         reference_created = (
             await self._snapshot_created(connection, network, response.reference_snapshot)
@@ -217,28 +228,16 @@ class DbBatfishReader:
     ) -> DeviceListing:
         """The devices of a snapshot with their IPs: one permission check and one rate-limit
         charge for the two questions."""
-        network = network.strip()
-        snapshot = (snapshot or "").strip() or None
-        await self._authorize()
-        connection = await self._connection(source_id)
-        batfish = service_factory.get_batfish_app_service()
-        preview = BatfishPreviewService(
-            source_config_service=cast(Any, _ResolvedSource(connection)), batfish_service=batfish
-        )
-        snapshot, params, nodes_resolved = await self._resolve_device_names(
-            batfish, connection, network, snapshot, {"nodes": ",".join(nodes) or None}
-        )
-        token = PREVIEW_ROW_LIMIT.set(MAX_PREVIEW_ROWS)
-        try:
-            result = await preview.run_snapshot_devices(
-                source_id, network, snapshot, params.get("nodes"), with_ips=with_ips
+        async with self._session(source_id, network, snapshot) as session:
+            connection, network = session.connection, session.network
+            requested = {"nodes": ",".join(nodes) or None}
+            snapshot, params, nodes_resolved = await self._resolve_device_names(
+                session.batfish, connection, network, session.snapshot, requested
             )
-        except (ValueError, BatfishValidationError) as exc:
-            raise BatfishInputError(client_error_message(exc)) from exc
-        except Exception as exc:
-            raise self._unavailable("list devices", exc) from exc
-        finally:
-            PREVIEW_ROW_LIMIT.reset(token)
+            with _row_limit(), self._mapped_errors("list devices"):
+                result = await session.preview.run_snapshot_devices(
+                    source_id, network, snapshot, params.get("nodes"), with_ips=with_ips
+                )
         return DeviceListing(
             snapshot=result.snapshot,
             snapshot_created=await self._snapshot_created(connection, network, result.snapshot),
@@ -251,17 +250,12 @@ class DbBatfishReader:
 
     async def node_names(self, source_id: str, network: str, snapshot: str | None) -> NodeListing:
         """The device names of a snapshot, for matching a name from Nautobot or the user."""
-        network = network.strip()
-        snapshot = (snapshot or "").strip() or None
-        await self._authorize()
-        connection = await self._connection(source_id)
-        batfish = service_factory.get_batfish_app_service()
-        try:
-            resolved, names = await self._node_names(batfish, connection, network, snapshot)
-        except (ValueError, BatfishValidationError) as exc:
-            raise BatfishInputError(client_error_message(exc)) from exc
-        except Exception as exc:
-            raise self._unavailable("list nodes", exc) from exc
+        async with self._session(source_id, network, snapshot) as session:
+            connection, network = session.connection, session.network
+            with self._mapped_errors("list nodes"):
+                resolved, names = await self._node_names(
+                    session.batfish, connection, network, session.snapshot
+                )
         return NodeListing(
             snapshot=resolved,
             snapshot_created=await self._snapshot_created(connection, network, resolved),
@@ -326,24 +320,12 @@ class DbBatfishReader:
     ) -> SnapshotDiagnostics:
         """What Batfish reported while reading a snapshot: one permission check and one
         rate-limit charge for the three parse questions."""
-        # The existence guard and the calls must see the same string.
-        network = network.strip()
-        snapshot = (snapshot or "").strip() or None
-        await self._authorize()
-        connection = await self._connection(source_id)
-        batfish = service_factory.get_batfish_app_service()
-        preview = BatfishPreviewService(
-            source_config_service=cast(Any, _ResolvedSource(connection)), batfish_service=batfish
-        )
-        token = PREVIEW_ROW_LIMIT.set(MAX_PREVIEW_ROWS)
-        try:
-            result = await preview.run_parse_diagnostics(source_id, network, snapshot)
-        except (ValueError, BatfishValidationError) as exc:
-            raise BatfishInputError(client_error_message(exc)) from exc
-        except Exception as exc:
-            raise self._unavailable("parse diagnostics", exc) from exc
-        finally:
-            PREVIEW_ROW_LIMIT.reset(token)
+        async with self._session(source_id, network, snapshot) as session:
+            connection, network = session.connection, session.network
+            with _row_limit(), self._mapped_errors("parse diagnostics"):
+                result = await session.preview.run_parse_diagnostics(
+                    source_id, network, session.snapshot
+                )
         return SnapshotDiagnostics(
             snapshot=result.snapshot,
             snapshot_created=await self._snapshot_created(connection, network, result.snapshot),
@@ -489,6 +471,44 @@ class DbBatfishReader:
             ) from exc
 
     # -- helpers -----------------------------------------------------------------------------
+
+    @asynccontextmanager
+    async def _session(
+        self, source_id: str, network: str, snapshot: str | None
+    ) -> AsyncIterator[_Session]:
+        """The preamble of every coordinator call: one permission check and one rate-limit
+        charge, the source's connection and a preview service on it. The existence guard and
+        the call must see the same strings, so network and snapshot are stripped here."""
+        await self._authorize()
+        connection = await self._connection(source_id)
+        batfish = service_factory.get_batfish_app_service()
+        preview = BatfishPreviewService(
+            source_config_service=cast(Any, _ResolvedSource(connection)), batfish_service=batfish
+        )
+        yield _Session(
+            connection=connection,
+            batfish=batfish,
+            preview=preview,
+            network=network.strip(),
+            snapshot=(snapshot or "").strip() or None,
+        )
+
+    @contextmanager
+    def _mapped_errors(self, action: str) -> Iterator[None]:
+        """One mapping for every entry point (AT4-03): input errors pass, a question Batfish
+        could not answer is a name problem, a rejected request an input error with safe text,
+        anything else "unavailable" (logged, never passed on)."""
+        try:
+            yield
+        except BatfishInputError:
+            raise
+        except BatfishAnswerFailedError as exc:
+            logger.info("Batfish could not answer (%s): %s", action, exc)
+            raise BatfishInputError(_ANSWER_FAILED) from exc
+        except (ValueError, BatfishValidationError) as exc:
+            raise BatfishInputError(client_error_message(exc)) from exc
+        except Exception as exc:
+            raise self._unavailable(action, exc) from exc
 
     async def _authorize(self, *, charge: bool = True) -> None:
         await asyncio.to_thread(self._check_permission_and_limit, charge)

@@ -486,7 +486,6 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(self.preview.run_routes.await_args.args[1].snapshot)
 
-
     # -- snapshot diagnostics ----------------------------------------------------------------
     async def test_returns_the_rows_with_snapshot_age(self) -> None:
         result = await self.reader.snapshot_diagnostics("lab", " net1 ", " run-2 ")
@@ -527,6 +526,19 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
         await self.reader.snapshot_diagnostics("lab", "net1", None)
 
         self.assertIsNotNone(seen[0])
+        self.assertIsNone(PREVIEW_ROW_LIMIT.get())
+
+    async def test_row_cap_is_applied_to_the_device_listing(self) -> None:
+        seen: list[int | None] = []
+
+        async def capture(*_: object, **__: object) -> SnapshotDevices:
+            seen.append(PREVIEW_ROW_LIMIT.get())
+            return SnapshotDevices("run-2", [], [], {}, ())
+
+        self.preview.run_snapshot_devices = AsyncMock(side_effect=capture)
+        await self.reader.snapshot_devices("lab", "net1", None, [], True)
+
+        self.assertEqual(seen, [5000])
         self.assertIsNone(PREVIEW_ROW_LIMIT.get())
 
     async def test_errors_are_reduced_to_the_tool_types(self) -> None:
@@ -714,6 +726,24 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(expected) as ctx:
                 await self.reader.snapshot_devices("lab", "net1", None, [], True)
             self.assertNotIn("9996", str(ctx.exception))
+
+    async def test_an_answer_failed_error_is_an_input_error_in_every_entry_point(self) -> None:
+        """AT4-03: every entry point maps an answer-failed error like ``query`` does (a name the
+        snapshot lacks), not to "Batfish is not reachable"."""
+        failed = BatfishAnswerFailedError("nodeProperties", {"secret": "internal"})
+        self.preview.run_snapshot_devices = AsyncMock(side_effect=failed)
+        self.preview.run_parse_diagnostics = AsyncMock(side_effect=failed)
+        self.batfish.node_properties = AsyncMock(side_effect=failed)
+        for name, call in (
+            ("diagnostics", lambda: self.reader.snapshot_diagnostics("lab", "net1", None)),
+            ("devices", lambda: self.reader.snapshot_devices("lab", "net1", None, [], True)),
+            ("node_names", lambda: self.reader.node_names("lab", "net1", None)),
+        ):
+            with self.subTest(name):
+                with self.assertRaises(BatfishInputError) as ctx:
+                    await call()
+                self.assertIn("does not exist in this snapshot", str(ctx.exception))
+                self.assertNotIn("internal", str(ctx.exception))
 
     async def test_ip_owners_goes_through_the_preview_service_with_the_resolved_names(self) -> None:
         self.preview.run_ip_owners = AsyncMock(
