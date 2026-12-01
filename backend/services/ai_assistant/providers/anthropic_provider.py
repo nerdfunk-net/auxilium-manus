@@ -26,6 +26,11 @@ logger = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT_SECONDS = 120.0
 API_URL = "https://api.anthropic.com"
+# Prompt caching (D6-a, AT2-04): the tool specs and the system prompt are the same on every call of
+# a chat turn (up to 17 in Ask the Net), so they are marked as the cached prefix. Tools render
+# before the system prompt; one breakpoint on the last tool and one on the system block (2 of 4).
+# The 5-minute TTL: the calls of one turn are seconds apart, and every read refreshes it.
+_CACHE = {"type": "ephemeral"}
 
 
 def map_anthropic_error(exc: Exception) -> ProviderError:
@@ -77,6 +82,22 @@ def _to_api_tool(tool: ToolSpec) -> dict[str, Any]:
     }
 
 
+def _cached_tools(tools: Sequence[ToolSpec]) -> list[dict[str, Any]]:
+    """The tool list with a cache breakpoint on its last entry (the end of the tools prefix)."""
+    api_tools = [_to_api_tool(t) for t in tools]
+    return [*api_tools[:-1], {**api_tools[-1], "cache_control": _CACHE}]
+
+
+def _billed_input_tokens(usage: Any) -> int:
+    """Input the budget counts: uncached input plus cache writes and reads. ``input_tokens`` alone
+    is only the uncached remainder once a prefix is cached; every part of it is billed."""
+    return (
+        usage.input_tokens
+        + (usage.cache_creation_input_tokens or 0)
+        + (usage.cache_read_input_tokens or 0)
+    )
+
+
 class AnthropicProvider:
     def __init__(self, api_key: str, *, proxy: ProxyConfig | None = None) -> None:
         # max_retries: the SDK retries 429/5xx with backoff; keep its default.
@@ -104,11 +125,12 @@ class AnthropicProvider:
         request: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
-            "system": system,
+            # An empty text block is refused by the API, so an empty prompt stays a plain string.
+            "system": [{"type": "text", "text": system, "cache_control": _CACHE}] if system else "",
             "messages": [_to_api_message(m) for m in messages],
         }
         if tools:
-            request["tools"] = [_to_api_tool(t) for t in tools]
+            request["tools"] = _cached_tools(tools)
         try:
             async with self._client.messages.stream(**request) as stream:
                 async for text in stream.text_stream:
@@ -136,6 +158,6 @@ class AnthropicProvider:
             tool_calls=tool_calls,
             stop_reason=final.stop_reason or "",
             raw=final.content,
-            input_tokens=final.usage.input_tokens,
+            input_tokens=_billed_input_tokens(final.usage),
             output_tokens=final.usage.output_tokens,
         )

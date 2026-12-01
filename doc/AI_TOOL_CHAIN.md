@@ -3071,7 +3071,9 @@ interface stanzas loaded as a snapshot, would settle them.
 
 **The token budget is cumulative.** `RunBudget.max_total_tokens` (default `agent_loop.DEFAULT_TURN_TOKENS` = 400 000 on the
 general surface) is the sum of input + output tokens over every model call of one question. The whole conversation is
-re-sent each step, so a 16-step learn run reaches it with about 25k tokens per call. It is not a request size.
+re-sent each step, so a 16-step learn run reaches it with about 25k tokens per call. It is not a request size. With the
+Anthropic adapter's prompt caching (2026-12-01, `AI_ASSISTANT.md` §3.1) cache reads and writes still count as input, so the
+budget does not grow with caching; what falls is the bill (a cache read is billed at a fraction of the input price).
 
 **Per-user cap.** `user_ai_settings.max_turn_tokens` (nullable int; `PATCH /ai/settings` `max_turn_tokens`, 0 = back to the
 default, at most 10 000 000; the settings page has a "Token limit" card). `routers/ai_assistant/chat.py` replaces only

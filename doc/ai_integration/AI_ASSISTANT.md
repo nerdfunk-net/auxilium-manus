@@ -110,6 +110,11 @@ A small internal interface — not a third-party abstraction layer — with thre
 
 - `anthropic` — Anthropic Messages API via the **official `anthropic` SDK** (tool use, streaming,
   prompt caching). The adapter wrapping it is still ours; only the HTTP/streaming layer is the SDK's.
+  Since 2026-12-01 (D6-a) it marks the tool specs and the system prompt as the cached prefix (a
+  `cache_control` breakpoint on the last tool and on the system block, 5-minute TTL): every call of
+  one chat turn re-sends them unchanged. The turn's input tokens are the uncached input plus the
+  cache writes and reads (all billed), so the token budget counts what it counted before caching.
+  The Gemini and OpenAI-compatible adapters do not cache.
 - `gemini` — Google AI Studio (Gemini API, function calling). Free tier has tight rate
   limits; the loop must surface 429s clearly.
 - `openai_compat` — any `/v1/chat/completions` endpoint with tool calling: Ollama, LM Studio,

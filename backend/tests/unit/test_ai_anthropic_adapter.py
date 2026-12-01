@@ -96,8 +96,87 @@ def test_tool_use_turn_yields_tool_calls_raw_blocks_and_usage() -> None:
     assert turn.raw == content
     assert (turn.input_tokens, turn.output_tokens) == (11, 7)
     assert captured["tools"] == [
-        {"name": "get_template", "description": "d", "input_schema": tool.input_schema}
+        {
+            "name": "get_template",
+            "description": "d",
+            "input_schema": tool.input_schema,
+            "cache_control": {"type": "ephemeral"},
+        }
     ]
+
+
+# -- prompt caching (D6-a, AT2-04) ------------------------------------------------------------
+
+
+def test_the_tools_and_the_system_prompt_are_the_cached_prefix() -> None:
+    """Tools render before the system prompt: a breakpoint on the last tool and one on the system
+    block cache the fixed part every call of a chat turn re-sends; the messages are not marked."""
+    captured: dict[str, Any] = {}
+    provider = _provider_with(
+        _message("end_turn", [TextBlock(type="text", text="hi")]), ["hi"], captured
+    )
+    tools = [ToolSpec(name, "d", {"type": "object", "properties": {}}) for name in ("a", "b", "c")]
+
+    _collect(provider, messages=[ChatMessage(role="user", content="hi")], tools=tools)
+
+    assert [t.get("cache_control") for t in captured["tools"]] == [
+        None,
+        None,
+        {"type": "ephemeral"},
+    ]
+    assert captured["system"] == [
+        {"type": "text", "text": "s", "cache_control": {"type": "ephemeral"}}
+    ]
+    assert "cache_control" not in captured
+    assert all("cache_control" not in str(m) for m in captured["messages"])
+
+
+def test_without_tools_only_the_system_prompt_is_marked() -> None:
+    captured: dict[str, Any] = {}
+    provider = _provider_with(
+        _message("end_turn", [TextBlock(type="text", text="hi")]), ["hi"], captured
+    )
+
+    _collect(provider, messages=[ChatMessage(role="user", content="hi")])
+
+    assert captured["system"][0]["cache_control"] == {"type": "ephemeral"}
+
+
+def test_an_empty_system_prompt_is_sent_unmarked() -> None:
+    captured: dict[str, Any] = {}
+    provider = _provider_with(
+        _message("end_turn", [TextBlock(type="text", text="hi")]), ["hi"], captured
+    )
+
+    async def go() -> None:
+        async for _ in provider.stream(
+            model="m", system="", max_tokens=10, messages=[ChatMessage(role="user", content="x")]
+        ):
+            pass
+
+    asyncio.run(go())
+
+    assert captured["system"] == ""
+
+
+def test_cached_input_counts_toward_the_token_budget() -> None:
+    """A cache read or write is billed input: the turn reports the whole prompt, so caching does
+    not stretch the per-turn budget (it counted the whole prompt before caching too)."""
+    message = _message("end_turn", [TextBlock(type="text", text="hi")]).model_copy(
+        update={
+            "usage": Usage(
+                input_tokens=11,
+                output_tokens=7,
+                cache_creation_input_tokens=100,
+                cache_read_input_tokens=900,
+            )
+        }
+    )
+    provider = _provider_with(message, ["hi"], {})
+
+    turn = _collect(provider, messages=[ChatMessage(role="user", content="hi")])[-1]
+
+    assert (turn.input_tokens, turn.output_tokens) == (1011, 7)
 
 
 def test_no_tools_means_no_tools_key_in_the_request() -> None:
