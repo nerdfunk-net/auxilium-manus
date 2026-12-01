@@ -178,33 +178,56 @@ async def _list_snapshots(ctx: ToolContext, args: SnapshotsInput) -> ToolOutput:
     return ToolOutput(json.dumps(payload, indent=1), truncated=len(shown) < len(snapshots))
 
 
-async def _run(
+async def _call[T](
     ctx: ToolContext,
     args: Target,
-    kind: QueryKind,
-    params: dict[str, Any],
-) -> tuple[str, BatfishAnswer] | ToolOutput:
-    if (blocked := gate(ctx, DataClass.ADDRESSES)) is not None:
+    data_class: DataClass,
+    read: Callable[[BatfishReader, str], Awaitable[T]],
+) -> tuple[str, T] | ToolOutput:
+    """The preamble every snapshot read shares: the data-class gate, the source, the audit ref,
+    then ``read(reader, source)`` with the reader's errors turned into tool answers."""
+    if (blocked := gate(ctx, data_class)) is not None:
         return blocked
     source = await _source(ctx, args.source_id)
     if isinstance(source, ToolOutput):
         return source
     ctx.audit_refs.add(f"batfish:{source}/{args.network}")
     try:
-        answer = await _reader(ctx).query(kind, source, args.network, args.snapshot, params)
+        result = await read(_reader(ctx), source)
     except _READER_ERRORS as exc:
         return _error(exc)
-    return source, answer
+    return source, result
+
+
+async def _run(
+    ctx: ToolContext,
+    args: Target,
+    kind: QueryKind,
+    params: dict[str, Any],
+) -> tuple[str, BatfishAnswer] | ToolOutput:
+    return await _call(
+        ctx,
+        args,
+        DataClass.ADDRESSES,
+        lambda reader, source: reader.query(kind, source, args.network, args.snapshot, params),
+    )
+
+
+def _snapshot_context(
+    source: str, network: str, snapshot: str, created: str | None
+) -> dict[str, Any]:
+    """Which snapshot an answer rests on; the model must say which one it used and how old."""
+    return {
+        "source_id": source,
+        "network": network,
+        "snapshot": snapshot,
+        "snapshot_created": created,
+    }
 
 
 def _context(source: str, args: Target, answer: BatfishAnswer) -> dict[str, Any]:
     """What the answer rests on. The model must say which snapshot it used and how old it is."""
-    context: dict[str, Any] = {
-        "source_id": source,
-        "network": args.network,
-        "snapshot": answer.snapshot,
-        "snapshot_created": answer.snapshot_created,
-    }
+    context = _snapshot_context(source, args.network, answer.snapshot, answer.snapshot_created)
     if answer.nodes_resolved:
         # The rows use the Batfish names; this says which device the user's name meant.
         context["nodes_resolved"] = dict(answer.nodes_resolved)
@@ -247,15 +270,18 @@ async def _get_routes(ctx: ToolContext, args: RoutesInput) -> ToolOutput:
     )
 
 
+_UNRECOGNISED_TRACES = (
+    "The traces could not be summarised (unexpected shape), so the raw rows are shown. "
+    "Say so and do not infer a path from them."
+)
+
+
 def _summarised_traces(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
     """Trace rows condensed to paths; the raw rows and a note when the shape is not understood."""
     summary, recognised = summarize_traces(rows)
     if recognised:
         return summary, None
-    return rows, (
-        "The traces could not be summarised (unexpected shape), so the raw rows are shown. "
-        "Say so and do not infer a path from them."
-    )
+    return rows, _UNRECOGNISED_TRACES
 
 
 async def _get_traceroute(ctx: ToolContext, args: TracerouteInput) -> ToolOutput:
@@ -496,13 +522,7 @@ async def _differential_reachability(
     if differences:
         rows, recognised = summarize_differential_traces(answer.rows)
         if not recognised:
-            rows, note = (
-                answer.rows,
-                (
-                    "The traces could not be summarised (unexpected shape), so the raw rows are "
-                    "shown. Say so and do not infer a path from them."
-                ),
-            )
+            rows, note = answer.rows, _UNRECOGNISED_TRACES
     else:
         note = (
             "No flow was found that succeeds in only one snapshot. That includes a flow that "
@@ -586,20 +606,19 @@ def _devices_note(
 
 
 async def _list_snapshot_devices(ctx: ToolContext, args: DevicesInput) -> ToolOutput:
-    if (blocked := gate(ctx, DataClass.INVENTORY)) is not None:
-        return blocked
     asked_ips = args.include_ips
     wants_ips = asked_ips and ctx.sharing.allows(DataClass.ADDRESSES)
-    source = await _source(ctx, args.source_id)
-    if isinstance(source, ToolOutput):
-        return source
-    ctx.audit_refs.add(f"batfish:{source}/{args.network}")
-    try:
-        listing = await _reader(ctx).snapshot_devices(
+    ran = await _call(
+        ctx,
+        args,
+        DataClass.INVENTORY,
+        lambda reader, source: reader.snapshot_devices(
             source, args.network, args.snapshot, list(args.nodes), wants_ips
-        )
-    except _READER_ERRORS as exc:
-        return _error(exc)
+        ),
+    )
+    if isinstance(ran, ToolOutput):
+        return ran
+    source, listing = ran
     if args.nodes and not listing.node_rows:
         # The name check could not run (or the devices vanished): an empty list for names the
         # user gave must not read as "this snapshot has no such devices".
@@ -615,10 +634,7 @@ async def _list_snapshot_devices(ctx: ToolContext, args: DevicesInput) -> ToolOu
         listing.node_rows, listing.ip_rows, with_ips=with_ips, max_ips=MAX_IPS_PER_DEVICE
     )
     extra: dict[str, Any] = {
-        "source_id": source,
-        "network": args.network,
-        "snapshot": listing.snapshot,
-        "snapshot_created": listing.snapshot_created,
+        **_snapshot_context(source, args.network, listing.snapshot, listing.snapshot_created),
         "summary": summary,
         "summary_complete": not listing.truncated_sections,
     }
@@ -706,16 +722,15 @@ def _parse_issues_note(
 
 
 async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -> ToolOutput:
-    if (blocked := gate(ctx, DataClass.ADDRESSES)) is not None:
-        return blocked
-    source = await _source(ctx, args.source_id)
-    if isinstance(source, ToolOutput):
-        return source
-    ctx.audit_refs.add(f"batfish:{source}/{args.network}")
-    try:
-        diagnostics = await _reader(ctx).snapshot_diagnostics(source, args.network, args.snapshot)
-    except _READER_ERRORS as exc:
-        return _error(exc)
+    ran = await _call(
+        ctx,
+        args,
+        DataClass.ADDRESSES,
+        lambda reader, source: reader.snapshot_diagnostics(source, args.network, args.snapshot),
+    )
+    if isinstance(ran, ToolOutput):
+        return ran
+    source, diagnostics = ran
     # Warning lines and issue details quote the config: only with the content opt-in, and then
     # the table (and its handle) needs content on top of addresses, like interface descriptions.
     with_text = ctx.sharing.allows(DataClass.CONTENT)
@@ -728,10 +743,9 @@ async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -
         include_text=with_text,
     )
     extra: dict[str, Any] = {
-        "source_id": source,
-        "network": args.network,
-        "snapshot": diagnostics.snapshot,
-        "snapshot_created": diagnostics.snapshot_created,
+        **_snapshot_context(
+            source, args.network, diagnostics.snapshot, diagnostics.snapshot_created
+        ),
         "summary": summary,
         # The counts and warning groups are taken from rows cut at the preview cap.
         "summary_complete": not diagnostics.truncated_sections,
