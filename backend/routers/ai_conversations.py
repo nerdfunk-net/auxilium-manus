@@ -7,12 +7,10 @@ private to its owner; another user's conversation answers 404.
 
 from __future__ import annotations
 
-from typing import NoReturn
-
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from core.auth import get_current_user, require_permission
+from core.auth import get_current_user
 from core.database import get_db
 from core.models.users import User
 from core.rate_limit import rate_limited
@@ -23,7 +21,7 @@ from models.ai_conversations import (
     AiConversationUpdate,
     AiSurface,
 )
-from routers.ai_assistant.deps import require_operator_enabled
+from routers.ai_assistant.deps import USE, raise_http, require_operator_enabled
 from services.ai_assistant.conversation_service import AiConversationService
 from services.ai_assistant.exceptions import (
     AiAssistantError,
@@ -38,7 +36,6 @@ router = APIRouter(
     dependencies=[Depends(require_operator_enabled)],
 )
 
-_USE = Depends(require_permission("ai_assistant", "use"))
 _WRITE_BUDGET = rate_limited("ai-conversations", attempts=30, window_seconds=60)
 
 _STATUS_FOR_ERROR: dict[type[AiAssistantError], int] = {
@@ -52,12 +49,7 @@ def get_conversation_service(db: Session = Depends(get_db)) -> AiConversationSer
     return AiConversationService.from_session(db)
 
 
-def _raise_http(exc: AiAssistantError) -> NoReturn:
-    code = _STATUS_FOR_ERROR.get(type(exc), status.HTTP_400_BAD_REQUEST)
-    raise HTTPException(status_code=code, detail={"code": exc.code, "message": str(exc)}) from exc
-
-
-@router.get("", response_model=list[AiConversationSummary], dependencies=[_USE])
+@router.get("", response_model=list[AiConversationSummary], dependencies=[USE])
 def list_conversations(
     surface: AiSurface | None = None,
     subject_key: str | None = None,
@@ -67,7 +59,7 @@ def list_conversations(
     return service.list(current_user.id, surface=surface, subject_key=subject_key)
 
 
-@router.get("/{conversation_id}", response_model=AiConversationDetail, dependencies=[_USE])
+@router.get("/{conversation_id}", response_model=AiConversationDetail, dependencies=[USE])
 def get_conversation(
     conversation_id: int,
     current_user: User = Depends(get_current_user),
@@ -76,14 +68,14 @@ def get_conversation(
     try:
         return service.get(current_user.id, conversation_id)
     except AiAssistantError as exc:
-        _raise_http(exc)
+        raise_http(exc, _STATUS_FOR_ERROR)
 
 
 @router.post(
     "",
     response_model=AiConversationDetail,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[_USE, Depends(_WRITE_BUDGET)],
+    dependencies=[USE, Depends(_WRITE_BUDGET)],
 )
 def create_conversation(
     body: AiConversationCreate,
@@ -93,13 +85,13 @@ def create_conversation(
     try:
         return service.create(current_user.id, body)
     except AiAssistantError as exc:
-        _raise_http(exc)
+        raise_http(exc, _STATUS_FOR_ERROR)
 
 
 @router.put(
     "/{conversation_id}",
     response_model=AiConversationDetail,
-    dependencies=[_USE, Depends(_WRITE_BUDGET)],
+    dependencies=[USE, Depends(_WRITE_BUDGET)],
 )
 def update_conversation(
     conversation_id: int,
@@ -110,13 +102,13 @@ def update_conversation(
     try:
         return service.update(current_user.id, conversation_id, body)
     except AiAssistantError as exc:
-        _raise_http(exc)
+        raise_http(exc, _STATUS_FOR_ERROR)
 
 
 @router.delete(
     "/{conversation_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[_USE, Depends(_WRITE_BUDGET)],
+    dependencies=[USE, Depends(_WRITE_BUDGET)],
 )
 def delete_conversation(
     conversation_id: int,
@@ -126,5 +118,5 @@ def delete_conversation(
     try:
         service.delete(current_user.id, conversation_id)
     except AiAssistantError as exc:
-        _raise_http(exc)
+        raise_http(exc, _STATUS_FOR_ERROR)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
