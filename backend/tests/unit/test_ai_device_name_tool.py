@@ -22,7 +22,7 @@ from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools.base import Toolbox, ToolContext
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
+from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, single_source
 from services.ai_assistant.tools.device_name_tools import build_device_name_tools
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY
 from tests.unit.test_ai_nautobot_tools import DEVICE, FakeNautobot, FakeReaderOfContext
@@ -270,3 +270,10 @@ def test_the_tool_name_follows_the_read_rule() -> None:
     names = {t.name for t in build_device_name_tools()}
 
     assert names == {"get_device_name_matches"}
+
+
+def test_the_source_choice_names_the_sources_sorted() -> None:
+    """Shared with the Batfish tools (AT4-07): one source is taken, none or several are a status."""
+    assert single_source(["lab"]) == "lab"
+    assert single_source([]) == {"status": "no_source"}
+    assert single_source(["b", "a"]) == {"status": "source_required", "sources": ["a", "b"]}

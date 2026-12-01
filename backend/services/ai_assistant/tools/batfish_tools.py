@@ -117,22 +117,33 @@ def _error(exc: Exception) -> ToolOutput:
 _READER_ERRORS = (BatfishAccessError, BatfishInputError, BatfishUnavailableError)
 
 
+def single_source(sources: list[str]) -> str | dict[str, Any]:
+    """The one configured Batfish source, or why there is none to take: ``no_source``, or
+    ``source_required`` with the sorted ids. Shared with the device-name tool, which reports the
+    status; the Batfish tools turn it into an error sentence."""
+    if not sources:
+        return {"status": "no_source"}
+    if len(sources) > 1:
+        return {"status": "source_required", "sources": sorted(sources)}
+    return sources[0]
+
+
 async def _source(ctx: ToolContext, requested: str | None) -> str | ToolOutput:
     if requested:
         return requested
     try:
-        sources = await _reader(ctx).list_sources()
+        chosen = single_source(await _reader(ctx).list_sources())
     except _READER_ERRORS as exc:
         return _error(exc)
-    if not sources:
+    if isinstance(chosen, str):
+        return chosen
+    if chosen["status"] == "no_source":
         return ToolOutput("No Batfish source is configured.", is_error=True)
-    if len(sources) > 1:
-        return ToolOutput(
-            f"Several Batfish sources are configured ({', '.join(sorted(sources))}); "
-            "pass source_id to choose one.",
-            is_error=True,
-        )
-    return sources[0]
+    return ToolOutput(
+        f"Several Batfish sources are configured ({', '.join(chosen['sources'])}); "
+        "pass source_id to choose one.",
+        is_error=True,
+    )
 
 
 def _csv(values: list[str]) -> str | None:

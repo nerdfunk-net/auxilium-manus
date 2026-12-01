@@ -29,7 +29,7 @@ from services.ai_assistant.nautobot_query_reader import NautobotAccessError
 from services.ai_assistant.node_names import resolve_node_names
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_inputs import BatfishName, SourceId
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
+from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, single_source
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
 
 BatfishNodeName = Annotated[
@@ -68,12 +68,9 @@ class DeviceNameInput(BaseModel):
 
 async def _choose(reader: BatfishReader, args: DeviceNameInput) -> tuple[str, str] | dict[str, Any]:
     """The Batfish (source, network) to look in, or a status saying what is missing."""
-    sources = [args.source_id] if args.source_id else await reader.list_sources()
-    if not sources:
-        return {"status": "no_source"}
-    if len(sources) > 1:
-        return {"status": "source_required", "sources": sorted(sources)}
-    source = sources[0]
+    source = args.source_id or single_source(await reader.list_sources())
+    if not isinstance(source, str):
+        return source
     if args.network:
         return source, args.network
     networks = await reader.list_networks(source)
