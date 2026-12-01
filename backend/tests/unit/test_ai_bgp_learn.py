@@ -16,11 +16,11 @@ from services.ai_assistant.learn import bgp_compare
 from services.ai_assistant.learn import bgp_records as br
 from services.ai_assistant.output_parser import ParsedCommand, ParserUnavailableError
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
 from services.ai_assistant.tools.bgp_learn_tools import build_bgp_learn_tools
 from services.ai_assistant.tools.device_tools import GENIE_PARSER_KEY
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 USER = 7
 SUMMARY_CMD = "show bgp all summary"

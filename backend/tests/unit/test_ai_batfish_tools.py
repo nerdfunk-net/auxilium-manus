@@ -22,11 +22,11 @@ from services.ai_assistant.batfish_contract import (
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, build_batfish_tools
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 ALL = SharingPolicy(inventory=True, addresses=True, content=True)
 

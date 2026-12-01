@@ -13,10 +13,10 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.result_diff import DiffError, diff_tables
 from services.ai_assistant.tools.result_publish import publish_table
-from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_result
 
 MAX_KEY_COLUMNS = 5
 MAX_IGNORED_FIELDS = 20

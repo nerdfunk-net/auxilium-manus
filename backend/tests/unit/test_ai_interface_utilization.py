@@ -15,10 +15,10 @@ from _ai_helpers import InMemoryResultBackend
 from services.ai_assistant import interface_utilization as iu
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import interface_utilization_tools as iut
 from services.ai_assistant.tools.base import ToolContext
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 USER = 4
 CDP = "show cdp neighbors"

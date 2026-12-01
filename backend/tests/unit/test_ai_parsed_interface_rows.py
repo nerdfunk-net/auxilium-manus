@@ -11,6 +11,7 @@ from _ai_helpers import InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import parsed_interface_rows as pir
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -18,7 +19,6 @@ from services.ai_assistant.tools.interface_error_tools import build_interface_er
 from services.ai_assistant.tools.interface_utilization_tools import (
     build_interface_utilization_tools,
 )
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 USER = 4
 BUILDERS = [build_interface_error_tools, build_interface_utilization_tools]

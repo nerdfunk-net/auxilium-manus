@@ -29,13 +29,13 @@ from services.ai_assistant.file_compare_reader import (
     FileCompareError,
     FileCompareReader,
 )
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
     StoredResult,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.csv_lookup import MAX_MATCH_PAIRS, CsvRow, MatchedPair, Reconciliation, ValueItem
 
 logger = logging.getLogger(__name__)

@@ -37,10 +37,10 @@ from services.ai_assistant.output_parser import (
 )
 from services.ai_assistant.parse_service import PARSED_KIND, parse_stored_text
 from services.ai_assistant.redaction import RedactionBudgetExceeded, Redactor
+from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.device_tools import GENIE_PARSER_KEY
 from services.ai_assistant.tools.result_publish import publish_table
-from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_result
 from services.network.pyats.platform import UnsupportedPlatformError, resolve_pyats_os
 
 logger = logging.getLogger(__name__)

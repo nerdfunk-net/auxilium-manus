@@ -10,6 +10,7 @@ from _ai_helpers import InMemoryResultBackend
 
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
@@ -17,7 +18,6 @@ from services.ai_assistant.results.store import (
 from services.ai_assistant.tools.base import ToolContext
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS, build_envelope, envelope_output
 from services.ai_assistant.tools.result_publish import publish_table, publish_text
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 
 def _rows(n: int) -> list[dict[str, Any]]:

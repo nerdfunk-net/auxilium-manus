@@ -26,13 +26,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from services.ai_assistant.data_sharing import not_shared_marker
-from services.ai_assistant.results.store import (
-    ResultStore,
-    ResultStoreUnavailableError,
-    StoredResult,
-)
+from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.diff_tool import DIFF_RESULTS_TOOL
 from services.ai_assistant.tools.envelope import (
     PREVIEW_ROWS,
     ResultEnvelope,
@@ -41,21 +37,9 @@ from services.ai_assistant.tools.envelope import (
 )
 from services.ai_assistant.tools.result_diff import get_path
 
-# Key of the ``ResultStore`` in ``ToolContext.extras``; the surface builder puts it there.
-RESULT_STORE_KEY = "result_store"
 MAX_SLICE_CHARS = 4000
 MAX_FILTERS = 5
 MAX_FIELDS = 20
-
-HANDLE_FIELD = Field(
-    min_length=1,
-    max_length=64,
-    description="Handle of a stored result, for example 'res_8f3a1c0d2b4e'",
-)
-_EXPIRED = (
-    "Unknown or expired handle. Stored results expire after a few hours and belong to one user; "
-    "run the tool that produced it again."
-)
 
 _NUMERIC = re.compile(r"[-+]?\d+(\.\d+)?")
 
@@ -119,36 +103,6 @@ class FetchSliceInput(BaseModel):
 
 
 # -- helpers ----------------------------------------------------------------------------------
-
-
-def _store(ctx: ToolContext) -> ResultStore:
-    return ctx.extras[RESULT_STORE_KEY]
-
-
-async def _load(ctx: ToolContext, handle: str) -> StoredResult | ToolOutput:
-    """The stored result, or a ready-made ToolOutput saying why it cannot be used."""
-    try:
-        stored = await _store(ctx).get(ctx.user_id, handle)
-    except ResultStoreUnavailableError:
-        return ToolOutput(
-            "The result store is unavailable right now; stored results cannot be read. "
-            "Run the original tool again.",
-            is_error=True,
-        )
-    # A result kept for the user's card only (the file comparison, doc/AI_TOOL_CHAIN.md §61): the
-    # model must never read it, whatever the user's switches say. Same answer as an unknown handle.
-    if stored is None or (stored.meta or {}).get("model_hidden") is True:
-        return ToolOutput(_EXPIRED, is_error=True)
-    ctx.audit_refs.add(f"result:{handle}")
-    # Every class the result was read under, not just one (AT4-01).
-    withheld = stored.withheld_class(ctx.sharing)
-    if withheld is not None:
-        return ToolOutput(json.dumps(not_shared_marker(withheld)))
-    return stored
-
-
-# Public name for tools in other modules that read a stored result (``diff_results``).
-load_stored_result = _load
 
 
 def _number(value: Any) -> float | None:
@@ -307,7 +261,7 @@ def _text_window(text: str, offset: int, limit: int) -> tuple[int, int]:
 
 
 async def _query_result(ctx: ToolContext, args: QueryResultInput) -> ToolOutput:
-    loaded = await _load(ctx, args.handle)
+    loaded = await load_stored_result(ctx, args.handle)
     if isinstance(loaded, ToolOutput):
         return loaded
     if loaded.rows is None:
@@ -328,7 +282,7 @@ async def _query_result(ctx: ToolContext, args: QueryResultInput) -> ToolOutput:
 
 
 async def _fetch_slice(ctx: ToolContext, args: FetchSliceInput) -> ToolOutput:
-    loaded = await _load(ctx, args.handle)
+    loaded = await load_stored_result(ctx, args.handle)
     if isinstance(loaded, ToolOutput):
         return loaded
     if loaded.rows is not None:
@@ -397,8 +351,4 @@ def build_result_tools() -> list[Tool]:
         Tool(name=name, description=_DESCRIPTIONS[name], input_model=model, handler=handler)
         for name, (model, handler) in handlers.items()
     ]
-    # Imported here: diff_tool needs this module (the store key, ``load_stored_result``), so a
-    # module-level import would be circular.
-    from services.ai_assistant.tools.diff_tool import DIFF_RESULTS_TOOL
-
     return [*tools, DIFF_RESULTS_TOOL]

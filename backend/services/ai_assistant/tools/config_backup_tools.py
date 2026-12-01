@@ -43,6 +43,7 @@ from services.ai_assistant.config_sections import (
     split_sections,
 )
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     MAX_STORED_BYTES,
     ResultStoreUnavailableError,
@@ -50,7 +51,6 @@ from services.ai_assistant.results.store import (
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import DeviceName
 from services.ai_assistant.tools.result_publish import publish_text
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.network.interface_names import is_complete_interface_name, same_interface
 
 # Key of the ``ConfigBackupReader`` in ``ToolContext.extras``; the surface builder puts it there.

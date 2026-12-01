@@ -47,6 +47,7 @@ from services.ai_assistant.prompts import (
 from services.ai_assistant.redaction import MAX_REDACT_CHARS_PER_REQUEST, Redactor
 from services.ai_assistant.released_workflow_reader import ReleasedWorkflowReader
 from services.ai_assistant.report_reader import GeneralReportReader, ReportReader
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.run_reader import RunReader
 from services.ai_assistant.template_reader import TemplateReader
@@ -65,7 +66,6 @@ from services.ai_assistant.tools.nautobot_tools import (
 )
 from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
 from services.ai_assistant.tools.report_tools import REPORT_TOOLS, ReportsState
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.ai_assistant.tools.run_tools import (
     RUN_VIEWER_TOOLS,
     run_viewer_extras,

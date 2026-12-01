@@ -46,6 +46,7 @@ from services.ai_assistant.neighbors.matching import (
 from services.ai_assistant.neighbors.model import edge_records
 from services.ai_assistant.neighbors.records import normalize_rows, routing_summary
 from services.ai_assistant.parse_service import parse_stored_text
+from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_inputs import NodeName, Target
 from services.ai_assistant.tools.batfish_tools import answer_context, run_target_query
@@ -54,7 +55,6 @@ from services.ai_assistant.tools.inputs import DeviceName, VrfName
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
 from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
 from services.ai_assistant.tools.result_publish import publish_table
-from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_result
 
 # Nautobot is read in pages of this size, up to MAX_DOCUMENTED_INTERFACES cabled interfaces; a
 # device with more is compared incompletely and the result says so.

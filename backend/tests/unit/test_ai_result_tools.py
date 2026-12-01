@@ -11,6 +11,7 @@ from _ai_helpers import InMemoryResultBackend
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
@@ -23,11 +24,7 @@ from services.ai_assistant.tools.base import (
     ToolOutput,
 )
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
-from services.ai_assistant.tools.result_tools import (
-    MAX_SLICE_CHARS,
-    RESULT_STORE_KEY,
-    build_result_tools,
-)
+from services.ai_assistant.tools.result_tools import MAX_SLICE_CHARS, build_result_tools
 
 ROWS = [
     {

@@ -18,15 +18,11 @@ from models.ai_assistant import DeviceDriver
 from services.ai_assistant.controller_reader import Budget
 from services.ai_assistant.output_parser import GenieParser, to_rows
 from services.ai_assistant.parse_service import parse_stored_text
+from services.ai_assistant.results.access import HANDLE_FIELD, RESULT_STORE_KEY, load_stored_result
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.device_tools import GENIE_PARSER_KEY
 from services.ai_assistant.tools.envelope import build_envelope, envelope_output, redact_envelope
-from services.ai_assistant.tools.result_tools import (
-    HANDLE_FIELD,
-    RESULT_STORE_KEY,
-    load_stored_result,
-)
 
 _GENIE_NOT_APPROVED = (
     "The user did not approve sending this output to the pyATS service for Genie. Use 'textfsm', "

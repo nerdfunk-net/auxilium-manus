@@ -17,6 +17,7 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 from services.ai_assistant.data_sharing import DataClass
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
@@ -31,7 +32,6 @@ from services.ai_assistant.tools.envelope import (
     envelope_output,
     redact_envelope,
 )
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 logger = logging.getLogger(__name__)
 

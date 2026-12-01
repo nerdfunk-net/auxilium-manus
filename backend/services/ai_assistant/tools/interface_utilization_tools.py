@@ -23,6 +23,7 @@ from services.ai_assistant.interface_utilization import (
     summarize_utilization,
 )
 from services.ai_assistant.parse_service import PARSED_KIND
+from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.parsed_interface_rows import (
     MAX_COLUMNS_SHOWN,
@@ -32,7 +33,6 @@ from services.ai_assistant.tools.parsed_interface_rows import (
     no_matching_interface,
 )
 from services.ai_assistant.tools.result_publish import publish_table
-from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_result
 
 # The kind of the table of interfaces that goes behind a handle.
 FINDINGS_KIND = "interface_utilization"

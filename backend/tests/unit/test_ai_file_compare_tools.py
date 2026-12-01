@@ -7,16 +7,16 @@ import json
 from typing import Any
 
 import pytest
-from _ai_helpers import call_handler, InMemoryResultBackend
+from _ai_helpers import InMemoryResultBackend, call_handler
 from pydantic import ValidationError
 
 from services.ai_assistant import file_compare_reader as fc
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools import file_compare_tools as tools
 from services.ai_assistant.tools.base import ToolContext
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.csv_lookup import CsvRow, ValueItem, reconcile
 
 SECRET_SERIAL = "SN-LEAK-777"

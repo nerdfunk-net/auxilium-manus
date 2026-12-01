@@ -16,6 +16,7 @@ from services.ai_assistant import config_backup as cb
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import DeviceNotFoundError, ResolvedDevice
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
@@ -24,7 +25,6 @@ from services.ai_assistant.results.store import (
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import config_backup_tools as tools
 from services.ai_assistant.tools.base import ToolContext
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 
 DEVICE = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "cisco_ios", "cisco_ios")
 BAG = {"location": {"name": "Berlin"}}
