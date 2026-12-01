@@ -6,7 +6,9 @@ table (WP-9), this test pins what each profile gets today, end to end through ``
 
 * ``viewer``: the seeded viewer role plus ``ai_assistant:use`` (a viewer must be granted it);
 * ``all``: every seeded permission;
-* ``assistant_only``: ``ai_assistant:use`` alone.
+* ``assistant_only``: ``ai_assistant:use`` alone;
+* ``git_files_only``: ``ai_assistant:use`` and ``git.files:read`` without ``sources.nautobot:read``
+  (file comparison needs both; config backups need ``git.files:read`` and content).
 
 Operator switches (device commands, DNS) and every data switch are on, a Nautobot source and one
 pyATS source exist, so only the permissions differ. A change to a set is a decision: update the
@@ -40,6 +42,9 @@ PROFILES: dict[str, frozenset[tuple[str, str]]] = {
     "viewer": VIEWER_PERMISSIONS | {USE},
     "all": frozenset((resource, action) for resource, action, _ in DEFAULT_PERMISSIONS),
     "assistant_only": frozenset({USE}),
+    # One of the two permissions file comparison needs (WP-2 follow-up): the comparison must not
+    # be offered with git.files:read alone.
+    "git_files_only": frozenset({USE, ("git.files", "read")}),
 }
 # Every prompt constant the assistant defines, not a hand list: a new block that reaches the general
 # session must show up in ``blocks`` and so fail the pin until EXPECTED names it. GENERAL_PROMPT is
@@ -67,8 +72,9 @@ def _profile(
     client: TestClient,  # noqa: F811 (the router-test fixture)
     monkeypatch: pytest.MonkeyPatch,
     granted: frozenset[tuple[str, str]],
-) -> tuple[list[str], list[str]]:
-    """The tool names and the prompt blocks the general surface offers this profile."""
+) -> tuple[list[str], list[str], str]:
+    """The tool names, the prompt blocks and the system prompt the general surface gives this
+    profile."""
     monkeypatch.setattr(
         RBACService,
         "has_permission",
@@ -106,7 +112,7 @@ def _profile(
     response = client.post("/api/ai/chat", json=body)
     assert response.status_code == 200, response.text
     blocks = sorted(name for name, text in BLOCKS.items() if text in seen["system"])
-    return sorted(seen["tools"]), blocks
+    return sorted(seen["tools"]), blocks, seen["system"]
 
 
 EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
@@ -236,6 +242,15 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "general_prompt(device_commands=True)",
         ),
     },
+    "git_files_only": {
+        "tools": ("get_dns_lookup",),
+        "blocks": (
+            "BASE_SYSTEM_PROMPT",
+            "DNS_PROMPT",
+            "general_prompt(device_commands=False)",
+            "no Batfish",
+        ),
+    },
     "assistant_only": {
         "tools": ("get_dns_lookup",),
         "blocks": (
@@ -299,7 +314,7 @@ def test_each_profile_gets_todays_tools_and_prompt_blocks(
     monkeypatch: pytest.MonkeyPatch,
     profile: str,
 ) -> None:
-    tools, blocks = _profile(client, monkeypatch, PROFILES[profile])
+    tools, blocks, _system = _profile(client, monkeypatch, PROFILES[profile])
 
     assert tools == sorted(EXPECTED[profile]["tools"])
     assert blocks == sorted(EXPECTED[profile]["blocks"])
