@@ -27,6 +27,8 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from typing import Any, cast
 
+from pydantic import BaseModel
+
 import service_factory
 from core.database import SessionLocal
 from core.safe_http_errors import client_error_message
@@ -92,6 +94,24 @@ _NODE_SINGLE_PARAMS = ("node", "start_node", "end_node")
 NODE_CACHE = NodeNameCache()
 MAX_LISTED_NODES = 10
 
+
+# Questions with their own request model: kind -> (request model, preview method).
+_TYPED_QUESTIONS: dict[str, tuple[type[BaseModel], str]] = {
+    "routes": (BatfishRoutesQueryRequest, "run_routes"),
+    "traceroute": (BatfishTracerouteQueryRequest, "run_traceroute"),
+    "interfaces": (BatfishInterfacePropertiesQueryRequest, "run_interface_rows"),
+    "reachability": (BatfishReachabilityQueryRequest, "run_reachability"),
+    "compare_filters": (BatfishCompareFiltersQueryRequest, "run_compare_filters"),
+    "differential_reachability": (
+        BatfishDifferentialReachabilityQueryRequest,
+        "run_differential_reachability",
+    ),
+}
+# Questions asked through the generic request: kind -> (question, ((Batfish key, tool key), ...)).
+_GENERIC_QUESTIONS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    "bgp_sessions": ("bgpSessionStatus", (("nodes", "nodes"),)),
+    "edges": ("edges", (("nodes", "nodes"), ("edgeType", "edge_type"))),
+}
 
 # What the model is told when Batfish answers without a table: a name the snapshot lacks (AT4-03).
 _ANSWER_FAILED = (
@@ -346,52 +366,22 @@ class DbBatfishReader:
         snapshot: str | None,
         params: dict[str, Any],
     ) -> BatfishQueryResponse:
-        if kind == "routes":
-            request = BatfishRoutesQueryRequest(network=network, snapshot=snapshot, **params)
-            return await preview.run_routes(source_id, request)
-        if kind == "traceroute":
-            trace = BatfishTracerouteQueryRequest(network=network, snapshot=snapshot, **params)
-            return await preview.run_traceroute(source_id, trace)
-        if kind == "bgp_sessions":
+        if kind in _TYPED_QUESTIONS:
+            model, method = _TYPED_QUESTIONS[kind]
+            request = model(network=network, snapshot=snapshot, **params)
+            return await getattr(preview, method)(source_id, request)
+        if kind in _GENERIC_QUESTIONS:
+            question, keys = _GENERIC_QUESTIONS[kind]
             generic = BatfishGenericQueryRequest(
                 network=network,
                 snapshot=snapshot,
-                question="bgpSessionStatus",
-                params={"nodes": params.get("nodes")},
+                question=question,
+                params={batfish_key: params.get(key) for batfish_key, key in keys},
             )
             return await preview.run_generic(source_id, generic)
-        if kind == "edges":
-            edges = BatfishGenericQueryRequest(
-                network=network,
-                snapshot=snapshot,
-                question="edges",
-                params={"nodes": params.get("nodes"), "edgeType": params.get("edge_type")},
-            )
-            return await preview.run_generic(source_id, edges)
-        if kind == "interfaces":
-            iface = BatfishInterfacePropertiesQueryRequest(
-                network=network, snapshot=snapshot, **params
-            )
-            return await preview.run_interface_rows(source_id, iface)
-        if kind == "reachability":
-            reach = BatfishReachabilityQueryRequest(network=network, snapshot=snapshot, **params)
-            return await preview.run_reachability(source_id, reach)
-        if kind == "compare_filters":
-            cmp_request = BatfishCompareFiltersQueryRequest(
-                network=network, snapshot=snapshot, **params
-            )
-            return await preview.run_compare_filters(source_id, cmp_request)
-        if kind == "differential_reachability":
-            diff_request = BatfishDifferentialReachabilityQueryRequest(
-                network=network, snapshot=snapshot, **params
-            )
-            return await preview.run_differential_reachability(source_id, diff_request)
-        if kind == "acl":
-            return await self._run_acl(preview, source_id, network, snapshot, params)
-        if kind == "ip_owners":
-            return await self._run_ip_owners(preview, source_id, network, snapshot, params)
-        if kind == "facts":
-            return await self._run_facts(preview, source_id, network, snapshot, params)
+        special = {"acl": self._run_acl, "ip_owners": self._run_ip_owners, "facts": self._run_facts}
+        if kind in special:
+            return await special[kind](preview, source_id, network, snapshot, params)
         raise BatfishInputError(f"Unknown Batfish query '{kind}'.")
 
     @staticmethod

@@ -253,6 +253,16 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((generic.question, generic.params), ("bgpSessionStatus", {"nodes": "r1"}))
         self.assertEqual(self.preview.run_interface_rows.await_args.args[1].interfaces, "Gi0/1")
 
+    async def test_edges_send_the_node_list_and_the_edge_type(self) -> None:
+        await self.reader.query(
+            "edges", "lab", "net1", None, {"nodes": "r1", "edge_type": "layer3"}
+        )
+
+        generic = self.preview.run_generic.await_args.args[1]
+        self.assertEqual(
+            (generic.question, generic.params), ("edges", {"nodes": "r1", "edgeType": "layer3"})
+        )
+
     async def test_facts_ask_node_properties_for_only_the_requested_columns(self) -> None:
         answer = await self.reader.query(
             "facts", "lab", "net1", None, {"nodes": "r1,r2", "facts": "Hostname,VRFs"}
