@@ -151,11 +151,6 @@ async def _load(ctx: ToolContext, handle: str) -> StoredResult | ToolOutput:
 load_stored_result = _load
 
 
-_get_path = get_path
-
-# Public name for tools in other modules that read a stored result (``diff_results``).
-
-
 def _number(value: Any) -> float | None:
     """A real number, or text that is one ('42'); never a bool, never None."""
     if isinstance(value, bool):
@@ -208,7 +203,7 @@ def _compare(cell: Any, value: Any, op: str) -> bool:
 
 
 def _matches(row: dict[str, Any], flt: Filter) -> bool:
-    found, cell = _get_path(row, flt.field)
+    found, cell = get_path(row, flt.field)
     if not found:
         return False
     match flt.op:
@@ -233,7 +228,7 @@ def _project(row: dict[str, Any], fields: list[str]) -> dict[str, Any]:
         return row
     projected: dict[str, Any] = {}
     for path in fields:
-        found, value = _get_path(row, path)
+        found, value = get_path(row, path)
         if found:
             projected[path] = value
     return projected

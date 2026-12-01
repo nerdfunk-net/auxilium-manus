@@ -7,8 +7,8 @@ cut and by how much::
      "handle": "res_8f3a"}
 
 The preview size is a constant, never a tool parameter (§12.6 rule 2): a model cannot ask for an
-unbounded answer. Large results are meant to be stored behind a ``handle`` (§6.1, built in the
-next step); this module only carries the handle field and does not store anything.
+unbounded answer. Large results are stored behind a ``handle`` by ``result_publish.py`` (§6.1);
+this module only carries the handle field and does not store anything.
 
 Pure functions and frozen data: nothing here mutates its input, touches the network or checks
 rights. Rights, data class and redaction stay in the choke point (``tools/base.py``).
