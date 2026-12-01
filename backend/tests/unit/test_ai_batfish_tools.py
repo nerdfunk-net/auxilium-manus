@@ -7,6 +7,7 @@ Redis (AI_TOOL_CHAIN.md §10a item 6, §12.6).
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from typing import Any
 
@@ -1169,6 +1170,50 @@ class BatfishToolsTests(unittest.IsolatedAsyncioTestCase):
         query = next(c for c in self.reader.calls if c[0] == "query")
         self.assertEqual(query[3:5], ("net1", "run-2"))
         self.assertIn(("list_snapshots", "lab", "net1"), self.reader.calls)
+
+
+# AT4-05 / D6-b: each description names the switches its gate checks, once; the snapshot reminder
+# lives in BATFISH_PROMPT (sent with these tools), not in every description.
+_SWITCH_CLAUSES = {
+    "list_batfish_networks": "Needs the inventory switch.",
+    "list_batfish_snapshots": "Needs the inventory switch.",
+    "list_snapshot_devices": (
+        "Needs the inventory switch; IP addresses also need the addresses switch."
+    ),
+    "get_routes": "Needs the addresses switch.",
+    "get_traceroute": "Needs the addresses switch.",
+    "get_bgp_session_status": "Needs the addresses switch.",
+    "get_device_facts": "Needs the addresses switch.",
+    "check_reachability": "Needs the addresses switch.",
+    "differential_reachability": "Needs the addresses switch.",
+    "get_ip_owners": "Needs the addresses switch.",
+    "get_interface_properties": (
+        "Needs the addresses switch; descriptions also need the content switch."
+    ),
+    "analyze_acl": "Needs the addresses switch; the matching line also needs the content switch.",
+    "compare_filters": "Needs the addresses switch; the line text also needs the content switch.",
+    "get_snapshot_parse_issues": (
+        "Needs the addresses switch; the line text also needs the content switch."
+    ),
+}
+
+
+_SWITCH_WORD = re.compile(r"\bswitch(?:es)?\b")
+
+
+def test_each_batfish_description_names_its_switches_once() -> None:
+    from services.ai_assistant.prompts import BATFISH_PROMPT
+
+    descriptions = {tool.name: tool.description for tool in build_batfish_tools()}
+
+    assert set(descriptions) == set(_SWITCH_CLAUSES)
+    for name, description in descriptions.items():
+        assert description.endswith(" " + _SWITCH_CLAUSES[name]), name
+        assert len(_SWITCH_WORD.findall(description)) == len(
+            _SWITCH_WORD.findall(_SWITCH_CLAUSES[name])
+        ), name
+        assert "how old it is" not in description, name
+    assert "how old it is" in BATFISH_PROMPT
 
 
 if __name__ == "__main__":

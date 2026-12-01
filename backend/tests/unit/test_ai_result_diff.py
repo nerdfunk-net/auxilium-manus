@@ -276,3 +276,17 @@ class DiffResultsToolTests(unittest.IsolatedAsyncioTestCase):
         out, _ = await self._call(handle_a=a, handle_b=b, key=["id"])
 
         self.assertNotIn("topsecretvalue1", out.content)
+
+
+def test_the_result_tools_leave_their_switch_rule_to_the_prompt_block() -> None:
+    """AT4-05 / D6-b: the three handle readers share one rule, stated once in the block."""
+    from services.ai_assistant.prompts import RESULT_HANDLES_PROMPT
+
+    for tool in build_result_tools():
+        assert "switch" not in tool.description, tool.name
+    assert {tool.name for tool in build_result_tools()} == {
+        "query_result",
+        "fetch_slice",
+        "diff_results",
+    }
+    assert "every switch its result was read under" in RESULT_HANDLES_PROMPT

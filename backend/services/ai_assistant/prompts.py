@@ -714,7 +714,8 @@ for an ambiguous name get_device_name_matches lists both names and the candidate
 
 RESULT_HANDLES_PROMPT = """\
 Stored results: when a truncated result has a handle, use query_result (filter, choose fields, \
-page with offset) or fetch_slice instead of asking for everything again.
+page with offset) or fetch_slice instead of asking for everything again. A handle (also for \
+diff_results) can be read only while every switch its result was read under is still on.
 """
 
 PLAYBOOK_PROMPT = """\
