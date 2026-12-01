@@ -209,6 +209,25 @@ def test_preview_report_query_reports_query_errors_to_the_model() -> None:
     assert out.is_error and "unknown field 'x'" in out.content
 
 
+def test_preview_report_query_answers_are_pinned_per_reader_error() -> None:
+    """The shared read maps each reader error to its exact answer (WP-12)."""
+    denied, _ = _session(report_data=True, denied=True)
+    out = _call(denied, "preview_report_query", query=QUERY)
+    assert out.is_error
+    assert out.content == (
+        "You cannot read reports here (missing permission or the source is unavailable)."
+    )
+
+    session, reader = _session(report_data=True)
+
+    async def bad(query):
+        raise ReportQueryError("unknown field 'x'")
+
+    reader.run_query = bad  # type: ignore[method-assign]
+    out = _call(session, "preview_report_query", query=QUERY)
+    assert out.is_error and out.content == "The query is invalid: unknown field 'x'"
+
+
 def test_preview_report_query_rejects_invalid_input() -> None:
     session, _ = _session(report_data=True)
 

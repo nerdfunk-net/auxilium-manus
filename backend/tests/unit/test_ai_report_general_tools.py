@@ -173,6 +173,25 @@ def test_no_access_is_reported_not_raised() -> None:
     assert call(box, "preview_report_query", query=query(select=["location"])).is_error
 
 
+def test_preview_report_query_answers_are_pinned_per_reader_error() -> None:
+    """The shared read maps each reader error to its exact answer (WP-12)."""
+    denied, _, _ = toolbox(denied=True, sharing=SharingPolicy(inventory=True))
+    out = call(denied, "preview_report_query", query=query(select=["location"]))
+    assert out.is_error
+    assert out.content == (
+        "You cannot read reports here (missing permission, or the source is not available)."
+    )
+
+    box, reader, _ = toolbox(sharing=SharingPolicy(inventory=True))
+
+    async def bad(query):
+        raise ReportQueryError("unknown field 'x'")
+
+    reader.run_query = bad  # type: ignore[method-assign]
+    out = call(box, "preview_report_query", query=query(select=["location"]))
+    assert out.is_error and out.content == "The query is invalid: unknown field 'x'"
+
+
 # -- templates and the proposal ----------------------------------------------------------------
 
 
