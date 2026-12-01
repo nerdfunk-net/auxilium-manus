@@ -287,38 +287,6 @@ class RoutesInput(Target):
         return None if value is None else str(ipaddress.ip_network(value.strip(), strict=False))
 
 
-class TracerouteInput(Target):
-    node: NodeName = Field(description="Device the packet starts on")
-    dst_ip: str = Field(max_length=45, description="Destination IP address, e.g. '10.1.2.3'")
-    src_ip: str | None = Field(
-        default=None, max_length=45, description="Source IP address; optional"
-    )
-    ip_protocol: Literal["tcp", "udp", "icmp"] | None = Field(
-        default=None, description="Protocol; optional"
-    )
-    dst_port: int | None = Field(
-        default=None, ge=1, le=65535, description="Destination port; needs tcp or udp"
-    )
-    max_traces: int = Field(
-        default=DEFAULT_TRACES, ge=1, le=MAX_TRACES, description="Paths to simulate at most"
-    )
-    trace_format: Literal["summary", "structured"] = Field(
-        default="summary",
-        description="summary groups identical paths with a count; structured returns raw traces",
-    )
-
-    @field_validator("dst_ip", "src_ip")
-    @classmethod
-    def _valid_ip(cls, value: str | None) -> str | None:
-        return None if value is None else _ip(value)
-
-    @model_validator(mode="after")
-    def _port_needs_a_port_protocol(self) -> TracerouteInput:
-        if self.dst_port is not None and self.ip_protocol not in ("tcp", "udp"):
-            raise ValueError("dst_port needs ip_protocol tcp or udp")
-        return self
-
-
 class BgpInput(Target):
     nodes: list[NodeName] = Field(
         default_factory=list,
@@ -387,6 +355,17 @@ class _FlowInput(Target):
         if self.dst_port is not None and self.ip_protocol not in ("tcp", "udp"):
             raise ValueError("dst_port needs ip_protocol tcp or udp")
         return self
+
+
+class TracerouteInput(_FlowInput):
+    node: NodeName = Field(description="Device the packet starts on")
+    max_traces: int = Field(
+        default=DEFAULT_TRACES, ge=1, le=MAX_TRACES, description="Paths to simulate at most"
+    )
+    trace_format: Literal["summary", "structured"] = Field(
+        default="summary",
+        description="summary groups identical paths with a count; structured returns raw traces",
+    )
 
 
 class AclInput(_FlowInput):
