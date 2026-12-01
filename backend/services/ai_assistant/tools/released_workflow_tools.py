@@ -10,9 +10,9 @@ step the releaser designated), through the same gates as ``get_step_result``.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from services.ai_assistant.device_access import DEVICE_DRIVERS, DeviceAccessError
 from services.ai_assistant.released_run_builder import MAX_DEVICES
@@ -21,6 +21,7 @@ from services.ai_assistant.released_workflow_reader import (
     ReleasedWorkflowAccessError,
     ReleasedWorkflowReader,
 )
+from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import DeviceName
 from services.ai_assistant.tools.run_tools import RUN_VIEWER_KEY, RunAccessError, read_step_result
@@ -36,7 +37,16 @@ _SHORT_DESCRIPTION_CHARS = 200
 # credential the model should not choose.
 _USER_ONLY_KINDS = frozenset({"secret"})
 
-InputValue = str | int | float | bool
+# Bounds on what the model may put in ``inputs`` (AT9a-03): as many inputs as the builder
+# assistant may declare, names as long as a declared input name (``StaticAttributeDef``), and a text
+# value short enough that several fit the token; the token's own limit is checked when it is issued.
+# Count and name length are checked by a validator, not the schema: ``propertyNames`` and
+# ``maxProperties`` would be new keywords for every provider.
+MAX_PROPOSED_INPUTS = 100
+MAX_INPUT_NAME_CHARS = 100
+MAX_INPUT_TEXT_CHARS = 2000
+
+InputValue = Annotated[str, Field(max_length=MAX_INPUT_TEXT_CHARS)] | int | float | bool
 
 
 def _reader(ctx: ToolContext) -> ReleasedWorkflowReader:
@@ -86,6 +96,15 @@ class ProposeRunInput(WorkflowRef):
             "address such as 10.1.2.3"
         ),
     )
+
+    @field_validator("inputs")
+    @classmethod
+    def _bounded(cls, inputs: dict[str, InputValue]) -> dict[str, InputValue]:
+        if len(inputs) > MAX_PROPOSED_INPUTS:
+            raise ValueError(f"at most {MAX_PROPOSED_INPUTS} inputs")
+        if any(len(name) > MAX_INPUT_NAME_CHARS for name in inputs):
+            raise ValueError(f"an input name has at most {MAX_INPUT_NAME_CHARS} characters")
+        return inputs
 
 
 class RunResultInput(BaseModel):
@@ -222,13 +241,18 @@ async def _propose(ctx: ToolContext, args: ProposeRunInput) -> ToolOutput:
         devices = await reader.resolve_devices(args.devices, allow_free_ip=workflow.allow_free_ip)
     except DeviceAccessError as exc:
         return ToolOutput(str(exc), is_error=True)
-    token, expires_at = issue_run_token(
-        user_id=ctx.user_id,
-        workflow_id=workflow.id,
-        run_inputs=shown,
-        devices=devices,
-        stamp=workflow.release_stamp,
-    )
+    try:
+        token, expires_at = issue_run_token(
+            user_id=ctx.user_id,
+            workflow_id=workflow.id,
+            run_inputs=shown,
+            devices=devices,
+            stamp=workflow.release_stamp,
+        )
+    except TokenTooLargeError:
+        return ToolOutput(
+            "The proposal is too large to confirm: shorten the input values.", is_error=True
+        )
     ctx.audit_refs.add(f"workflow:{workflow.id}")
     proposal = {
         "kind": "workflow_run",

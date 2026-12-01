@@ -29,6 +29,7 @@ from services.ai_assistant.device_access import (
     resolve_device_ref,
 )
 from services.ai_assistant.device_token import issue_token
+from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import DeviceName
 
@@ -94,15 +95,21 @@ def make_device_proposal(
     card, one confirm endpoint. ``purpose`` is a sentence for the model about what the commands
     are for; the card itself is the same.
     """
-    token, expires_at = issue_token(
-        user_id=ctx.user_id,
-        source_id=device.source_id,
-        device_id=device.device_id,
-        device_name=device.name,
-        host=device.host,
-        commands=commands,
-        parser=parser,
-    )
+    try:
+        token, expires_at = issue_token(
+            user_id=ctx.user_id,
+            source_id=device.source_id,
+            device_id=device.device_id,
+            device_name=device.name,
+            host=device.host,
+            commands=commands,
+            parser=parser,
+        )
+    except TokenTooLargeError:
+        return ToolOutput(
+            "The proposal is too large to confirm: propose fewer or shorter commands.",
+            is_error=True,
+        )
     ctx.audit_refs.add(f"device:{device.device_id}")
     known_driver = driver_known(device)
     proposal = {

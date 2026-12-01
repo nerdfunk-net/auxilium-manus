@@ -249,3 +249,16 @@ def test_an_address_that_is_not_in_the_inventory_gives_no_proposal() -> None:
     assert out.is_error
     assert out.proposal is None
     assert "inventory" in out.content
+
+
+def test_a_device_whose_card_would_be_too_large_gets_no_card() -> None:
+    """AT9a-03: the inventory name is not bounded by the tool, so the size check at issue is what
+    keeps a card from carrying a token its verifier refuses."""
+    huge = ResolvedDevice("nb1", "dev-1", "L" * 4000, "10.1.2.3", "cisco_ios", "cisco_ios")
+    ctx = _ctx(resolver=FakeDeviceResolver(huge))
+
+    out = _propose(ctx)
+
+    assert out.is_error and out.proposal is None
+    assert "too large" in out.content
+    assert not ctx.audit_refs

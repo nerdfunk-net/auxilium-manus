@@ -56,7 +56,10 @@ def issue_token(
     parser: str = "none",
     now: float | None = None,
 ) -> tuple[str, float]:
-    """The token and its expiry (Unix seconds)."""
+    """The token and its expiry (Unix seconds).
+
+    ``signed_token.TokenTooLargeError`` when the token would exceed ``MAX_TOKEN_CHARS``.
+    """
     if parser not in TOKEN_PARSERS:
         raise ValueError(f"unknown parser: {parser!r}")
     expires_at = signed_token.expiry(now)
@@ -70,7 +73,7 @@ def issue_token(
         "p": parser,
         "x": expires_at,
     }
-    return signed_token.issue(_KEY_CONTEXT, payload), expires_at
+    return signed_token.issue(_KEY_CONTEXT, payload, max_chars=MAX_TOKEN_CHARS), expires_at
 
 
 def verify_token(token: object, *, user_id: int, now: float | None = None) -> DeviceCommandGrant:

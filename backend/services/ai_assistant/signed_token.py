@@ -10,7 +10,9 @@ scheme they share lives here:
 - the HMAC key is SHA-256 of the purpose's key context followed by the application secret, so a
   token of one purpose never verifies as another (``test_ai_exec_tokens.py``);
 - the signature is compared in constant time **before** the payload is read;
-- every token binds the user and expires after ``TOKEN_TTL_SECONDS``.
+- every token binds the user and expires after ``TOKEN_TTL_SECONDS``;
+- no token is issued longer than its verifier accepts (``TokenTooLargeError``), so a card never
+  carries a token its click would refuse (AT9a-03).
 
 Callers raise their own error class and never say why a token was refused.
 """
@@ -30,6 +32,10 @@ from core.config import settings
 TOKEN_TTL_SECONDS = 600
 
 
+class TokenTooLargeError(Exception):
+    """The payload signs to a token longer than the purpose's verifier accepts."""
+
+
 def sign(key_context: bytes, body: bytes) -> bytes:
     """The HMAC-SHA256 of ``body`` under the purpose's key."""
     key = hashlib.sha256(key_context + settings.secret_key.encode("utf-8")).digest()
@@ -41,12 +47,15 @@ def expiry(now: float | None = None) -> float:
     return (time.time() if now is None else now) + TOKEN_TTL_SECONDS
 
 
-def issue(key_context: bytes, payload: dict[str, Any]) -> str:
-    """The signed token for ``payload``."""
+def issue(key_context: bytes, payload: dict[str, Any], *, max_chars: int) -> str:
+    """The signed token for ``payload``; ``TokenTooLargeError`` above ``max_chars``."""
     body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     encoded = base64.urlsafe_b64encode(body).decode("ascii")
     signature = base64.urlsafe_b64encode(sign(key_context, encoded.encode("ascii"))).decode("ascii")
-    return f"{encoded}.{signature}"
+    token = f"{encoded}.{signature}"
+    if len(token) > max_chars:
+        raise TokenTooLargeError
+    return token
 
 
 def verify(key_context: bytes, token: object, *, max_chars: int, error: type[Exception]) -> Any:

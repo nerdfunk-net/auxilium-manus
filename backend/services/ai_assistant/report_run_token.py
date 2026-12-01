@@ -19,7 +19,8 @@ from models.report_definitions import ReportDefinitionCreate
 from services.ai_assistant import signed_token
 
 TOKEN_TTL_SECONDS = signed_token.TOKEN_TTL_SECONDS
-# Twenty sections with a query each fit comfortably; the request model allows the same size.
+# Twenty sections with a query each fit; a larger report is refused when it is proposed
+# (``propose_report``), not when the user clicks.
 MAX_TOKEN_CHARS = 65536
 _KEY_CONTEXT = b"manus-ai-report-run-token-v1"
 
@@ -42,10 +43,13 @@ def _sign(body: bytes) -> bytes:
 def issue_report_token(
     *, user_id: int, report: ReportDefinitionCreate, now: float | None = None
 ) -> tuple[str, float]:
-    """The token and its expiry (Unix seconds)."""
+    """The token and its expiry (Unix seconds).
+
+    ``signed_token.TokenTooLargeError`` when the token would exceed ``MAX_TOKEN_CHARS``.
+    """
     expires_at = signed_token.expiry(now)
     payload = {"u": user_id, "r": report.model_dump(mode="json"), "x": expires_at}
-    return signed_token.issue(_KEY_CONTEXT, payload), expires_at
+    return signed_token.issue(_KEY_CONTEXT, payload, max_chars=MAX_TOKEN_CHARS), expires_at
 
 
 def verify_report_token(token: object, *, user_id: int, now: float | None = None) -> ReportGrant:

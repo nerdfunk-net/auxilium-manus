@@ -26,6 +26,7 @@ from models.report_definitions import (
 )
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from services.ai_assistant.report_run_token import issue_report_token
+from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import no_access
 from services.ai_assistant.tools.report_gating import blocked_by_sharing
@@ -217,7 +218,14 @@ async def _propose_report(ctx: ToolContext, args: ProposeReportInput) -> ToolOut
     except ValidationError as exc:
         reason = exc.errors()[0]["msg"] if exc.errors() else "invalid"
         return ToolOutput(f"The report is not valid: {reason}.", is_error=True)
-    token, expires_at = issue_report_token(user_id=ctx.user_id, report=report)
+    try:
+        token, expires_at = issue_report_token(user_id=ctx.user_id, report=report)
+    except TokenTooLargeError:
+        return ToolOutput(
+            "The report is too large to confirm: shorten the section texts and the description, "
+            "or propose fewer sections.",
+            is_error=True,
+        )
     for section in report.sections:
         ctx.audit_refs.add(f"report_source:{section.query.source}")
     proposal = {

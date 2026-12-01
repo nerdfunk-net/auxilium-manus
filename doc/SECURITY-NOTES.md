@@ -272,7 +272,10 @@ The three confirmation tokens (device command, released-workflow run, report) sh
 scheme, `services/ai_assistant/signed_token.py`: HMAC-SHA256 over the payload with a key derived
 from `SECRET_KEY` and a per-purpose context (a token of one purpose never verifies as another),
 constant-time comparison before the payload is read, bound to the user, 10 minutes. Each purpose
-keeps its own payload, size limit and error class.
+keeps its own payload, size limit and error class. A token longer than its verifier accepts is never
+issued: the proposal tool answers the model with an error instead of showing a card that cannot be
+confirmed. The model's `inputs` of `propose_workflow_run` are bounded (100 inputs, names of 100 and
+texts of 2 000 characters).
 
 ## Refresh tokens are not single-use
 

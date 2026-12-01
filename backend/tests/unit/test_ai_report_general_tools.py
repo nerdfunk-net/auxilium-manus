@@ -337,3 +337,15 @@ def test_preview_counts_and_notes_are_pinned(rows, truncated, keys, note) -> Non
     assert data.get("note") == note
     assert len(data["rows"]) == min(rows, 100)
     assert out.truncated is (truncated or rows > 100)
+
+
+def test_a_report_too_large_to_confirm_is_an_error_not_a_card() -> None:
+    """AT9a-03: twenty sections with their full text are each valid but together exceed what
+    the verifier accepts; the model is told to shorten them instead of the user getting a dead
+    card."""
+    box, _, ctx = toolbox()
+    sections = [{**SECTION, "text": "x" * 5000} for _ in range(20)]
+    out = call(box, "propose_report", name="Big", summary="s", sections=sections)
+    assert out.is_error and out.proposal is None
+    assert "too large" in out.content
+    assert not ctx.audit_refs

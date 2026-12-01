@@ -75,7 +75,10 @@ def issue_run_token(
     stamp: str,
     now: float | None = None,
 ) -> tuple[str, float]:
-    """The token and its expiry (Unix seconds)."""
+    """The token and its expiry (Unix seconds).
+
+    ``signed_token.TokenTooLargeError`` when the token would exceed ``MAX_TOKEN_CHARS``.
+    """
     expires_at = signed_token.expiry(now)
     payload = {
         "u": user_id,
@@ -95,7 +98,7 @@ def issue_run_token(
         "j": secrets.token_hex(16),
         "x": expires_at,
     }
-    return signed_token.issue(_KEY_CONTEXT, payload), expires_at
+    return signed_token.issue(_KEY_CONTEXT, payload, max_chars=MAX_TOKEN_CHARS), expires_at
 
 
 def verify_run_token(token: object, *, user_id: int, now: float | None = None) -> WorkflowRunGrant:

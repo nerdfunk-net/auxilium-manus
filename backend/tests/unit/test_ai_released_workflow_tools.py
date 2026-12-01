@@ -388,3 +388,48 @@ def test_the_crawl_record_needs_the_addresses_switch_too() -> None:
     view = json.loads(out.content)["discovery"]
     assert view["not_shared"] == "device_addresses"
     assert "172.16.0.9" not in out.content
+
+
+def _wide_workflow(count: int) -> ReleasedWorkflow:
+    attrs = tuple({"name": f"f{i}", "type": "string", "required": False} for i in range(count))
+    return ReleasedWorkflow(
+        id=5,
+        name="Wide",
+        description="Many inputs.",
+        result_node_id="cmp",
+        static_attributes=attrs,
+        release_stamp="stamp-1",
+    )
+
+
+def test_a_proposal_too_large_to_confirm_is_an_error_not_a_card() -> None:
+    """AT9a-03: every value is within its bound, but together they exceed what the verifier
+    accepts; the model is told to shorten them instead of the user getting a dead card."""
+    box = _box(released=FakeReleased(_wide_workflow(10)))
+    inputs = {f"f{i}": "x" * 2000 for i in range(10)}
+    out = _call(box, "propose_workflow_run", workflow_id=5, inputs=inputs)
+    assert out.is_error and out.proposal is None
+    assert "too large" in out.content
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        {f"f{i}": "x" for i in range(101)},  # more inputs than a proposal may carry
+        {"f" * 101: "x"},  # longer than any declared input name
+        {"f0": "x" * 2001},  # a text value over its bound
+    ],
+    ids=["count", "name", "value"],
+)
+def test_propose_bounds_the_inputs(inputs: dict[str, Any]) -> None:
+    box = _box(released=FakeReleased(_wide_workflow(101)))
+    out = _call(box, "propose_workflow_run", workflow_id=5, inputs=inputs)
+    assert out.is_error and out.proposal is None
+    assert out.content.startswith("Invalid input for propose_workflow_run: inputs")
+
+
+def test_inputs_at_their_bounds_still_make_a_card() -> None:
+    box = _box(released=FakeReleased(_wide_workflow(3)))
+    out = _call(box, "propose_workflow_run", workflow_id=5, inputs={"f0": "x" * 2000})
+    assert not out.is_error and out.proposal is not None
+    assert verify_run_token(out.proposal["token"], user_id=9).run_inputs["f0"] == "x" * 2000
