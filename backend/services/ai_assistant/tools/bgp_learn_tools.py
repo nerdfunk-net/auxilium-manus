@@ -29,7 +29,9 @@ from services.ai_assistant.controller_reader import Budget
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.learn import bgp_compare, bgp_records
 from services.ai_assistant.output_parser import (
+    GenieLearner,
     GenieParser,
+    GenieSession,
     ParsedCommand,
     ParserUnavailableError,
     slice_outputs,
@@ -118,8 +120,8 @@ async def _load_reading(ctx: ToolContext, handle: str) -> _Reading | ToolOutput:
     return _Reading(handle, loaded.text, dict(meta), names, loaded.partial)
 
 
-def _genie_of(ctx: ToolContext, reading: _Reading) -> GenieParser | ToolOutput:
-    genie: GenieParser | None = ctx.extras.get(GENIE_PARSER_KEY)
+def _genie_of(ctx: ToolContext, reading: _Reading) -> GenieSession | ToolOutput:
+    genie: GenieSession | None = ctx.extras.get(GENIE_PARSER_KEY)
     if genie is None or reading.meta.get("parser") != "genie":
         return ToolOutput(_NO_GENIE, is_error=True)
     return genie
@@ -286,7 +288,7 @@ REPLAY_RATE_LIMITED_TEXT = (
 
 
 async def _replay_both(
-    genie: GenieParser, os_name: str, first: list[tuple[str, str]], second: list[tuple[str, str]]
+    genie: GenieLearner, os_name: str, first: list[tuple[str, str]], second: list[tuple[str, str]]
 ) -> list[dict[str, Any]]:
     """Both replays at once; when one fails the other is cancelled and the first error raised."""
     try:
@@ -301,7 +303,7 @@ async def _replay_both(
 
 
 async def _model_diff(
-    genie: GenieParser, redactor: Redactor, user_id: int, before: _Reading, after: _Reading
+    genie: GenieSession, redactor: Redactor, user_id: int, before: _Reading, after: _Reading
 ) -> dict[str, Any]:
     """Genie's diff of the two learned models, or ``{"available": False, "reason": ...}``.
 

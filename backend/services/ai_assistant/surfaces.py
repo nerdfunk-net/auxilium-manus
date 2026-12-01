@@ -32,7 +32,7 @@ from services.ai_assistant.file_compare_reader import FileCompareReader
 from services.ai_assistant.general_capabilities import Assembly, assemble
 from services.ai_assistant.inventory_contract import InventoryReader
 from services.ai_assistant.inventory_filter import describe_condition_tree, field_data_class
-from services.ai_assistant.output_parser import GenieParser
+from services.ai_assistant.output_parser import GenieSession
 from services.ai_assistant.prompts import (
     BASE_SYSTEM_PROMPT,
     INVENTORY_PROMPT,
@@ -400,7 +400,7 @@ def build_general_session(
     aci_reader: AciReader | None = None,
     run_reader: RunReader | None = None,
     released_reader: ReleasedWorkflowReader | None = None,
-    genie_parser: GenieParser | None = None,
+    genie_parser: GenieSession | None = None,
     client_data_reader: ClientDataReader | None = None,
     dns_resolver: DnsResolver | None = None,
     report_reader: GeneralReportReader | None = None,

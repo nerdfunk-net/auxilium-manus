@@ -125,7 +125,7 @@ def _credentials(user_id: int) -> Any:
 
 
 class DbGenieParser:
-    """Implements ``output_parser.GenieParser`` with the pyATS shim."""
+    """Implements ``GenieSession`` (``GenieParser`` and ``GenieLearner``) with the pyATS shim."""
 
     def __init__(self, user_id: int) -> None:
         self._user_id = user_id

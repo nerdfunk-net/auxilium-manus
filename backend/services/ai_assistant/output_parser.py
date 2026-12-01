@@ -46,9 +46,15 @@ class ParsedCommand:
 
 
 class GenieParser(Protocol):
+    """Parsing: what ``parse_command_output`` and the device-command parser need."""
+
     async def parse(
         self, os_name: str, outputs: Sequence[tuple[str, str]]
     ) -> list[ParsedCommand]: ...
+
+
+class GenieLearner(Protocol):
+    """Learning and comparing: what the BGP learn tools need (doc/AI_TOOL_CHAIN.md §49)."""
 
     async def learn_replay(
         self, os_name: str, feature: str, outputs: Sequence[tuple[str, str]]
@@ -61,6 +67,10 @@ class GenieParser(Protocol):
     ) -> dict[str, Any]:
         """Genie's diff of two learned models: ``{"identical", "diff", "excluded", ...}``."""
         ...
+
+
+class GenieSession(GenieParser, GenieLearner, Protocol):
+    """Both halves: the one pyATS-backed object a surface hands to its tools (``DbGenieParser``)."""
 
 
 Span = tuple[int, int]
