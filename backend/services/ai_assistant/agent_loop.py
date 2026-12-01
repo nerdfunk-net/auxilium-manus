@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 
+from services.ai_assistant.audit import safe_label
 from services.ai_assistant.events import ChatEvent
 from services.ai_assistant.providers.base import (
     ChatMessage,
@@ -60,10 +60,6 @@ DEFAULT_BUDGET = RunBudget()
 
 _TOO_LONG = "The assistant took too long for one question; please narrow the request"
 
-# A tool name comes from the model: only these characters reach a log line.
-_UNSAFE_LABEL = re.compile(r"[^A-Za-z0-9_.-]")
-_MAX_LABEL = 40
-
 
 @dataclass
 class _Timings:
@@ -79,7 +75,7 @@ class _Timings:
         self.steps.append((label, seconds))
 
     def tool_label(self, name: str) -> str:
-        return "tool:" + _UNSAFE_LABEL.sub("?", name)[:_MAX_LABEL]
+        return "tool:" + safe_label(name)
 
     def describe(self, elapsed: float, tokens: int) -> str:
         model = sum(s for label, s in self.steps if label == "model")

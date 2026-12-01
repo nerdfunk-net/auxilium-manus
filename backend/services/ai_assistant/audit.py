@@ -9,11 +9,22 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from dataclasses import dataclass, field
 
 from services.ai_assistant.events import ChatEvent
 
 logger = logging.getLogger("ai_assistant.audit")
+
+# A tool name comes from the model (also one the toolbox refused): only these characters, and at
+# most this many, reach a log line, so a name cannot forge or split an audit record (AT2-07).
+_UNSAFE_LABEL = re.compile(r"[^A-Za-z0-9_.-]")
+_MAX_LABEL = 40
+
+
+def safe_label(name: str) -> str:
+    """``name`` reduced to ``[A-Za-z0-9_.-]`` (others become ``?``), cut to 40 characters."""
+    return _UNSAFE_LABEL.sub("?", name)[:_MAX_LABEL]
 
 
 @dataclass(frozen=True)
@@ -40,7 +51,7 @@ class TurnAudit:
     def observe(self, event: ChatEvent) -> None:
         data = event.data
         if event.event == "tool" and data.get("status") == "running":
-            self.tools.append(str(data.get("name")))
+            self.tools.append(safe_label(str(data.get("name"))))
         elif event.event == "tool":
             self.withheld.update(str(w) for w in data.get("withheld", []))
         elif event.event == "usage":
