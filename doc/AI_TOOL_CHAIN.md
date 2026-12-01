@@ -2762,8 +2762,9 @@ the config backup in a `device_configs` git repository, with the backup's age, n
   `relative_to`, no `.git`), refuses symlinks and non-regular files (`read_cached`: O_NOFOLLOW, 2M chars,
   strict UTF-8) and reads the last commit time with GitPython. It does not import `workflow_steps`
   (`test_ai_device_guard`).
-* **Tools** `tools/config_backup_tools.py`: `list_config_backups` (names, branch, kinds, last sync; inventory
-  class) and `get_config_backup(device, kind, repository?)` (content class). The text is redacted with the
+* **Tools** `tools/config_backup_tools.py`: `list_config_backups` (names, branch, kinds, last sync; content
+  class like its siblings since 2026-12-01, D1-f: it was inventory, so a user without that switch stalled at the
+  first step of every backup question) and `get_config_backup(device, kind, repository?)` (content class). The text is redacted with the
   user's exact secrets, stored as a `config_backup` handle, and the answer carries a 3,000 character preview,
   `committed_at`, `age` and the handle for `fetch_slice`. The model supplies no path, ref or repository
   location.
@@ -2772,8 +2773,8 @@ the config backup in a `device_configs` git repository, with the backup's age, n
 * **Prompt/playbook.** `CONFIG_BACKUP_PROMPT`; built-in playbook `config-backup-or-live` (no paths or repo
   names; operator facts go in a local playbook, see `knowledge/README.md`).
 * **Tests.** `test_git_config_path_template.py`, `test_ai_config_backup.py`, router gate test in
-  `test_ai_assistant_router.py`. The gates were mutation-checked on 2026-11-30: the content opt-in, the inventory switch of
-  `list_config_backups`, the reader's `git.files:read` check and its budgets each fail a test when removed (`test_ai_config_backup.py`).
+  `test_ai_assistant_router.py`. The gates were mutation-checked on 2026-11-30: the content opt-in, the switch of
+  `list_config_backups` (content since 2026-12-01), the reader's `git.files:read` check and its budgets each fail a test when removed (`test_ai_config_backup.py`).
 * **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-01): `contain()` now refuses any symlink component with
   `lstat` (also one that points inside the checkout); the file is read by `read_backup_text` (no shared
   cache, cut on a line boundary at 2M characters and flagged `truncated`); the whole text is redacted first
@@ -3234,7 +3235,8 @@ backed-up config of a `device_configs` repository and lists the devices; the mod
   with a device of the same name stay apart; plus `total_files`, `total_devices`, `files_scanned`, `source: git backup,
   not the live devices`. The lines are taken from the whole file after redaction with the user's exact secrets, and the
   JSON is shrunk to 15,000 characters before it is sent (`output_cut`). Audit ref `config-search:<repo>`.
-* **Gating.** As `get_config_backup`: offered with the content opt-in and `git.files:read`, checked on every call.
+* **Gating.** As `get_config_backup`: offered with the content opt-in and `git.files:read`, checked on every call. All five
+  config-backup tools (`list_config_backups` too, since 2026-12-01) check the content switch and nothing else.
   Own rate limit bucket `ai-config-search` (6/min) because a search checks out and scans the whole repository.
 * **Prompt/playbook.** `CONFIG_BACKUP_PROMPT` and step 5 of `config-backup-or-live`.
 * **Tests.** `tests/unit/test_ai_config_search.py`; label test in `assistant-panel.test.tsx`.

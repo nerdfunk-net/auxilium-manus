@@ -189,8 +189,10 @@ def _repository_row(repo: BackupRepository) -> dict[str, object]:
 
 
 async def _list_config_backups(ctx: ToolContext, args: ListConfigBackupsInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY)))
+    # D1-f (AT9b-08): content, like the other config-backup tools (the list names repositories,
+    # not devices), so the first step of a backup question needs the same switch as the rest.
+    if not ctx.sharing.allows(DataClass.CONTENT):
+        return ToolOutput(json.dumps(not_shared_marker(DataClass.CONTENT)))
     try:
         repositories = await _reader(ctx).list_repositories()
     except ConfigBackupError as exc:

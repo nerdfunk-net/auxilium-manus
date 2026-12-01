@@ -596,8 +596,9 @@ def test_list_config_backups_shows_names_only() -> None:
     }
 
 
-def test_list_config_backups_needs_the_inventory_switch() -> None:
-    """AT13-04: without the inventory switch the reader is never asked."""
+def test_list_config_backups_needs_the_content_switch_like_its_siblings() -> None:
+    """D1-f (AT9b-08): the list is gated on content, as the four other config-backup tools are;
+    without it the reader is never asked (AT13-04). The inventory switch plays no part."""
 
     class Recording(FakeReader):
         async def list_repositories(self):
@@ -605,13 +606,18 @@ def test_list_config_backups_needs_the_inventory_switch() -> None:
             return await super().list_repositories()
 
     reader = Recording()
-    closed = tool_context({tools.CONFIG_READER_KEY: reader}, sharing=SharingPolicy(content=True))
+    closed = tool_context(
+        {tools.CONFIG_READER_KEY: reader}, sharing=SharingPolicy(inventory=True, addresses=True)
+    )
 
     out = _call("list_config_backups", closed)
 
-    assert json.loads(out.content)["not_shared"] == "inventory_data"
+    assert json.loads(out.content)["not_shared"] == "content_data"
     assert reader.calls == []
-    assert not _call("list_config_backups", _ctx(reader)).is_error  # with it, the list is read
+    content_only = tool_context(
+        {tools.CONFIG_READER_KEY: reader}, sharing=SharingPolicy(content=True)
+    )
+    assert not _call("list_config_backups", content_only).is_error  # content alone reads the list
     assert reader.calls == ["list"]
 
 
