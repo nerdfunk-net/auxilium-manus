@@ -2,7 +2,7 @@
 name: target-unreachable
 title: A destination is not reachable from a device
 when: "host or IP X cannot be reached from device Y; ping or traceroute fails; 'no route'; 'timeout to X'; an application cannot connect"
-tools: [list_batfish_networks, list_batfish_snapshots, get_traceroute, get_routes, get_bgp_session_status, get_interface_properties, analyze_acl, check_reachability, query_result, fetch_slice]
+tools: [list_batfish_networks, list_batfish_snapshots, get_traceroute, get_routes, get_bgp_session_status, get_interface_properties, analyze_acl, check_reachability, query_result, fetch_slice, propose_device_command]
 scope: read-only
 ---
 # A destination is not reachable from a device
@@ -55,10 +55,11 @@ The user says a host, IP or prefix cannot be reached from a device or site (ping
    them. Conclude: which two routes point at each other.
 7. The model says the destination is reachable but the user says it is not: the snapshot may be older
    than the fault, or the cause is outside the model (device state, hardware, ARP, an overloaded link).
-   Say this clearly and say how old the snapshot is. You cannot run commands on devices. If the user
-   wants live evidence, name the read-only commands they can run themselves on at most three devices
-   of the path (the routing table entry for the destination, the interface counters) and ask them to
-   share the result; do not continue the diagnosis without it.
+   Say this clearly and say how old the snapshot is. If the user wants live evidence, take at most
+   three devices of the path and the read-only commands for them (the routing table entry for the
+   destination, the interface counters): if `propose_device_command` is available, propose them (the
+   user confirms each card); otherwise name them so the user can run them and share the result. Do
+   not continue the diagnosis without it.
 
 ## Decision points
 - Several equal-cost paths: report each disposition from the summary and analyse the failing paths

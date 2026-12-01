@@ -2,7 +2,7 @@
 name: compare-with-baseline
 title: Compare a device with its pyATS baseline (Get Snapshot / Compare Snapshot workflow)
 when: "compare a pyATS snapshot with the baseline; compare device X with its baseline; what changed on X since the baseline; did the snapshot of X differ from the reference; result of the Compare Snapshot step; baseline drift"
-tools: [list_runs, get_run, get_run_workflow, get_step_result, query_result, fetch_slice]
+tools: [list_runs, get_run, get_run_workflow, get_step_result, list_released_workflows, propose_workflow_run]
 scope: read-only
 ---
 # Compare a device with its pyATS baseline
@@ -26,12 +26,13 @@ collected from the device by the Get Snapshot step). They have nothing to do wit
 
 ## Steps
 1. Find the run: `list_runs` (filter by workflow or device if the tool allows). Say which run you use
-   and when it finished. If there is none, say so and stop; offer to propose the released workflow
-   that captures and compares a snapshot (the user confirms the card; you never start it).
+   and when it finished. If there is none, say so and stop; if `list_released_workflows` shows a
+   released workflow that captures and compares a snapshot, offer to propose it with
+   `propose_workflow_run` (the user confirms the card; you never start it).
 2. `get_run` for the status, then `get_run_workflow` to see which step is the Compare Snapshot step
    and which features it compares.
-3. `get_step_result` for the Compare Snapshot step. Read the diff per device; use `query_result` or
-   `fetch_slice` when it is a handle.
+3. `get_step_result` for the Compare Snapshot step. Read the diff per device; for one device pass
+   its name, so a long answer is not cut.
 4. If the step reports that the baseline file is missing for the device, that is the finding: no
    baseline exists for it in the repository. Do not substitute anything.
 

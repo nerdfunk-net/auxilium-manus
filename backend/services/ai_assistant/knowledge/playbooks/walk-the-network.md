@@ -2,7 +2,7 @@
 name: walk-the-network
 title: Walk through the network from a seed device and find devices Nautobot does not know
 when: "walk through the network; discover the network starting at X; which devices can be reached from X through CDP; find devices that are not in Nautobot; are all devices of the network documented in Nautobot; crawl the network; map the network from a seed device"
-tools: [list_released_workflows, describe_workflow, propose_workflow_run, get_run, get_run_result, get_step_result, list_ip_addresses, query_result, fetch_slice]
+tools: [list_released_workflows, describe_workflow, propose_workflow_run, get_run, get_run_result, get_step_result, list_ip_addresses]
 scope: read-only
 ---
 # Walk through the network from a seed device
@@ -42,8 +42,8 @@ card the user confirms, then you read and explain the result.
    its CDP status), `seen_not_visited` (neighbours that were reported but not logged in to, each with a
    reason), `seen_by_reason`, `links_total` and `limits_hit`. It also returns the devices of the
    designated step, usually split into those Nautobot knows and those it does not.
-6. If the answer was cut or a list is long, read the rest with `query_result` or `fetch_slice` when
-   the result gives a handle, or call `get_step_result` for the same step with the device you want.
+6. If the answer was cut or a list is long, call `get_step_result` for the same step with the device
+   you want (run results are not stored behind a handle).
 7. Optional, for devices the walk found that Nautobot does not know: the workflow compares by the
    management address it logged in to. A device may be documented under another address. Look an
    address up with `list_ip_addresses` before calling it undocumented, and say which you checked.
