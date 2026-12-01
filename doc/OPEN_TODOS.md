@@ -1178,7 +1178,7 @@ Nautobot, Batfish or model. The maintainer checks it on the production system an
 - **Playbook `where-is-this-network`.** Check that the local model reads it first (`Reading a playbook`), asks all four sources and builds the table. Seen in the lab:
   all four sources were asked, the ACI call failed (no ACI source there, expected). Not seen: the search text (`192.168.178.`), the backup age in the answer.
   Known limits: a prefix that is not on an octet boundary (/25-/31) returns the hits of the whole /24 and the model has to filter them; no text-search rule for IPv6.
-  The config-backup tools are offered only with the Batfish tools, the content switch and `git.files:read`; without them the playbook says "config backups: not available".
+  The config-backup tools are offered with the content switch and `git.files:read` (no Batfish since 2026-12-01); without them the playbook says "config backups: not available".
 - **Order of the host playbook.** The playbook says client data first; in the lab the model asked Nautobot and Batfish first and client data last. The answer was still right.
   Not investigated: which playbook was selected and why the order differed. Strengthen the `when:` line or the prompt only if it causes a wrong answer.
 - **Interface spellings (`Po51` = `Port-channel51` = `Port-Channel51` = "port-channel 51").** A whole name (`Po51`, `Gi1/0/1`) now lists only the same port under any

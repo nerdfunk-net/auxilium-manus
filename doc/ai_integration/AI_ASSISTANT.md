@@ -1508,9 +1508,19 @@ Companies that control outbound traffic with an HTTP/HTTPS proxy can route every
 
 **Surface.** `context = {surface: "general"}` (`GeneralContext`, no client state); `AiSurface` gained
 `general`. In the UI the feature is the left-menu submenu **"Ask the Net"** (`doc/AI_TOOL_CHAIN.md` §26).
-`surfaces.py::build_general_session` offers the Batfish tools only to a user with `sources.batfish:query`
-(checked in the chat route and again on every call by `batfish_reader.py::DbBatfishReader`) and the handle
-tools only when a result store exists. No tool on this surface writes or executes, but seven tools
+Which tools and prompt blocks a session gets is decided by one table,
+`general_capabilities.py` (`CAPABILITIES`): per capability its permissions, operator switch, content opt-in, source
+check, reader factory, dependencies, tools and prompt blocks. The chat route calls `resolve_general_grants`, the
+session is built from `build_general_readers` and `build_general_session` walks the table (`assemble`). The Batfish
+tools need `sources.batfish:query` (checked again on every call by `batfish_reader.py::DbBatfishReader`); device
+commands, neighbour discovery, feature learn and probes (`AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, content)
+and config backups (`git.files:read`, content) are their own capabilities and do not need Batfish; only
+`get_modelled_neighbors` does. `query_result` / `fetch_slice` / `diff_results` come whenever a result store exists and
+a tool that stores handles is offered. The system prompt is `GENERAL_PROMPT` (base) plus one block per offered
+capability (`BATFISH_PROMPT`, `PLAYBOOK_PROMPT`, `RESULT_HANDLES_PROMPT`, `REPORTS_READ_PROMPT` without
+`reports:write`, ...); a sentence that names the tools of two capabilities is its own prompt-only entry, so the
+prompt never names a tool the session does not offer (G5 in `test_ai_general_profiles.py`). The base sentence names
+the proposals the user can confirm. No tool on this surface writes or executes, but seven tools
 **propose**: `propose_device_command`, `propose_neighbor_discovery`, `propose_feature_learn`,
 `propose_bgp_neighbor_detail`, `propose_ping_traceroute` (all to `POST /ai/exec/device-command`),
 `propose_workflow_run` (`/ai/exec/workflow-run`) and `propose_report` (`/ai/exec/report-generate`). Each
@@ -1518,9 +1528,10 @@ issues a signed token bound to the user that its confirm route verifies and re-c
 the user's click. Review a change to this surface together with those routes. The naming rule is pinned by
 `tests/unit/test_ai_hardening.py`, the tool set per permission profile by `tests/unit/test_ai_general_profiles.py`.
 
-**Playbooks.** `build_general_session` also offers `list_playbooks` / `get_playbook` (only together with the
-Batfish tools) and records the names of the tools it really offers in `ToolContext.extras["available_tools"]`,
-so a playbook can tell the model which of its tools this user lacks. The prompt sends troubleshooting requests
+**Playbooks.** `build_general_session` also offers `list_playbooks` / `get_playbook` whenever the session has a tool
+some playbook names, and records the names of the tools it really offers in `ToolContext.extras["available_tools"]`,
+so a playbook can tell the model which of its tools this user lacks (and `get_neighbor_sources` whether the model
+tool is there). The prompt sends troubleshooting requests
 to `list_playbooks` first. A local playbook with no `data_class` is class B; a built-in one is class A. Local
 knowledge files (`${DATA_DIRECTORY}/ai/knowledge/<name>.local.md`) are placed first in the four reference tools'
 answers under "Local additions" (regular files only, no symlinks) (`knowledge_loader.py`). See `doc/AI_TOOL_CHAIN.md` §27.2.

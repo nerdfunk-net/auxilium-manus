@@ -2565,8 +2565,9 @@ Test with two snapshots of the lab that differ in one ACL line.
   (`sources.batfish:query`, `sources.nautobot:read`, `reports:read`, `workflow_runs:read`, ...). A user who holds none of them
   (`ASK_THE_NET_DATA_PERMISSIONS` in `constants/ask-the-net.ts`) sees a note that Ask the Net cannot look anything up in Batfish, Nautobot, runs or reports for them
   (it does not say "general knowledge only": the DNS tool has no permission, §50). The list names only permissions that attach tools **alone**, and
-  `backend/tests/unit/test_ask_the_net_data_permissions.py` pins it to what `build_general_session` attaches and fails when the two drift; `git.files:read` (config
-  backups sit inside the Batfish tools) and `workflows:execute` (released workflows also need the run reader) attach nothing alone and are not listed, and
+  `backend/tests/unit/test_ask_the_net_data_permissions.py` pins it to what `build_general_session` attaches and fails when the two drift; `workflows:execute`
+  (released workflows also need the run reader) attaches nothing alone and is not listed; `git.files:read` (config backups) and `netmiko:execute` (device
+  commands) are listed since 2026-12-01 (D5-a, D5-d: no longer tied to Batfish) and count only while the user shares content; and
   `sources.nautobot:read` counts only with a configured Nautobot source (`utils/data-access.ts`, the configured-sources query). Checked live (2026-11-13, isolated stack): a user with `ai_assistant:use`, `sources.nautobot:read` and `reports:*` but no Batfish permission sees the entry, gets the chat and generates a Nautobot report; a user with `ai_assistant:use` alone sees the entry and the note, is offered no report tools (no card), and `POST /ai/exec/report-generate` answers 403 (`reports:write` required). Saving a custom model server URL stays admin-only, so test users need their settings set by an administrator. The sidebar is a flat list, so "submenu" (§26) is implemented as a menu entry.
 - Unlike the side panels, which stay hidden when the assistant is off, this page explains why it is
   unavailable (`assistant-unavailable.tsx`: operator switch, permission, user switch, no key, provider not allowed).
@@ -2593,7 +2594,7 @@ built-in with the same name, `disabled: true` hides a built-in one.
 |---|---|---|
 | Knowledge loader | `services/ai_assistant/knowledge_loader.py` | `load_knowledge(name)` = built-in `knowledge/<name>.md` + `${DATA_DIRECTORY}/ai/knowledge/<name>.local.md` under "## Local additions". Name must match `[a-z][a-z0-9_]*` (code passes it, never the model). Cache by `(path, mtime, size)`. Review fixes (`doc/analysis/REVIEW.md`): files are opened with `O_NOFOLLOW | O_NONBLOCK` and must be regular (a symlink is refused, a FIFO cannot block the worker); decoding is strict (a character split by the byte cap is dropped, bad bytes are an error however long the file is); the overlay comes **first** (max 8,000 characters) and the built-in tail is cut with a marker, combined cap 20,000 = the tool output cap (pinned by a test), so site rules are never the part the cap removes. Missing local file/dir = empty; unreadable/non-UTF-8 = empty + warning; a missing **built-in** file still raises, as before. The four read sites (`inventory_filter_tools`, `template_tools`, `workflow_tools` x2) use it; their `@cache` and path constants are gone, so edits to those files are now live without a restart |
 | Playbook format and merge | `services/ai_assistant/playbooks.py` | Front matter: `name` (slug, equals the file name), `title` (120), `when` (400), `tools` (max 20, each a real general-surface tool), `scope: read-only`, optional `data_class` A/B, optional `disabled` (local only). Body needs `## Steps`; a `verb_name` word (backticked or not, with or without `()`; verbs: get, list, query, ..., run, propose, ...; a word followed by `=` is a parameter) must be a real tool **and** listed in `tools` (an author lint, not what keeps the model on its tools); no configuration command, recognised where it would be typed (backticks or line start; `conf t`, `reload`, `write memory/erase`, `copy ... running/startup-config`, `commit`, `clear ip bgp`, `request system reboot`, `no shutdown`, ...), also in `title` and `when`; prose that merely contains a word is allowed; file at most 16,000 characters; 100 files per directory; files starting with `_` ignored. An invalid local file is ignored, logged, and **never replaces** a working built-in one. A symlink or other non-regular file is invalid ("must be a regular file"), also when `stat` fails |
-| Tools | `tools/playbook_tools.py` | `list_playbooks(offset)` (name, title, when, tools, `tools_unavailable`, source, `overrides_builtin`; `total`, and `next_offset` when the entries do not fit in about 14,000 characters, so the JSON is never cut mid-string) and `get_playbook(name)` (name must be a slug, so a bad name fails validation and is never quoted back; text without front matter, plus a note about unavailable tools; unknown **or hidden** name = the same error with the closest visible names). Class B needs the inventory opt-in: without it `list_playbooks` omits them (titles included) and adds the `not_shared` marker, `withheld_playbooks`, and counts only visible ones in `total`; `get_playbook` does not confirm the name and records no audit ref. Offered only together with the Batfish tools |
+| Tools | `tools/playbook_tools.py` | `list_playbooks(offset)` (name, title, when, tools, `tools_unavailable`, source, `overrides_builtin`; `total`, and `next_offset` when the entries do not fit in about 14,000 characters, so the JSON is never cut mid-string) and `get_playbook(name)` (name must be a slug, so a bad name fails validation and is never quoted back; text without front matter, plus a note about unavailable tools; unknown **or hidden** name = the same error with the closest visible names). Class B needs the inventory opt-in: without it `list_playbooks` omits them (titles included) and adds the `not_shared` marker, `withheld_playbooks`, and counts only visible ones in `total`; `get_playbook` does not confirm the name and records no audit ref. Offered with any tool some playbook names (D5-c, 2026-12-01; was: only with the Batfish tools) |
 | Surface | `surfaces.py`, `prompts.py` | `build_general_session` adds the tools and `extras["available_tools"]`; the prompt has one bullet sending troubleshooting requests to `list_playbooks` |
 | Check script | `backend/scripts/check_playbooks.py [--dir PATH]` | Same validation without starting the app; exit 1 on an invalid file. Not in the CI guard job (that job installs only the dev requirements); `test_ai_playbooks.py::test_every_shipped_playbook_is_valid_for_the_general_surface` covers the built-in files in the test job |
 | Container | `docker/start.sh` | `mkdir -p /app/data/ai/playbooks /app/data/ai/knowledge` (the existing recursive `chown` covers the files). `check-compose.sh` and `check-image.sh` passed |
@@ -2763,8 +2764,8 @@ the config backup in a `device_configs` git repository, with the backup's age, n
   user's exact secrets, stored as a `config_backup` handle, and the answer carries a 3,000 character preview,
   `committed_at`, `age` and the handle for `fetch_slice`. The model supplies no path, ref or repository
   location.
-* **Gating.** Offered on the general surface when the user may query Batfish (as all tools), holds
-  `git.files:read` and has the content opt-in (the router passes `config_reader`). No operator switch.
+* **Gating.** Offered on the general surface when the user holds `git.files:read` and has the content opt-in (the
+  `config_backups` entry of `general_capabilities.py`; no Batfish since 2026-12-01, D5-d). No operator switch.
 * **Prompt/playbook.** `CONFIG_BACKUP_PROMPT`; built-in playbook `config-backup-or-live` (no paths or repo
   names; operator facts go in a local playbook, see `knowledge/README.md`).
 * **Tests.** `test_git_config_path_template.py`, `test_ai_config_backup.py`, router gate test in
@@ -3887,7 +3888,7 @@ the lab's DNS.**
 * **Gates:** operator switch `AI_DNS_LOOKUP_ENABLED` (default off; `core/config.py`, docker compose, both `.env.example` files,
   `doc/claude/development.md`); the user's **inventory and addresses switches**, checked before any lookup (mutation-checked: without
   them the resolver is not called); output through the redactor. **No RBAC permission**: any user of Ask the Net with the switches on
-  may use it. The router passes `SystemDnsResolver` on the switch alone (`routers/ai_assistant.py::_session_for`), the surface adds
+  may use it. The `dns` entry of `general_capabilities.py` builds `SystemDnsResolver` on the switch alone, the surface adds
   `DNS_PROMPT` and lists "DNS" in the "no Batfish" sentence. A startup warning is logged for the switch on with an empty suffix list;
   a malformed suffix refuses to start.
 * **Not done / open:** a per-user rate bucket (the chat budget and the concurrency cap bound it today); a playbook that compares DNS
@@ -4408,8 +4409,8 @@ download.
   transient failure to load the lists is retried once and then offers **Try again**; an expired handle or a withdrawn permission is final. It is gone after a reload
   (saved chats keep kind and summary; `StoredProposal.kind` has `compare_result`).
 * **Gating.** Offered on the general surface when the router has `git.files:read` **and** `sources.nautobot:read` with a configured Nautobot source,
-  and a result store exists. Independent of Batfish and of every data switch. Because playbooks come with the Batfish tools, `FILE_COMPARE_PROMPT`
-  carries the essentials itself and says "if list_playbooks is available".
+  and a result store exists. Independent of Batfish and of every data switch. `FILE_COMPARE_PROMPT` carries the essentials itself and says "if
+  list_playbooks is available"; since 2026-12-01 the playbooks come with any tool a playbook names, so with this one too (D5-c).
 * **Playbook** `compare-file-with-nautobot` (class A): inputs to collect (file, repository, key column, Nautobot field, match mode, case, delimiter,
   scope), one call, decision points (ambiguous file, column not found, too many devices, short keys with `contains`), a report that names what was
   not checked. The model cannot discuss individual values; a follow-up is a new comparison with a filter.

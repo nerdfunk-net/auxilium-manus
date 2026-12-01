@@ -147,8 +147,9 @@ a run is cut after 300 s (longer only for long-read commands, at most 600 s). **
 `sources.batfish:query` (checked on every call by `DbBatfishReader`, which also charges the per-user bucket `batfish-query`,
 30 per minute, shared with the REST query endpoints). Data switches: listing networks, snapshots and snapshot devices needs inventory;
 every query tool (routes, traceroute, reachability, BGP sessions, interfaces, facts, IP owners, filters, parse issues) needs addresses;
-the content switch adds interface descriptions, the matched ACL lines and the parse-issue text. Today neighbour discovery, feature learn and
-the device-command tools are offered only together with the Batfish tools, so they also need `sources.batfish:query`.
+the content switch adds interface descriptions, the matched ACL lines and the parse-issue text. Device commands, neighbour discovery, feature
+learn and ping / traceroute do **not** need `sources.batfish:query` (they are their own capability: `AI_DEVICE_COMMANDS_ENABLED`,
+`netmiko:execute`, the content opt-in); of the neighbour tools only `get_modelled_neighbors` does.
 
 **Ask the Net stored results** (`query_result`, `fetch_slice`, `diff_results`, the result downloads under `/ai/results/{handle}/*`). No
 permission of their own. A handle is stored under the user who produced it (another user's handle reads as unknown) together with every
@@ -214,11 +215,16 @@ credentials and the diff text is redacted again before it reaches the model.
 **Ask the Net access.** The page and its sidebar entry need `ai_assistant:use` only (and the user's own assistant settings; the AI status says why it is
 unavailable). There is no separate "Ask the Net" permission and Batfish access is not required: `POST /ai/chat` needs `ai_assistant:use`, and the general
 surface offers each tool group only to a user who holds that group's permission (`sources.batfish:query`, `sources.nautobot:read`, `reports:read`, ...),
-checked again on every call. Three things are **not** a permission: the DNS lookup (`get_dns_lookup`, `doc/AI_TOOL_CHAIN.md` §50) is offered by the operator switch
-`AI_DNS_LOOKUP_ENABLED` alone and is limited by the user's inventory and addresses switches; config backups and released workflows only come with the Batfish tools or the
-run tools (`git.files:read` or `workflows:execute` held alone attach nothing); and `sources.nautobot:read` attaches the Nautobot tools only when a Nautobot source is
-configured. A user with the assistant and none of the permissions that attach tools alone (`ASK_THE_NET_DATA_PERMISSIONS`) sees a note that Ask the Net cannot look
-anything up in Batfish, Nautobot, runs or reports for them; the note does not claim "general knowledge only", because the DNS tool may still be there.
+checked again on every call. One table decides this, `services/ai_assistant/general_capabilities.py` (permissions, operator switch, content opt-in, source
+check and dependencies per capability); the chat route only asks it. Config backups (`git.files:read` + content) and device commands (`AI_DEVICE_COMMANDS_ENABLED`
++ `netmiko:execute` + content) are their own capabilities, not part of the Batfish tools; `query_result` / `fetch_slice` come whenever a result store exists and a
+tool that stores handles (Batfish, device commands, config backups) is offered; the playbooks come with any tool a playbook names. Three things are **not** a
+permission: the DNS lookup (`get_dns_lookup`, `doc/AI_TOOL_CHAIN.md` §50) is offered by the operator switch `AI_DNS_LOOKUP_ENABLED` alone and is limited by the
+user's inventory and addresses switches; released workflows only come with the run tools (`workflows:execute` held alone attaches nothing); and
+`sources.nautobot:read` attaches the Nautobot tools only when a Nautobot source is configured. A user with the assistant and none of the permissions that attach
+tools alone (`ASK_THE_NET_DATA_PERMISSIONS`; `git.files:read` and `netmiko:execute` count only while the user shares content) sees a note that Ask the Net cannot
+look anything up in Batfish, Nautobot, runs or reports for them; the note does not claim "general knowledge only", because the DNS tool may still be there. The
+system prompt names only tools the session offers (a guard test, G5).
 
 **Ask the Net interface errors** (`summarize_interface_errors`, playbook `interface-errors-of-a-device`, `doc/AI_TOOL_CHAIN.md` §54). A pure read of the parsed rows of a
 `show interfaces` run the user confirmed: it needs the content opt-in (checked on every call) and the user's own result handle, nothing else. The run itself is the
