@@ -294,10 +294,10 @@ complete query, a presentation of table, number, bar or line, and optional text)
 text of one section of a saved report, call list_reports for the ids, then propose_section_text \
 with the COMPLETE new text. Both only open the report editor for the user to review and save; \
 never say a report was created or changed.
-- run_query and get_report_results return values. If a result is {"not_shared": "report_data"}, \
-the user has not allowed report values to be sent to you: do not guess them. Say that you built \
-the query from the catalog only, and that they can enable "Report data" in the assistant settings \
-if they want you to read and explain results.
+- preview_report_query and get_report_results return values. If a result is \
+{"not_shared": "report_data"}, the user has not allowed report values to be sent to you: do not \
+guess them. Say that you built the query from the catalog only, and that they can enable "Report \
+data" in the assistant settings if they want you to read and explain results.
 - If a result says it shows only some rows (note), say your answer is based on that subset.
 - Data gets into reports only through the \"Store for Report\" workflow step (store-for-report), \
 which writes named scalar fields per device into a dataset. If the dataset or field the user \

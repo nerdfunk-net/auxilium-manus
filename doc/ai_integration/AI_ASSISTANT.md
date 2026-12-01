@@ -267,7 +267,7 @@ tools, so every value of those classes passes the opt-in of §4.2:
 |------|---------|
 | `list_datasets` / `describe_dataset` | Report catalog: dataset, grain, field names and types (always shown, no values) |
 | `list_reports` | Saved reports: section titles and datasets, recent snapshot ids |
-| `run_query` | Runs a report query; up to 100 rows. `not_shared` without the Report-data opt-in |
+| `preview_report_query` | Tries a report query; up to 100 rows. `not_shared` without the Report-data opt-in (named `run_query` until 2026-12-01; the same name as on Ask the Net) |
 | `get_report_results` | Stored results of one snapshot, 50 rows per section. `not_shared` without the opt-in |
 | `propose_query` | Validates a query against the catalog (never runs it) and emits a `query` proposal |
 
@@ -321,9 +321,12 @@ are JSON-encoded (JSON turns newlines into `\n`, which hides line-anchored secre
 Rule for new tools: it is either a pure read or a proposal. A proposal never performs its
 effect; execution proposals (device commands, workflow runs) are only carried out by the
 confirmed-execution endpoint. A tool that cannot be classified as one of these two does not ship
-in this feature. Names: reads use `get_` / `list_` / `search_` / `describe_` / `query_`; every tool
-that proposes something starts with `propose_`; no tool name starts with `run`, `trigger`,
-`execute`, `start` or `delete`.
+in this feature. Names are `<verb>_<object>` (guard `tests/unit/test_ai_tool_naming.py`, over the tools of every
+surface): reads use `get_`, `list_`, `find_`, `search_`, `summarize_`, `compare_`, `diff_`,
+`differential_`, `check_`, `analyze_`, `describe_`, `preview_`, `query_`, `fetch_`, `resolve_`,
+`parse_`, `render_` or `validate_`; every tool that proposes something starts with `propose_`, and
+the one card that is not a proposal (`offer_config_download`) with `offer_`; no tool name starts
+with `run`, `trigger`, `execute`, `start` or `delete`.
 
 ### 3.6 Proposals and the diff UI
 
@@ -752,7 +755,7 @@ canvas and saves with the normal Save, which also runs the server-side validatio
   (name, folder, notes, schedules) is out of scope.
 
 **Reports assistant (2026-10-12).** Built after phase 6 and tracked in §20: surface `reports`, tools
-`list_datasets`, `describe_dataset`, `run_query`, `list_reports`, `get_report_results`, `propose_query`, the
+`list_datasets`, `describe_dataset`, `run_query` (now `preview_report_query`), `list_reports`, `get_report_results`, `propose_query`, the
 opt-in `share_report_data`, and report-template awareness in the template editor surface. Not verified with a
 real model beyond two reports the product owner created with it.
 
@@ -1336,7 +1339,7 @@ content switches: report rows are whatever the user's workflows stored. Without 
 
 - the catalog (dataset, grain, field names and types) is still visible, because the model needs it to build a
   query; **sample values and null shares are not sent**;
-- `run_query` and `get_report_results` return the `not_shared` marker and do not touch the database;
+- `preview_report_query` and `get_report_results` return the `not_shared` marker and do not touch the database;
 - `propose_query` works without it: it validates with `compile_query` against the catalog and never executes.
 
 With it, rows are returned as objects keyed by column (so `Redactor.redact_data` can mask secret-named

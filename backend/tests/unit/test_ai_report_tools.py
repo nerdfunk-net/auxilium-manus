@@ -147,7 +147,7 @@ def test_surface_offers_the_report_tools() -> None:
     assert {s.name for s in session.toolbox.specs()} == {
         "list_datasets",
         "describe_dataset",
-        "run_query",
+        "preview_report_query",
         "list_reports",
         "get_report_results",
         "propose_query",
@@ -175,20 +175,20 @@ def test_describe_unknown_dataset_is_an_error() -> None:
     assert _call(session, "describe_dataset", dataset="nope").is_error
 
 
-def test_run_query_is_not_shared_by_default_and_does_not_run() -> None:
+def test_preview_report_query_is_not_shared_by_default_and_does_not_run() -> None:
     session, reader = _session()
 
-    out = _call(session, "run_query", query=QUERY)
+    out = _call(session, "preview_report_query", query=QUERY)
 
     assert json.loads(out.content)["not_shared"] == "report_data"
     assert out.withheld == ("report_data",)
     assert reader.ran == []
 
 
-def test_run_query_with_opt_in_returns_capped_redacted_rows() -> None:
+def test_preview_report_query_with_opt_in_returns_capped_redacted_rows() -> None:
     session, reader = _session(report_data=True)
 
-    out = _call(session, "run_query", query=QUERY)
+    out = _call(session, "preview_report_query", query=QUERY)
 
     data = json.loads(out.content)
     assert len(reader.ran) == 1
@@ -199,7 +199,7 @@ def test_run_query_with_opt_in_returns_capped_redacted_rows() -> None:
     assert "100 of 120" in data["note"]
 
 
-def test_run_query_reports_query_errors_to_the_model() -> None:
+def test_preview_report_query_reports_query_errors_to_the_model() -> None:
     session, reader = _session(report_data=True)
 
     async def bad(query):
@@ -207,15 +207,15 @@ def test_run_query_reports_query_errors_to_the_model() -> None:
 
     reader.run_query = bad  # type: ignore[method-assign]
 
-    out = _call(session, "run_query", query=QUERY)
+    out = _call(session, "preview_report_query", query=QUERY)
 
     assert out.is_error and "unknown field 'x'" in out.content
 
 
-def test_run_query_rejects_invalid_input() -> None:
+def test_preview_report_query_rejects_invalid_input() -> None:
     session, _ = _session(report_data=True)
 
-    assert _call(session, "run_query", query={"dataset": "x", "bogus": 1}).is_error
+    assert _call(session, "preview_report_query", query={"dataset": "x", "bogus": 1}).is_error
 
 
 def test_list_reports_shows_structure_without_opt_in() -> None:
@@ -280,14 +280,14 @@ def test_access_denied_is_reported() -> None:
     for name, args in (
         ("list_datasets", {}),
         ("list_reports", {}),
-        ("run_query", {"query": QUERY}),
+        ("preview_report_query", {"query": QUERY}),
         ("get_report_results", {"snapshot_id": 7}),
         ("propose_query", {"query": QUERY, "summary": "x"}),
     ):
         assert _call(session, name, **args).is_error, name
 
 
-def test_run_query_says_when_the_query_limit_itself_cut_the_result() -> None:
+def test_preview_report_query_says_when_the_query_limit_itself_cut_the_result() -> None:
     session, reader = _session(report_data=True)
 
     async def limited(query):
@@ -295,7 +295,7 @@ def test_run_query_says_when_the_query_limit_itself_cut_the_result() -> None:
 
     reader.run_query = limited  # type: ignore[method-assign]
 
-    data = json.loads(_call(session, "run_query", query=QUERY).content)
+    data = json.loads(_call(session, "preview_report_query", query=QUERY).content)
 
     assert "total_rows" not in data
     assert data["rows_returned"] == 120
@@ -442,7 +442,7 @@ def test_db_reader_checks_reports_read(monkeypatch) -> None:
 NAUTOBOT_QUERY = {"source": "nautobot", "dataset": "devices", "select": ["device_name", "serial"]}
 
 
-def test_run_query_of_a_nautobot_dataset_needs_the_inventory_and_addresses_switches() -> None:
+def test_preview_of_a_nautobot_dataset_needs_the_inventory_and_addresses_switches() -> None:
     for sharing in (
         SharingPolicy(report_data=True),  # report data alone is not enough
         SharingPolicy(report_data=True, inventory=True),  # serials need addresses too
@@ -454,12 +454,12 @@ def test_run_query_of_a_nautobot_dataset_needs_the_inventory_and_addresses_switc
             reader=reader,
             sharing=sharing,
         )
-        out = _call(session, "run_query", query=NAUTOBOT_QUERY)
+        out = _call(session, "preview_report_query", query=NAUTOBOT_QUERY)
         assert "not_shared" in out.content
         assert reader.ran == []
 
 
-def test_run_query_of_a_nautobot_dataset_works_with_both_switches() -> None:
+def test_preview_of_a_nautobot_dataset_works_with_both_switches() -> None:
     reader = FakeReportReader()
     session = build_reports_session(
         user_id=1,
@@ -467,7 +467,7 @@ def test_run_query_of_a_nautobot_dataset_works_with_both_switches() -> None:
         reader=reader,
         sharing=SharingPolicy(inventory=True, addresses=True),
     )
-    out = _call(session, "run_query", query=NAUTOBOT_QUERY)
+    out = _call(session, "preview_report_query", query=NAUTOBOT_QUERY)
     assert "not_shared" not in out.content
     assert len(reader.ran) == 1
 
@@ -631,7 +631,7 @@ def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
         return RESULT.model_copy(update={"rows": [["L" * 600, "x", 1]]})
 
     reader.run_query = long_rows
-    data = json.loads(_call(session, "run_query", query=QUERY).content)
+    data = json.loads(_call(session, "preview_report_query", query=QUERY).content)
     assert data["rows"][0]["location"] == "L" * 500 + "…"
 
 
@@ -666,7 +666,7 @@ _LIMIT_NOTE = "Use group_by + metrics for exact totals, or add filters."
         pytest.param(50, False, {"total_rows": 50}, None, id="whole"),
     ],
 )
-def test_run_query_counts_and_notes_are_pinned(rows, truncated, keys, note) -> None:
+def test_preview_report_query_counts_and_notes_are_pinned(rows, truncated, keys, note) -> None:
     """The reports copy of the query tail (AT9a-05 keeps it apart from the general copy)."""
     session, reader = _session(report_data=True)
 
@@ -675,7 +675,7 @@ def test_run_query_counts_and_notes_are_pinned(rows, truncated, keys, note) -> N
 
     reader.run_query = answer  # type: ignore[method-assign]
 
-    out = _call(session, "run_query", query=QUERY)
+    out = _call(session, "preview_report_query", query=QUERY)
     data = json.loads(out.content)
 
     assert {k: data[k] for k in ("rows_returned", "total_rows") if k in data} == keys

@@ -357,8 +357,8 @@ REPORT_TOOLS: tuple[Tool, ...] = (
         _describe_dataset,
     ),
     Tool(
-        "run_query",
-        "Run a report query and read its result rows (up to 100). Returns not_shared unless the "
+        "preview_report_query",
+        "Try a report query and read its result rows (up to 100). Returns not_shared unless the "
         "user enabled the matching data setting ('Report data' for stored report data; inventory, "
         "and addresses for serial numbers and addresses, for Nautobot). For counts and totals "
         "use group_by + metrics, not row counting.",

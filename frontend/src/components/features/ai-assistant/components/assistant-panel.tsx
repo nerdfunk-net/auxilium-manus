@@ -154,7 +154,6 @@ const TOOL_LABELS: Record<string, string> = {
   propose_inventory: "Preparing an inventory",
   list_datasets: "Looking through report datasets",
   describe_dataset: "Reading a dataset's fields",
-  run_query: "Running a report query",
   list_reports: "Looking through saved reports",
   get_report_results: "Reading report results",
   propose_query: "Checking a query",

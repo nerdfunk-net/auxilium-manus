@@ -421,9 +421,10 @@ A confirmed execution produces a result that arrives after the model turn ended.
    is resolved inside the task and registered for redaction (`unwrap_secret`).
 6. Each tool has a unit test for: invalid input, opted-out sharing (`not_shared`), truncation, and
    authorisation failure.
-7. **Naming (pinned by `tests/unit/test_ai_hardening.py`, see `AI_ASSISTANT.md` §3.5):** reads use
-   `get_` / `list_` / `search_` / `describe_` / `query_`; every tool that proposes an effect starts with
-   `propose_`; no tool name starts with `run`, `trigger`, `execute`, `start` or `delete`. Hence
+7. **Naming (pinned by `tests/unit/test_ai_tool_naming.py` over every surface; the verb list is in
+   `AI_ASSISTANT.md` §3.5):** reads use a read verb (`get_`, `list_`, `find_`, `search_`, `preview_`, ...);
+   every tool that proposes an effect starts with `propose_`; no tool name starts with `run`, `trigger`,
+   `execute`, `start` or `delete`. Hence
    `get_traceroute` (not `run_traceroute`) and `propose_workflow_run` (not `start_workflow`). Names of
    the Batfish MCP server's tools in §15 are quoted from that project and are not ours.
 
@@ -2682,7 +2683,8 @@ the guard scripts, `ruff`, `pyright`, `tsc` and `eslint` were clean.
   tool and cancels a tool that outlives it.
 - Tool names: reads start with `get_`, `list_`, `query_`, `fetch_`, `analyze_`, `check_`, `diff_`, `compare_` or
   `differential_`; nothing starts with `run`, `trigger`, `execute`, `start` or `delete` on the `general`
-  surface (pinned by `test_ai_hardening` and `test_ai_general_surface`). Add a prefix there on purpose. (Correction
+  surface (pinned by `test_ai_hardening` and `test_ai_general_surface`; since 2026-12-01 one rule over every surface,
+  `test_ai_tool_naming.py`, `AI_ASSISTANT.md` §3.5). Add a prefix there on purpose. (Correction
   2026-12-01: seven `propose_*` tools are offered there since §29, §45, §49, §51, §16 and §53; `AI_ASSISTANT.md` §23 lists them.)
 - `surface` is a closed set: a new surface needs `models/ai_assistant.py`, `models/ai_conversations.py`, the
   router dispatch, `surfaces.py`, and the frontend `AssistantContext` / `AssistantSurface` types.
@@ -4043,7 +4045,7 @@ can use a report template, be opened in the Reports app and downloaded as PDF an
   uses `DbNautobotQueryReader.context(isolated=True)`: a service that was never started (a connection per request) and a fresh
   vocabulary cache. Never call a Nautobot source from a thread that runs an event loop.
 * **Review fixes (`doc/analysis/REVIEW.md`).** One gating rule for every report tool (`tools/report_gating.py`): the Reports-page
-  assistant's `run_query` and `get_report_results` now apply the Nautobot rule too (a stored snapshot is judged section by
+  assistant's `run_query` (now `preview_report_query`) and `get_report_results` now apply the Nautobot rule too (a stored snapshot is judged section by
   section by its own query; a mixed snapshot withholds only the sections the switches do not cover), and that assistant's reader
   is pinned to the page's source (`DbReportReader(..., pin_source=True)`), so it can neither query nor propose a query for
   another source. A stored snapshot with a Nautobot section needs `sources.nautobot:read` to be read (routes and
