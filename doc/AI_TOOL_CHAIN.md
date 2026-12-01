@@ -3265,7 +3265,8 @@ Nautobot says what is documented, the controller says what it collected. Two pur
   also matches `LAB2.local.zz`, so the result is checked again (equal, the name inside the domain, or the short name
   of a domain name, any case). **When that finds nothing** (or more than 200 match), the whole inventory is read once
   (`SCAN_CAP` 5000 devices) and compared case-insensitively, so `lab-sw1` finds `Lab-SW1.Local.zz`. A controller
-  above 5000 devices gives a fixed "look it up by IP or serial" sentence. A miss therefore costs a full inventory read.
+  above 5000 devices gives a fixed "look it up by IP or serial" sentence. A miss therefore costs a full inventory read
+  (since 2026-11-30 also two more budget slots per Catalyst Center, see "Budget" below).
 * **Lookup keys are alternatives.** `serial_number`, `management_ip` and `name` are tried in that order and the first
   key that finds a device is used (the controller ANDs filters, so a stale IP from Nautobot would otherwise hide a
   device its name finds). All confirmed matches are collected before the cap: at most 10 are shown, sorted by source
@@ -3311,6 +3312,17 @@ Nautobot says what is documented, the controller says what it collected. Two pur
   `serialNumber` / `managementIpAddress` filters match as the unit fakes assume; a live model run of "Show the
   Catalyst Center details of LAB". At most 10 confirmed matches are shown (`has_more` says more exist). No `source` argument: all sources are
   searched. Health and topology (`get-catalyst-center-health` / `-topology`) are not offered as tools yet. SD-Access fabric membership is §57.
+* **Budget and controller skeleton (2026-11-30).** All Catalyst Center tools (§42, §57-§60) share the per-user bucket `ai-catalyst-read`
+  (20 per minute, `catalyst_center_reader.BUDGET`), charged in the reader after the permission check, **once per Catalyst Center a call
+  reads**; a refused charge returns the slots it reserved. A name lookup that falls back to the inventory scan costs `COST_NAME_SCAN` = 2
+  more slots per source, charged late: a source whose scan the budget refuses answers in `source_errors` with "Not searched further: …
+  look the device up by management IP or serial number" and its inventory is not read. A site-less `list_catalyst_center_devices` costs
+  `COST_SITELESS_LIST` = 3. A refused call answers "Too many Catalyst Center reads in a short time (each Catalyst Center a question reads
+  counts against the budget); ask the user to try again in a minute." The reader is built on `controller_reader.py` (`build_sources`,
+  `Budget`, `pick_and_charge`) and the tools on `tools/controller_common.py` (`sources_or_error`, `read_each`, `none_read`, `all_failed`),
+  shared with ACI (§47). Sources are read concurrently (they were read one after the other); every source a call reads adds an audit ref
+  `catalyst_center:<source_id>`. With three sources a name scan costs 9 of the 20 slots; the bucket size is not yet checked against the
+  expected source count.
 
 
 ## 43. Parsing device output: TextFSM and Genie (2026-11-03)
@@ -3647,12 +3659,16 @@ for every cables layout (mutation-checked); a vitest render test pins the Help t
   works through the existing proposal tool; there is no dedicated tool or playbook for it yet.
 
 
-## 47. ACI tools: `find_aci_device`, `list_aci_devices`, `get_aci_device_details` (2026-11-07, phase 1)
+## 47. ACI tools: 14 tools, phases 1-4 (2026-11-07)
 
 Plan: `doc/plans/ACI_TOOL_CHAIN.md`. Phases 1-4 are built (devices; endpoints and subnets; EPGs, contracts, L3Outs; rate bucket, playbooks, docs). Phase 5 is optional.
 
 * **Reader:** `services/ai_assistant/aci_reader.py::DbAciReader` checks `sources.aci:read` on every call, resolves the credentials of every
   ACI source and hands the tools `AciSource(source_id, devices, details)`. Fixed sentences for no access, not configured, none usable.
+  Since 2026-11-30 the reader is built on the controller skeleton it shares with Catalyst Center (`controller_reader.py`: `build_sources`
+  with the permission check, `Budget`, `pick_and_charge`), and the tools on `tools/controller_common.py` (`sources_or_error`, `read_each`,
+  `none_read`, `all_failed`), each family passing its own fixed sentences. Every APIC a call reads adds an audit ref `aci:<source_id>`.
+  The permission check of the reader itself is pinned by `tests/unit/test_ai_aci_reader.py`.
 * **Tools** (`tools/aci_tools.py`, offered with the permission alone, so the seeded `viewer` role has none): `find_aci_device` (keys node id,
   serial, management IP, name with `*` / `?`, alternatives tried in that order), `list_aci_devices` (role, pod, model, `name_contains`, paged,
   `total`), `get_aci_device_details` (the 14 facts of the step; `FACTS` parity is pinned by a test; `limit` / `offset` page list facts,
@@ -3666,13 +3682,18 @@ Plan: `doc/plans/ACI_TOOL_CHAIN.md`. Phases 1-4 are built (devices; endpoints an
   addresses switch for the whole call, checked before any request (mutation-checked); a malformed address or prefix sends nothing.
 * **Phase 3 (2026-11-07):** `search_aci_epgs`, `get_aci_epg`, `search_aci_contracts`, `get_aci_contract`, `find_aci_contracts_between`,
   `list_aci_l3outs` (`tools/aci_policy_tools.py`) over one policy snapshot per source. Pure searches in `services/aci/policy_search.py`
-  (port ranges, named ports, closest names), cache in `services/aci/policy_cache.py` (TTL 120 s, 8 entries, single flight, key = source id +
-  digest of URL and credentials). The permission and the inventory switch are checked on every call **before** the cache is read
-  (tests; mutation-checked with the gate, the lock and the key). Answers carry `as_of_seconds_ago`; DNs are never sent (EPGs are
+  (port ranges, named ports, closest names), cache `services/aci/policy_cache.py` (TTL 120 s, 8 entries, single flight, key = source id +
+  digest of URL and credentials; the process instance `POLICY_CACHE` lives in `aci_reader.py`). The permission and the inventory switch are
+  checked on every call **before** the cache is read. The tool-side gate, the lock and the key were mutation-checked on 2026-11-07; the
+  reader's own permission check was then protected only by a fake's error order and is pinned by `test_ai_aci_reader.py` since 2026-11-30. Answers carry `as_of_seconds_ago`; DNs are never sent (EPGs are
   `tenant/app_profile/epg`); `find_aci_contracts_between` and the contract reads carry a `limits` note (no vzAny, preferred groups, taboo
-  contracts, VRF enforcement) and the prompt forbids "traffic is allowed" from them. `get_aci_epg include_deployed_on` (off by default) lists the leaves that carry an EPG from each leaf's `get_epgs` (up to 50 leaves, 4 at a time; failures are counted, never quoted; one rate-budget slot; live-checked).
-* **Phase 4 (2026-11-07):** per-user budget `ai-aci-read` (20 per minute, `tools/aci_tools.py::_within_budget`), checked after the permission
-  and before any APIC request (a denied user does not use it up; tests); two built-in playbooks `aci-where-is-it` (Nautobot, then
+  contracts, VRF enforcement) and the prompt forbids "traffic is allowed" from them. `get_aci_epg include_deployed_on` (off by default) lists the leaves that carry an EPG from each leaf's `get_epgs` (up to 50 leaves, 4 at a time; failures are counted, never quoted; costs `COST_LEAF_WALK` = 5 slots per APIC read; a leaf without a pod id is counted in
+  `leaves_without_pod` and not read; live-checked).
+* **Phase 4 (2026-11-07):** per-user budget `ai-aci-read` (20 per minute), checked after the permission and before any APIC request (a
+  denied user does not use it up; tests). Since 2026-11-30 it lives in the reader (`aci_reader.BUDGET`, a `controller_reader.Budget`) and a
+  call costs its cost **once per APIC it reads** (a `source` that does not exist costs nothing; a refused charge returns the slots it
+  reserved); the refusal says "Too many ACI reads in a short time (each APIC a question reads counts against the budget) …". A malformed
+  address (`find_aci_endpoint`, `get_aci_endpoint_history`, `management_ip`) is refused before the reader and costs nothing; two built-in playbooks `aci-where-is-it` (Nautobot, then
   `find_aci_endpoint` and `list_aci_subnets contains_ip`) and `aci-epg-reachability` (`get_aci_epg`, `find_aci_contracts_between`,
   `get_aci_contract`, the limits), validated by `scripts/check_playbooks.py`; prompt, Help tab and tool labels.
 * **Totals:** 14 tools (devices 3, endpoints and subnets 4 incl. `list_aci_endpoints` and `get_aci_endpoint_history`, EPG and contract 5, L3Out 1, `check_aci_connectivity` 1), none of them writes.
@@ -3684,8 +3705,10 @@ Plan: `doc/plans/ACI_TOOL_CHAIN.md`. Phases 1-4 are built (devices; endpoints an
   * `check_aci_connectivity(source_ip, destination_ip, protocol, port)`, **"does the REST API support a reachability check?"**: not as a read. The APIC's Visibility & Troubleshooting session (class `troubleshootSession`) is created with a POST, and this integration never writes to the APIC. The tool therefore assembles the answer from reads (`services/aci/connectivity.py`, pure and tested): both hosts as learned endpoints (or the L3Out external EPG whose `import-security` subnet covers an unlearned address, longest prefix), then ESG / different VRF (`unknown`), VRF enforcement (`fvCtx.pcEnfPref`), same EPG and intra-EPG isolation (`fvAEPg.pcEnfPref`), preferred group (`vzAny.prefGrMemb` plus `fvAEPg.prefGrMemb`), `vzAny` contracts (`vzRsAnyToProv` / `ToCons`), and the contracts the destination provides and the source consumes, with scope and a filter entry for the protocol and port. A taboo relation (`fvRsProtBy`) turns a permit into `unknown`. Result `permitted` / `not_permitted` / `unknown` with a reason code, the contracts and what they allow; a contract in the opposite direction is noted. It is contract intent, not a packet trace; service graphs, policy-based redirect, route leaking, ESGs, taboo evaluation and the real forwarding path are not evaluated and the answer says so. The policy snapshot is read with `with_flow=True` (five more class reads) under its own cache key. Costs 3 slots. The playbook `aci-can-a-reach-b` and the prompt tell the model never to say "the traffic flows".
   * **`verify_on_leaf` (second opinion from the hardware, 2026-11-07):** with it, `check_aci_connectivity` also reads the leaves of both hosts (up to four; `AciDetailsService.get_contracts` and `get_vrf_scopes`, one read per leaf per call) and applies `services/aci/zoning.py`: the VRF's scope id from the leaf's `l3Ctx` (keyed by its exact `ctxPKey`, `tenant/vrf`), the class tags of both EPGs from the policy snapshot, then the rules of that scope whose tags match (exactly or `any`) and whose filter covers the protocol and destination port. **The priority class decides, as on the leaf** (`PRIORITY_RANK`, the twelve classes of Cisco's *Troubleshoot ACI Security Policies*: `fully_qual(7)` ... `any_any_filter(17)` ... `any_any_any(21)`; lower is checked first); the action never breaks a tie across classes, so a vzAny permit (`any_any_filter`) beats the implicit deny (`any_any_any`). **It does not guess**: a leaf answers `unsure` for a priority class or action it does not know, a filter entry that names a client source port (unless it is all ports) or a port name it cannot read, and a permit and a deny of one class; rules whose `operSt` is `disabled` are not installed and are ignored (`not_enforced` when only those match; the simulated sandbox reports every rule so); the reverse leg (`uni-dir-ignore`) is skipped. Each verdict gets `programmed` (per leaf: `outcome` = `permit` / `deny` / `redirect` or no answer: `no_rule`, `not_enforced`, `unsure`, `no_vrf_scope`, `unreadable`; the winning rule and its filter entries), `programmed_summary` and `programmed_note`. **`permit` / `deny` only when every leaf that was read gave it and none was left out**; `mixed` (they differ), `partial` (some leaves did not answer or were beyond the four-leaf limit, `programmed_leaves_skipped`) and `unavailable` are not hardware answers. The intent verdict is never overwritten; the note says agree, "Differs" or "settles what the intent could not". `programmed_limits` (no enforcement direction, no order inside a class, no service graph, no shared-service tags) travels with the answer. Skipped when a host is not placed (`*_not_found`, ESG, different VRF); an outside address has no leaf. Cost: 3 + 2, plus one slot per leaf read (charged once the leaves are known; if they do not fit the budget they are not read and the verdict says so). Verified live: the sandbox leaf reports `operSt: disabled` on every rule, so the live answer is `not_enforced`; the rule logic is covered with the real rows made `enabled` in the tests.
   * **A bug found on the way and fixed:** the `contracts` fact of `get_aci_device_details` / `get-aci-details` lost the filter id of every filter entry, because the DN regex expected `scope-<id>/flt-<id>/` while a leaf's entries are `.../sys/actrl/filt-<id>/ent-<id>_<n>`; the old test used a guessed DN. The regexes now match the real shapes (also `s-any-d-any` rules) and the tests use rows copied from the sandbox (`tests/unit/fixtures/aci_zoning_sandbox.json`).
-* **Verified live 2026-11-07** against the DevNet APIC (3 switches, facts, paging, contracts). Not yet done: a run with a real model, the
-  per-user rate bucket `ai-aci-read` (plan 6.4), the Nautobot-first playbooks.
+* **Verified live 2026-11-07** against the DevNet APIC (3 switches, facts, paging, contracts). Not yet done: a run with a real model
+  (the rate bucket and the playbooks were built in phase 4).
+* **`find_aci_device` names (2026-11-30):** matched through `AciDeviceFilters` with `ignore_case=True` (`*` and `?` are wildcards,
+  `[...]` is literal), the same matcher as the `get-aci-devices` (Get from ACI) step, which stays case-sensitive.
 
 ## 48. Client data tools: `find_client`, `list_clients`, `get_client_history`, `get_client_data_coverage` (2026-11-07)
 
@@ -4175,6 +4198,8 @@ Same shape as §54: `show interfaces` through TextFSM (§43), the server does th
 
 ## 57. SD-Access overlay / underlay: `list_catalyst_center_fabric` (2026-11-18)
 
+> **Budget (2026-11-30):** these reads share the Catalyst Center bucket `ai-catalyst-read`, charged once per controller read; see §42 "Budget and controller skeleton".
+
 "Which devices are part of the overlay network?" / "...the underlay network?" One pure read of Cisco Catalyst Center
 (not ACI: APIC has no SD-Access roles), as the calling user. Built 2026-11-18, **unit-tested only, not run live**.
 
@@ -4206,6 +4231,8 @@ Same shape as §54: `show interfaces` through TextFSM (§43), the server does th
 
 
 ## 58. Catalyst Center health: `get_catalyst_center_device_health`, `list_catalyst_center_site_health` (2026-11-18)
+
+> **Budget (2026-11-30):** these reads share the Catalyst Center bucket `ai-catalyst-read`, charged once per controller read; see §42 "Budget and controller skeleton".
 
 "How healthy is device X?" and "Which sites are unhealthy?" Two pure reads of Catalyst Center as the calling user
 (`tools/catalyst_center_health_tools.py`). Built 2026-11-18, **unit-tested only**; the site health call is **not verified live**.
@@ -4249,6 +4276,8 @@ Same shape as §54: `show interfaces` through TextFSM (§43), the server does th
 
 ## 59. SD-Access virtual networks: `list_catalyst_center_virtual_networks` (2026-11-18)
 
+> **Budget (2026-11-30):** these reads share the Catalyst Center bucket `ai-catalyst-read`, charged once per controller read; see §42 "Budget and controller skeleton".
+
 "Which virtual networks exist?" / "Which VNs are deployed to fabric site X?" One pure read of Catalyst Center as the calling
 user (`tools/catalyst_center_vn_tools.py`, service `CatalystCenterFabricService.list_virtual_networks`).
 
@@ -4269,6 +4298,8 @@ user (`tools/catalyst_center_vn_tools.py`, service `CatalystCenterFabricService.
 
 
 ## 60. SD-Access border handoffs: `list_catalyst_center_border_handoffs` (2026-11-18)
+
+> **Budget (2026-11-30):** these reads share the Catalyst Center bucket `ai-catalyst-read`, charged once per controller read; see §42 "Budget and controller skeleton".
 
 "What connects the fabric to the legacy network?" / "Which handoffs does border X have?" One pure read of Catalyst Center as the
 calling user (`tools/catalyst_center_border_tools.py`, service `services/catalyst_center/border_service.py`). Built 2026-11-18,
