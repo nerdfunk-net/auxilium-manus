@@ -342,9 +342,7 @@ def build_aci_lookup_tools() -> tuple[Tool, ...]:
             "endpoint: MAC, IPs, tenant, application profile, EPG (or external EPG), encap and "
             "attachments (pod, leaf node ids, port or vPC). An empty list means the fabric has "
             "not learned it (silent or aged out), not that it does not exist; an endpoint behind "
-            "a hypervisor (VMM) shows no attachment. It is the fabric's current view, not "
-            "Nautobot's documentation: cross-check with Nautobot. Needs the inventory and "
-            "addresses switches (checked before any request).",
+            "a hypervisor (VMM) shows no attachment. Needs the inventory and addresses switches.",
             FindEndpointInput,
             _find_endpoint,
         ),

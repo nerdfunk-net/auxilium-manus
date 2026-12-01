@@ -156,8 +156,7 @@ def build_catalyst_center_vn_tools() -> tuple[Tool, ...]:
             "(VRFs such as INFRA_VN, DEFAULT_VN) with the fabric sites each is deployed to "
             "(deployed=false: defined but in no fabric site), and their layer 2 VLANs (name, "
             "VLAN id, traffic type, fabric site). Narrow with name_contains or fabric_site; "
-            "page with limit/offset. It is the controller's configured view, not a live check. "
-            "Needs the inventory data switch.",
+            "page with limit/offset. Needs the inventory data switch.",
             VirtualNetworksInput,
             _list_virtual_networks,
         ),

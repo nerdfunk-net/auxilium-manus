@@ -351,9 +351,8 @@ def build_catalyst_center_fabric_tools() -> tuple[Tool, ...]:
             "nodes of the fabric sites that have no fabric role (every overlay device is in the "
             "underlay too). Also returns the fabric sites and virtual networks. Narrow with "
             "fabric_site or role; page with limit/offset. An empty fabric is an answer (no "
-            "SD-Access), not an error. It is the controller's configured view, not a live "
-            "check. Needs the inventory data switch; management IPs and serials also need the "
-            "addresses switch.",
+            "SD-Access), not an error. Needs the inventory data switch; management IPs and "
+            "serials also need the addresses switch.",
             FabricInput,
             _list_fabric,
         ),
@@ -375,8 +374,8 @@ def build_catalyst_center_fabric_tools() -> tuple[Tool, ...]:
             "are part of site X?'). Pass the exact site hierarchy name (get it from "
             "list_catalyst_center_sites); sub-sites are included unless include_child_sites is "
             "false. Narrow with role; page with limit/offset. Shows hostname, role, platform, "
-            "software and reachability; management IPs and serials need the addresses switch. "
-            "The controller's collected view, not a live check. Needs the inventory data switch.",
+            "software and reachability. Needs the inventory data switch; management IPs and "
+            "serials also need the addresses switch.",
             SiteDevicesInput,
             _list_site_devices,
         ),

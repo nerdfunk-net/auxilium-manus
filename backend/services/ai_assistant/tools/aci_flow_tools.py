@@ -231,18 +231,11 @@ def build_aci_flow_tools() -> tuple[Tool, ...]:
             "the contract rules: VRF enforcement, same EPG, preferred group, vzAny, and a contract "
             "the destination provides and the source consumes with a filter entry for the port. "
             "verdict is permitted, not_permitted or unknown, with a reason, the contracts "
-            "involved and what they allow (so a wrong port shows the right one). This is contract "
-            "intent from the APIC, not a packet trace: it does not evaluate service graphs, "
+            "involved and what they allow (so a wrong port shows the right one). Contract intent "
+            "from the APIC, not a packet trace: it does not evaluate service graphs, "
             "policy-based redirect, route leaking, ESGs or taboo contracts (those give unknown), "
-            "and a silent host is not learned. Never say 'traffic flows' from it alone; for real "
-            "reachability use Batfish or a live test. With verify_on_leaf it also reads the zoning "
-            "rules the hosts' leaves program (what the hardware enforces when the rules are "
-            "enabled; it also reflects vzAny, preferred groups and taboo) and compares them "
-            "with the intent: use it when the intent is unknown or the user doubts it. Only "
-            "programmed_summary permit or deny is the hardware's answer; partial, mixed, "
-            "redirect and unavailable are not (see each leaf, and programmed_limits). If it says "
-            "no ACI source is configured, tell the user. Needs the inventory and addresses "
-            "switches.",
+            "and a silent host is not learned. verify_on_leaf also compares the zoning rules the "
+            "hosts' leaves program with the intent. Needs the inventory and addresses switches.",
             CheckConnectivityInput,
             _check,
         ),

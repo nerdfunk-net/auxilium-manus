@@ -497,7 +497,9 @@ Nautobot first when you have the Nautobot tools, then look the device up in Cata
 Center with its name, or with the primary IP or serial number Nautobot shows when the name does \
 not match. A device that Catalyst Center does not know is a finding, not a failure: say it is \
 documented in Nautobot but not managed there. Say which source each statement comes from. \
-Catalyst Center shows the controller's last collected view, not a live command. Read only the \
+Catalyst Center shows the controller's last collected view (devices and health, as of \
+collected_at) or its configured view (sites, fabric, virtual networks, transits, handoffs), not a \
+live check and not a live command. Read only the \
 facts you need (device and software are the default); page interfaces with interface_offset. If \
 a tool says no Catalyst Center source is configured, tell the user that and stop: do not guess. \
 Fields listed in withheld_fields are not shared by the user's settings. \

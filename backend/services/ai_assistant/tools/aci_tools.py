@@ -166,8 +166,7 @@ class DeviceDetailsInput(FindDeviceInput):
         default_factory=lambda: list(DEFAULT_FACTS),
         min_length=1,
         max_length=len(Fact.__args__),  # type: ignore[attr-defined]
-        description="Facts to read: device, software, hardware, interfaces, neighbors, vlans, "
-        "health, faults, routes, protocols, endpoints, vpc, epgs, contracts.",
+        description="Facts to read (see the tool description).",
     )
     interface_name_contains: Text | None = Field(
         None, description="Only interfaces whose name contains this text (fact: interfaces)."
@@ -507,9 +506,9 @@ def build_aci_tools() -> tuple[Tool, ...]:
             "Look a leaf or spine up in the Cisco ACI fabric (APIC) by name (wildcards * ?), node "
             "id, serial number or management IP. Use it after Nautobot for 'is it in ACI'. Give "
             "one key; several are alternatives tried in the order node id, serial, management IP, "
-            "name. An empty matches list is an answer (not in the fabric), not an error. If it "
-            "says no ACI source is configured, tell the user. Needs the inventory switch; lookup "
-            "by serial or IP and those fields need the addresses switch.",
+            "name. An empty matches list is an answer (not in the fabric), not an error. Needs the "
+            "inventory switch; lookup by serial or IP and those fields also need the addresses "
+            "switch.",
             FindDeviceInput,
             _find,
         ),
@@ -518,7 +517,7 @@ def build_aci_tools() -> tuple[Tool, ...]:
             "List the leaf and spine switches of the Cisco ACI fabric: node id, name, role, pod, "
             "model, software, state. Filter by role, pod_id, model or name_contains; page with "
             "limit / offset (total says how many match). Answers 'which leafs do we have'. Needs "
-            "the inventory switch; serials and addresses need the addresses switch.",
+            "the inventory switch; serials and addresses also need the addresses switch.",
             ListDevicesInput,
             _list,
         ),
@@ -530,9 +529,8 @@ def build_aci_tools() -> tuple[Tool, ...]:
             "on that leaf) and contracts (the rules the leaf enforces, not the contract objects). "
             "Ask only for the facts you need; list facts page with limit / offset, interfaces "
             "narrow with interface_name_contains. Look the switch up like find_aci_device; "
-            "several matches are an error that lists them. It is the APIC's current view. Needs "
-            "the inventory switch; addresses need the addresses switch, descriptions the content "
-            "switch.",
+            "several matches are an error that lists them. Needs the inventory switch; addresses "
+            "also need the addresses switch, descriptions the content switch.",
             DeviceDetailsInput,
             _details,
         ),

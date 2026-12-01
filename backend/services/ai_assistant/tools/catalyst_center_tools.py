@@ -655,9 +655,9 @@ def build_catalyst_center_tools() -> tuple[Tool, ...]:
             "matches the full or short hostname in any case. Give one key; several are "
             "alternatives tried in the order serial number, management IP, name, and the first "
             "that finds a device is used. An empty matches list is an answer "
-            "(the device is not managed there), not an error. If it says no Catalyst Center "
-            "source is configured, tell the user. Needs the inventory data switch; lookup by IP "
-            "or serial and the addresses in the result also need the addresses switch.",
+            "(the device is not managed there), not an error. Needs the inventory data switch; "
+            "lookup by IP or serial and the addresses in the result also need the addresses "
+            "switch.",
             FindDeviceInput,
             _find,
         ),
@@ -669,9 +669,9 @@ def build_catalyst_center_tools() -> tuple[Tool, ...]:
             "interface_limit / interface_offset, narrow with interface_name_contains), vlans "
             "(VLAN interfaces) and compliance. Defaults to device and software; ask for more "
             "facts only when needed. Look the device up by name, management IP or serial; "
-            "several matches are an error that lists them. It is the controller's last "
-            "collected view, not a live command. Needs the inventory data switch; addresses and "
-            "serials need the addresses switch, interface descriptions the content switch.",
+            "several matches are an error that lists them. Needs the inventory data switch; "
+            "addresses and serials also need the addresses switch, interface descriptions the "
+            "content switch.",
             DeviceDetailsInput,
             _details,
         ),

@@ -242,10 +242,8 @@ def build_catalyst_center_health_tools() -> tuple[Tool, ...]:
             "memory with their scores, communication state, HA status, maintenance mode, last "
             "boot. Look the device up by name, management IP or serial number (several matches "
             "are an error that lists them). The scores are the controller's own numbers (device "
-            "scores usually 0-10, higher is better): report them as given and do not invent a "
-            "threshold. It is the controller's last collected view (see collected_at), not a "
-            "live check. Needs the inventory data switch; lookup by IP or serial also needs the "
-            "addresses switch.",
+            "scores usually 0-10, higher is better), as of collected_at. Needs the inventory data "
+            "switch; lookup by IP or serial also needs the addresses switch.",
             FindDeviceInput,
             _device_health,
         ),
@@ -256,8 +254,8 @@ def build_catalyst_center_health_tools() -> tuple[Tool, ...]:
             "client health, worst sites first; the controller's aggregate rows (All Sites) come "
             "separately as overall. Use it for 'how healthy are the sites' and 'which sites "
             "are unhealthy' (max_network_health). Narrow with site_type or name_contains; page "
-            "with limit/offset. Scores are the controller's own (site averages usually 0-100): "
-            "report them as given. Controllers without the site health API answer with a fixed "
+            "with limit/offset. Scores are the controller's own (site averages usually 0-100). "
+            "Controllers without the site health API answer with a fixed "
             "sentence. Needs the inventory data switch.",
             SiteHealthInput,
             _site_health,

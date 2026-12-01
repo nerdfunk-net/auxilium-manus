@@ -524,8 +524,8 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "list_aci_l3outs",
             "List the L3Outs of the Cisco ACI fabric: VRF, routing protocols, border nodes, "
             "routed interfaces and the external EPGs with their subnets and contracts. Filter by "
-            "tenant, name or node id. Router ids, interface addresses and external subnets need "
-            "the addresses switch; names need the inventory switch.",
+            "tenant, name or node id. Needs the inventory switch; router ids, interface addresses "
+            "and external subnets also need the addresses switch.",
             ListL3OutsInput,
             _l3outs,
         ),

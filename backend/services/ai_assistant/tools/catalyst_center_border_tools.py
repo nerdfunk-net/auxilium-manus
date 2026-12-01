@@ -331,8 +331,8 @@ def build_catalyst_center_border_tools() -> tuple[Tool, ...]:
             "VLAN). Use it for 'what is the exchange point between the fabric and the legacy "
             "network' and 'which handoffs does border X have'. Narrow with name_contains or "
             "fabric_site; borders are paged (limit max 5). A kind in 'unavailable' could not be "
-            "read for that border: say the list is partial. It is the controller's configured "
-            "view, not a live check. Needs the inventory data switch; neighbour addresses and "
+            "read for that border: say the list is partial. Needs the inventory data switch; "
+            "neighbour addresses and "
             "management IPs also need the addresses switch.",
             BorderInput,
             _list_borders,
@@ -343,8 +343,8 @@ def build_catalyst_center_border_tools() -> tuple[Tool, ...]:
             "legacy or WAN side; routing protocol and AS number) and SD-Access transits that "
             "connect fabrics (multicast over transit, control plane devices). Use it for 'which "
             "transits exist'. Which borders use a transit is in list_catalyst_center_border_"
-            "handoffs. Narrow with transit_type or name_contains; page with limit/offset. It is "
-            "the controller's configured view. Needs the inventory data switch.",
+            "handoffs. Narrow with transit_type or name_contains; page with limit/offset. Needs "
+            "the inventory data switch.",
             TransitInput,
             _list_transits,
         ),
