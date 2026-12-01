@@ -50,13 +50,21 @@ _STEPS_HEADING = re.compile(r"^##[ \t]+Steps[ \t]*$", re.MULTILINE)
 # followed by "=" is a parameter assignment; both are left alone. This is an author lint, not what
 # keeps a playbook on its tools: the session only has the tools it was given.
 _TOOL_TOKEN = re.compile(r"(?<![\w-])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?![\w=-])")
-_TOOL_VERBS = frozenset(
+# The verbs of every known tool are read off ``known_tools`` (AT9b-06), so a new verb is linted as
+# soon as a tool uses it; these are the effect verbs no read-only tool has, linted as well so a
+# playbook cannot name a made-up write tool.
+_EFFECT_VERBS = frozenset(
     {
-        "get", "list", "query", "fetch", "analyze", "check", "diff", "compare", "differential",
-        "propose", "run", "trigger", "execute", "start", "delete", "send", "apply", "update",
-        "create", "set", "add", "remove", "write",
+        "run", "trigger", "execute", "start", "delete", "send", "apply", "update", "create", "set",
+        "add", "remove", "write",
     }
 )  # fmt: skip
+
+
+def _tool_verbs(known_tools: frozenset[str]) -> frozenset[str]:
+    return frozenset(name.split("_", 1)[0] for name in known_tools) | _EFFECT_VERBS
+
+
 # Device change commands a read-only playbook must never tell anyone to send. A command is
 # recognised where it would be typed: inside backticks, or at the start of a line (after a list
 # marker). Prose that merely mentions a word ("the device was reloaded", "commit to one cause") is
@@ -197,8 +205,9 @@ def _check_body(body: str, tools: tuple[str, ...], known_tools: frozenset[str]) 
     if not _STEPS_HEADING.search(body):
         raise PlaybookError("the text needs a '## Steps' section")
     _refuse_config_command(body, "the text")
+    verbs = _tool_verbs(known_tools)
     for token in dict.fromkeys(_TOOL_TOKEN.findall(body)):
-        if token.split("_", 1)[0] not in _TOOL_VERBS:
+        if token.split("_", 1)[0] not in verbs:
             continue
         if token not in known_tools:
             raise PlaybookError(f"the text names the tool '{token}', which does not exist")

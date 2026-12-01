@@ -646,3 +646,51 @@ def test_where_is_this_network_playbook_asks_nautobot_batfish_git_then_aci() -> 
     # The git backups are searched once for all devices, never device by device.
     assert "Never call `get_config_backup` for each" in body
     assert "prefix_match_type` = `exact`" in steps
+
+
+# -- AT9b-06: the body lint knows every verb a tool name starts with ------------------------------
+
+_WIDE_KNOWN = KNOWN | {
+    "find_client",
+    "search_config_backups",
+    "summarize_interface_errors",
+    "describe_workflow",
+    "offer_config_download",
+    "parse_command_output",
+    "preview_report_query",
+}
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        "find_clinet",  # typo of a find_ tool
+        "search_config_backups",  # a real tool 'tools' does not list
+        "summarize_interface_errors",
+        "describe_workflow",
+        "offer_config_download",
+        "parse_command_output",
+        "preview_report_query",
+    ],
+)
+def test_the_body_lint_checks_every_tool_verb(named: str) -> None:
+    body = "# Demo\n\n## Steps\n1. `get_routes` first.\n2. Then `" + named + "`.\n"
+    with pytest.raises(pb.PlaybookError) as info:
+        pb.parse_playbook(
+            _text(body=body), file_stem="demo", source="local", known_tools=_WIDE_KNOWN
+        )
+    assert named in str(info.value)
+
+
+def test_the_lint_verbs_come_from_the_known_tools() -> None:
+    """A verb nobody has written a tool for yet is still checked once a tool uses it."""
+    known = KNOWN | {"inspect_vlans"}
+    body = "# Demo\n\n## Steps\n1. `get_routes`, then `inspect_vlanz`.\n"
+    with pytest.raises(pb.PlaybookError):
+        pb.parse_playbook(_text(body=body), file_stem="demo", source="local", known_tools=known)
+    # ... and a snake_case word whose first word is no tool verb is still prose.
+    prose = "# Demo\n\n## Steps\n1. `get_routes` with `trace_format=summary`; mind the max_hops.\n"
+    assert isinstance(
+        pb.parse_playbook(_text(body=prose), file_stem="demo", source="local", known_tools=known),
+        pb.Playbook,
+    )
