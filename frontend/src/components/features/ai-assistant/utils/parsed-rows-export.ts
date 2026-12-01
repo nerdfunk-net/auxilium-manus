@@ -1,3 +1,5 @@
+import { slugify } from "./download";
+
 export type ParsedRow = Record<string, unknown>;
 
 /** The rows as indented JSON. */
@@ -54,13 +56,7 @@ export function parsedRowsFileName(
   deviceName: string,
   extension: "json" | "csv",
 ): string {
-  const slug =
-    deviceName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "device";
-  return `${slug}-parsed.${extension}`;
+  return `${slugify(deviceName, "device")}-parsed.${extension}`;
 }
 
 /** Offers `text` to the browser as a file download. */

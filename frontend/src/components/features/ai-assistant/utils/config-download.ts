@@ -1,19 +1,8 @@
-/** The handle the server gives a stored result: `res_` + 12 hex digits. */
-export const RESULT_HANDLE = /^res_[0-9a-f]{12}$/;
-
-function slug(value: string, fallback: string): string {
-  return (
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || fallback
-  );
-}
+import { slugify } from "./download";
 
 /** `<device>-<running|startup>-config.cfg`, with both parts reduced to a safe slug. */
 export function configFileName(device: string, kind: string): string {
-  return `${slug(device, "device")}-${slug(kind, "running")}-config.cfg`;
+  return `${slugify(device, "device")}-${slugify(kind, "running")}-config.cfg`;
 }
 
 /** "1,204 lines, 38 KB" for the card. */

@@ -47,10 +47,12 @@ import {
   type WorkflowNotesProposal,
   type WorkflowProposal,
 } from "../types/ai-assistant";
+import { CHAT_LIMITS } from "../utils/chat-history";
 import {
   fromSavedMessages,
   toSavedMessages,
 } from "../utils/conversation-mapping";
+import { RESULT_HANDLE } from "../utils/result-handle";
 import { AssistantMessageText } from "./assistant-message-text";
 import { SavedConversationsDialog } from "./saved-conversations-dialog";
 import { CompareResultCard } from "./compare-result-card";
@@ -237,8 +239,6 @@ function toolLabel(name: string): string {
  * nothing assistant-related is shown when the user has switched it off.
  */
 const FOLLOW_THRESHOLD_PX = 48;
-/** A result handle as the server makes it; anything else is not put into a message. */
-const STORED_HANDLE = /^res_[0-9a-f]{12}$/;
 /** A ping or traceroute: the only kind of run whose partial result is read after a failure. */
 const PROBE_COMMAND = /^(ping|traceroute) /;
 
@@ -321,11 +321,11 @@ export function AssistantPanel({
       if (
         (result.success || probeOnly) &&
         result.handle &&
-        STORED_HANDLE.test(result.handle)
+        RESULT_HANDLE.test(result.handle)
       ) {
         // The parsed rows have their own handle; the raw one is kept for what no template covers.
         const parsedPart =
-          result.parsedHandle && STORED_HANDLE.test(result.parsedHandle)
+          result.parsedHandle && RESULT_HANDLE.test(result.parsedHandle)
             ? ` I also parsed it with ${COMMAND_PARSER_LABELS[result.parser]}; the parsed rows are stored as ${result.parsedHandle}.`
             : "";
         // A cut output leaves later lines (or whole commands) out of the parsed rows too.
@@ -758,7 +758,7 @@ export function AssistantPanel({
           placeholder={placeholder}
           rows={2}
           aria-label="Message the assistant"
-          maxLength={20000}
+          maxLength={CHAT_LIMITS.maxMessageChars}
         />
         <div className="flex flex-col gap-1">
           {isStreaming ? (

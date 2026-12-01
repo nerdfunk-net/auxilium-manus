@@ -6,7 +6,7 @@ import { ApiError, useApi } from "@/hooks/use-api";
 import { queryKeys } from "@/lib/query-keys";
 
 import { parseCompareResponse, type CompareResultData } from "../utils/compare-result";
-import { RESULT_HANDLE } from "../utils/config-download";
+import { RESULT_HANDLE } from "../utils/result-handle";
 
 export const COMPARE_EXPIRED_MESSAGE =
   "This comparison is no longer available: results are kept for a few hours and are gone " +

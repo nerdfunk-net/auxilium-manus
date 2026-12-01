@@ -32,7 +32,7 @@ import {
 } from "../store/assistant-session-store";
 import { buildChatHistory } from "../utils/chat-history";
 import { fieldLabel, parseCompareProposal } from "../utils/compare-result";
-import { RESULT_HANDLE } from "../utils/config-download";
+import { RESULT_HANDLE } from "../utils/result-handle";
 import { canvasFingerprint } from "../utils/canvas-fingerprint";
 import { filterTreeFingerprint } from "../utils/filter-tree-fingerprint";
 import { parseProposedConditionTree } from "../utils/parse-condition-tree";

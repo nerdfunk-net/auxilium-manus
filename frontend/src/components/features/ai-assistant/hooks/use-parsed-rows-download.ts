@@ -11,6 +11,7 @@ import {
   saveTextFile,
   type ParsedRow,
 } from "../utils/parsed-rows-export";
+import { RESULT_HANDLE } from "../utils/result-handle";
 
 export type ParsedRowsFormat = "json" | "csv";
 
@@ -26,7 +27,6 @@ export interface ParsedRowsDownloadRequest {
   deviceName: string;
 }
 
-const HANDLE = /^res_[0-9a-f]{12}$/;
 const MIME: Record<ParsedRowsFormat, string> = {
   json: "application/json",
   csv: "text/csv;charset=utf-8",
@@ -47,7 +47,7 @@ export function useParsedRowsDownload() {
       format,
       deviceName,
     }: ParsedRowsDownloadRequest): Promise<void> => {
-      if (!HANDLE.test(handle)) {
+      if (!RESULT_HANDLE.test(handle)) {
         throw new Error("These results cannot be downloaded.");
       }
       const response = await apiCall<ParsedRowsResponse>(

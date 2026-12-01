@@ -4,7 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useApi } from "@/hooks/use-api";
 
-import { RESULT_HANDLE, configFileName } from "../utils/config-download";
+import { configFileName } from "../utils/config-download";
+import { RESULT_HANDLE } from "../utils/result-handle";
 import { saveTextFile } from "../utils/parsed-rows-export";
 
 interface ConfigTextResponse {

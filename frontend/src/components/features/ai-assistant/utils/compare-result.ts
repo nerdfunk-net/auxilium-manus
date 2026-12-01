@@ -1,4 +1,5 @@
-import { RESULT_HANDLE } from "./config-download";
+import { slugify } from "./download";
+import { RESULT_HANDLE } from "./result-handle";
 import { rowsToCsv, type ParsedRow } from "./parsed-rows-export";
 
 /** Rows shown per side when a list is longer than the inline limit. */
@@ -156,14 +157,7 @@ export function usedFileColumns(
 /** `<file-name>-compare.csv`, reduced to a safe slug. */
 export function compareFileName(file: string): string {
   const base = file.split("/").pop() ?? file;
-  const slug =
-    base
-      .replace(/\.[a-z0-9]+$/i, "")
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "file";
-  return `${slug}-compare.csv`;
+  return `${slugify(base.replace(/\.[a-z0-9]+$/i, ""), "file")}-compare.csv`;
 }
 
 /** The CSV for the download: every stored row; a byte order mark so a spreadsheet reads UTF-8. */

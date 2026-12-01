@@ -6,6 +6,7 @@ import type {
   SavedConversation,
   SavedConversationSummary,
 } from "../types/ai-assistant";
+import { CHAT_LIMITS } from "../utils/chat-history";
 import { AssistantPanel } from "./assistant-panel";
 
 const saveMutate = vi.fn();
@@ -784,5 +785,17 @@ describe("AssistantPanel input history", () => {
     fireEvent.keyDown(input, { key: "ArrowUp" });
 
     expect(input.value).toBe("do a live check of LAB");
+  });
+});
+
+describe("AssistantPanel message length", () => {
+  it("limits the input to what the server accepts", () => {
+    render(<AssistantPanel sessionKey={KEY} />);
+    const input = screen.getByLabelText(
+      "Message the assistant",
+    ) as HTMLTextAreaElement;
+
+    expect(input.maxLength).toBe(CHAT_LIMITS.maxMessageChars);
+    expect(input.maxLength).toBe(20_000);
   });
 });
