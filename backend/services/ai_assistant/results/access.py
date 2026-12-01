@@ -2,8 +2,8 @@
 
 The store key, the handle field, and the one function that turns a handle into a stored result or a
 ready-made answer saying why it cannot be used. Every handle-reading tool (``query_result``,
-``fetch_slice``, ``diff_results``, the parse, learn, neighbour and interface tools) imports from here,
-so none of them imports ``result_tools`` for plumbing.
+``fetch_slice``, ``diff_results``, the parse, learn, neighbour and interface tools) imports from
+here, so none of them imports ``result_tools`` for plumbing.
 """
 
 from __future__ import annotations

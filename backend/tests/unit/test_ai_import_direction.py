@@ -21,7 +21,7 @@ COMPOSITION_ROOTS: dict[str, str] = {
     "general_capabilities.py": "the capability table names every tool builder",
     "chat_service.py": "types the toolbox it hands to the loop (tools.base.Toolbox)",
     "agent_loop.py": "runs a tools.base.Toolbox",
-    "results/access.py": "answers a tool call (tools.base.ToolContext / ToolOutput), no other tool code",
+    "results/access.py": "answers a tool call: tools.base.ToolContext / ToolOutput, nothing else",
 }
 
 
