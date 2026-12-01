@@ -173,7 +173,10 @@ an `agent_id` and a global `shared_secret` credential (`doc/AGENT_INTEGRATION.md
   paging, validation), wrapped in `services/ai_assistant/tools/nautobot_tools.py`; do not write a second set of
   GraphQL queries or name resolvers for it. A new read is a function in `queries/`, a `Tool` there with its data
   class (`DataClass`, fail closed) and a test that the gate sends nothing. The library imports neither `mcp` nor
-  `backend`.
+  `backend`. Deliberate exception: the inventory surface (`inventory_reader.py`), the device resolver
+  (`device_access.py`) and the config-backup path template (`config_backup.py`) read through
+  `NautobotSourceService`, the service the inventory page and the workflow steps use, so a device count or
+  attribute bag matches what the builder shows (`AI_ASSISTANT.md` §15).
 - **Swallowed exceptions:** `except …: pass` is a lint error (S110/S112); log at debug or add a
   `# noqa` with the reason.
 - **Sending data to an external process** (the `route-to-agent` step): never send secrets. Apply the
