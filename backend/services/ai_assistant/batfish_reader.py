@@ -72,8 +72,8 @@ from services.batfish.node_facts import facts_from_node_properties
 from services.batfish.preview_service import BatfishPreviewService
 from services.batfish.query_helpers import (
     assert_batfish_network_exists,
+    latest_snapshot_name,
     query_node_properties,
-    resolve_latest_snapshot_name,
 )
 from services.batfish.source_config_service import (
     BatfishSourceConfigService,
@@ -122,6 +122,48 @@ _ANSWER_FAILED = (
 )
 
 
+class _Snapshots:
+    """A network's snapshot listing, read at most once per reader call (AT4-04): the newest
+    snapshot and the creation times of the snapshots an answer used come from one listing.
+
+    Lazy, so nothing is listed before the network existence guard has run (a typo must never
+    create a network on the coordinator).
+    """
+
+    def __init__(self, batfish: Any, connection: BatfishConnection, network: str) -> None:
+        self._batfish = batfish
+        self._connection = connection
+        self._network = network
+        self._entries: list[dict[str, Any]] | None = None
+
+    async def _listing(self) -> list[dict[str, Any]]:
+        if self._entries is None:
+            entries: list[dict[str, Any]] = await self._batfish.list_snapshots_with_metadata(
+                self._connection, batfish_network=self._network
+            )
+            self._entries = entries
+            return entries
+        return self._entries
+
+    async def latest(self) -> str:
+        return latest_snapshot_name(await self._listing(), self._network)
+
+    async def created(self, snapshot: str | None) -> str | None:
+        """Creation time of ``snapshot``, so the answer can say how old it is. Best effort."""
+        if not snapshot:
+            return None
+        try:
+            entries = await self._listing()
+        except Exception as exc:
+            logger.debug("Could not look up the creation time of snapshot %s: %s", snapshot, exc)
+            return None
+        for entry in entries:
+            if entry.get("name") == snapshot:
+                created = (entry.get("metadata") or {}).get("creationTimestamp")
+                return str(created) if created else None
+        return None
+
+
 @dataclass(frozen=True)
 class _Session:
     """One authorised, charged call's view of the coordinator (``DbBatfishReader._session``)."""
@@ -131,6 +173,7 @@ class _Session:
     preview: BatfishPreviewService
     network: str
     snapshot: str | None
+    snapshots: _Snapshots
 
 
 @contextmanager
@@ -206,22 +249,16 @@ class DbBatfishReader:
         params: dict[str, Any],
     ) -> BatfishAnswer:
         async with self._session(source_id, network, snapshot) as session:
-            connection, network = session.connection, session.network
+            network = session.network
             # Names the user or Nautobot wrote (``LAB.local.zz``) become the Batfish node names
             # (``lab``) before anything reaches the coordinator.
-            snapshot, params, nodes_resolved = await self._resolve_device_names(
-                session.batfish, connection, network, session.snapshot, params
-            )
+            snapshot, params, nodes_resolved = await self._resolve_device_names(session, params)
             with _row_limit(), self._mapped_errors(f"{kind} query"):
                 response = await self._run(
                     session.preview, kind, source_id, network, snapshot, params
                 )
-        created = await self._snapshot_created(connection, network, response.snapshot)
-        reference_created = (
-            await self._snapshot_created(connection, network, response.reference_snapshot)
-            if response.reference_snapshot
-            else None
-        )
+        created = await session.snapshots.created(response.snapshot)
+        reference_created = await session.snapshots.created(response.reference_snapshot)
         rows = response.rows
         if kind == "facts":
             # extract_facts answers per node, not as rows: one row per node keeps the tools uniform.
@@ -250,18 +287,16 @@ class DbBatfishReader:
         """The devices of a snapshot with their IPs: one permission check and one rate-limit
         charge for the two questions."""
         async with self._session(source_id, network, snapshot) as session:
-            connection, network = session.connection, session.network
+            network = session.network
             requested = {"nodes": ",".join(nodes) or None}
-            snapshot, params, nodes_resolved = await self._resolve_device_names(
-                session.batfish, connection, network, session.snapshot, requested
-            )
+            snapshot, params, nodes_resolved = await self._resolve_device_names(session, requested)
             with _row_limit(), self._mapped_errors("list devices"):
                 result = await session.preview.run_snapshot_devices(
                     source_id, network, snapshot, params.get("nodes"), with_ips=with_ips
                 )
         return DeviceListing(
             snapshot=result.snapshot,
-            snapshot_created=await self._snapshot_created(connection, network, result.snapshot),
+            snapshot_created=await session.snapshots.created(result.snapshot),
             node_rows=result.node_rows,
             ip_rows=result.ip_rows,
             unavailable=result.unavailable,
@@ -272,24 +307,17 @@ class DbBatfishReader:
     async def node_names(self, source_id: str, network: str, snapshot: str | None) -> NodeListing:
         """The device names of a snapshot, for matching a name from Nautobot or the user."""
         async with self._session(source_id, network, snapshot) as session:
-            connection, network = session.connection, session.network
+            network = session.network
             with self._mapped_errors("list nodes"):
-                resolved, names = await self._node_names(
-                    session.batfish, connection, network, session.snapshot
-                )
+                resolved, names = await self._node_names(session)
         return NodeListing(
             snapshot=resolved,
-            snapshot_created=await self._snapshot_created(connection, network, resolved),
+            snapshot_created=await session.snapshots.created(resolved),
             names=names,
         )
 
     async def _resolve_device_names(
-        self,
-        batfish: Any,
-        connection: BatfishConnection,
-        network: str,
-        snapshot: str | None,
-        params: dict[str, Any],
+        self, session: _Session, params: dict[str, Any]
     ) -> tuple[str | None, dict[str, Any], dict[str, str]]:
         """Rewrite the device names in ``params`` to the node names of the snapshot.
 
@@ -298,15 +326,14 @@ class DbBatfishReader:
         problem itself). A name that matches no node, or several, is an input error naming the
         candidates: it is never guessed.
         """
+        snapshot = session.snapshot
         requested = _requested_names(params)
         if not requested:
             return snapshot, params, {}
         try:
-            resolved_snapshot, nodes = await self._node_names(
-                batfish, connection, network, snapshot
-            )
+            resolved_snapshot, nodes = await self._node_names(session)
         except Exception as exc:
-            logger.info("Could not list the nodes of %s/%s: %s", network, snapshot, exc)
+            logger.info("Could not list the nodes of %s/%s: %s", session.network, snapshot, exc)
             return snapshot, _lowered(params, requested), {}
         if not nodes:
             return resolved_snapshot, _lowered(params, requested), {}
@@ -315,12 +342,11 @@ class DbBatfishReader:
             raise BatfishInputError(_name_problem(outcome, nodes, resolved_snapshot))
         return resolved_snapshot, _with_node_names(params, outcome.resolved), outcome.changed
 
-    async def _node_names(
-        self, batfish: Any, connection: BatfishConnection, network: str, snapshot: str | None
-    ) -> tuple[str, tuple[str, ...]]:
+    async def _node_names(self, session: _Session) -> tuple[str, tuple[str, ...]]:
+        batfish, connection, network = session.batfish, session.connection, session.network
         # A typo must not create a network, and the snapshot must be the one the query will use.
         await assert_batfish_network_exists(batfish, connection, network)
-        resolved = snapshot or await resolve_latest_snapshot_name(batfish, connection, network)
+        resolved = session.snapshot or await session.snapshots.latest()
         key = (connection.host, connection.port, network, resolved)
         cached = NODE_CACHE.get(key)
         if cached is not None:
@@ -342,14 +368,14 @@ class DbBatfishReader:
         """What Batfish reported while reading a snapshot: one permission check and one
         rate-limit charge for the three parse questions."""
         async with self._session(source_id, network, snapshot) as session:
-            connection, network = session.connection, session.network
+            network = session.network
             with _row_limit(), self._mapped_errors("parse diagnostics"):
                 result = await session.preview.run_parse_diagnostics(
                     source_id, network, session.snapshot
                 )
         return SnapshotDiagnostics(
             snapshot=result.snapshot,
-            snapshot_created=await self._snapshot_created(connection, network, result.snapshot),
+            snapshot_created=await session.snapshots.created(result.snapshot),
             file_status=result.file_status,
             warnings=result.warnings,
             issues=result.issues,
@@ -476,12 +502,14 @@ class DbBatfishReader:
         preview = BatfishPreviewService(
             source_config_service=cast(Any, _ResolvedSource(connection)), batfish_service=batfish
         )
+        network = network.strip()
         yield _Session(
             connection=connection,
             batfish=batfish,
             preview=preview,
-            network=network.strip(),
+            network=network,
             snapshot=(snapshot or "").strip() or None,
+            snapshots=_Snapshots(batfish, connection, network),
         )
 
     @contextmanager
@@ -536,23 +564,6 @@ class DbBatfishReader:
                 raise BatfishInputError(f"Unknown Batfish source '{source_id}'.") from exc
             except BatfishValidationError as exc:
                 raise BatfishInputError(client_error_message(exc)) from exc
-
-    async def _snapshot_created(
-        self, connection: BatfishConnection, network: str, snapshot: str
-    ) -> str | None:
-        """Creation time of the snapshot used, so the answer can say how old it is. Best effort."""
-        try:
-            entries = await service_factory.get_batfish_app_service().list_snapshots_with_metadata(
-                connection, batfish_network=network
-            )
-        except Exception as exc:
-            logger.debug("Could not look up the creation time of snapshot %s: %s", snapshot, exc)
-            return None
-        for entry in entries:
-            if entry.get("name") == snapshot:
-                created = (entry.get("metadata") or {}).get("creationTimestamp")
-                return str(created) if created else None
-        return None
 
     @staticmethod
     def _unavailable(action: str, exc: Exception) -> BatfishUnavailableError:

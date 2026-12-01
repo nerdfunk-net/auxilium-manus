@@ -618,6 +618,24 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.batfish.node_properties.await_args.kwargs["snapshot"], "run-2")
         self.assertEqual(self.preview.run_routes.await_args.args[1].snapshot, "run-2")
 
+    async def test_the_snapshot_listing_is_read_once_per_call(self) -> None:
+        """AT4-04: the listing that resolved the newest snapshot also gives its creation time
+        (and the reference snapshot's), instead of being fetched again for each."""
+        answer = await self.reader.query("routes", "lab", "net1", None, {"nodes": "r1"})
+        self.assertEqual(self.batfish.list_snapshots_with_metadata.await_count, 1)
+        self.assertEqual(answer.snapshot_created, "2026-11-01T00:00:00Z")
+
+        NODE_CACHE.clear()
+        self.batfish.list_snapshots_with_metadata.reset_mock()
+        answer = await self.reader.query(
+            "compare_filters", "lab", "net1", None, {"nodes": "r1", "reference_snapshot": "run-1"}
+        )
+        self.assertEqual(self.batfish.list_snapshots_with_metadata.await_count, 1)
+        self.assertEqual(
+            (answer.snapshot_created, answer.reference_created),
+            ("2026-11-01T00:00:00Z", "2026-10-01T00:00:00Z"),
+        )
+
     async def test_node_names_are_listed_once_per_snapshot(self) -> None:
         await self.reader.query("routes", "lab", "net1", "run-2", {"nodes": "r1"})
         await self.reader.query("bgp_sessions", "lab", "net1", "run-2", {"nodes": "r2"})

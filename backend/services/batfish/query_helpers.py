@@ -116,6 +116,15 @@ async def resolve_latest_snapshot_name(
     always-UTC, "Z"-suffixed ISO 8601 string, safe to sort lexically.
     """
     entries = await batfish.list_snapshots_with_metadata(connection, batfish_network=network)
+    return latest_snapshot_name(entries, network)
+
+
+def latest_snapshot_name(entries: list[dict[str, Any]], network: str) -> str:
+    """The newest snapshot of a listing (``list_snapshots_with_metadata``), by creation time.
+
+    ``ValueError`` when the network has no snapshot. Callers that already hold the listing (the
+    Ask the Net reader also needs the creation time) use this instead of listing again.
+    """
     if not entries:
         raise ValueError(
             f"No Batfish snapshots found in network {network!r} -- run Init Batfish "
