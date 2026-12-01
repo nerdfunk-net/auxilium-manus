@@ -28,7 +28,8 @@ from nautobot_read.queries import dcim
 
 import service_factory
 from core.database import SessionLocal
-from services.ai_assistant.nautobot_query_reader import NautobotAccessError
+from services.ai_assistant.controller_reader import BudgetExceededError
+from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.csv_lookup import (
@@ -302,6 +303,8 @@ class DbFileCompareReader:
             fetched = await self._fetch_values(request.field, filters)
         except NautobotAccessError as exc:
             raise FileCompareDeniedError from exc
+        except BudgetExceededError as exc:
+            raise FileCompareError(BUDGET_REFUSAL) from exc
         except EXPECTED_ERRORS as exc:  # written for the model: closest names, "add a filter"
             raise FileCompareError(str(exc)) from exc
         items = [

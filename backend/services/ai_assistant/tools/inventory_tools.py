@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import (
     DataClass,
     SharingPolicy,
@@ -139,6 +140,13 @@ _NOT_FOUND = ToolOutput("That inventory does not exist or you cannot access it."
 _NO_ACCESS = no_access(
     "You cannot read Nautobot data here (missing permission or the source is unavailable)."
 )
+# Same sentence as the other Nautobot tools (``nautobot_query_reader.BUDGET_REFUSAL``, D4-a); the
+# reader module imports this one, so the text is repeated here and pinned equal by a test.
+_RATE_LIMITED = ToolOutput(
+    "Too many Nautobot reads in a short time (each tool call counts against the budget); "
+    "ask the user to try again in a minute.",
+    is_error=True,
+)
 _QUERY_FAILED = ToolOutput(
     "Nautobot could not evaluate that inventory: a condition failed, so the device list would be "
     "wrong. Nothing is shown and this is not '0 devices'. Tell the user to try again.",
@@ -217,6 +225,8 @@ async def _resolve_inventory(ctx: ToolContext, args: ResolveInput) -> ToolOutput
         return _NOT_FOUND
     except InventoryAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return _RATE_LIMITED
     except InventoryQueryError:
         return _QUERY_FAILED
     devices: list[dict[str, Any]] = resolved["devices"]
@@ -248,6 +258,8 @@ async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
         devices = await _state(ctx).reader.search_devices(args.search, args.limit)
     except InventoryAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return _RATE_LIMITED
     if not devices:
         return ToolOutput("No devices match.")
     fields, withheld = _allowed_fields(
@@ -270,6 +282,8 @@ async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> Too
         return ToolOutput(f"Device '{args.device_id}' not found.", is_error=True)
     except InventoryAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return _RATE_LIMITED
     kept, withheld = filter_nautobot_attributes(ctx.sharing, attributes)
     result: dict[str, Any] = {"attributes": kept}
     if withheld:

@@ -13,6 +13,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from models.sources_nautobot import LogicalOperation
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.inventory_filter import (
     VALUE_LIST_FIELDS,
@@ -27,6 +28,7 @@ from services.ai_assistant.knowledge_loader import load_knowledge
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inventory_tools import (
     _NO_ACCESS,
+    _RATE_LIMITED,
     InventoryAccessError,
     InventoryQueryError,
     _allowed_fields,
@@ -112,6 +114,8 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
                 known[field] = await reader.field_values(field)
     except InventoryAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return _RATE_LIMITED
     fixed, errors = canonicalize_values(
         args, known, show_names=ctx.sharing.allows(DataClass.INVENTORY)
     )
@@ -136,6 +140,8 @@ async def _devices(ctx: ToolContext, prepared: _Prepared) -> list[dict[str, Any]
         return await _state(ctx).reader.preview_operations(prepared.operations)
     except InventoryAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return _RATE_LIMITED
     except InventoryQueryError:
         return _QUERY_FAILED
 
@@ -151,6 +157,8 @@ async def _list_field_values(ctx: ToolContext, args: FieldValuesInput) -> ToolOu
         rows = await _state(ctx).reader.field_values(args.field)
     except InventoryAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return _RATE_LIMITED
     names = [str(r["value"]) for r in rows]
     if args.contains:
         needle = args.contains.lower()

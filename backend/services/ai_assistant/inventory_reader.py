@@ -16,7 +16,9 @@ import service_factory
 from core.database import SessionLocal
 from dependencies import nautobot_credentials_from_source_id
 from models.sources_nautobot import LogicalOperation
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.glossary_service import GlossaryService
+from services.ai_assistant.nautobot_query_reader import BUDGET
 from services.ai_assistant.tools.inventory_tools import (
     InventoryAccessError,
     InventoryNotFoundError,
@@ -44,6 +46,11 @@ class DbInventoryReader:
         except Exception as exc:  # unknown source id or unusable config
             logger.info("AI assistant: Nautobot source %r unavailable", self._source_id)
             raise InventoryAccessError from exc
+
+    async def _charge(self) -> None:
+        """One slot of the shared Nautobot bucket, after the permission, before the request."""
+        if not await BUDGET.charge(self._user_id, 1):
+            raise BudgetExceededError
 
     def _service(self, credentials: NautobotCredentials) -> NautobotSourceService:
         return service_factory.build_nautobot_source_service(credentials)
@@ -83,6 +90,7 @@ class DbInventoryReader:
 
     async def resolve_inventory(self, inventory_id: int) -> dict[str, Any]:
         credentials, inventory = await asyncio.to_thread(self._load, inventory_id)
+        await self._charge()
         try:
             response = await self._service(credentials).resolve_saved_inventory_devices(inventory)
         except InventoryEvaluationError as exc:
@@ -96,6 +104,7 @@ class DbInventoryReader:
 
     async def search_devices(self, search: str, limit: int) -> list[dict[str, Any]]:
         credentials = await asyncio.to_thread(self._only_credentials)
+        await self._charge()
         devices = await self._service(credentials).search_devices_by_name(search, limit)
         return [d.model_dump(mode="json") for d in devices]
 
@@ -103,6 +112,7 @@ class DbInventoryReader:
         self, device_id: str, attributes: list[str] | None
     ) -> dict[str, Any]:
         credentials = await asyncio.to_thread(self._only_credentials)
+        await self._charge()
         try:
             return await self._service(credentials).get_device_attributes(device_id, attributes)
         except ValueError as exc:
@@ -110,10 +120,12 @@ class DbInventoryReader:
 
     async def field_values(self, field: str) -> list[dict[str, str]]:
         credentials = await asyncio.to_thread(self._only_credentials)
+        await self._charge()
         return await self._service(credentials).get_field_values(field)
 
     async def preview_operations(self, operations: list[LogicalOperation]) -> list[dict[str, Any]]:
         credentials = await asyncio.to_thread(self._only_credentials)
+        await self._charge()
         service = self._service(credentials)
         service.evaluator.failures.clear()
         devices, _operations_run = await service.preview_inventory(operations)

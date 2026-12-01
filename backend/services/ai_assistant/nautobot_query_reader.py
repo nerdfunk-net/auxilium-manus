@@ -25,6 +25,7 @@ from nautobot_read.vocabularies import VocabularyCache
 import service_factory
 from core.database import SessionLocal
 from dependencies import nautobot_credentials_from_source_id
+from services.ai_assistant.controller_reader import Budget, BudgetExceededError
 from services.auth.rbac_service import RBACService
 from services.nautobot.client import NautobotService
 from services.nautobot.credentials import NautobotCredentials
@@ -36,6 +37,21 @@ logger = logging.getLogger(__name__)
 # Instances kept in the vocabulary cache. A change of URL or token is a new key, so old entries
 # only pile up when sources are edited; the oldest is dropped past this bound.
 MAX_CACHED_INSTANCES = 8
+
+
+# Every Nautobot read of the assistant (the Nautobot tools, the inventory surface, the device-name
+# check, neighbours, file comparison) draws on this one per-user bucket, on top of the chat budget
+# (AT5-02, D4-a). One slot per Nautobot request, after the permission and the source lookup and
+# before the request: a tool call is one slot, except an inventory filter check, which reads one
+# value list per field it names. Not shared with the REST routes, so browsing the pages cannot use
+# it up.
+BUDGET = Budget(bucket="ai-nautobot-read", attempts=60, window_seconds=60)
+
+# What the model is told when the budget is spent (same shape as the ACI and Catalyst Center one).
+BUDGET_REFUSAL = (
+    "Too many Nautobot reads in a short time (each tool call counts against the budget); "
+    "ask the user to try again in a minute."
+)
 
 
 class NautobotAccessError(Exception):
@@ -94,7 +110,7 @@ class DbNautobotQueryReader:
         raise NautobotAccessError
 
     async def context(self, *, isolated: bool = False) -> QueryContext:
-        """The query context for this user.
+        """The query context for this user; charges one slot of ``BUDGET`` unless ``isolated``.
 
         ``isolated`` is for a caller that runs in an event loop of its own (a report generated in
         a worker thread). The app's Nautobot service keeps connection pools that belong to the
@@ -103,6 +119,10 @@ class DbNautobotQueryReader:
         request, in whatever loop runs it) and a fresh vocabulary cache.
         """
         credentials = await asyncio.to_thread(self._credentials)
+        # An isolated context is a report the user asked for with a click (own bucket, ``ai-report-
+        # generate``), not a tool call. Raises ``BudgetExceededError`` before any client is built.
+        if not isolated and not await BUDGET.charge(self._user_id, 1):
+            raise BudgetExceededError
         if isolated:
             client = NautobotServiceClient(NautobotService(), credentials)
             return QueryContext(client=client, vocabularies=VocabularyCache(client))

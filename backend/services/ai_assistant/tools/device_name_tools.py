@@ -24,8 +24,9 @@ from services.ai_assistant.batfish_contract import (
     BatfishReader,
     BatfishUnavailableError,
 )
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
-from services.ai_assistant.nautobot_query_reader import NautobotAccessError
+from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.ai_assistant.node_names import resolve_node_names
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_inputs import (
@@ -116,6 +117,8 @@ async def _nautobot_side(ctx: ToolContext, args: DeviceNameInput) -> dict[str, A
         return {"status": "found", "name": await dcim.device_name(query_ctx, args.name)}
     except NautobotAccessError:
         return {"status": "no_access"}
+    except BudgetExceededError:
+        return {"status": "rate_limited", "message": BUDGET_REFUSAL}
     except AmbiguousNameError as exc:  # the message lists the candidates with their ids
         return {"status": "ambiguous", "message": str(exc)}
     except EXPECTED_ERRORS as exc:  # written for the model: says what was tried and what matched

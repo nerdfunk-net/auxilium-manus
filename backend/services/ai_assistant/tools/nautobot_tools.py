@@ -33,6 +33,7 @@ from nautobot_read.queries import dcim, free_ip, ipam, organization, virtual_cha
 from nautobot_read.queries.common import MAX_LIMIT, ContentType
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import (
     ALWAYS,
     NEVER,
@@ -44,7 +45,7 @@ from services.ai_assistant.data_sharing import (
     project_fields,
     withheld_marker,
 )
-from services.ai_assistant.nautobot_query_reader import NautobotAccessError
+from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
 from services.network.interface_names import (
@@ -63,6 +64,7 @@ MAX_PAGE = 100
 _NO_ACCESS = no_access(
     "You cannot read Nautobot data here (missing permission or no usable Nautobot source)."
 )
+_RATE_LIMITED = ToolOutput(BUDGET_REFUSAL, is_error=True)
 
 
 class NautobotQueryReader(Protocol):
@@ -462,6 +464,8 @@ def _tool(
             result = await query(query_ctx, **args.model_dump())
         except NautobotAccessError:
             return _NO_ACCESS
+        except BudgetExceededError:
+            return _RATE_LIMITED
         except EXPECTED_ERRORS as exc:  # written for the model: closest and available names
             return ToolOutput(str(exc), is_error=True)
         return json_output(ctx, shape(ctx.sharing, result))

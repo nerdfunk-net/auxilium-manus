@@ -22,6 +22,7 @@ from nautobot_read.queries import dcim
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.command_policy import CommandNotAllowedError, check_commands
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.device_access import (
     DEVICE_REF_DESCRIPTION,
@@ -34,7 +35,7 @@ from services.ai_assistant.device_access import (
     netmiko_device_type,
     resolve_device_ref,
 )
-from services.ai_assistant.nautobot_query_reader import NautobotAccessError
+from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.ai_assistant.neighbors import catalogue
 from services.ai_assistant.neighbors.matching import (
     Lookup,
@@ -216,6 +217,8 @@ async def _documented(
         documented, complete = await _documented_pages(await reader.context(), device)
     except NautobotAccessError:
         return {"unavailable": "no permission to read Nautobot"}
+    except BudgetExceededError:
+        return {"unavailable": BUDGET_REFUSAL}
     except EXPECTED_ERRORS as exc:
         return {"unavailable": str(exc)}
     result = reconcile(records, documented, complete=complete)
