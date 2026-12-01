@@ -222,9 +222,6 @@ async def _check(ctx: ToolContext, args: CheckConnectivityInput) -> ToolOutput:
 
 
 def build_aci_flow_tools() -> tuple[Tool, ...]:
-    async def check(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _check(ctx, args)
-
     return (
         Tool(
             "check_aci_connectivity",
@@ -247,6 +244,6 @@ def build_aci_flow_tools() -> tuple[Tool, ...]:
             "no ACI source is configured, tell the user. Needs the inventory and addresses "
             "switches.",
             CheckConnectivityInput,
-            check,
+            _check,
         ),
     )

@@ -151,9 +151,6 @@ async def _list_virtual_networks(ctx: ToolContext, args: VirtualNetworksInput) -
 
 
 def build_catalyst_center_vn_tools() -> tuple[Tool, ...]:
-    async def run(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_virtual_networks(ctx, args)
-
     return (
         Tool(
             "list_catalyst_center_virtual_networks",
@@ -164,6 +161,6 @@ def build_catalyst_center_vn_tools() -> tuple[Tool, ...]:
             "page with limit/offset. It is the controller's configured view, not a live check. "
             "Needs the inventory data switch.",
             VirtualNetworksInput,
-            run,
+            _list_virtual_networks,
         ),
     )

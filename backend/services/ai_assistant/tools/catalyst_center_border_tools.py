@@ -325,12 +325,6 @@ async def _list_transits(ctx: ToolContext, args: TransitInput) -> ToolOutput:
 
 
 def build_catalyst_center_border_tools() -> tuple[Tool, ...]:
-    async def run(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_borders(ctx, args)
-
-    async def transits(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_transits(ctx, args)
-
     return (
         Tool(
             "list_catalyst_center_border_handoffs",
@@ -345,7 +339,7 @@ def build_catalyst_center_border_tools() -> tuple[Tool, ...]:
             "view, not a live check. Needs the inventory data switch; neighbour addresses and "
             "management IPs also need the addresses switch.",
             BorderInput,
-            run,
+            _list_borders,
         ),
         Tool(
             "list_catalyst_center_transits",
@@ -356,6 +350,6 @@ def build_catalyst_center_border_tools() -> tuple[Tool, ...]:
             "handoffs. Narrow with transit_type or name_contains; page with limit/offset. It is "
             "the controller's configured view. Needs the inventory data switch.",
             TransitInput,
-            transits,
+            _list_transits,
         ),
     )

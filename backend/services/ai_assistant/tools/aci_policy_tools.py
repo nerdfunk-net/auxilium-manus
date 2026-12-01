@@ -471,24 +471,6 @@ async def _l3outs(ctx: ToolContext, args: ListL3OutsInput) -> ToolOutput:
 
 
 def build_aci_policy_tools() -> tuple[Tool, ...]:
-    async def search_epgs_tool(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _search_epgs(ctx, args)
-
-    async def get_epg(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _get_epg(ctx, args)
-
-    async def search_contracts_tool(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _search_contracts(ctx, args)
-
-    async def get_contract(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _get_contract(ctx, args)
-
-    async def between(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _between(ctx, args)
-
-    async def l3outs(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _l3outs(ctx, args)
-
     return (
         Tool(
             "search_aci_epgs",
@@ -498,7 +480,7 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "with limit / offset. Policy is read once per fabric and kept for up to two minutes "
             "(as_of_seconds_ago). Needs the inventory switch.",
             SearchEpgsInput,
-            search_epgs_tool,
+            _search_epgs,
         ),
         Tool(
             "get_aci_epg",
@@ -507,7 +489,7 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "also lists the leaves that carry it (one read per leaf, so only when asked). A miss "
             "lists the closest EPG names. Needs the inventory switch.",
             GetEpgInput,
-            get_epg,
+            _get_epg,
         ),
         Tool(
             "search_aci_contracts",
@@ -517,7 +499,7 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "and subject / provider / consumer counts; read one with get_aci_contract. This is "
             "contract intent, not proof that traffic flows. Needs the inventory switch.",
             SearchContractsInput,
-            search_contracts_tool,
+            _search_contracts,
         ),
         Tool(
             "get_aci_contract",
@@ -526,7 +508,7 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "miss lists the closest contract names. Intent, not proof of a working flow. Needs "
             "the inventory switch.",
             GetContractInput,
-            get_contract,
+            _get_contract,
         ),
         Tool(
             "find_aci_contracts_between",
@@ -537,7 +519,7 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "Batfish or a live test. EPGs are 'tenant/app_profile/epg' or a unique name. Needs "
             "the inventory switch.",
             ContractsBetweenInput,
-            between,
+            _between,
         ),
         Tool(
             "list_aci_l3outs",
@@ -546,6 +528,6 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "tenant, name or node id. Router ids, interface addresses and external subnets need "
             "the addresses switch; names need the inventory switch.",
             ListL3OutsInput,
-            l3outs,
+            _l3outs,
         ),
     )

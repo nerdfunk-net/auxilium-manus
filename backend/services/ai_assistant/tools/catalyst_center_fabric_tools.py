@@ -344,15 +344,6 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
 
 
 def build_catalyst_center_fabric_tools() -> tuple[Tool, ...]:
-    async def run(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_fabric(ctx, args)
-
-    async def sites(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_sites(ctx, args)
-
-    async def site_devices(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_site_devices(ctx, args)
-
     return (
         Tool(
             "list_catalyst_center_fabric",
@@ -366,7 +357,7 @@ def build_catalyst_center_fabric_tools() -> tuple[Tool, ...]:
             "check. Needs the inventory data switch; management IPs and serials also need the "
             "addresses switch.",
             FabricInput,
-            run,
+            _list_fabric,
         ),
         Tool(
             "list_catalyst_center_sites",
@@ -377,7 +368,7 @@ def build_catalyst_center_fabric_tools() -> tuple[Tool, ...]:
             "name_contains; page with limit/offset. These are the controller's sites, not "
             "Nautobot locations. Needs the inventory data switch.",
             SitesInput,
-            sites,
+            _list_sites,
         ),
         Tool(
             "list_catalyst_center_devices",
@@ -389,6 +380,6 @@ def build_catalyst_center_fabric_tools() -> tuple[Tool, ...]:
             "software and reachability; management IPs and serials need the addresses switch. "
             "The controller's collected view, not a live check. Needs the inventory data switch.",
             SiteDevicesInput,
-            site_devices,
+            _list_site_devices,
         ),
     )

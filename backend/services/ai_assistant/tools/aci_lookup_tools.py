@@ -335,18 +335,6 @@ async def _list_subnets(ctx: ToolContext, args: ListSubnetsInput) -> ToolOutput:
 
 
 def build_aci_lookup_tools() -> tuple[Tool, ...]:
-    async def endpoint(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _find_endpoint(ctx, args)
-
-    async def subnets(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_subnets(ctx, args)
-
-    async def listing(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_endpoints(ctx, args)
-
-    async def history(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _endpoint_history(ctx, args)
-
     return (
         Tool(
             "find_aci_endpoint",
@@ -358,7 +346,7 @@ def build_aci_lookup_tools() -> tuple[Tool, ...]:
             "Nautobot's documentation: cross-check with Nautobot. Needs the inventory and "
             "addresses switches (checked before any request).",
             FindEndpointInput,
-            endpoint,
+            _find_endpoint,
         ),
         Tool(
             "list_aci_endpoints",
@@ -369,7 +357,7 @@ def build_aci_lookup_tools() -> tuple[Tool, ...]:
             "only hosts that sent traffic; an empty list is an answer. A whole big tenant may "
             "be too many: name the profile or EPG. Needs the inventory and addresses switches.",
             ListEndpointsInput,
-            listing,
+            _list_endpoints,
         ),
         Tool(
             "get_aci_endpoint_history",
@@ -380,7 +368,7 @@ def build_aci_lookup_tools() -> tuple[Tool, ...]:
             "current records plus the logs, not a timeline of moves; say so. Needs the inventory "
             "and addresses switches; the log text needs the content switch.",
             EndpointHistoryInput,
-            history,
+            _endpoint_history,
         ),
         Tool(
             "list_aci_subnets",
@@ -391,6 +379,6 @@ def build_aci_lookup_tools() -> tuple[Tool, ...]:
             "(find_aci_endpoint) and also sit in a gateway subnet: 'where is this IP' needs both. "
             "Needs the inventory and addresses switches.",
             ListSubnetsInput,
-            subnets,
+            _list_subnets,
         ),
     )

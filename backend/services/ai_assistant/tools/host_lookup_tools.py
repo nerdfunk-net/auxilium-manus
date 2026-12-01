@@ -149,9 +149,6 @@ async def _find_host(ctx: ToolContext, args: FindHostInput) -> ToolOutput:
 
 
 def build_host_lookup_tools() -> tuple[Tool, ...]:
-    async def host(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _find_host(ctx, args)
-
     return (
         Tool(
             "find_host",
@@ -163,6 +160,6 @@ def build_host_lookup_tools() -> tuple[Tool, ...]:
             "IPv4 address only; an IPv6 address or a hostname is client data only. Look the "
             "address up in Nautobot as well. Needs the inventory and addresses switches.",
             FindHostInput,
-            host,
+            _find_host,
         ),
     )

@@ -239,12 +239,6 @@ async def _site_health(ctx: ToolContext, args: SiteHealthInput) -> ToolOutput:
 
 
 def build_catalyst_center_health_tools() -> tuple[Tool, ...]:
-    async def device(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _device_health(ctx, args)
-
-    async def sites(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _site_health(ctx, args)
-
     return (
         Tool(
             "get_catalyst_center_device_health",
@@ -257,7 +251,7 @@ def build_catalyst_center_health_tools() -> tuple[Tool, ...]:
             "live check. Needs the inventory data switch; lookup by IP or serial also needs the "
             "addresses switch.",
             FindDeviceInput,
-            device,
+            _device_health,
         ),
         Tool(
             "list_catalyst_center_site_health",
@@ -270,6 +264,6 @@ def build_catalyst_center_health_tools() -> tuple[Tool, ...]:
             "report them as given. Controllers without the site health API answer with a fixed "
             "sentence. Needs the inventory data switch.",
             SiteHealthInput,
-            sites,
+            _site_health,
         ),
     )

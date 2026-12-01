@@ -388,18 +388,6 @@ async def _coverage(ctx: ToolContext, args: CoverageInput) -> ToolOutput:
 def build_client_data_tools() -> tuple[Tool, ...]:
     """The client data read tools; the surface offers them only with a reader."""
 
-    async def find(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _find_client(ctx, args)
-
-    async def list_(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list_clients(ctx, args)
-
-    async def history(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _get_history(ctx, args)
-
-    async def coverage(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _coverage(ctx, args)
-
     return (
         Tool(
             "find_client",
@@ -413,7 +401,7 @@ def build_client_data_tools() -> tuple[Tool, ...]:
             "device saw it, never that it does not exist: call get_client_data_coverage "
             "before saying it is absent. Needs the inventory and addresses switches.",
             FindClientInput,
-            find,
+            _find_client,
         ),
         Tool(
             "list_clients",
@@ -424,7 +412,7 @@ def build_client_data_tools() -> tuple[Tool, ...]:
             "Uplink ports are left out unless hide_uplinks is false. 20 rows per page with "
             "the total. Needs the inventory and addresses switches.",
             ListClientsInput,
-            list_,
+            _list_clients,
         ),
         Tool(
             "get_client_history",
@@ -433,7 +421,7 @@ def build_client_data_tools() -> tuple[Tool, ...]:
             "'was this host seen on another port before'. Give exactly one value. Needs the "
             "inventory and addresses switches.",
             GetClientHistoryInput,
-            history,
+            _get_history,
         ),
         Tool(
             "get_client_data_coverage",
@@ -442,6 +430,6 @@ def build_client_data_tools() -> tuple[Tool, ...]:
             "empty find_client answer can be trusted and how old the data is. Rows are devices; "
             "continue with offset. Needs the inventory switch.",
             CoverageInput,
-            coverage,
+            _coverage,
         ),
     )

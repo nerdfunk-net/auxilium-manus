@@ -645,12 +645,6 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
 def build_catalyst_center_tools() -> tuple[Tool, ...]:
     """The Catalyst Center read tools; the surface offers them only with a reader."""
 
-    async def find(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _find(ctx, args)
-
-    async def details(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _details(ctx, args)
-
     return (
         Tool(
             "find_catalyst_center_device",
@@ -665,7 +659,7 @@ def build_catalyst_center_tools() -> tuple[Tool, ...]:
             "source is configured, tell the user. Needs the inventory data switch; lookup by IP "
             "or serial and the addresses in the result also need the addresses switch.",
             FindDeviceInput,
-            find,
+            _find,
         ),
         Tool(
             "get_catalyst_center_device_details",
@@ -679,6 +673,6 @@ def build_catalyst_center_tools() -> tuple[Tool, ...]:
             "collected view, not a live command. Needs the inventory data switch; addresses and "
             "serials need the addresses switch, interface descriptions the content switch.",
             DeviceDetailsInput,
-            details,
+            _details,
         ),
     )

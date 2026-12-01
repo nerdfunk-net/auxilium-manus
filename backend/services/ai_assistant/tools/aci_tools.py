@@ -499,15 +499,6 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
 def build_aci_tools() -> tuple[Tool, ...]:
     """The ACI read tools; the surface offers them only with a reader."""
 
-    async def find(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _find(ctx, args)
-
-    async def list_(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _list(ctx, args)
-
-    async def details(ctx: ToolContext, args: Any) -> ToolOutput:
-        return await _details(ctx, args)
-
     from services.ai_assistant.tools.aci_flow_tools import build_aci_flow_tools
     from services.ai_assistant.tools.aci_lookup_tools import build_aci_lookup_tools
     from services.ai_assistant.tools.aci_policy_tools import build_aci_policy_tools
@@ -525,7 +516,7 @@ def build_aci_tools() -> tuple[Tool, ...]:
             "says no ACI source is configured, tell the user. Needs the inventory switch; lookup "
             "by serial or IP and those fields need the addresses switch.",
             FindDeviceInput,
-            find,
+            _find,
         ),
         Tool(
             "list_aci_devices",
@@ -534,7 +525,7 @@ def build_aci_tools() -> tuple[Tool, ...]:
             "limit / offset (total says how many match). Answers 'which leafs do we have'. Needs "
             "the inventory switch; serials and addresses need the addresses switch.",
             ListDevicesInput,
-            list_,
+            _list,
         ),
         Tool(
             "get_aci_device_details",
@@ -548,6 +539,6 @@ def build_aci_tools() -> tuple[Tool, ...]:
             "the inventory switch; addresses need the addresses switch, descriptions the content "
             "switch.",
             DeviceDetailsInput,
-            details,
+            _details,
         ),
     )
