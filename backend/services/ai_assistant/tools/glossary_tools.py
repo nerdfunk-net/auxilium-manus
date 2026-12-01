@@ -145,7 +145,9 @@ GLOSSARY_TOOLS: tuple[Tool, ...] = (
         "Look up a word or acronym the user used that matches no Nautobot name (for example "
         "'core' or 'DC'). Returns the administrators' definition as a filter fragment to combine "
         "with the user's other conditions in preview_filter / propose_inventory. The match is on "
-        "the whole word or phrase, so if nothing matches, follow did_you_mean.",
+        "the whole word or phrase, so if nothing matches, follow did_you_mean. Needs the "
+        "inventory switch; an entry whose filter uses an address or custom field also needs "
+        "that switch.",
         GlossaryInput,
         _get_glossary,
     ),

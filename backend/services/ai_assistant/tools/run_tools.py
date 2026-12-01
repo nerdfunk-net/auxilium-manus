@@ -584,32 +584,33 @@ RUN_VIEWER_TOOLS: tuple[Tool, ...] = (
         "get_run",
         "Run overview: status, timings, error category, every step with its status (failed steps "
         "show device_failures_by_cause, e.g. 'connect/timeout': 14), and fan-out device groups. "
-        "Start here when explaining a failure. Device names need the user's inventory opt-in; "
-        "error text and run inputs need the content opt-in.",
+        "Start here when explaining a failure. Needs no switch; device names need the inventory "
+        "switch, error text and run inputs the content switch.",
         RunRef,
         _get_run,
     ),
     Tool(
         "get_step_result",
         "What one step produced, per outcome and device: status, capabilities, commands with "
-        "artifact ids, structured failures (phase, kind, attempts, elapsed_ms, hint; always "
-        "available) and error text (needs the content opt-in). Pass include=['attributes'] or "
-        "['parsed'] for data values.",
+        "artifact ids, structured failures (phase, kind, attempts, elapsed_ms, hint) and error "
+        "text. Pass include=['attributes'] or ['parsed'] for data values. Needs no switch for "
+        "statuses and failures; device names and attributes need the inventory switch, error "
+        "text, commands and parsed values the content switch.",
         StepResultInput,
         _get_step_result,
     ),
     Tool(
         "get_artifact",
         "Text of a stored artifact (command output, config backup) by artifact id from "
-        "get_step_result. Needs the user's content-data opt-in; long output is truncated.",
+        "get_step_result; long output is truncated. Needs the content switch.",
         ArtifactInput,
         _get_artifact,
     ),
     Tool(
         "list_run_events",
         "The most recent live events of the run (connection attempts, retries, auth failures), "
-        "oldest first, optionally for one step. The message text needs the user's content-data "
-        "opt-in.",
+        "oldest first, optionally for one step. Needs no switch; device names need the inventory "
+        "switch, the message text the content switch.",
         EventsInput,
         _list_events,
     ),

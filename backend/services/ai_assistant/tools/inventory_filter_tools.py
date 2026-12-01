@@ -267,8 +267,8 @@ INVENTORY_FILTER_TOOLS: tuple[Tool, ...] = (
         "propose_inventory",
         "Propose a filter as a new inventory. The filter is checked (operators, real values) and "
         "shown to the user, who applies it to the builder and saves it; you cannot save. "
-        f"{_FILTER_HELP} Also needs a one-line `summary`. The device count needs the switches "
-        "preview_filter needs.",
+        f"{_FILTER_HELP} Also needs a one-line `summary`. Needs no switch; the device count "
+        "needs the switches preview_filter needs.",
         ProposeInput,
         _propose_inventory,
     ),

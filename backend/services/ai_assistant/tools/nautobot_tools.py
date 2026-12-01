@@ -545,14 +545,16 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             "list_locations",
             "Nautobot locations (countries, regions, cities, sites ...), each with its path such "
             "as 'Germany → Berlin'. Filters combine with AND. An unknown name returns the "
-            "closest and the available names.",
+            "closest and the available names. Needs no switch; description, facility, address, "
+            "time zone and coordinates need the inventory switch.",
             ListLocationsInput,
             organization.list_locations,
             shape=_shape_items(_LOCATION_RULES),
         ),
         _tool(
             "get_location",
-            "One Nautobot location with its parent and direct children.",
+            "One Nautobot location with its parent and direct children. Needs no switch; "
+            "description, facility, address, time zone and coordinates need the inventory switch.",
             GetLocationInput,
             organization.get_location,
             shape=_shape_one(_LOCATION_RULES),
@@ -671,10 +673,10 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
         _tool(
             "get_virtual_chassis",
             "One Nautobot virtual chassis (Cisco stack) by name or id with every member device: "
-            "position, priority, device type, master flag and, with the addresses switch, "
-            "primary IPv4 and serial. Use it for 'which devices belong to stack xyz'; use "
-            "get_device for one member's interfaces. An unknown name returns the closest and "
-            "the available names. Needs the inventory data switch.",
+            "position, priority, device type, master flag, primary IPv4 and serial. Use it for "
+            "'which devices belong to stack xyz'; use get_device for one member's interfaces. An "
+            "unknown name returns the closest and the available names. Needs the inventory data "
+            "switch; primary IPv4 and serial also need the addresses switch.",
             GetVirtualChassisInput,
             virtual_chassis.get_virtual_chassis,
             gate=DataClass.INVENTORY,

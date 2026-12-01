@@ -427,6 +427,9 @@ A confirmed execution produces a result that arrives after the model turn ended.
    `execute`, `start` or `delete`. Hence
    `get_traceroute` (not `run_traceroute`) and `propose_workflow_run` (not `start_workflow`). Names of
    the Batfish MCP server's tools in §15 are quoted from that project and are not ours.
+8. **Switch clause (pinned by `tests/unit/test_ai_switch_clauses.py` over every surface):** a description names the
+   data switches its answer needs in one closing "Needs ..." sentence; a tool that needs none is on a reviewed exempt
+   list (`AI_ASSISTANT.md` §3.5).
 
 ## 13. Security (deep dive)
 

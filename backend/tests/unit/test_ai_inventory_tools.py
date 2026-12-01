@@ -378,7 +378,9 @@ _INVENTORY_SWITCH_CLAUSES = {
         "Needs the inventory switch, and the addresses or custom fields switch for a condition "
         "on such a field; otherwise the filter is checked but not run."
     ),
-    "propose_inventory": "The device count needs the switches preview_filter needs.",
+    "propose_inventory": (
+        "Needs no switch; the device count needs the switches preview_filter needs."
+    ),
 }
 
 

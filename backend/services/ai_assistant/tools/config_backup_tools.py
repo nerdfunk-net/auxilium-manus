@@ -628,7 +628,8 @@ def build_config_backup_tools() -> list[Tool]:
         Tool(
             "list_config_backups",
             "List the git repositories that hold device configuration backups (name, branch, "
-            "which of running/startup they have, last sync). No paths or URLs.",
+            "which of running/startup they have, last sync). No paths or URLs. Needs the content "
+            "switch.",
             ListConfigBackupsInput,
             _list_config_backups,
         ),
@@ -636,7 +637,8 @@ def build_config_backup_tools() -> list[Tool]:
             "get_config_backup",
             "Read a device's backed-up running or startup configuration from git (no SSH, "
             "instant). The answer says when the backup was committed; it may be older than the "
-            "live device. For the current config use propose_device_command.",
+            "live device. For the current config use propose_device_command. Needs the content "
+            "switch.",
             GetConfigBackupInput,
             _get_config_backup,
         ),
@@ -646,7 +648,7 @@ def build_config_backup_tools() -> list[Tool]:
             "routing, ospf or bgp, the sections that start with a line like 'router ospf 100', or "
             "sections whose first line matches a regex. Without a selector it returns the outline "
             "(all top-level headers). Use it instead of get_config_backup when the user wants a "
-            "section, not the whole file, especially for a large config.",
+            "section, not the whole file, especially for a large config. Needs the content switch.",
             GetConfigSectionInput,
             _get_config_section,
         ),
@@ -655,7 +657,7 @@ def build_config_backup_tools() -> list[Tool]:
             "Show the user a download button for a backed-up configuration that "
             "get_config_backup already fetched (pass its handle). Use it when the user asks to "
             "download or save a config, or agrees after a large config was offered. It sends "
-            "nothing to you and runs nothing.",
+            "nothing to you and runs nothing. Needs the content switch.",
             OfferConfigDownloadInput,
             _offer_config_download,
         ),
@@ -664,7 +666,7 @@ def build_config_backup_tools() -> list[Tool]:
             "Find which devices have a text or regular expression in their backed-up running or "
             "startup configuration (git backup, no SSH). Use it for 'which devices have X "
             "configured'; never loop get_config_backup over devices. Returns device names with "
-            "the first matching lines; says when the result is partial.",
+            "the first matching lines; says when the result is partial. Needs the content switch.",
             SearchConfigBackupsInput,
             _search_config_backups,
         ),

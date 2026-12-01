@@ -29,7 +29,7 @@ from services.ai_assistant.report_run_token import issue_report_token
 from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import no_access
-from services.ai_assistant.tools.report_gating import blocked_by_sharing
+from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
 from services.ai_assistant.tools.report_shared import dataset_view, json_text, query_rows_output
 from services.ai_assistant.tools.report_tools import (
     ReportAccessError,
@@ -276,9 +276,9 @@ def build_general_report_tools(*, can_propose: bool) -> tuple[Tool, ...]:
         Tool(
             "preview_report_query",
             "Try a report query and read its first rows (up to 100). The query has a source, a "
-            "dataset, filters, and either group_by + metrics (summary) or select (list). Returns "
-            "not_shared unless the user enabled the matching data switch. Use it to check "
-            "that a query returns what the report should show, not to write the report.",
+            "dataset, filters, and either group_by + metrics (summary) or select (list). Use it "
+            "to check that a query returns what the report should show, not to write the "
+            "report. " + PREVIEW_SWITCH_CLAUSE,
             RunReportQueryInput,
             _run_query,
         ),

@@ -408,22 +408,24 @@ _PROPOSE_DESCRIPTION = (
     "proposes: nothing runs until the user confirms in the card. Read the result with "
     "get_discovery_result. For the list of BGP or OSPF peers with their state use this tool; "
     "for timers, reset reasons, per-neighbour detail and comparisons use propose_feature_learn "
-    "(IOS / IOS-XE only)."
+    "(IOS / IOS-XE only). Needs the content switch."
 )
 _RESULT_DESCRIPTION = (
     "Neighbours from the output of a discovery the user ran: one record per CDP/LLDP neighbour or "
     "routing adjacency, or the routing table grouped by next hop, each L2 neighbour checked "
     "against the inventory. Pass the RAW output handle. Set compare_with_nautobot to compare with "
-    "the cabling documented in Nautobot for the device the output came from. A pure read."
+    "the cabling documented in Nautobot for the device the output came from. A pure read. Needs "
+    "the content switch; the comparison with Nautobot also needs the addresses switch."
 )
 _MODEL_DESCRIPTION = (
     "Layer 3 and routing protocol neighbours of a device as the Batfish model sees them (no device "
-    "contact). Not live and not layer 2: say which snapshot and how old it is."
+    "contact). Not live and not layer 2: say which snapshot and how old it is. Needs the "
+    "addresses switch."
 )
 _SOURCES_DESCRIPTION = (
     "Which evidence exists about a device's neighbours (live discovery, Batfish model, Nautobot "
     "cabling) and what can be asked of its platform. Call it before choosing how to answer a "
-    "'what is connected to X' question."
+    "'what is connected to X' question. Needs the inventory switch."
 )
 
 

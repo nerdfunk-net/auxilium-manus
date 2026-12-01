@@ -190,7 +190,7 @@ _DESCRIPTION = (
     "feature 'bgp', parsed with Genie) as one table: a record per neighbour and address family "
     "with remote AS, type, state, prefixes received, up/down time, hold time and the reason of "
     "the last reset, plus the local AS and router ids. Nothing is run on the device. Use it "
-    "instead of reading and joining the two parsed commands yourself."
+    "instead of reading and joining the two parsed commands yourself. Needs the content switch."
 )
 
 
@@ -379,7 +379,8 @@ _COMPARE_DESCRIPTION = (
     "Compare two readings (raw handles of two BGP learns of the same device and scope) and say "
     "what changed between them: neighbours added or removed, sessions whose state changed, and "
     "flaps (the drop counter going up, a new reset reason). Counters and uptimes are ignored. "
-    "Nothing is run on the device; the user ran both learns. 'before' is the earlier run."
+    "Nothing is run on the device; the user ran both learns. 'before' is the earlier run. Needs "
+    "the content switch."
 )
 
 

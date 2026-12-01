@@ -27,6 +27,13 @@ NAUTOBOT_CONTENT_FIELDS = frozenset({"description"})
 
 _DEVICE_DATASETS = frozenset({"devices", "software_versions"})
 
+# The closing switch clause of ``preview_report_query`` on both surfaces: the rule below in words.
+PREVIEW_SWITCH_CLAUSE = (
+    "Needs the report data switch for the report_data source; nautobot rows need the inventory "
+    "switch, serials, addresses and the interfaces, ip_addresses and prefixes datasets also the "
+    "addresses switch, their descriptions the content switch."
+)
+
 
 def _fields_used(query: ReportQuery) -> set[str]:
     used = {*query.select, *query.group_by}

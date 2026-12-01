@@ -18,7 +18,7 @@ from models.report_definitions import MAX_SECTION_TEXT, MAX_SECTIONS, Presentati
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
-from services.ai_assistant.tools.report_gating import blocked_by_sharing
+from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
 from services.ai_assistant.tools.report_shared import (
     dataset_view,
     json_text,
@@ -358,10 +358,8 @@ REPORT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "preview_report_query",
-        "Try a report query and read its result rows (up to 100). Returns not_shared unless the "
-        "user enabled the matching data setting ('Report data' for stored report data; inventory, "
-        "and addresses for serial numbers and addresses, for Nautobot). For counts and totals "
-        "use group_by + metrics, not row counting.",
+        "Try a report query and read its result rows (up to 100). For counts and totals use "
+        "group_by + metrics, not row counting. " + PREVIEW_SWITCH_CLAUSE,
         RunQueryInput,
         _run_query,
     ),
@@ -373,16 +371,17 @@ REPORT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "get_report_results",
-        "The stored results of one report snapshot, section by section. A section is returned "
-        "only when the user enabled the data setting that covers its source ('Report data', or "
-        "inventory and addresses for Nautobot); others come back as not_shared.",
+        "The stored results of one report snapshot, section by section; a withheld section shows "
+        "only its title, status and not_shared. Needs the switches preview_report_query needs for "
+        "each section's query: the report data switch, or for a nautobot section the inventory "
+        "switch (and the addresses and content switches as there).",
         ResultsInput,
         _get_report_results,
     ),
     Tool(
         "propose_query",
         "Check a query against the catalog and show it to the user, who can apply it to the "
-        "query builder. It does not run the query and does not need 'Report data'.",
+        "query builder. It does not run the query. Needs no switch.",
         ProposeQueryInput,
         _propose_query,
     ),
@@ -391,7 +390,7 @@ REPORT_TOOLS: tuple[Tool, ...] = (
         "Propose a new report: a name and ordered sections, each with a title, a query, a "
         "presentation (table, number, bar, line) and optional text. Every query is checked "
         "against the catalog. The user can open it in the report editor, review and save it; "
-        "nothing is saved or run by this tool and it does not need 'Report data'.",
+        "nothing is saved or run by this tool. Needs no switch.",
         ProposeOutlineInput,
         _propose_report_outline,
     ),

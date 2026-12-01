@@ -91,7 +91,7 @@ _DESCRIPTION = (
     "proposes: nothing runs until the user confirms in the card. Use it for 'learn OSPF/BGP of X' "
     "or 'show me the BGP state of X'; for one value use propose_device_command. For only the "
     "list of peers with their state use propose_neighbor_discovery (layer 'l3'), which also "
-    "works on other platforms; this learn is IOS / IOS-XE only."
+    "works on other platforms; this learn is IOS / IOS-XE only. Needs the content switch."
 )
 
 
@@ -142,7 +142,7 @@ _NEIGHBOR_DESCRIPTION = (
     "from the summary of an earlier propose_feature_learn(feature='bgp'); pass the same 'vrf' "
     "as that learn. The commands come "
     "from a reviewed list, you never write them. This only proposes: nothing runs until the "
-    "user confirms in the card."
+    "user confirms in the card. Needs the content switch."
 )
 
 

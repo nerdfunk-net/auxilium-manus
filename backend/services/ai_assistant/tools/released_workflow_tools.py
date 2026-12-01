@@ -329,9 +329,10 @@ def build_released_workflow_tools() -> tuple[Tool, ...]:
         Tool(
             "get_run_result",
             "The result the releaser designated for a finished run of a released workflow: the "
-            "output of one step. Needs the content opt-in. For a Discover Network workflow it "
-            "also returns the crawl record (devices visited, neighbours seen but not visited and "
-            "why), which needs the inventory, addresses and content opt-ins.",
+            "output of one step. For a Discover Network workflow it also returns the crawl record "
+            "(devices visited, neighbours seen but not visited and why). Needs the content "
+            "switch; device names also need the inventory switch, the crawl record the "
+            "inventory, addresses and content switches.",
             RunResultInput,
             _run_result,
         ),

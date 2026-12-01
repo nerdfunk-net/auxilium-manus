@@ -333,6 +333,12 @@ surface): reads use `get_`, `list_`, `find_`, `search_`, `summarize_`, `compare_
 the one card that is not a proposal (`offer_config_download`) with `offer_`; no tool name starts
 with `run`, `trigger`, `execute`, `start` or `delete`.
 
+A description names the user's data switches in **one closing sentence** that starts "Needs ..." and names every
+switch the answer needs ("Needs no switch; ..." when part of the answer is always shown); no other sentence names a
+data switch and no description says "opt-in". A tool that needs no switch is on the reviewed `EXEMPT` list with its
+reason (guard `tests/unit/test_ai_switch_clauses.py`, over the tools of every surface; the result tools leave their
+rule to `RESULT_HANDLES_PROMPT`).
+
 ### 3.6 Proposals and the diff UI
 
 A proposal is an SSE `proposal` event: for a template `{kind: "template", content, summary,

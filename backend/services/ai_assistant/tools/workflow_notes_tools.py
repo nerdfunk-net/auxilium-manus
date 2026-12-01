@@ -195,7 +195,8 @@ GET_TEMPLATE_TOOL = Tool(
 GET_NOTES_TOOL = Tool(
     "get_workflow_notes",
     "The wiki notes (Markdown) of the open workflow: its purpose, assumptions and hints. Secrets "
-    "and, unless shared, addresses appear as __SECRET_n__ / __ADDR_n__ tokens.",
+    "appear as __SECRET_n__ tokens. Needs no switch; addresses appear as __ADDR_n__ tokens "
+    "unless the addresses switch is on.",
     NoInput,
     _get_notes,
 )
