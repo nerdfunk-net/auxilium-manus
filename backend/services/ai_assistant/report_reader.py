@@ -9,11 +9,14 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import service_factory
 from core.database import SessionLocal
 from models.report_definitions import ReportSection
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from repositories.templates_repository import TemplatesRepository
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.tools.report_tools import ReportAccessError, ReportNotFoundError
+from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.reports.errors import ReportQueryError, UnknownSourceError
 from services.reports.report_query_service import ReportQueryService
@@ -23,6 +26,13 @@ from services.reports.template_sections import referenced_sections
 from services.templates.categories import CATEGORY_REPORT
 
 RECENT_SNAPSHOTS = 5
+
+# A query reads the report tables, so the assistant's queries share the budget of the REST
+# endpoint ``POST /reports/sources/{id}/query`` (``reports-query``, 60 a minute, the same numbers:
+# the limiter is cached by bucket name), as ``batfish-query`` is shared (AT9a-06, D4-c).
+BUDGET_BUCKET = "reports-query"
+BUDGET_ATTEMPTS = 60
+BUDGET_WINDOW_SECONDS = 60
 
 
 class DbReportReader:
@@ -60,6 +70,16 @@ class DbReportReader:
             except UnknownSourceError as exc:
                 raise ReportAccessError from exc
 
+    def _charge(self) -> None:
+        """One slot of the REST query bucket; after the permission, before the query is run."""
+        limiter = service_factory.build_user_rate_limiter(
+            BUDGET_BUCKET, BUDGET_ATTEMPTS, BUDGET_WINDOW_SECONDS
+        )
+        try:
+            limiter.check(f"{BUDGET_BUCKET}:{self._user_id}")
+        except RateLimitExceededError as exc:
+            raise BudgetExceededError from exc
+
     async def run_query(self, query: ReportQuery) -> QueryResult:
         return await asyncio.to_thread(self._run, query)
 
@@ -67,6 +87,7 @@ class DbReportReader:
         self._check_source(query)
         with SessionLocal() as db:
             self._check(db)
+            self._charge()
             try:
                 service = ReportQueryService(db, actor_user_id=self._user_id)
                 return service.run(query.source, query)

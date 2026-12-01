@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from models.report_definitions import MAX_SECTION_TEXT, MAX_SECTIONS, Presentation
 from models.reports import DatasetInfo, QueryResult, ReportQuery
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
 from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
@@ -28,6 +29,14 @@ from services.ai_assistant.tools.report_shared import (
 from services.reports.errors import ReportQueryError
 
 MAX_SECTION_ROWS_SHOWN = 50
+
+
+# What the model is told when its report-query budget is spent (D4-c; same shape as the other
+# per-user read budgets). The budget itself is ``report_reader.BUDGET_*``.
+BUDGET_REFUSAL = (
+    "Too many report queries in a short time (each query counts against the budget); "
+    "ask the user to try again in a minute."
+)
 
 
 class ReportAccessError(Exception):
@@ -165,6 +174,8 @@ async def _run_query(ctx: ToolContext, args: RunQueryInput) -> ToolOutput:
         result = await _state(ctx).reader.run_query(args.query)
     except ReportAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return ToolOutput(BUDGET_REFUSAL, is_error=True)
     except ReportQueryError as exc:
         return ToolOutput(f"The query is invalid: {exc}", is_error=True)
     return query_rows_output(ctx, result, reports_page=True)

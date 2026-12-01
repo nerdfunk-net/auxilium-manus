@@ -25,6 +25,7 @@ from models.report_definitions import (
     ReportSection,
 )
 from models.reports import DatasetInfo, QueryResult, ReportQuery
+from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.report_run_token import issue_report_token
 from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -32,6 +33,7 @@ from services.ai_assistant.tools.output import no_access
 from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
 from services.ai_assistant.tools.report_shared import dataset_view, json_text, query_rows_output
 from services.ai_assistant.tools.report_tools import (
+    BUDGET_REFUSAL,
     ReportAccessError,
     ReportNotFoundError,
 )
@@ -146,6 +148,8 @@ async def _run_query(ctx: ToolContext, args: RunReportQueryInput) -> ToolOutput:
         result = await _state(ctx).reader.run_query(query)
     except ReportAccessError:
         return _NO_ACCESS
+    except BudgetExceededError:
+        return ToolOutput(BUDGET_REFUSAL, is_error=True)
     except ReportQueryError as exc:
         return ToolOutput(f"The query is invalid: {exc}", is_error=True)
     return query_rows_output(ctx, result, reports_page=False)
