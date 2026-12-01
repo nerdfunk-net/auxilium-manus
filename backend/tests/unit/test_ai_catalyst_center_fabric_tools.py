@@ -11,6 +11,7 @@ from _ai_helpers import (
     SHARE_NOTHING,
     FakeControllerReader,
     call_tool,
+    catalyst_source,
     output_json,
     toolbox,
 )
@@ -132,7 +133,7 @@ class FakeReader(FakeControllerReader):
         self.devices = FakeDevices()
 
     def canned(self) -> tuple[CatalystSource, ...]:
-        return (CatalystSource("lab-dnac", self.devices, None, self.fabric),)  # type: ignore[arg-type]
+        return (catalyst_source("lab-dnac", self.devices, fabric=self.fabric),)
 
 
 def _call(

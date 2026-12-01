@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from _ai_helpers import SHARE_ALL, FakeControllerReader, call_tool, output_json, toolbox
+from _ai_helpers import (
+    SHARE_ALL,
+    FakeControllerReader,
+    call_tool,
+    catalyst_source,
+    output_json,
+    toolbox,
+)
 
 from models.catalyst_center_facts import (
     CatalystCenterLayer2Network,
@@ -71,7 +78,7 @@ class FakeReader(FakeControllerReader):
         self.fabric = fabric or FakeFabric()
 
     def canned(self) -> tuple[CatalystSource, ...]:
-        return (CatalystSource("lab-dnac", None, None, self.fabric),)  # type: ignore[arg-type]
+        return (catalyst_source("lab-dnac", fabric=self.fabric),)
 
 
 def _call(reader: Any, sharing: SharingPolicy = SHARE_ALL, **tool_input: Any) -> ToolOutput:

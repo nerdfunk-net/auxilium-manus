@@ -9,6 +9,7 @@ from _ai_helpers import (
     SHARE_BASIC,
     FakeControllerReader,
     call_tool,
+    catalyst_source,
     output_json,
     toolbox,
 )
@@ -135,7 +136,7 @@ class FakeReader(FakeControllerReader):
         self.border = border or FakeBorder()
 
     def canned(self) -> tuple[CatalystSource, ...]:
-        return (CatalystSource("lab-dnac", FakeDevices(), None, border=self.border),)  # type: ignore[arg-type]
+        return (catalyst_source("lab-dnac", FakeDevices(), border=self.border),)
 
 
 def _call(

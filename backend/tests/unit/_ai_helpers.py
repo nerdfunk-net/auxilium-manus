@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from types import SimpleNamespace
 from typing import Any
 
+from services.ai_assistant.catalyst_center_reader import CatalystSource
 from services.ai_assistant.controller_reader import Budget, pick_and_charge
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.device_access import (
@@ -81,6 +82,20 @@ class FakeControllerReader:
 
 
 # -- tool context and calls ------------------------------------------------------------------
+
+
+def catalyst_source(
+    source_id: str,
+    devices: Any = None,
+    details: Any = None,
+    *,
+    fabric: Any = None,
+    health: Any = None,
+    site_health: Any = None,
+    border: Any = None,
+) -> CatalystSource:
+    """A Catalyst Center source of fakes; services a test does not use stay ``None``."""
+    return CatalystSource(source_id, devices, details, fabric, health, site_health, border)
 
 
 def tool_context(

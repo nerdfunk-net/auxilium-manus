@@ -15,6 +15,7 @@ from _ai_helpers import (
     FakeControllerReader,
     InMemoryResultBackend,
     call_tool,
+    catalyst_source,
     output_json,
     toolbox,
 )
@@ -173,7 +174,7 @@ class FakeCatalystReader(FakeControllerReader):
         super().__init__(
             sources
             if sources is not None
-            else (CatalystSource("lab-dnac", FakeDevices([LAB, LAB2, OTHER]), FakeDetails()),),
+            else (catalyst_source("lab-dnac", FakeDevices([LAB, LAB2, OTHER]), FakeDetails()),),
             budget=BUDGET,
             error=error,
         )
@@ -279,7 +280,7 @@ def test_a_failing_controller_gives_a_fixed_sentence_never_upstream_text() -> No
         async def search_devices(self, filters, *, max_devices=None):
             raise CatalystCenterAPIError(f"{SECRET} https://dnac.internal/token")
 
-    reader = FakeCatalystReader((CatalystSource("lab-dnac", Broken([]), FakeDetails()),))
+    reader = FakeCatalystReader((catalyst_source("lab-dnac", Broken([]), FakeDetails()),))
     out = call_tool(_box(reader, secrets=(SECRET,)), "find_catalyst_center_device", name="LAB")
 
     assert out.is_error
@@ -294,8 +295,8 @@ def test_one_broken_source_does_not_hide_a_match_in_another() -> None:
 
     reader = FakeCatalystReader(
         (
-            CatalystSource("down", Broken([]), FakeDetails()),
-            CatalystSource("up", FakeDevices([LAB]), FakeDetails()),
+            catalyst_source("down", Broken([]), FakeDetails()),
+            catalyst_source("up", FakeDevices([LAB]), FakeDetails()),
         )
     )
     out = output_json(call_tool(_box(reader), "find_catalyst_center_device", name="LAB"))
@@ -437,7 +438,7 @@ def test_details_with_the_content_switch_show_interface_descriptions() -> None:
 
 def test_one_failing_fact_does_not_hide_the_others_and_leaks_no_upstream_text() -> None:
     reader = FakeCatalystReader(
-        (CatalystSource("lab-dnac", FakeDevices([LAB]), FakeDetails(fail=frozenset({"vlans"}))),)
+        (catalyst_source("lab-dnac", FakeDevices([LAB]), FakeDetails(fail=frozenset({"vlans"}))),)
     )
     out = output_json(
         call_tool(
@@ -455,7 +456,7 @@ def test_one_failing_fact_does_not_hide_the_others_and_leaks_no_upstream_text() 
 
 def test_interfaces_are_paged_and_filtered() -> None:
     reader = FakeCatalystReader(
-        (CatalystSource("lab-dnac", FakeDevices([LAB]), FakeDetails(interfaces=30)),)
+        (catalyst_source("lab-dnac", FakeDevices([LAB]), FakeDetails(interfaces=30)),)
     )
     box = _box(reader)
     page = output_json(
@@ -487,7 +488,7 @@ def test_interfaces_are_paged_and_filtered() -> None:
 def test_an_ambiguous_name_lists_the_candidates_and_reads_nothing() -> None:
     details = FakeDetails()
     reader = FakeCatalystReader(
-        (CatalystSource("lab-dnac", FakeDevices([LAB, LAB_UPPER]), details),)
+        (catalyst_source("lab-dnac", FakeDevices([LAB, LAB_UPPER]), details),)
     )
     out = call_tool(_box(reader), "get_catalyst_center_device_details", name="LAB")
 
@@ -506,7 +507,9 @@ def test_a_device_missing_from_catalyst_center_is_not_an_error() -> None:
 
 def test_secrets_are_redacted_in_results() -> None:
     device = _device(f"sw-{SECRET}.zz", "id-s", "10.0.0.5", "SN-S")
-    reader = FakeCatalystReader((CatalystSource("lab-dnac", FakeDevices([device]), FakeDetails()),))
+    reader = FakeCatalystReader(
+        (catalyst_source("lab-dnac", FakeDevices([device]), FakeDetails()),)
+    )
     box = _box(reader, secrets=(SECRET,))
     out = call_tool(box, "find_catalyst_center_device", name=f"sw-{SECRET}.zz")
 
@@ -666,7 +669,9 @@ def test_redaction_runs_before_json_encoding() -> None:
     # A quote is escaped by json.dumps, so the toolbox's pass over the text would miss it.
     secret = 'pa"ssword-12345'
     device = _device(f"sw-{secret}", "id-q", "10.0.0.7", "SN-Q")
-    reader = FakeCatalystReader((CatalystSource("lab-dnac", FakeDevices([device]), FakeDetails()),))
+    reader = FakeCatalystReader(
+        (catalyst_source("lab-dnac", FakeDevices([device]), FakeDetails()),)
+    )
     box = _box(reader, secrets=(secret,))
 
     out = call_tool(box, "find_catalyst_center_device", management_ip="10.0.0.7")
@@ -683,7 +688,7 @@ def test_a_field_added_to_a_fact_model_is_not_shown_until_a_rule_names_it() -> N
             device, software = await super().get_device_and_software(device_id)
             return Wider(**device.model_dump(), internal_note="do-not-leak"), software
 
-    reader = FakeCatalystReader((CatalystSource("lab-dnac", FakeDevices([LAB]), WiderDetails()),))
+    reader = FakeCatalystReader((catalyst_source("lab-dnac", FakeDevices([LAB]), WiderDetails()),))
     out = call_tool(_box(reader), "get_catalyst_center_device_details", name="LAB")
 
     assert "do-not-leak" not in out.content
@@ -694,7 +699,7 @@ def test_a_field_added_to_a_fact_model_is_not_shown_until_a_rule_names_it() -> N
 
 def _reader_of(*devices: CatalystCenterDevice, details: FakeDetails | None = None):
     fake = FakeDevices(list(devices))
-    return FakeCatalystReader((CatalystSource("lab-dnac", fake, details or FakeDetails()),)), fake
+    return FakeCatalystReader((catalyst_source("lab-dnac", fake, details or FakeDetails()),)), fake
 
 
 def test_a_mixed_case_hostname_is_found_by_the_inventory_scan() -> None:
@@ -769,10 +774,10 @@ def test_eleven_matches_report_has_more_and_keep_ten() -> None:
 
 
 def test_several_sources_are_merged_in_a_fixed_order() -> None:
-    a = CatalystSource(
+    a = catalyst_source(
         "a-dnac", FakeDevices([_device("x.zz", "id-a", "10.9.1.1", "S1")]), FakeDetails()
     )
-    b = CatalystSource(
+    b = catalyst_source(
         "b-dnac", FakeDevices([_device("x.zz", "id-b", "10.9.1.1", "S2")]), FakeDetails()
     )
 
@@ -848,7 +853,7 @@ def test_a_controller_with_too_many_devices_for_the_scan_is_a_source_error() -> 
                 raise CatalystCenterTooManyDevicesError(max_devices or 0)
             return ()
 
-    reader = FakeCatalystReader((CatalystSource("big", Huge([]), FakeDetails()),))
+    reader = FakeCatalystReader((catalyst_source("big", Huge([]), FakeDetails()),))
     out = call_tool(_box(reader), "find_catalyst_center_device", name="LAB")
 
     assert out.is_error and "management IP or serial" in out.content
@@ -864,7 +869,7 @@ def test_the_catalyst_prompt_and_tools_know_the_name_dnac() -> None:
 
 def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
     long_version = LAB.model_copy(update={"software_version": "V" * 600})
-    source = CatalystSource("lab-dnac", FakeDevices([long_version]), FakeDetails())
+    source = catalyst_source("lab-dnac", FakeDevices([long_version]), FakeDetails())
     out = output_json(
         call_tool(
             _box(FakeCatalystReader((source,))),

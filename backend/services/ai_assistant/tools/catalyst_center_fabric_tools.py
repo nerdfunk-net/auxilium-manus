@@ -199,8 +199,6 @@ async def _list_fabric(ctx: ToolContext, args: FabricInput) -> ToolOutput:
     withheld: Withheld = {}
 
     async def read(source: CatalystSource) -> dict[str, Any]:
-        if source.fabric is None:  # pragma: no cover - the reader always builds it
-            raise CatalystCenterNotFoundError()
         return await _source_result(source, source.fabric, args, ctx.sharing, withheld)
 
     results, errors = await read_each(

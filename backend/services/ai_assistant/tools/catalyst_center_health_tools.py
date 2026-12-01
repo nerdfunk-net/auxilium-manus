@@ -110,8 +110,6 @@ async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         "hostname": device.hostname,
     }
     try:
-        if source.health is None:  # pragma: no cover - the reader always builds it
-            raise CatalystCenterNotFoundError()
         health = await source.health.get_device_health(device.id)
     except CATALYST.source_errors as exc:
         payload["health"] = {"error": CATALYST.failure_sentence(exc)}
@@ -194,8 +192,6 @@ async def _site_health(ctx: ToolContext, args: SiteHealthInput) -> ToolOutput:
     needle = args.name_contains.lower() if args.name_contains else None
 
     async def read(source: CatalystSource) -> dict[str, Any]:
-        if source.site_health is None:  # pragma: no cover - the reader always builds it
-            raise CatalystCenterNotFoundError()
         rows = await source.site_health.list_site_health(site_type=args.site_type)
         # The controller's aggregate rows ("All Sites") are totals, not sites: listed apart.
         totals = [

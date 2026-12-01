@@ -134,8 +134,6 @@ async def _list_virtual_networks(ctx: ToolContext, args: VirtualNetworksInput) -
         return sources
 
     async def read(source: CatalystSource) -> dict[str, Any]:
-        if source.fabric is None:  # pragma: no cover - the reader always builds it
-            raise CatalystCenterNotFoundError()
         found = await source.fabric.list_virtual_networks()
         return _source_result(source.source_id, found, args, ctx.sharing)
 

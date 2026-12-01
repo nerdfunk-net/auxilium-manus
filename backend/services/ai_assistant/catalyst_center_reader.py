@@ -53,10 +53,10 @@ class CatalystSource:
     source_id: str
     devices: CatalystCenterDeviceService
     details: CatalystCenterDetailsService
-    fabric: CatalystCenterFabricService | None = None
-    health: CatalystCenterHealthService | None = None
-    site_health: CatalystCenterSiteHealthService | None = None
-    border: CatalystCenterBorderService | None = None
+    fabric: CatalystCenterFabricService
+    health: CatalystCenterHealthService
+    site_health: CatalystCenterSiteHealthService
+    border: CatalystCenterBorderService
 
 
 # A name miss reads the whole inventory (up to 5 000 devices) and a site-less device list up to

@@ -226,8 +226,6 @@ async def _list_borders(ctx: ToolContext, args: BorderInput) -> ToolOutput:
     withheld: Withheld = {}
 
     async def read(source: CatalystSource) -> dict[str, Any]:
-        if source.border is None:  # pragma: no cover - the reader always builds it
-            raise CatalystCenterNotFoundError()
         return await _source_result(source, source.border, args, ctx.sharing, withheld)
 
     results, errors = await read_each(
@@ -307,8 +305,6 @@ async def _list_transits(ctx: ToolContext, args: TransitInput) -> ToolOutput:
         return sources
 
     async def read(source: CatalystSource) -> dict[str, Any]:
-        if source.border is None:  # pragma: no cover - the reader always builds it
-            raise CatalystCenterNotFoundError()
         return await _transit_result(source, source.border, args, ctx.sharing)
 
     results, errors = await read_each(
