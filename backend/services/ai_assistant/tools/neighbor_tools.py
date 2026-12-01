@@ -46,12 +46,8 @@ from services.ai_assistant.neighbors.model import edge_records
 from services.ai_assistant.neighbors.records import normalize_rows, routing_summary
 from services.ai_assistant.parse_service import parse_stored_text
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.batfish_tools import (
-    NodeName,
-    Target,
-    answer_context,
-    run_target_query,
-)
+from services.ai_assistant.tools.batfish_inputs import NodeName, Target
+from services.ai_assistant.tools.batfish_tools import answer_context, run_target_query
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
 from services.ai_assistant.tools.inputs import DeviceName, VrfName
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
