@@ -104,7 +104,7 @@ from services.ai_assistant.tools.neighbor_tools import (
     build_neighbor_read_tools,
 )
 from services.ai_assistant.tools.output_parse_tools import build_output_parse_tools
-from services.ai_assistant.tools.playbook_tools import build_playbook_tools
+from services.ai_assistant.tools.playbook_tools import build_playbook_tools, playbook_tool_names
 from services.ai_assistant.tools.probe_tools import build_probe_tools
 from services.ai_assistant.tools.released_workflow_tools import (
     RELEASED_WORKFLOWS_KEY,
@@ -137,6 +137,8 @@ class Offer:
     has_store: bool
     sharing: SharingPolicy
     offered: frozenset[str]
+    # Names of the tools the entries before this one added.
+    tool_names: frozenset[str] = frozenset()
 
     def reader(self, argument: str) -> Any:
         return self.readers.get(argument)
@@ -189,6 +191,8 @@ class Capability:
     tools: Callable[[Offer], Sequence[Tool]] = _no_tools
     extras: Callable[[Offer], Mapping[str, Any]] = _no_extras
     blocks: Callable[[Offer], Sequence[str]] = _no_blocks
+    # A further condition on what was offered before it.
+    when: Callable[[Offer], bool] | None = None
 
     @property
     def grantable(self) -> bool:
@@ -274,7 +278,6 @@ CAPABILITIES: tuple[Capability, ...] = (
         needs_store=True,
         tools=lambda _offer: build_result_tools(),
     ),
-    Capability("playbooks", requires=("batfish",), tools=lambda _offer: build_playbook_tools()),
     Capability(
         "neighbor_reads", requires=("batfish",), tools=lambda _offer: build_neighbor_read_tools()
     ),
@@ -439,14 +442,17 @@ CAPABILITIES: tuple[Capability, ...] = (
         requires=("batfish", "nautobot"),
         tools=lambda _offer: build_device_name_tools(),
     ),
+    # Playbooks (D5-c): in every session that has a tool some playbook names. Last, so every
+    # other tool is known when it is decided.
+    Capability(
+        "playbooks",
+        tools=lambda _offer: build_playbook_tools(),
+        when=lambda offer: not offer.tool_names.isdisjoint(playbook_tool_names()),
+    ),
 )
 
 _BY_NAME = {capability.name: capability for capability in CAPABILITIES}
 _ARGUMENT_OF = {c.name: c.argument for c in CAPABILITIES if c.argument is not None}
-
-
-def capability(name: str) -> Capability:
-    return _BY_NAME[name]
 
 
 def _switched_on(capability_: Capability) -> bool:
@@ -514,7 +520,9 @@ def _is_offered(entry: Capability, offer: Offer) -> bool:
         return False
     if not all(name in offer.offered for name in entry.requires):
         return False
-    return not entry.requires_any or any(name in offer.offered for name in entry.requires_any)
+    if entry.requires_any and not any(name in offer.offered for name in entry.requires_any):
+        return False
+    return entry.when is None or entry.when(offer)
 
 
 def assemble(readers: Mapping[str, Any], *, has_store: bool, sharing: SharingPolicy) -> Assembly:
@@ -526,7 +534,11 @@ def assemble(readers: Mapping[str, Any], *, has_store: bool, sharing: SharingPol
     blocks: list[str] = []
     for entry in CAPABILITIES:
         offer = Offer(
-            readers=readers, has_store=has_store, sharing=sharing, offered=frozenset(offered)
+            readers=readers,
+            has_store=has_store,
+            sharing=sharing,
+            offered=frozenset(offered),
+            tool_names=frozenset(tool.name for tool in tools),
         )
         if not _is_offered(entry, offer):
             continue

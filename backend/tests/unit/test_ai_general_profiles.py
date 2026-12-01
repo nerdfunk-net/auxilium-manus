@@ -242,7 +242,8 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
         ),
     },
     "git_files_only": {
-        "tools": ("get_dns_lookup",),
+        # D5-c: playbooks come with any tool a playbook names (where-is-this-host names DNS).
+        "tools": ("get_dns_lookup", "get_playbook", "list_playbooks"),
         "blocks": (
             "BASE_SYSTEM_PROMPT",
             "DNS_PROMPT",
@@ -251,7 +252,8 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
         ),
     },
     "assistant_only": {
-        "tools": ("get_dns_lookup",),
+        # D5-c: playbooks come with any tool a playbook names (where-is-this-host names DNS).
+        "tools": ("get_dns_lookup", "get_playbook", "list_playbooks"),
         "blocks": (
             "BASE_SYSTEM_PROMPT",
             "DNS_PROMPT",
@@ -267,6 +269,7 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "get_dns_lookup",
             "get_location",
             "get_next_free_ip",
+            "get_playbook",  # D5-c: playbooks name Nautobot, run, DNS and file-compare tools
             "get_run",
             "get_run_workflow",
             "get_step_result",
@@ -281,6 +284,7 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "list_locations",
             "list_namespaces",
             "list_platforms",
+            "list_playbooks",
             "list_prefixes",
             "list_report_datasets",
             "list_report_sources",

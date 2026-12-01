@@ -167,5 +167,10 @@ def test_the_general_surface_offers_the_tool_only_with_a_resolver() -> None:
 
 def test_a_user_without_batfish_still_gets_the_dns_tool_and_the_prompt_says_so() -> None:
     session = _session(FakeResolver(), may_query_batfish=False)
-    assert [s.name for s in session.toolbox.specs()] == ["get_dns_lookup"]
+    # D5-c: the playbook where-is-this-host names get_dns_lookup, so the playbooks come along.
+    assert [s.name for s in session.toolbox.specs()] == [
+        "get_dns_lookup",
+        "list_playbooks",
+        "get_playbook",
+    ]
     assert "DNS" in session.system.split("only the")[-1]

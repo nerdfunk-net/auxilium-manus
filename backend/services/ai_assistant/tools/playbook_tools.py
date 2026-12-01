@@ -72,6 +72,11 @@ def _load() -> list[Playbook]:
     return list(load_playbooks(known_tools=known_general_tool_names()).playbooks)
 
 
+def playbook_tool_names() -> frozenset[str]:
+    """Every tool some playbook names (the general session offers playbooks only with one)."""
+    return frozenset(tool for playbook in _load() for tool in playbook.tools)
+
+
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 

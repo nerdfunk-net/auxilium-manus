@@ -154,3 +154,15 @@ def test_the_table_is_consistent() -> None:
         assert set(entry.requires) | set(entry.requires_any) <= set(order[:index]), entry.name
         assert (entry.argument is None) == (entry.factory is None), entry.name
         assert not entry.permissions or entry.grantable, entry.name
+
+
+def test_playbooks_come_with_a_tool_some_playbook_names() -> None:
+    """D5-c: no playbook names a Catalyst Center tool, where-is-this-host names the DNS tool."""
+    catalyst_only = caps.assemble({"catalyst_reader": object()}, has_store=True, sharing=CONTENT)
+    with_dns = caps.assemble(
+        {"catalyst_reader": object(), "dns_resolver": object()}, has_store=True, sharing=CONTENT
+    )
+
+    assert not catalyst_only.has("playbooks")
+    assert with_dns.has("playbooks")
+    assert {"list_playbooks", "get_playbook"} <= {tool.name for tool in with_dns.tools}
