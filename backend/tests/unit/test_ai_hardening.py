@@ -349,9 +349,10 @@ def test_no_read_only_surface_offers_a_write_or_execution_tool() -> None:
 
 
 def test_the_general_surface_offers_reads_only_and_pins_its_proposal_names() -> None:
-    """Ask the Net (AI_TOOL_CHAIN.md §12.6 rule 7): reads use get_/list_/query_/fetch_/analyze_/
-    check_/diff_, nothing is named run*/trigger*/execute*/start*/delete*,
-    and no proposal tool exists yet."""
+    """Ask the Net (AI_TOOL_CHAIN.md §12.6 rule 7) with the Batfish reader alone: reads use
+    get_/list_/query_/fetch_/analyze_/check_/diff_, nothing is named run*/trigger*/execute*/start*/
+    delete*, and no proposal tool is offered. The proposals other readers add are pinned by
+    test_ai_general_profiles."""
     from _ai_helpers import InMemoryResultBackend
 
     from services.ai_assistant.results.store import ResultStore

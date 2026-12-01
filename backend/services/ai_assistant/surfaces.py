@@ -489,11 +489,14 @@ def build_general_session(
     The Batfish tools are offered only to a user who may query Batfish (the same permission the
     query endpoints need); the handle tools only when a result store exists. The Nautobot tools
     (DCIM / IPAM reads) are independent of Batfish: the router passes ``nautobot_reader`` when the
-    user holds ``sources.nautobot:read``. No tool here writes,
-    proposes or executes: pinned by ``test_ai_hardening``. The one exception is
-    ``propose_device_command`` (doc/AI_TOOL_CHAIN.md §29), offered only when the router passes a
-    ``device_resolver``, i.e. when the operator switch, the permission and the content opt-in all
-    hold. It only proposes; the user's click runs it.
+    user holds ``sources.nautobot:read``. No tool here writes or executes. Seven tools propose:
+    ``propose_device_command``, ``propose_neighbor_discovery``, ``propose_feature_learn``,
+    ``propose_bgp_neighbor_detail`` and ``propose_ping_traceroute`` (only with a
+    ``device_resolver``: operator switch, permission and content opt-in), ``propose_workflow_run``
+    (released workflows) and ``propose_report`` (``reports:write``). Each issues a signed,
+    user-bound token for one confirm route (``/ai/exec/device-command``, ``/workflow-run``,
+    ``/report-generate``), which re-checks it; nothing runs until the user's click. The full tool
+    set per profile is pinned by ``test_ai_general_profiles``.
     """
     redactor = Redactor()
     redactor.add_known_secrets(known_secrets)

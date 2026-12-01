@@ -1510,8 +1510,13 @@ Companies that control outbound traffic with an HTTP/HTTPS proxy can route every
 `general`. In the UI the feature is the left-menu submenu **"Ask the Net"** (`doc/AI_TOOL_CHAIN.md` §26).
 `surfaces.py::build_general_session` offers the Batfish tools only to a user with `sources.batfish:query`
 (checked in the chat route and again on every call by `batfish_reader.py::DbBatfishReader`) and the handle
-tools only when a result store exists. No tool on this surface writes, proposes or executes; the naming rule
-and that fact are pinned by `tests/unit/test_ai_hardening.py`.
+tools only when a result store exists. No tool on this surface writes or executes, but seven tools
+**propose**: `propose_device_command`, `propose_neighbor_discovery`, `propose_feature_learn`,
+`propose_bgp_neighbor_detail`, `propose_ping_traceroute` (all to `POST /ai/exec/device-command`),
+`propose_workflow_run` (`/ai/exec/workflow-run`) and `propose_report` (`/ai/exec/report-generate`). Each
+issues a signed token bound to the user that its confirm route verifies and re-checks; nothing runs until
+the user's click. Review a change to this surface together with those routes. The naming rule is pinned by
+`tests/unit/test_ai_hardening.py`, the tool set per permission profile by `tests/unit/test_ai_general_profiles.py`.
 
 **Playbooks.** `build_general_session` also offers `list_playbooks` / `get_playbook` (only together with the
 Batfish tools) and records the names of the tools it really offers in `ToolContext.extras["available_tools"]`,
