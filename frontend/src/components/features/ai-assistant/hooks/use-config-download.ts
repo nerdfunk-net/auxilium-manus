@@ -21,9 +21,9 @@ export interface ConfigDownloadRequest {
 }
 
 /**
- * Downloads a backed-up config (the chat only shows a preview). The text is read from the server's
- * short-lived result store, so a handle older than a few hours is refused; the user then asks the
- * assistant again. Not retried.
+ * Downloads a backed-up config (the chat card shows no text of it). The text is read from the
+ * server's short-lived result store, so a handle older than a few hours is refused; the user then
+ * asks the assistant again. Not retried.
  */
 export function useConfigDownload() {
   const { apiCall } = useApi();

@@ -234,10 +234,6 @@ function toolLabel(name: string): string {
   return TOOL_LABELS[name] ?? name;
 }
 
-/**
- * Reusable chat panel. Callers must gate rendering on `useAiAssistantAvailable()` so that
- * nothing assistant-related is shown when the user has switched it off.
- */
 const FOLLOW_THRESHOLD_PX = 48;
 /** A ping or traceroute: the only kind of run whose partial result is read after a failure. */
 const PROBE_COMMAND = /^(ping|traceroute) /;
@@ -245,6 +241,10 @@ const PROBE_COMMAND = /^(ping|traceroute) /;
 /** Messages the panel sends for the user after a card ran; they are not typed text. */
 const AUTOMATIC_MESSAGE = { automatic: true } as const;
 
+/**
+ * Reusable chat panel. Callers must gate rendering on `useAiAssistantAvailable()` so that
+ * nothing assistant-related is shown when the user has switched it off.
+ */
 export function AssistantPanel({
   sessionKey,
   conversationScope,

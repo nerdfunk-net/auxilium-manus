@@ -4,7 +4,7 @@ import type {
   ConditionTree,
 } from "@/components/features/inventory/types/device-selector";
 
-/** Deepest nesting the assistant produces: the root, then one level of groups. */
+/** Most items the root of a proposed tree may hold (its conditions and groups). */
 export const MAX_PROPOSED_TREE_ITEMS = 100;
 
 function isText(value: unknown): value is string {
