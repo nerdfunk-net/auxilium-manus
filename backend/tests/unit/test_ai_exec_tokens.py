@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from core.config import settings
 from models.report_definitions import ReportDefinitionCreate, ReportSection
 from models.reports import ReportQuery
-from routers import ai_assistant as ai_router_module
+from routers.ai_assistant import exec_routes
 from services.ai_assistant import device_token, report_run_exec, report_run_token
 from services.ai_assistant import workflow_run_token as run_token
 from services.ai_assistant.device_access import ResolvedDevice
@@ -137,9 +137,9 @@ def wired(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]
         genie_factory=lambda _user_id: None,
     )
     overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
-    overrides[ai_router_module.get_device_executor] = lambda: device_executor
-    overrides[ai_router_module.get_workflow_run_executor] = lambda: WorkflowRunExecutor(reader)
-    overrides[ai_router_module.get_report_run_executor] = lambda: ReportRunExecutor(_no_session)
+    overrides[exec_routes.get_device_executor] = lambda: device_executor
+    overrides[exec_routes.get_workflow_run_executor] = lambda: WorkflowRunExecutor(reader)
+    overrides[exec_routes.get_report_run_executor] = lambda: ReportRunExecutor(_no_session)
     return {"client": client, "runner": runner, "reader": reader}
 
 

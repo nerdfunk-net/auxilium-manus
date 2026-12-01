@@ -26,7 +26,7 @@ from _ai_helpers import SHARE_ALL, InMemoryResultBackend
 from fastapi.testclient import TestClient
 
 from core.config import settings
-from routers import ai_assistant as ai_router_module
+from routers.ai_assistant import chat as chat_routes
 from services.ai_assistant import general_capabilities, prompts, surfaces
 from services.ai_assistant.chat_service import ChatEvent
 from services.ai_assistant.results.store import ResultStore
@@ -95,9 +95,9 @@ def _profile(
     monkeypatch.setattr(settings, "ai_dns_lookup_enabled", True)
     monkeypatch.setattr(general_capabilities, "SettingsService", _Sources)
     monkeypatch.setattr(general_capabilities, "has_pyats_source", lambda _user_id: True)
-    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
     store = ResultStore(InMemoryResultBackend())
-    monkeypatch.setattr(ai_router_module, "get_result_store", lambda: store)
+    monkeypatch.setattr(chat_routes, "get_result_store", lambda: store)
     seen: dict[str, Any] = {}
 
     async def fake_stream(config, messages, **kwargs):
@@ -105,7 +105,7 @@ def _profile(
         seen["system"] = kwargs["system"]
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
     _configure(client)
     everything = {
         f"share_{name}": True

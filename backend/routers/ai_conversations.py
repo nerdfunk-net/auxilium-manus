@@ -23,7 +23,7 @@ from models.ai_conversations import (
     AiConversationUpdate,
     AiSurface,
 )
-from routers.ai_assistant import require_operator_enabled
+from routers.ai_assistant.deps import require_operator_enabled
 from services.ai_assistant.conversation_service import AiConversationService
 from services.ai_assistant.exceptions import (
     AiAssistantError,

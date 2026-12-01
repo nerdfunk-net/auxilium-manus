@@ -18,8 +18,11 @@ from core.crypto import EncryptionService
 from core.database import get_db
 from core.models.users import User
 from repositories.plugin_repository import PluginRepository
-from routers import ai_assistant as ai_router_module
-from routers.ai_assistant import get_ai_settings_service, router
+from routers.ai_assistant import chat as chat_routes
+from routers.ai_assistant import deps as ai_deps
+from routers.ai_assistant import exec_routes, router, settings_routes
+from routers.ai_assistant import results as results_routes
+from routers.ai_assistant.deps import get_ai_settings_service
 from services.ai_assistant import general_capabilities
 from services.ai_assistant.chat_service import ChatEvent
 from services.ai_assistant.settings_service import AiSettingsService
@@ -155,7 +158,7 @@ def test_chat_streams_sse_events(client: TestClient, monkeypatch: pytest.MonkeyP
         yield ChatEvent("text", {"text": "Hello"})
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
 
     response = client.post("/api/ai/chat", json={"messages": [{"role": "user", "content": "hi"}]})
 
@@ -179,7 +182,7 @@ def test_chat_history_is_redacted_before_it_reaches_the_provider(
         seen["messages"] = [(m.role, m.content) for m in messages]
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
     history = [
         {"role": "user", "content": "my line is: enable secret 9 PastedSecret99x"},
         {"role": "assistant", "content": "The config has radius-server key QuotedKey77y in it."},
@@ -206,7 +209,7 @@ def test_chat_history_shares_the_token_table_of_the_session(
         seen["system"] = kwargs["system"]
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
     body = {
         "messages": [{"role": "user", "content": "why enable secret 5 abc123hash here?"}],
         "context": {
@@ -242,7 +245,7 @@ def test_connection_test_works_before_enabling(
     async def fake_check(config):
         return {"ok": True}
 
-    monkeypatch.setattr(ai_router_module, "check_connection", fake_check)
+    monkeypatch.setattr(settings_routes, "check_connection", fake_check)
 
     assert client.post("/api/ai/settings/test").json() == {"ok": True}
 
@@ -297,7 +300,7 @@ def test_chat_releases_the_db_session_before_streaming(
         closed_when_stream_started.append(SESSIONS[-1].close.called)
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
 
     client.post("/api/ai/chat", json={"messages": [{"role": "user", "content": "hi"}]})
 
@@ -314,7 +317,7 @@ def test_connection_test_releases_the_db_session_before_the_provider_call(
         closed_at_call.append(SESSIONS[-1].close.called)
         return {"ok": True}
 
-    monkeypatch.setattr(ai_router_module, "check_connection", fake_check)
+    monkeypatch.setattr(settings_routes, "check_connection", fake_check)
 
     client.post("/api/ai/settings/test")
 
@@ -332,7 +335,7 @@ def test_chat_with_editor_context_gets_the_template_tools_and_prompt(
         seen["system"] = kwargs["system"]
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
 
     body = {
         "messages": [{"role": "user", "content": "add ntp"}],
@@ -380,7 +383,7 @@ def test_chat_with_workflow_context_gets_the_workflow_tools(
         seen["system"] = kwargs["system"]
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
     client.app.state.plugin_service = PluginRegistryService(  # type: ignore[attr-defined]
         PluginRepository(plugins_file=settings.plugins_file)
     )
@@ -410,7 +413,7 @@ def _workflow_chat(client: TestClient, monkeypatch: pytest.MonkeyPatch, granted:
         seen["tools"] = [spec.name for spec in kwargs["toolbox"].specs()]
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
     monkeypatch.setattr(
         RBACService,
         "has_permission",
@@ -478,7 +481,7 @@ def _capture_chat(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         seen["budget"] = kwargs["budget"]
         yield ChatEvent("done", {})
 
-    monkeypatch.setattr(ai_router_module, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
     return seen
 
 
@@ -616,7 +619,7 @@ def test_report_data_switch_is_saved_and_reaches_the_reports_surface(
 def test_ai_surface_is_404_when_disabled(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ai_router_module.settings, "ai_assistant_enabled", False)
+    monkeypatch.setattr(ai_deps.settings, "ai_assistant_enabled", False)
 
     assert client.get("/api/ai/settings").status_code == 404
     assert client.post("/api/ai/chat", json={"messages": []}).status_code == 404
@@ -649,7 +652,7 @@ class _FakeProxyService:
 
 
 def test_proxy_endpoints_require_admin(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ai_router_module, "AiProxySettingsService", _FakeProxyService)
+    monkeypatch.setattr(settings_routes, "AiProxySettingsService", _FakeProxyService)
     monkeypatch.setattr(RBACService, "has_role", lambda self, *_a, **_k: False)
 
     assert client.get("/api/ai/proxy").status_code == 403
@@ -660,7 +663,7 @@ def test_proxy_endpoints_require_admin(client: TestClient, monkeypatch: pytest.M
 def test_proxy_admin_roundtrip_returns_no_secret(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ai_router_module, "AiProxySettingsService", _FakeProxyService)
+    monkeypatch.setattr(settings_routes, "AiProxySettingsService", _FakeProxyService)
     monkeypatch.setattr(RBACService, "has_role", lambda self, *_a, **_k: True)
 
     saved = client.put(
@@ -781,9 +784,7 @@ def device_client(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> tuple[
     _configure(client)
     client.patch("/api/ai/settings", json={"share_content_data": True})
     holder: dict = {"executor": _FakeExecutor()}
-    client.app.dependency_overrides[ai_router_module.get_device_executor] = lambda: holder[
-        "executor"
-    ]
+    client.app.dependency_overrides[exec_routes.get_device_executor] = lambda: holder["executor"]
     return client, holder
 
 
@@ -878,9 +879,7 @@ def test_the_endpoint_does_not_exist_while_the_operator_switch_is_off(
 ) -> None:
     monkeypatch.setattr(settings, "ai_device_commands_enabled", False)
     holder = {"executor": _FakeExecutor()}
-    client.app.dependency_overrides[ai_router_module.get_device_executor] = lambda: holder[
-        "executor"
-    ]
+    client.app.dependency_overrides[exec_routes.get_device_executor] = lambda: holder["executor"]
 
     assert client.post("/api/ai/exec/device-command", json=_CONFIRM).status_code == 404
     assert holder["executor"].calls == []
@@ -1034,7 +1033,7 @@ def test_the_chat_offers_the_device_tool_only_when_all_three_gates_hold(
     _configure(client)
     client.patch("/api/ai/settings", json={"share_content_data": content})
     monkeypatch.setattr(settings, "ai_device_commands_enabled", switch)
-    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
     monkeypatch.setattr(
         RBACService,
         "has_permission",
@@ -1065,7 +1064,7 @@ def test_the_chat_offers_config_backups_only_with_permission_and_content_opt_in(
 ) -> None:
     _configure(client)
     client.patch("/api/ai/settings", json={"share_content_data": content})
-    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
     monkeypatch.setattr(
         RBACService,
         "has_permission",
@@ -1090,7 +1089,7 @@ def test_other_surfaces_never_get_the_device_tool(
     _configure(client)
     client.patch("/api/ai/settings", json={"share_content_data": True})
     monkeypatch.setattr(settings, "ai_device_commands_enabled", True)
-    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
     seen = _capture_chat(monkeypatch)
 
     client.post(
@@ -1111,7 +1110,7 @@ def test_genie_is_offered_only_when_exactly_one_pyats_source_is_usable(
     _configure(client)
     client.patch("/api/ai/settings", json={"share_content_data": True})
     monkeypatch.setattr(settings, "ai_device_commands_enabled", True)
-    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
     monkeypatch.setattr(general_capabilities, "has_pyats_source", lambda _uid: has_source)
     monkeypatch.setattr(RBACService, "has_permission", lambda self, _uid, resource, action: True)
     seen = _capture_chat(monkeypatch)
@@ -1143,7 +1142,7 @@ def rows_client(device_client):
 
     client, _ = device_client
     store = ResultStore(InMemoryResultBackend())
-    client.app.dependency_overrides[ai_router_module.get_result_store] = lambda: store
+    client.app.dependency_overrides[results_routes.get_result_store] = lambda: store
 
     def put(user_id=1, **kw):
         base = {
@@ -1383,7 +1382,7 @@ def _run_client(client: TestClient, error: Exception | None = None):
     _register_domain_error_handler(client)
     _configure(client)
     executor = _FakeRunExecutor(error)
-    client.app.dependency_overrides[ai_router_module.get_workflow_run_executor] = lambda: executor
+    client.app.dependency_overrides[exec_routes.get_workflow_run_executor] = lambda: executor
     return executor
 
 
@@ -1530,7 +1529,7 @@ def test_a_changed_release_says_so_under_the_same_code(client: TestClient) -> No
 
 
 def _chat_general(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
-    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
     seen = _capture_chat(monkeypatch)
     client.post(
         "/api/ai/chat",
@@ -1605,7 +1604,7 @@ def _report_client(client: TestClient, error: Exception | None = None) -> _FakeR
     _register_domain_error_handler(client)
     _configure(client)
     executor = _FakeReportExecutor(error)
-    client.app.dependency_overrides[ai_router_module.get_report_run_executor] = lambda: executor
+    client.app.dependency_overrides[exec_routes.get_report_run_executor] = lambda: executor
     return executor
 
 
@@ -1811,7 +1810,7 @@ def test_the_chat_offers_the_file_comparison_with_both_permissions_and_a_nautobo
     from services.settings.settings_service import SettingsService
 
     _configure(client)  # no data switch is on: the model never reads a value
-    monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
     denied = {
         ("git.files", "read"): may_read_files,
         ("sources.nautobot", "read"): may_read_nautobot,

@@ -36,7 +36,7 @@ def test_a_successful_lookup_returns_the_values() -> None:
 
 
 def test_content_is_withheld_for_the_request_when_the_secrets_cannot_be_loaded() -> None:
-    from routers import ai_assistant as router
+    from routers.ai_assistant import chat as router
 
     user = MagicMock()
     user.id = 7
@@ -54,7 +54,7 @@ def test_content_is_withheld_for_the_request_when_the_secrets_cannot_be_loaded()
 
 
 def test_content_stays_shared_when_the_secrets_were_loaded() -> None:
-    from routers import ai_assistant as router
+    from routers.ai_assistant import chat as router
 
     user = MagicMock()
     user.id = 7

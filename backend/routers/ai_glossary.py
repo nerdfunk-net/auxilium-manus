@@ -21,7 +21,7 @@ from models.ai_glossary import (
     GlossaryTermResponse,
     InventoryTermBody,
 )
-from routers.ai_assistant import require_operator_enabled
+from routers.ai_assistant.deps import require_operator_enabled
 from services.ai_assistant.glossary_kinds import SaveContext
 from services.ai_assistant.glossary_service import GlossaryService
 from services.ai_assistant.inventory_reader import DbInventoryReader
