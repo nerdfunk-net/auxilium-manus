@@ -21,22 +21,19 @@ from services.ai_assistant.interface_errors import (
 )
 from services.ai_assistant.parse_service import PARSED_KIND
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.parsed_interface_rows import (
+    MAX_COLUMNS_SHOWN,
+    NO_INTERFACE_ROWS,
+    NOT_PARSED_ROWS,
+    ambiguous_name,
+    no_matching_interface,
+)
 from services.ai_assistant.tools.result_publish import publish_table
 from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_result
 
 # The kind of the table of interfaces with a problem that goes behind a handle.
 FINDINGS_KIND = "interface_errors"
-MAX_COLUMNS_SHOWN = 60
 
-_NOT_PARSED_ROWS = (
-    "This handle does not hold parsed rows. Run 'show interfaces' with propose_device_command and "
-    "parser 'textfsm', or call parse_command_output(handle, 'textfsm') on the stored output, and "
-    "use the parsed handle."
-)
-_NO_INTERFACE_ROWS = (
-    "The parsed rows have no interface rows (a column 'interface'): the command did not parse, or "
-    "it was not 'show interfaces'. Run 'show interfaces' with parser 'textfsm'."
-)
 _CUMULATIVE = (
     "The counters are cumulative since the interface counters were last cleared (or the device "
     "booted): a non-zero value does not mean the problem is still happening. Say so, and use "
@@ -58,7 +55,6 @@ _NO_ERRORS_NOTE = (
     "The template of this platform has no error counters, so errors were NOT checked: do not say "
     "there are no errors."
 )
-MAX_CLASH_NAMES = 10
 
 
 class SummarizeInterfaceErrorsInput(BaseModel):
@@ -103,24 +99,15 @@ async def _summarize_interface_errors(
     if isinstance(loaded, ToolOutput):
         return loaded
     if loaded.kind != PARSED_KIND or loaded.rows is None:
-        return ToolOutput(_NOT_PARSED_ROWS, is_error=True)
+        return ToolOutput(NOT_PARSED_ROWS, is_error=True)
     rows = loaded.rows
     if not any(is_interface_row(r) for r in rows):
-        return ToolOutput(_NO_INTERFACE_ROWS, is_error=True)
+        return ToolOutput(NO_INTERFACE_ROWS, is_error=True)
     summary = summarize_interface_errors(rows, interface=args.interface)
     if summary.ambiguous:
-        names = ", ".join(summary.ambiguous[:MAX_CLASH_NAMES])
-        return ToolOutput(
-            f"That name fits more than one type of interface ({names}). Ask the user, or pass "
-            "the full interface name.",
-            is_error=True,
-        )
+        return ToolOutput(ambiguous_name(summary.ambiguous), is_error=True)
     if args.interface is not None and summary.interfaces_checked == 0:
-        return ToolOutput(
-            f"No interface in the output matches that name. The output has "
-            f"{summary.interfaces_in_output} interfaces; check the name or omit 'interface'.",
-            is_error=True,
-        )
+        return ToolOutput(no_matching_interface(summary.interfaces_in_output), is_error=True)
     if not summary.counters_looked_at:
         columns = sorted({str(k) for r in rows if is_interface_row(r) for k in r})
         return ToolOutput(
