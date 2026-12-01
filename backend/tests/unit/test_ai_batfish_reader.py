@@ -11,12 +11,12 @@ from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from models.batfish import BatfishQueryResponse
-from services.ai_assistant.batfish_reader import NODE_CACHE, DbBatfishReader
-from services.ai_assistant.tools.batfish_tools import (
+from services.ai_assistant.batfish_contract import (
     BatfishAccessError,
     BatfishInputError,
     BatfishUnavailableError,
 )
+from services.ai_assistant.batfish_reader import NODE_CACHE, DbBatfishReader
 from services.auth.login_rate_limiter import RateLimitExceededError
 from services.batfish.client import PREVIEW_ROW_LIMIT
 from services.batfish.common.exceptions import (

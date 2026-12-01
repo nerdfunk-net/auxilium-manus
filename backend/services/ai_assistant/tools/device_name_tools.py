@@ -18,17 +18,17 @@ from nautobot_read.queries import dcim
 from nautobot_read.vocabularies import AmbiguousNameError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
-from services.ai_assistant.nautobot_query_reader import NautobotAccessError
-from services.ai_assistant.node_names import resolve_node_names
-from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.batfish_tools import (
-    BATFISH_READER_KEY,
+from services.ai_assistant.batfish_contract import (
     BatfishAccessError,
     BatfishInputError,
     BatfishReader,
     BatfishUnavailableError,
 )
+from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.nautobot_query_reader import NautobotAccessError
+from services.ai_assistant.node_names import resolve_node_names
+from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
 
 BatfishNodeName = Annotated[

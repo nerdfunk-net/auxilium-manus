@@ -12,17 +12,17 @@ from typing import Any
 import pytest
 from nautobot_read.client import Page
 
-from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.providers.base import ToolCall
-from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools.base import Toolbox, ToolContext
-from services.ai_assistant.tools.batfish_tools import (
-    BATFISH_READER_KEY,
+from services.ai_assistant.batfish_contract import (
     BatfishAccessError,
     BatfishInputError,
     BatfishUnavailableError,
     NodeListing,
 )
+from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.providers.base import ToolCall
+from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.tools.base import Toolbox, ToolContext
+from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.device_name_tools import build_device_name_tools
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY
 from tests.unit.test_ai_nautobot_tools import DEVICE, FakeNautobot, FakeReaderOfContext

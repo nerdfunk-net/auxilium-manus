@@ -12,21 +12,20 @@ from typing import Any
 
 from _ai_helpers import SHARE_ALL, SHARE_BASIC, InMemoryResultBackend
 
+from services.ai_assistant.batfish_contract import (
+    BatfishAccessError,
+    BatfishAnswer,
+    BatfishInputError,
+    BatfishUnavailableError,
+    DeviceListing,
+)
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.batfish_shaping import shape_ip_owners, shape_snapshot_devices
-from services.ai_assistant.tools.batfish_tools import (
-    BATFISH_READER_KEY,
-    BatfishAccessError,
-    BatfishAnswer,
-    BatfishInputError,
-    BatfishUnavailableError,
-    DeviceListing,
-    build_batfish_tools,
-)
+from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, build_batfish_tools
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY, build_result_tools
 from tests.unit.test_ai_batfish_tools import FakeReader
 

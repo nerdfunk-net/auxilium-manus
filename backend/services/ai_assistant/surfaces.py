@@ -21,6 +21,7 @@ from models.ai_assistant import (
 )
 from services.ai_assistant.aci_reader import AciReader
 from services.ai_assistant.agent_loop import DEFAULT_BUDGET, DEFAULT_TURN_TOKENS, RunBudget
+from services.ai_assistant.batfish_contract import BatfishReader
 from services.ai_assistant.catalyst_center_reader import CatalystReader
 from services.ai_assistant.client_data_reader import ClientDataReader
 from services.ai_assistant.config_backup import ConfigBackupReader
@@ -46,10 +47,7 @@ from services.ai_assistant.redaction import MAX_REDACT_CHARS_PER_REQUEST, Redact
 from services.ai_assistant.released_workflow_reader import ReleasedWorkflowReader
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Toolbox, ToolContext
-from services.ai_assistant.tools.batfish_tools import (
-    BATFISH_READER_KEY,
-    BatfishReader,
-)
+from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.glossary_tools import (
     GLOSSARY_TOOLS,
     STEP_ALIAS_TOOLS,

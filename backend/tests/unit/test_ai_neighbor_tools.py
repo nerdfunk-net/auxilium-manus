@@ -20,6 +20,7 @@ from nautobot_read.queries import dcim
 
 from core.config import settings
 from services.ai_assistant import device_token
+from services.ai_assistant.batfish_contract import BatfishAnswer
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import (
     DeviceAccessDeniedError,
@@ -31,7 +32,7 @@ from services.ai_assistant.device_exec_service import _shape_blocks
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import neighbor_tools as nt
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, BatfishAnswer
+from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY
 from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
