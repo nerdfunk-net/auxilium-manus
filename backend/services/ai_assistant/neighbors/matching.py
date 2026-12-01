@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from services.network.interface_names import canonical_interface_name
+from services.network.interface_names import canonical_interface_name, same_interface
 
 logger = logging.getLogger(__name__)
 
@@ -136,13 +136,10 @@ def _live_label(records: Sequence[Record]) -> str:
 def _agrees(record: Record, doc_device: str, doc_interface: str) -> bool:
     """Whether a live neighbour names the documented remote device (and interface, if both do)."""
     interface = str(record.get("neighbor_interface") or "")
-    same_interface = (
-        not interface
-        or not doc_interface
-        or canonical_interface_name(interface).lower()
-        == canonical_interface_name(doc_interface).lower()
+    interface_agrees = (
+        not interface or not doc_interface or same_interface(interface, doc_interface)
     )
-    return _host(str(record.get("neighbor_name") or "")) == doc_device and same_interface
+    return _host(str(record.get("neighbor_name") or "")) == doc_device and interface_agrees
 
 
 def reconcile(
