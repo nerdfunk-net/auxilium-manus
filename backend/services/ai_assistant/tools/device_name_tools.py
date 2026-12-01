@@ -74,7 +74,8 @@ async def _choose(reader: BatfishReader, args: DeviceNameInput) -> tuple[str, st
         return source
     if args.network:
         return source, args.network
-    networks = await reader.list_networks(source)
+    # Finding the network is free: the node read that follows is the call's one slot (AT4-06, D4-e).
+    networks = await reader.list_networks(source, charge=False)
     if len(networks) == 1:
         return source, networks[0]
     return {"status": "network_required", "networks": sorted(networks)}

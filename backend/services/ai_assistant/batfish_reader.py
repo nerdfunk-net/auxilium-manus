@@ -208,8 +208,9 @@ class DbBatfishReader:
         await self._authorize(charge=False)
         return await asyncio.to_thread(self._list_sources)
 
-    async def list_networks(self, source_id: str) -> list[str]:
-        await self._authorize()
+    async def list_networks(self, source_id: str, *, charge: bool = True) -> list[str]:
+        # ``charge=False`` is for a caller that follows with a charged read (D4-e).
+        await self._authorize(charge=charge)
         connection = await self._connection(source_id)
         try:
             return await service_factory.get_batfish_app_service().list_networks(connection)

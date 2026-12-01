@@ -481,6 +481,22 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(self.limiter.check.call_count, 2)
 
+    async def test_an_uncharged_network_listing_is_still_permission_checked(self) -> None:
+        await self.reader.list_networks("lab", charge=False)
+        self.limiter.check.assert_not_called()
+
+        self.rbac.return_value.has_permission.return_value = False
+        with self.assertRaises(BatfishAccessError):
+            await self.reader.list_networks("lab", charge=False)
+
+    async def test_a_device_name_lookup_spends_exactly_one_slot(self) -> None:
+        # What get_device_name_matches does without a network: find it, then read the node names
+        # (AT4-06, D4-e): the listing is free, the node read is the one charge.
+        await self.reader.list_networks("lab", charge=False)
+        await self.reader.node_names("lab", "net1", None)
+
+        self.assertEqual(self.limiter.check.call_count, 1)
+
     async def test_padded_names_are_stripped_for_the_guard_and_the_call(self) -> None:
         await self.reader.query("routes", "lab", "  net1 ", " run-2 ", {})
 

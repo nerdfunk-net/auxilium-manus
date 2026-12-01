@@ -37,11 +37,13 @@ class FakeBatfish:
         self.nodes = ("lab", "r1", "x.a.zz", "x.b.zz")
         self.error: Exception | None = None
         self.calls: list[tuple[Any, ...]] = []
+        self.network_listings: list[bool] = []  # the ``charge`` of each listing
 
     async def list_sources(self) -> list[str]:
         return self.sources
 
-    async def list_networks(self, source_id: str) -> list[str]:
+    async def list_networks(self, source_id: str, *, charge: bool = True) -> list[str]:
+        self.network_listings.append(charge)
         return self.networks
 
     async def node_names(self, source_id: str, network: str, snapshot: str | None) -> NodeListing:
@@ -277,3 +279,13 @@ def test_the_source_choice_names_the_sources_sorted() -> None:
     assert single_source(["lab"]) == "lab"
     assert single_source([]) == {"status": "no_source"}
     assert single_source(["b", "a"]) == {"status": "source_required", "sources": ["a", "b"]}
+
+
+def test_finding_the_network_is_not_a_second_charge() -> None:
+    """Without a network the tool lists them first; only the node read costs a slot (AT4-06)."""
+    box, batfish, _ = _box()
+
+    _call(box, name="lab")
+
+    assert batfish.network_listings == [False]
+    assert len(batfish.calls) == 1
