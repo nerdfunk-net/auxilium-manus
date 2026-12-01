@@ -171,7 +171,6 @@ def test_reads_the_file_with_its_commit_time(tmp_path: Path) -> None:
 
     assert backup.text == "hostname LAB\n"
     assert backup.repository == "backups"
-    assert backup.relative_path == "Berlin/LAB.running.cfg"
     assert backup.committed_at is not None
 
 
@@ -360,7 +359,6 @@ def _call(name, ctx, **kwargs):
 BACKUP = cb.ConfigBackup(
     "enable secret hunter2hunter2\n" + "interface x\n" * 1000,
     "backups",
-    "Berlin/LAB.running.cfg",
     "2026-10-30T10:00:00+00:00",
 )
 
@@ -411,7 +409,6 @@ def test_a_backup_the_store_cannot_take_is_answered_without_a_handle(failure) ->
 LARGE_BACKUP = cb.ConfigBackup(
     "enable secret hunter2hunter2\n" + "interface x\n" * 2000,
     "backups",
-    "Berlin/LAB.running.cfg",
     "2026-10-30T10:00:00+00:00",
 )
 
@@ -427,7 +424,7 @@ def test_get_config_backup_reports_size_and_flags_a_large_config() -> None:
 
 
 def test_get_config_backup_small_config_is_not_large() -> None:
-    small = cb.ConfigBackup("hostname LAB\n", "backups", "LAB.cfg", None)
+    small = cb.ConfigBackup("hostname LAB\n", "backups", None)
 
     data = json.loads(_call("get_config_backup", _ctx(FakeReader(small)), device="LAB").content)
 
@@ -517,7 +514,7 @@ def test_a_config_near_the_size_cap_still_gets_a_handle_and_says_it_was_cut() ->
     # 1.99 million characters, a newline every ten: JSON writes each newline as two characters,
     # so the stored document is over the store's 2,000,000 byte cap although the text is under it.
     text = "x" * 9 + "\n"
-    big = cb.ConfigBackup(text * 199_000, "backups", "LAB.cfg", "2026-10-30T10:00:00+00:00")
+    big = cb.ConfigBackup(text * 199_000, "backups", "2026-10-30T10:00:00+00:00")
     ctx = _ctx(FakeReader(big))
 
     data = json.loads(_call("get_config_backup", ctx, device="LAB").content)
@@ -548,7 +545,7 @@ def test_a_large_config_cannot_be_paged_into_the_chat_with_fetch_slice() -> None
 def test_a_small_config_can_still_be_read_with_fetch_slice() -> None:
     from services.ai_assistant.tools.result_tools import build_result_tools
 
-    small = cb.ConfigBackup("hostname LAB\n", "backups", "LAB.cfg", None)
+    small = cb.ConfigBackup("hostname LAB\n", "backups", None)
     ctx = _ctx(FakeReader(small))
     handle = _fetched_handle(ctx)
     fetch = next(t for t in build_result_tools() if t.name == "fetch_slice")
@@ -731,7 +728,7 @@ def test_a_secret_straddling_the_preview_cut_does_not_reach_the_model() -> None:
     secret = "hunter2hunter2"
     # the secret starts 5 characters before the preview limit
     text = "x" * (tools.PREVIEW_CHARS - 5) + secret + "\nend\n"
-    backup = cb.ConfigBackup(text, "backups", "p", None)
+    backup = cb.ConfigBackup(text, "backups", None)
     ctx = _ctx(FakeReader(backup), secrets=(secret,))
 
     out = _call("get_config_backup", ctx, device="LAB")
@@ -740,7 +737,7 @@ def test_a_secret_straddling_the_preview_cut_does_not_reach_the_model() -> None:
 
 
 def test_a_truncated_backup_says_so_in_the_answer_and_the_stored_text() -> None:
-    backup = cb.ConfigBackup("hostname LAB\n", "backups", "p", None, truncated=True)
+    backup = cb.ConfigBackup("hostname LAB\n", "backups", None, truncated=True)
     ctx = _ctx(FakeReader(backup))
 
     out = _call("get_config_backup", ctx, device="LAB")

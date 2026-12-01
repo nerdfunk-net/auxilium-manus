@@ -39,17 +39,8 @@ class ReferencePermissionError(Exception):
     """The calling user may not list this kind of reference."""
 
 
-class Finding(Protocol):
-    node_id: str | None
-    tier: int
-    severity: str
-    code: str
-    message: str
-
-
 class ValidationOutcome(Protocol):
     findings: Sequence[Any]
-    has_errors: bool
 
 
 class PluginCatalogue(Protocol):

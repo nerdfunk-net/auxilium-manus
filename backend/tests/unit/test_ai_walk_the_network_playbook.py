@@ -20,7 +20,7 @@ EMPTY_LOCAL = Path("/nonexistent-local-playbooks")
 def playbook() -> pb.Playbook:
     result = pb.load_playbooks(known_tools=pt.known_general_tool_names(), local_dir=EMPTY_LOCAL)
     assert not result.invalid, result.invalid
-    found = result.get(NAME)
+    found = next((p for p in result.playbooks if p.name == NAME), None)
     assert found is not None
     return found
 

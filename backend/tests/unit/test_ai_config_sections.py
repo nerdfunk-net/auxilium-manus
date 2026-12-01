@@ -238,7 +238,7 @@ def test_xr_style_blocks_end_at_the_bang() -> None:
 
 class FakeReader:
     def __init__(self, text: str) -> None:
-        self.backup = cb.ConfigBackup(text, "backups", "LAB.cfg", "2026-10-30T10:00:00+00:00")
+        self.backup = cb.ConfigBackup(text, "backups", "2026-10-30T10:00:00+00:00")
 
     async def read(self, device, kind, repository):
         return self.backup

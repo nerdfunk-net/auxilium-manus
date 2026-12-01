@@ -129,9 +129,6 @@ class PlaybookSet:
     playbooks: tuple[Playbook, ...]
     invalid: tuple[InvalidPlaybook, ...]
 
-    def get(self, name: str) -> Playbook | None:
-        return next((p for p in self.playbooks if p.name == name), None)
-
 
 def _split_front_matter(text: str) -> tuple[str, str]:
     lines = text.replace("\r\n", "\n").split("\n")

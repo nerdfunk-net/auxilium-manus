@@ -89,7 +89,6 @@ class BackupRepository:
 class ConfigBackup:
     text: str
     repository: str
-    relative_path: str
     committed_at: str | None  # ISO 8601 UTC of the last commit that touched the file
     truncated: bool = False  # the file is longer than MAX_CONFIG_CHARS; ``text`` is a prefix
 
@@ -517,7 +516,6 @@ class DbConfigBackupReader:
         return ConfigBackup(
             text=text,
             repository=str(chosen["name"]),
-            relative_path=relative,
             committed_at=committed,
             truncated=truncated,
         )
