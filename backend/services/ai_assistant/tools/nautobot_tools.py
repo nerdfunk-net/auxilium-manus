@@ -68,7 +68,14 @@ _RATE_LIMITED = ToolOutput(BUDGET_REFUSAL, is_error=True)
 
 
 class NautobotQueryReader(Protocol):
-    async def context(self) -> QueryContext: ...
+    async def context(self) -> QueryContext:
+        """The query context for this user (``DbNautobotQueryReader``).
+
+        Raises ``NautobotAccessError`` without the permission or a usable source, and
+        ``controller_reader.BudgetExceededError`` when the user's ``ai-nautobot-read`` budget is
+        spent (D4-a); the tool turns it into the refusal sentence.
+        """
+        ...
 
 
 # Interface records are small, so a page can be larger than for devices and still fit the cap.

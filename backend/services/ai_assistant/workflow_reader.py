@@ -1,4 +1,4 @@
-"""DB-backed adapters for the workflow tools: reference lists and validation as the user.
+"""DB-backed adapters for the workflow tools (references, validation, notes) and their contracts.
 
 Tools run inside an async generator after the request's session was released, so each call opens
 its own short-lived session in a worker thread and checks the calling user's RBAC itself.

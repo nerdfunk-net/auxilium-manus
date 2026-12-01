@@ -1,4 +1,4 @@
-"""DB-backed ``RunReader`` for the run-viewer tools.
+"""DB-backed ``RunReader`` for the run-viewer tools, and its contract (AT1-04).
 
 Delegates to ``RunService`` so run visibility (private workflows) is enforced exactly as for the
 REST endpoints; adds the RBAC checks the routers do with ``require_permission``. Each call opens

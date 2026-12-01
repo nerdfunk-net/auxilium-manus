@@ -1,4 +1,7 @@
-"""Report-backed ``ReportReader`` for the report tools.
+"""Report-backed ``ReportReader`` and ``GeneralReportReader`` for the report tools.
+
+The two contracts and the two errors a reader raises (``ReportAccessError``,
+``ReportNotFoundError``) live here; the tools import them from this module (AT1-04).
 
 Runs as the calling user: ``reports:read`` is checked on every call. Each call opens a short-lived
 session in a worker thread (the tools are async; the report queries are blocking SQLAlchemy).
@@ -37,7 +40,10 @@ class ReportNotFoundError(Exception):
 class ReportReader(Protocol):
     async def catalog(self, source_id: str) -> list[DatasetInfo]: ...
 
-    async def run_query(self, query: ReportQuery) -> QueryResult: ...
+    async def run_query(self, query: ReportQuery) -> QueryResult:
+        """Runs the query; raises ``BudgetExceededError`` when the ``reports-query`` budget is spent
+        (D4-c). ``validate_query`` and the catalogue cost nothing."""
+        ...
 
     async def validate_query(self, query: ReportQuery) -> None: ...
 
@@ -55,7 +61,10 @@ class GeneralReportReader(Protocol):
 
     async def catalog(self, source_id: str) -> list[DatasetInfo]: ...
 
-    async def run_query(self, query: ReportQuery) -> QueryResult: ...
+    async def run_query(self, query: ReportQuery) -> QueryResult:
+        """Runs the query; raises ``BudgetExceededError`` when the ``reports-query`` budget is spent
+        (D4-c). ``validate_query`` and the catalogue cost nothing."""
+        ...
 
     async def validate_query(self, query: ReportQuery) -> None: ...
 

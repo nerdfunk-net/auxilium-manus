@@ -1,4 +1,4 @@
-"""DB-backed ``TemplateReader`` for the assistant's template tools.
+"""DB-backed ``TemplateReader`` for the assistant's template tools, and its contract (AT1-04).
 
 Tools run inside an async generator after the request's session has been released, so each call
 opens its own short-lived session (in a worker thread) and checks the calling user's RBAC itself.
