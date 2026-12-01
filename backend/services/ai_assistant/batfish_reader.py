@@ -81,7 +81,6 @@ RATE_LIMIT_BUCKET = "batfish-query"
 RATE_LIMIT_ATTEMPTS = 30
 RATE_LIMIT_WINDOW_SECONDS = 60
 
-Kind = QueryKind
 
 # Query parameters that carry device names: a comma-separated list, or one name each.
 _NODE_LIST_PARAMS = ("nodes",)
@@ -147,7 +146,7 @@ class DbBatfishReader:
 
     async def query(
         self,
-        kind: Kind,
+        kind: QueryKind,
         source_id: str,
         network: str,
         snapshot: str | None,

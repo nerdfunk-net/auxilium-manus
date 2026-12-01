@@ -1,4 +1,4 @@
-"""``diff_results``: compare two stored tables (doc/AI_TOOL_CHAIN.md §12.3).
+"""``diff_results``: compare two stored tables (doc/AI_TOOL_CHAIN.md §27.0b).
 
 A pure read, like ``query_result``: both handles are looked up under the calling user, the data
 classes of each are checked against the opt-ins, and the difference is published as the standard

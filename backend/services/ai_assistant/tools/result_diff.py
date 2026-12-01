@@ -1,4 +1,4 @@
-"""Pure table comparison for ``diff_results`` (doc/AI_TOOL_CHAIN.md §12.3).
+"""Pure table comparison for ``diff_results`` (doc/AI_TOOL_CHAIN.md §27.0b).
 
 No I/O, no rights, no redaction: two lists of rows in, the differences out. With a ``key`` (the
 columns that identify a row) rows are matched across the tables and a changed row lists the fields

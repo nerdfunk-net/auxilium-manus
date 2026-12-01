@@ -4,9 +4,11 @@ No I/O, no rights, no redaction (those stay in the tools and the choke point). E
 returns new data and leaves its input alone. The goal is the one stated in
 doc/AI_TOOL_CHAIN.md §6.2 and §15.2 item 3: give the model the answer, not the whole table.
 
-Column names follow Batfish's answer tables. They were taken from the question definitions and
-the existing steps, **not yet checked against a live coordinator**; a column that is absent is
-simply left out, nothing here fails on an unexpected shape.
+Column names follow Batfish's answer tables, taken from the question definitions and the existing
+steps. Routes, traceroute, interfaces, the facts sections, ``testFilters`` and ``reachability``
+were confirmed against a live coordinator (§27.0-A); BGP, ``ipOwners``, the parse questions and
+the differential columns are not yet. A column that is absent is simply left out, nothing here
+fails on an unexpected shape.
 """
 
 from __future__ import annotations

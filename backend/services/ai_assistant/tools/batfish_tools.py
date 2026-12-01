@@ -12,9 +12,9 @@ Decisions (answered 2026-11-01):
   ``list_batfish_snapshots``); the snapshot defaults to the newest. The model never supplies a
   host, port or path: the source is an admin-configured id, and the reader checks the network
   against what the coordinator lists.
-* Data classes per tool: discovery needs the inventory opt-in, the four query tools need the
-  addresses opt-in (IPs and topology). ``analyze_acl`` / ``check_reachability`` (config lines)
-  will need the content opt-in when they are added.
+* Data classes per tool: discovery needs the inventory opt-in, the query tools need the
+  addresses opt-in (IPs and topology). ``analyze_acl`` adds the content opt-in for the matched
+  config line only (§27.0a); ``check_reachability`` is addresses-class.
 
 Every value that reaches Batfish is bounded and validated here: node and interface names against
 a character set (no regex or specifier syntax), IPs and prefixes with ``ipaddress``, protocols
