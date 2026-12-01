@@ -281,8 +281,8 @@ async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> Too
 INVENTORY_TOOLS: tuple[Tool, ...] = (
     Tool(
         "list_inventories",
-        "Saved inventories available to the user: id, name, type (filter or static), scope; "
-        "the free-text description only with the content data switch.",
+        "Saved inventories available to the user: id, name, type (filter or static), scope and "
+        "description. Needs no switch; the free-text description needs the content switch.",
         NoInput,
         _list_inventories,
     ),
@@ -290,23 +290,26 @@ INVENTORY_TOOLS: tuple[Tool, ...] = (
         "resolve_inventory",
         "Devices of one saved inventory (resolved against Nautobot now): total_count, counts by "
         "role / platform / location / status for ALL devices, and up to `limit` devices with the "
-        "requested fields. Use the counts for 'how many' questions.",
+        "requested fields. Use the counts for 'how many' questions. Needs the inventory switch "
+        "(total_count is always shown); addresses and serials also need the addresses switch, "
+        "custom fields the custom fields switch.",
         ResolveInput,
         _resolve_inventory,
     ),
     Tool(
         "search_devices",
-        "Find devices by part of their name across Nautobot (not limited to one inventory). "
-        "The primary IP needs the addresses switch; withheld_fields says when it was left out.",
+        "Find devices by part of their name across Nautobot (not limited to one inventory); "
+        "withheld_fields says what was left out. Needs the inventory switch; the primary IP "
+        "also needs the addresses switch.",
         SearchInput,
         _search_devices,
     ),
     Tool(
         "get_device_attributes",
-        "Nautobot attributes of one device (by id from another result), optionally only some. "
-        "Addresses, custom fields and config context are returned only if the user enabled them; "
-        "withheld_attributes says which and why. The interfaces attribute includes each "
-        "interface's mac_address.",
+        "Nautobot attributes of one device (by id from another result), optionally only some; "
+        "withheld_attributes says which were left out and why. The interfaces attribute "
+        "includes each interface's mac_address. Needs the inventory switch; addresses, custom "
+        "fields and config context also need their own switches.",
         AttributesInput,
         _get_device_attributes,
     ),

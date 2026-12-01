@@ -249,15 +249,17 @@ INVENTORY_FILTER_TOOLS: tuple[Tool, ...] = (
     Tool(
         "list_field_values",
         "Nautobot's real names for a filter field (location, role, status, tag, device_type, "
-        "manufacturer, platform). Use it to find the exact value for what the user said.",
+        "manufacturer, platform). Use it to find the exact value for what the user said. Needs "
+        "the inventory switch.",
         FieldValuesInput,
         _list_field_values,
     ),
     Tool(
         "preview_filter",
-        "Run a filter now without proposing it: returns total_count and, if the user shares "
-        "inventory data, counts by role/platform/location/status and a few sample devices. "
-        f"{_FILTER_HELP}",
+        "Run a filter now without proposing it: returns total_count, counts by "
+        "role/platform/location/status and a few sample devices. "
+        f"{_FILTER_HELP} Needs the inventory switch, and the addresses or custom fields switch "
+        "for a condition on such a field; otherwise the filter is checked but not run.",
         FilterInput,
         _preview_filter,
     ),
@@ -265,7 +267,8 @@ INVENTORY_FILTER_TOOLS: tuple[Tool, ...] = (
         "propose_inventory",
         "Propose a filter as a new inventory. The filter is checked (operators, real values) and "
         "shown to the user, who applies it to the builder and saves it; you cannot save. "
-        f"{_FILTER_HELP} Also needs a one-line `summary`.",
+        f"{_FILTER_HELP} Also needs a one-line `summary`. The device count needs the switches "
+        "preview_filter needs.",
         ProposeInput,
         _propose_inventory,
     ),

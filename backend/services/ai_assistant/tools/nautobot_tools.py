@@ -597,21 +597,15 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
         ),
         _tool(
             "get_device",
-            "One Nautobot device by name or id, with rack, tenant and (if the user shares "
-            "addresses) its interfaces and their IP addresses. The name may be the full name "
-            "('LAB.local.zz') or the short hostname Batfish uses ('lab'), in any case. If a name "
-            "matches several devices (a short name in two domains) the error lists them with "
-            "their ids. At most 100 interfaces are included: when interfaces_truncated is true "
-            "use list_interfaces for the rest. An interface with a documented cable has a cable "
-            "key. It also has connected_to (device, device_id and interface at the end of the "
-            "cable path) when that end is an interface Nautobot could resolve and the token may "
-            "see: a cable without connected_to leads to something else (circuit, console, "
-            "power) or to an unresolved or hidden end, so do not guess a neighbour. A cable "
-            "with several lanes shows one far end only. Each interface also shows its "
-            "mac_address as documented in Nautobot (null when none is recorded). Documented, "
-            "often incomplete or stale. "
-            "An interface without a cable key has no cable in Nautobot. Needs the inventory "
-            "data switch.",
+            "One Nautobot device by name or id, with rack, tenant and its interfaces and their IP "
+            "addresses. The name may be the full name ('LAB.local.zz') or the short hostname "
+            "Batfish uses ('lab'), in any case; a name that matches several devices (a short name "
+            "in two domains) lists them with their ids. At most 100 interfaces are included: when "
+            "interfaces_truncated is true use list_interfaces for the rest. Each interface shows "
+            "its documented mac_address and, when a cable is documented, a cable key and "
+            "connected_to (device, device_id, interface at the far end). Documented, often "
+            "incomplete or stale. Needs the inventory data switch; addresses, serials and "
+            "interfaces also need the addresses switch, interface descriptions the content switch.",
             GetDeviceInput,
             dcim.get_device,
             gate=DataClass.INVENTORY,
@@ -622,16 +616,11 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             "The interfaces of one Nautobot device with their IP addresses, paged: the way to "
             "the interfaces of a device that has more than get_device shows. Narrow with "
             "name_contains (for example 'Gi1/0/'), page with offset while has_more is true. "
-            "An interface with a documented cable has a cable key and, when the end of the cable "
-            "path is an interface Nautobot could resolve, connected_to (device, device_id, "
-            "interface); a cable without connected_to leads to something else (circuit, "
-            "console, power) or to an unresolved or hidden end, so do not guess a neighbour. A "
-            "cable with several lanes shows one far end only. cabled_only=true lists the "
-            "cabled interfaces, the starting point for 'what are the neighbours of this "
-            "device'. No cable keys means no cable documented, not that nothing is plugged in. "
-            "Each interface shows its documented mac_address. To find which interface has a "
-            "given MAC address, on any device, use list_interfaces_by_mac. "
-            "Documented, not live state. "
+            "Each interface shows its documented mac_address and, when a cable is documented, a "
+            "cable key and connected_to (device, device_id, interface at the far end). "
+            "cabled_only=true lists the cabled interfaces, the starting point for 'what are the "
+            "neighbours of this device'. For the interface that has a given MAC address, on any "
+            "device, use list_interfaces_by_mac. Documented, not live state. "
             "Needs the addresses data switch; interface descriptions and cable labels also "
             "need the content switch.",
             ListInterfacesInput,
@@ -643,16 +632,14 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             "list_interfaces_by_mac",
             "Which interface, on which device, has this MAC address in Nautobot: the answer to "
             "'on which interface can I find the MAC address aa:bb:cc:00:01:00?'. Give a complete "
-            "MAC address in any notation (aa:bb:cc:00:01:00, aabb.cc00.0100, aa-bb-cc-00-01-00, "
-            "any case). Each row has device, device_id, interface, mac_address, type, enabled, "
-            "status and ip_addresses. Several rows are possible (virtual and all-zero MAC "
-            "addresses are shared), so report every row and total; an empty answer means no "
-            "interface has that MAC address documented, not that it does not exist. This is "
-            "the MAC address documented on an interface, NOT the MAC address table a switch has "
-            "learned: for 'which port does this host sit behind' the live answer is the output "
-            "of show mac address-table on the switch (propose it with propose_device_command "
-            "when that tool is offered; otherwise say it cannot be read). Page with offset while "
-            "has_more is true. Documented, not live. Needs the addresses data switch.",
+            "MAC address in any notation (aa:bb:cc:00:01:00, aabb.cc00.0100, any case). Each row "
+            "has device, device_id, interface, mac_address, type, enabled, status and "
+            "ip_addresses. Several rows are possible (virtual and all-zero MAC addresses are "
+            "shared): report every row and total; no rows means none is documented. This is the "
+            "documented MAC address, NOT the MAC address table a switch has learned: for 'which "
+            "port does this host sit behind' the live answer is show mac address-table on the "
+            "switch (propose it with propose_device_command when offered, else say it cannot be "
+            "read). Page with offset while has_more is true. Needs the addresses data switch.",
             ListInterfacesByMacInput,
             dcim.list_interfaces_by_mac,
             gate=DataClass.ADDRESSES,

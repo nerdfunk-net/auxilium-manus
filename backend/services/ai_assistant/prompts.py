@@ -460,7 +460,9 @@ the rest. For the neighbours of a device read the cabling on its interfaces (lis
 with cabled_only, or get_device): connected_to names the device and interface at the end of \
 the cable, and its device_id is what to pass to get_device for that neighbour (a name is unique \
 only per location). A cable without connected_to leads to something that is not a resolved \
-interface: say so, never invent a neighbour. Cabling is documented, not seen on the wire. \
+interface (a circuit, console or power port, or an end the token may not see): say so, never \
+invent a neighbour. A cable with several lanes shows one far end only. No cable key means no \
+cable is documented, not that nothing is plugged in. Cabling is documented, not seen on the wire. \
 Nautobot documents a MAC address on each interface (mac_address in get_device and \
 list_interfaces). For "on which interface / device is MAC address X" call \
 list_interfaces_by_mac with the address in any notation: report every row it returns. That is \

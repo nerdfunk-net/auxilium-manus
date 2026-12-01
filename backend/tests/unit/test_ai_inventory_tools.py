@@ -359,3 +359,38 @@ def test_resolve_inventory_withheld_fields_reach_the_choke_point() -> None:
         "serial": {"not_shared": "device_addresses"}
     }
     assert out.withheld == ("device_addresses",)
+
+
+# AT5-07 / D6-b: every inventory-surface description names the switches its answer needs, once.
+_INVENTORY_SWITCH_CLAUSES = {
+    "list_inventories": "Needs no switch; the free-text description needs the content switch.",
+    "resolve_inventory": (
+        "Needs the inventory switch (total_count is always shown); addresses and serials also "
+        "need the addresses switch, custom fields the custom fields switch."
+    ),
+    "search_devices": "Needs the inventory switch; the primary IP also needs the addresses switch.",
+    "get_device_attributes": (
+        "Needs the inventory switch; addresses, custom fields and config context also need "
+        "their own switches."
+    ),
+    "list_field_values": "Needs the inventory switch.",
+    "preview_filter": (
+        "Needs the inventory switch, and the addresses or custom fields switch for a condition "
+        "on such a field; otherwise the filter is checked but not run."
+    ),
+    "propose_inventory": "The device count needs the switches preview_filter needs.",
+}
+
+
+def test_each_inventory_description_names_its_switches_once() -> None:
+    import re
+
+    from services.ai_assistant.tools.inventory_filter_tools import INVENTORY_FILTER_TOOLS
+    from services.ai_assistant.tools.inventory_tools import INVENTORY_TOOLS
+
+    word = re.compile(r"\bswitch(?:es)?\b")
+    descriptions = {t.name: t.description for t in (*INVENTORY_TOOLS, *INVENTORY_FILTER_TOOLS)}
+    for name, clause in _INVENTORY_SWITCH_CLAUSES.items():
+        assert clause in descriptions[name], name
+        assert len(word.findall(descriptions[name])) == len(word.findall(clause)), name
+    assert "switch" not in descriptions["get_inventory_reference"]

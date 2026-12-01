@@ -1377,3 +1377,32 @@ def test_a_never_field_is_dropped_without_a_withheld_entry() -> None:
     data = _data(out)
     assert "comments" not in data and "free text" not in out.content
     assert "withheld_fields" not in data and out.withheld == ()
+
+
+# -- AT5-07 / D6-b: the cabling and MAC rules are said once, in NAUTOBOT_PROMPT ----------------
+
+_INTERFACE_TOOLS = ("get_device", "list_interfaces", "list_interfaces_by_mac")
+
+
+def test_interface_descriptions_stay_short_and_leave_cabling_rules_to_the_prompt() -> None:
+    from services.ai_assistant.prompts import NAUTOBOT_PROMPT
+
+    specs = {spec.name: spec for spec in _toolbox(sharing=FULL)[0].specs()}
+
+    for name in _INTERFACE_TOOLS:
+        text = specs[name].description
+        assert len(text) < 900, (name, len(text))
+        assert "circuit, console, power" not in text, name
+        assert "several lanes" not in text, name
+    for rule in ("circuit, console", "several lanes", "not that nothing is plugged in"):
+        assert rule in NAUTOBOT_PROMPT, rule
+
+
+def test_get_device_names_both_switches_its_answer_needs() -> None:
+    spec = next(t for t in build_nautobot_tools() if t.name == "get_device")
+
+    assert spec.description.endswith(
+        "Needs the inventory data switch; addresses, serials and interfaces also need the "
+        "addresses switch, interface descriptions the content switch."
+    )
+    assert "if the user shares addresses" not in spec.description
