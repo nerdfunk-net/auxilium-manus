@@ -57,8 +57,9 @@ from services.ai_assistant.tools.glossary_tools import (
     STEP_ALIAS_TOOLS,
     StepAliasLookup,
 )
+from services.ai_assistant.tools.inventory_common import InventoryState
 from services.ai_assistant.tools.inventory_filter_tools import INVENTORY_FILTER_TOOLS
-from services.ai_assistant.tools.inventory_tools import INVENTORY_TOOLS, InventoryState
+from services.ai_assistant.tools.inventory_tools import INVENTORY_TOOLS
 from services.ai_assistant.tools.nautobot_tools import (
     NautobotQueryReader,
 )

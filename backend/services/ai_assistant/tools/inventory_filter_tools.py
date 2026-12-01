@@ -27,14 +27,14 @@ from services.ai_assistant.inventory_filter import (
 )
 from services.ai_assistant.knowledge_loader import load_knowledge
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.inventory_tools import (
-    _NO_ACCESS,
-    _RATE_LIMITED,
-    _allowed_fields,
-    _group_counts,
-    _json,
-    _project,
-    _state,
+from services.ai_assistant.tools.inventory_common import (
+    NO_ACCESS,
+    RATE_LIMITED,
+    allowed_fields,
+    group_counts,
+    inventory_state,
+    json_text,
+    project,
 )
 from services.ai_assistant.tools.output import json_output
 from utils.inventory_converter import tree_to_operations
@@ -102,7 +102,7 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
     errors = structure_errors(args)
     if errors:
         return _invalid(errors)
-    reader = _state(ctx).reader
+    reader = inventory_state(ctx).reader
     fields = sorted(
         {c.field for c in [*args.conditions, *(c for g in args.groups for c in g.conditions)]}
     )
@@ -112,9 +112,9 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
             if field in VALUE_LIST_FIELDS:
                 known[field] = await reader.field_values(field)
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     except BudgetExceededError:
-        return _RATE_LIMITED
+        return RATE_LIMITED
     fixed, errors = canonicalize_values(
         args, known, show_names=ctx.sharing.allows(DataClass.INVENTORY)
     )
@@ -136,11 +136,11 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
 
 async def _devices(ctx: ToolContext, prepared: _Prepared) -> list[dict[str, Any]] | ToolOutput:
     try:
-        return await _state(ctx).reader.preview_operations(prepared.operations)
+        return await inventory_state(ctx).reader.preview_operations(prepared.operations)
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     except BudgetExceededError:
-        return _RATE_LIMITED
+        return RATE_LIMITED
     except InventoryQueryError:
         return _QUERY_FAILED
 
@@ -151,13 +151,13 @@ async def _get_inventory_reference(ctx: ToolContext, args: NoInput) -> ToolOutpu
 
 async def _list_field_values(ctx: ToolContext, args: FieldValuesInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(_json(not_shared_marker(DataClass.INVENTORY)))
+        return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
     try:
-        rows = await _state(ctx).reader.field_values(args.field)
+        rows = await inventory_state(ctx).reader.field_values(args.field)
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     except BudgetExceededError:
-        return _RATE_LIMITED
+        return RATE_LIMITED
     names = [str(r["value"]) for r in rows]
     if args.contains:
         needle = args.contains.lower()
@@ -175,9 +175,9 @@ async def _list_field_values(ctx: ToolContext, args: FieldValuesInput) -> ToolOu
 def _summary(ctx: ToolContext, devices: list[dict[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {"total_count": len(devices)}
     if ctx.sharing.allows(DataClass.INVENTORY):
-        fields, _withheld = _allowed_fields(ctx.sharing, SAMPLE_FIELDS)
-        result["counts_by"] = _group_counts(devices)
-        result["devices"] = [_project(d, fields) for d in devices[:MAX_SAMPLE_DEVICES]]
+        fields, _withheld = allowed_fields(ctx.sharing, SAMPLE_FIELDS)
+        result["counts_by"] = group_counts(devices)
+        result["devices"] = [project(d, fields) for d in devices[:MAX_SAMPLE_DEVICES]]
     else:
         result["devices"] = not_shared_marker(DataClass.INVENTORY)
     return result
@@ -192,7 +192,7 @@ async def _preview_filter(ctx: ToolContext, args: FilterInput) -> ToolOutput:
             "valid": True,
             "total_count": not_shared_marker(prepared.withheld),
         }
-        return ToolOutput(_json(result))
+        return ToolOutput(json_text(result))
     devices = await _devices(ctx, prepared)
     if isinstance(devices, ToolOutput):
         return devices

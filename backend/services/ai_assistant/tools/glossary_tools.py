@@ -25,7 +25,7 @@ from services.ai_assistant.inventory_filter import (
     field_data_class,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.inventory_tools import _NO_ACCESS, _json, _state
+from services.ai_assistant.tools.inventory_common import NO_ACCESS, inventory_state, json_text
 from services.ai_assistant.tools.output import json_output
 
 
@@ -77,12 +77,12 @@ async def _suggest(reader: Any, term: str) -> list[str]:
 
 async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(_json(not_shared_marker(DataClass.INVENTORY)))
-    reader = _state(ctx).reader
+        return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
+    reader = inventory_state(ctx).reader
     try:
         entries = await reader.glossary_lookup(args.term)
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     known: dict[str, list[dict[str, str]]] = {}
     found: list[dict[str, Any]] = []
     withheld: list[dict[str, Any]] = []
@@ -101,7 +101,7 @@ async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
                 if field not in known:
                     known[field] = await reader.field_values(field)
         except InventoryAccessError:
-            return _NO_ACCESS
+            return NO_ACCESS
         problems = [
             f"The {field} values could not be checked (Nautobot returned no names)."
             for field in sorted({c.field for c in conditions_of(filter_)} & set(VALUE_LIST_FIELDS))

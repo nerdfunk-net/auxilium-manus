@@ -9,8 +9,6 @@ their free-text description needs the content switch.
 from __future__ import annotations
 
 import json
-from collections import Counter
-from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,48 +16,29 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import (
     DataClass,
-    SharingPolicy,
-    Withheld,
     filter_nautobot_attributes,
     gated,
     not_shared_marker,
-    withheld_marker,
 )
 from services.ai_assistant.inventory_contract import (
     InventoryAccessError,
     InventoryNotFoundError,
     InventoryQueryError,
-    InventoryReader,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.output import json_output, no_access
+from services.ai_assistant.tools.inventory_common import (
+    DEVICE_FIELDS,
+    NO_ACCESS,
+    RATE_LIMITED,
+    allowed_fields,
+    group_counts,
+    inventory_state,
+    json_text,
+    project,
+)
+from services.ai_assistant.tools.output import json_output
 
 MAX_DEVICES_LISTED = 50
-GROUPING_FIELDS = ("role", "platform", "location", "status", "device_type", "manufacturer")
-TOP_GROUP_VALUES = 15
-DEVICE_FIELDS = (
-    "id",
-    "name",
-    "location",
-    "role",
-    "platform",
-    "status",
-    "device_type",
-    "manufacturer",
-    "primary_ip4",
-    "serial",
-    "tags",
-    "custom_fields",
-)
-
-
-@dataclass(frozen=True)
-class InventoryState:
-    reader: InventoryReader
-
-
-def _state(ctx: ToolContext) -> InventoryState:
-    return ctx.extras["inventory"]
 
 
 # -- inputs -----------------------------------------------------------------------------------
@@ -100,16 +79,6 @@ class AttributesInput(BaseModel):
 # -- helpers ----------------------------------------------------------------------------------
 
 _NOT_FOUND = ToolOutput("That inventory does not exist or you cannot access it.", is_error=True)
-_NO_ACCESS = no_access(
-    "You cannot read Nautobot data here (missing permission or the source is unavailable)."
-)
-# Same sentence as the other Nautobot tools (``nautobot_query_reader.BUDGET_REFUSAL``, D4-a); the
-# reader module imports this one, so the text is repeated here and pinned equal by a test.
-_RATE_LIMITED = ToolOutput(
-    "Too many Nautobot reads in a short time (each tool call counts against the budget); "
-    "ask the user to try again in a minute.",
-    is_error=True,
-)
 _QUERY_FAILED = ToolOutput(
     "Nautobot could not evaluate that inventory: a condition failed, so the device list would be "
     "wrong. Nothing is shown and this is not '0 devices'. Tell the user to try again.",
@@ -117,54 +86,14 @@ _QUERY_FAILED = ToolOutput(
 )
 
 
-def _json(value: Any) -> str:
-    return json.dumps(value, default=str, indent=1)
-
-
-# Device fields that need more than the base inventory switch.
-_FIELD_CLASS: dict[str, DataClass] = {
-    "primary_ip4": DataClass.ADDRESSES,
-    "serial": DataClass.ADDRESSES,
-    "custom_fields": DataClass.CUSTOM_FIELDS,
-}
-
-
-def _allowed_fields(policy: SharingPolicy, fields: list[str]) -> tuple[list[str], Withheld]:
-    """Requested fields the user's opt-ins allow, plus the ones withheld with the marker of the
-    class that releases them."""
-    allowed = ["id"]
-    withheld: Withheld = {}
-    for name in fields:
-        if name not in DEVICE_FIELDS or name == "id":
-            continue
-        needed = _FIELD_CLASS.get(name)
-        if needed is None or policy.allows(needed):
-            allowed.append(name)
-        else:
-            withheld[name] = withheld_marker(needed)
-    return allowed, withheld
-
-
-def _project(device: dict[str, Any], fields: list[str]) -> dict[str, Any]:
-    return {f: device.get(f) for f in fields}
-
-
-def _group_counts(devices: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
-    out: dict[str, dict[str, int]] = {}
-    for field_name in GROUPING_FIELDS:
-        counts = Counter(str(d.get(field_name) or "(none)") for d in devices)
-        out[field_name] = dict(counts.most_common(TOP_GROUP_VALUES))
-    return out
-
-
 # -- handlers ---------------------------------------------------------------------------------
 
 
 async def _list_inventories(ctx: ToolContext, args: NoInput) -> ToolOutput:
     try:
-        rows = await _state(ctx).reader.list_inventories()
+        rows = await inventory_state(ctx).reader.list_inventories()
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     if not rows:
         return ToolOutput("No saved inventories are available to you.")
     if not ctx.sharing.allows(DataClass.CONTENT):
@@ -183,13 +112,13 @@ def _without_description(row: dict[str, Any]) -> dict[str, Any]:
 async def _resolve_inventory(ctx: ToolContext, args: ResolveInput) -> ToolOutput:
     ctx.audit_refs.add(f"inventory:{args.inventory_id}")
     try:
-        resolved = await _state(ctx).reader.resolve_inventory(args.inventory_id)
+        resolved = await inventory_state(ctx).reader.resolve_inventory(args.inventory_id)
     except InventoryNotFoundError:
         return _NOT_FOUND
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     except BudgetExceededError:
-        return _RATE_LIMITED
+        return RATE_LIMITED
     except InventoryQueryError:
         return _QUERY_FAILED
     devices: list[dict[str, Any]] = resolved["devices"]
@@ -199,9 +128,9 @@ async def _resolve_inventory(ctx: ToolContext, args: ResolveInput) -> ToolOutput
         "total_count": len(devices),
     }
     if ctx.sharing.allows(DataClass.INVENTORY):
-        fields, withheld = _allowed_fields(ctx.sharing, args.fields)
-        result["counts_by"] = _group_counts(devices)
-        result["devices"] = [_project(d, fields) for d in devices[: args.limit]]
+        fields, withheld = allowed_fields(ctx.sharing, args.fields)
+        result["counts_by"] = group_counts(devices)
+        result["devices"] = [project(d, fields) for d in devices[: args.limit]]
         if withheld:
             result["withheld_fields"] = withheld  # field -> setting the user has not enabled
         if len(devices) > args.limit:
@@ -216,19 +145,19 @@ async def _resolve_inventory(ctx: ToolContext, args: ResolveInput) -> ToolOutput
 
 async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(_json(not_shared_marker(DataClass.INVENTORY)))
+        return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
     try:
-        devices = await _state(ctx).reader.search_devices(args.search, args.limit)
+        devices = await inventory_state(ctx).reader.search_devices(args.search, args.limit)
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     except BudgetExceededError:
-        return _RATE_LIMITED
+        return RATE_LIMITED
     if not devices:
         return ToolOutput("No devices match.")
-    fields, withheld = _allowed_fields(
+    fields, withheld = allowed_fields(
         ctx.sharing, ["name", "role", "platform", "location", "primary_ip4"]
     )
-    result: dict[str, Any] = {"devices": [_project(d, fields) for d in devices]}
+    result: dict[str, Any] = {"devices": [project(d, fields) for d in devices]}
     if withheld:
         result["withheld_fields"] = withheld  # field -> marker of the setting not enabled
     return json_output(ctx, result)
@@ -237,16 +166,18 @@ async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
 async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> ToolOutput:
     shared = gated(ctx.sharing, DataClass.INVENTORY, True)
     if shared is not True:
-        return ToolOutput(_json(shared))
+        return ToolOutput(json_text(shared))
     # Fixed allow-list: attributes the model asks for by name are filtered the same way.
     try:
-        attributes = await _state(ctx).reader.get_device_attributes(args.device_id, args.attributes)
+        attributes = await inventory_state(ctx).reader.get_device_attributes(
+            args.device_id, args.attributes
+        )
     except InventoryNotFoundError:
         return ToolOutput(f"Device '{args.device_id}' not found.", is_error=True)
     except InventoryAccessError:
-        return _NO_ACCESS
+        return NO_ACCESS
     except BudgetExceededError:
-        return _RATE_LIMITED
+        return RATE_LIMITED
     kept, withheld = filter_nautobot_attributes(ctx.sharing, attributes)
     result: dict[str, Any] = {"attributes": kept}
     if withheld:
