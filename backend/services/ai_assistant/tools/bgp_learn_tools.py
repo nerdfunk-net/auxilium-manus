@@ -24,6 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from services.ai_assistant.controller_reader import Budget
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.learn import bgp_compare, bgp_records
 from services.ai_assistant.output_parser import (
@@ -271,8 +272,33 @@ def _outputs_of(reading: _Reading) -> list[tuple[str, str]] | None:
     return None if spans is None else slice_outputs(reading.text, reading.commands, spans)
 
 
+# Each replay holds one of the pyATS shim's two slots, for all users, for up to its timeout: a
+# budget of its own per user, one slot per replay (a detail comparison is two, so two comparisons
+# in ten minutes). A spent budget degrades the model diff like a failed replay (AT7-08, D4-d).
+REPLAY_BUDGET = Budget(bucket="ai-learn-replay", attempts=4, window_seconds=600)
+REPLAY_RATE_LIMITED_TEXT = (
+    "Too many model comparisons in a short time (each replay counts against the budget); "
+    "try again in a few minutes."
+)
+
+
+async def _replay_both(
+    genie: GenieParser, os_name: str, first: list[tuple[str, str]], second: list[tuple[str, str]]
+) -> list[dict[str, Any]]:
+    """Both replays at once; when one fails the other is cancelled and the first error raised."""
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [
+                group.create_task(genie.learn_replay(os_name, "bgp", outputs))
+                for outputs in (first, second)
+            ]
+    except ExceptionGroup as failed:
+        raise failed.exceptions[0] from None
+    return [task.result() for task in tasks]
+
+
 async def _model_diff(
-    genie: GenieParser, redactor: Redactor, before: _Reading, after: _Reading
+    genie: GenieParser, redactor: Redactor, user_id: int, before: _Reading, after: _Reading
 ) -> dict[str, Any]:
     """Genie's diff of the two learned models, or ``{"available": False, "reason": ...}``.
 
@@ -291,10 +317,11 @@ async def _model_diff(
     first, second = _outputs_of(before), _outputs_of(after)
     if first is None or second is None:
         return {"available": False, "reason": "The stored output cannot be split into commands"}
+    # After every local check above (those answers cost nothing), before the first replay.
+    if not await REPLAY_BUDGET.charge(user_id, 2):
+        return {"available": False, "reason": REPLAY_RATE_LIMITED_TEXT}
     try:
-        models = await asyncio.gather(
-            genie.learn_replay(os_name, "bgp", first), genie.learn_replay(os_name, "bgp", second)
-        )
+        models = await _replay_both(genie, os_name, first, second)
         answer = await genie.diff_models(models[0], models[1], bgp_compare.MODEL_NOISE_KEYS)
     except ParserUnavailableError as exc:
         return {"available": False, "reason": str(exc)}
@@ -363,7 +390,7 @@ async def _compare(ctx: ToolContext, args: CompareBgpLearnsInput) -> ToolOutput:
         changes = changes[: bgp_compare.MAX_CHANGES]
         extra["changes_truncated"] = True
     if args.detail:
-        extra["model_diff"] = await _model_diff(genie, ctx.redactor, before, after)
+        extra["model_diff"] = await _model_diff(genie, ctx.redactor, ctx.user_id, before, after)
     note = _COMPARE_NOTE
     if before.partial or after.partial:
         note += (
