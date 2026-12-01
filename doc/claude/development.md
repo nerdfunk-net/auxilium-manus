@@ -23,6 +23,12 @@ AI_DEVICE_COMMANDS_ENABLED=false  # Ask the Net may propose read-only 'show' com
 DISCOVER_NETWORK_FOLLOW_ENABLED=false  # Discover Network step may log into devices found through CDP (inside the permitted CIDR prefixes of the workflow; offers the workflow SSH credential to them); default true in development only, allowed in production (doc/WORKFLOW-STEPS.md)
 AI_DNS_LOOKUP_ENABLED=false  # Ask the Net resolves names / IP addresses through DNS (backend host resolver; get_dns_lookup, AI_TOOL_CHAIN §50)
 AI_DNS_ALLOWED_SUFFIXES=     # comma-separated domains a NAME lookup may target (empty = reverse lookups only); stops data leaving in DNS names
+AI_NAUTOBOT_READ_PER_MINUTE=60  # Ask the Net per-user read budgets (calls per window, positive integers; doc/AI_TOOL_CHAIN.md §62):
+REPORTS_QUERY_PER_MINUTE=60     #   also the size of the REST report query endpoint (one bucket)
+AI_PARSE_PER_MINUTE=12
+AI_LEARN_REPLAY_PER_10_MINUTES=4  # two slots per BGP model comparison: at least 2
+AI_CATALYST_READ_PER_MINUTE=20
+AI_ACI_READ_PER_MINUTE=20
 AI_ALLOWED_DATA=               # inventory,addresses,custom_fields,config_context,content,report (none by default)
 AI_ADDRESS_MASKING=tokens      # tokens | map | auto: how IP addresses are hidden in text sent to a model while the addresses switch is off (core/address_masking.py, AI_ASSISTANT.md §21)
 AI_ADDRESS_MAP_FILE=           # YAML "real_prefix: fake_prefix" lines for map / auto (relative = from DATA_DIRECTORY); lists real prefixes, keep it out of git

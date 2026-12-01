@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from core.auth import get_current_user, require_permission
+from core.config import settings
 from core.database import get_db
 from core.models.users import User
 from core.rate_limit import rate_limited
@@ -20,7 +21,9 @@ router = APIRouter(
 )
 
 # Each query reads the report table; keep one user from hammering it.
-_QUERY_BUDGET = rate_limited("reports-query", attempts=60, window_seconds=60)
+_QUERY_BUDGET = rate_limited(
+    "reports-query", attempts=settings.reports_query_per_minute, window_seconds=60
+)
 # Reading a catalog samples recent rows of every dataset.
 _CATALOG_BUDGET = rate_limited("reports-catalog", attempts=120, window_seconds=60)
 

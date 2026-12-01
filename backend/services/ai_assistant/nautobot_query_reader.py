@@ -23,6 +23,7 @@ from nautobot_read.context import QueryContext
 from nautobot_read.vocabularies import VocabularyCache
 
 import service_factory
+from core.config import settings
 from core.database import SessionLocal
 from dependencies import nautobot_credentials_from_source_id
 from services.ai_assistant.controller_reader import Budget, BudgetExceededError
@@ -45,7 +46,9 @@ MAX_CACHED_INSTANCES = 8
 # before the request: a tool call is one slot, except an inventory filter check, which reads one
 # value list per field it names. Not shared with the REST routes, so browsing the pages cannot use
 # it up.
-BUDGET = Budget(bucket="ai-nautobot-read", attempts=60, window_seconds=60)
+BUDGET = Budget(
+    bucket="ai-nautobot-read", attempts=settings.ai_nautobot_read_per_minute, window_seconds=60
+)
 
 # What the model is told when the budget is spent (same shape as the ACI and Catalyst Center one).
 BUDGET_REFUSAL = (

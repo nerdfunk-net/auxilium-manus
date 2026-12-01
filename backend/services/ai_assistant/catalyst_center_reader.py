@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 import service_factory
+from core.config import settings
 from core.database import SessionLocal
 from services.ai_assistant.controller_reader import (
     Budget,
@@ -63,7 +64,9 @@ class CatalystSource:
 # 1 000, so the controller reads have a budget of their own per user, on top of the chat budget
 # (AT8-01, D4-b). Charged after the permission, before any request, once per Catalyst Center the
 # call reads (D4-f).
-BUDGET = Budget(bucket="ai-catalyst-read", attempts=20, window_seconds=60)
+BUDGET = Budget(
+    bucket="ai-catalyst-read", attempts=settings.ai_catalyst_read_per_minute, window_seconds=60
+)
 
 
 class CatalystReader(Protocol):

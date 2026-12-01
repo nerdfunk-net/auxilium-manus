@@ -123,6 +123,12 @@ class Settings:
     run_reaper_cron_schedule: str
     run_reaper_grace_minutes: int
     ai_conversation_retention_days: int
+    ai_nautobot_read_per_minute: int
+    reports_query_per_minute: int
+    ai_parse_per_minute: int
+    ai_learn_replay_per_10_minutes: int
+    ai_catalyst_read_per_minute: int
+    ai_aci_read_per_minute: int
     process_role: str
     ai_assistant_enabled: bool
     ai_device_commands_enabled: bool
@@ -245,6 +251,16 @@ class Settings:
         self.step_output_max_bytes = self._get_int("STEP_OUTPUT_MAX_BYTES", 8_388_608)
         # Saved AI assistant conversations; 0 keeps them until the user deletes them.
         self.ai_conversation_retention_days = self._get_int("AI_CONVERSATION_RETENTION_DAYS", 90)
+        # Per-user sizes of the Ask the Net read budgets (doc/AI_TOOL_CHAIN.md section 62). Each is
+        # a count per window per user (the window is fixed: one minute, ten for the replays), read
+        # once at start. REPORTS_QUERY_PER_MINUTE is also the size of the REST report query
+        # endpoint, which shares the bucket with the assistant.
+        self.ai_nautobot_read_per_minute = self._get_int("AI_NAUTOBOT_READ_PER_MINUTE", 60)
+        self.reports_query_per_minute = self._get_int("REPORTS_QUERY_PER_MINUTE", 60)
+        self.ai_parse_per_minute = self._get_int("AI_PARSE_PER_MINUTE", 12)
+        self.ai_learn_replay_per_10_minutes = self._get_int("AI_LEARN_REPLAY_PER_10_MINUTES", 4)
+        self.ai_catalyst_read_per_minute = self._get_int("AI_CATALYST_READ_PER_MINUTE", 20)
+        self.ai_aci_read_per_minute = self._get_int("AI_ACI_READ_PER_MINUTE", 20)
         # Operator switches for the AI assistant (S5-09): off, no provider and no data by default.
         # A user's own settings can only narrow what is set here.
         # ``web`` (API + frontend, the default) or ``worker`` (Hatchet workers): a worker is not
@@ -434,6 +450,18 @@ class Settings:
             )
         if self.ai_conversation_retention_days < 0:
             raise RuntimeError("AI_CONVERSATION_RETENTION_DAYS must be 0 or greater")
+        for name, size in (
+            ("AI_NAUTOBOT_READ_PER_MINUTE", self.ai_nautobot_read_per_minute),
+            ("REPORTS_QUERY_PER_MINUTE", self.reports_query_per_minute),
+            ("AI_PARSE_PER_MINUTE", self.ai_parse_per_minute),
+            ("AI_CATALYST_READ_PER_MINUTE", self.ai_catalyst_read_per_minute),
+            ("AI_ACI_READ_PER_MINUTE", self.ai_aci_read_per_minute),
+        ):
+            if size < 1:
+                raise RuntimeError(f"{name} must be at least 1")
+        # A detail comparison costs two replay slots: one slot would refuse every call.
+        if self.ai_learn_replay_per_10_minutes < 2:
+            raise RuntimeError("AI_LEARN_REPLAY_PER_10_MINUTES must be at least 2")
         if self.report_data_retention_days < 0:
             raise RuntimeError("REPORT_DATA_RETENTION_DAYS must be 0 or greater")
         if self.client_data_keep_sessions < 1:

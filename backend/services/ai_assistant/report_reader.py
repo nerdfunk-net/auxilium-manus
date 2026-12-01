@@ -10,6 +10,7 @@ import asyncio
 from typing import Any
 
 import service_factory
+from core.config import settings
 from core.database import SessionLocal
 from models.report_definitions import ReportSection
 from models.reports import DatasetInfo, QueryResult, ReportQuery
@@ -31,7 +32,7 @@ RECENT_SNAPSHOTS = 5
 # endpoint ``POST /reports/sources/{id}/query`` (``reports-query``, 60 a minute, the same numbers:
 # the limiter is cached by bucket name), as ``batfish-query`` is shared (AT9a-06, D4-c).
 BUDGET_BUCKET = "reports-query"
-BUDGET_ATTEMPTS = 60
+BUDGET_ATTEMPTS = settings.reports_query_per_minute
 BUDGET_WINDOW_SECONDS = 60
 
 

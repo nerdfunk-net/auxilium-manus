@@ -154,7 +154,9 @@ learn and ping / traceroute do **not** need `sources.batfish:query` (they are th
 **Ask the Net read budgets** (`doc/AI_TOOL_CHAIN.md` §62). Besides the chat budget, the readers that reach a shared backend charge a per-user
 bucket after the permission and before the request: `ai-nautobot-read` (60 per minute, the Nautobot tools and the inventory surface, not shared with
 REST), `reports-query` (60 per minute, shared with the REST query endpoint), `ai-parse` (12 per minute), `ai-learn-replay` (4 per 10 minutes, one
-slot per replay), on top of `ai-catalyst-read`, `ai-aci-read` and `batfish-query` above. A user without the permission never uses a slot.
+slot per replay), on top of `ai-catalyst-read`, `ai-aci-read` and `batfish-query` above. The sizes shown are the defaults; all but
+`batfish-query` are operator settings (`AI_NAUTOBOT_READ_PER_MINUTE`, `REPORTS_QUERY_PER_MINUTE`, `AI_PARSE_PER_MINUTE`,
+`AI_LEARN_REPLAY_PER_10_MINUTES`, `AI_CATALYST_READ_PER_MINUTE`, `AI_ACI_READ_PER_MINUTE`; `doc/claude/development.md`). A user without the permission never uses a slot.
 
 **Ask the Net stored results** (`query_result`, `fetch_slice`, `diff_results`, the result downloads under `/ai/results/{handle}/*`). No
 permission of their own. A handle is stored under the user who produced it (another user's handle reads as unknown) together with every

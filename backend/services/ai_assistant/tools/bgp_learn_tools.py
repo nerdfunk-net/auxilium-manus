@@ -24,6 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.config import settings
 from services.ai_assistant.controller_reader import Budget
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.learn import bgp_compare, bgp_records
@@ -275,7 +276,9 @@ def _outputs_of(reading: _Reading) -> list[tuple[str, str]] | None:
 # Each replay holds one of the pyATS shim's two slots, for all users, for up to its timeout: a
 # budget of its own per user, one slot per replay (a detail comparison is two, so two comparisons
 # in ten minutes). A spent budget degrades the model diff like a failed replay (AT7-08, D4-d).
-REPLAY_BUDGET = Budget(bucket="ai-learn-replay", attempts=4, window_seconds=600)
+REPLAY_BUDGET = Budget(
+    bucket="ai-learn-replay", attempts=settings.ai_learn_replay_per_10_minutes, window_seconds=600
+)
 REPLAY_RATE_LIMITED_TEXT = (
     "Too many model comparisons in a short time (each replay counts against the budget); "
     "try again in a few minutes."

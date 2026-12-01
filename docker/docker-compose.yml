@@ -115,6 +115,13 @@ x-manus-common-env: &manus-common-env
   # Ask the Net DNS lookups (doc/AI_TOOL_CHAIN.md section 50); name lookups only under the listed suffixes.
   AI_DNS_LOOKUP_ENABLED: "${AI_DNS_LOOKUP_ENABLED:-false}"
   AI_DNS_ALLOWED_SUFFIXES: "${AI_DNS_ALLOWED_SUFFIXES:-}"
+  # Per-user sizes of the Ask the Net read budgets (doc/AI_TOOL_CHAIN.md section 62); the replay budget needs at least 2.
+  AI_NAUTOBOT_READ_PER_MINUTE: "${AI_NAUTOBOT_READ_PER_MINUTE:-60}"
+  REPORTS_QUERY_PER_MINUTE: "${REPORTS_QUERY_PER_MINUTE:-60}"
+  AI_PARSE_PER_MINUTE: "${AI_PARSE_PER_MINUTE:-12}"
+  AI_LEARN_REPLAY_PER_10_MINUTES: "${AI_LEARN_REPLAY_PER_10_MINUTES:-4}"
+  AI_CATALYST_READ_PER_MINUTE: "${AI_CATALYST_READ_PER_MINUTE:-20}"
+  AI_ACI_READ_PER_MINUTE: "${AI_ACI_READ_PER_MINUTE:-20}"
   # Discover Network step may log into devices found through CDP (doc/WORKFLOW-STEPS.md); off unless turned on.
   DISCOVER_NETWORK_FOLLOW_ENABLED: "${DISCOVER_NETWORK_FOLLOW_ENABLED:-false}"
 

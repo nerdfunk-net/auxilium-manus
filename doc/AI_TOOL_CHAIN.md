@@ -4439,7 +4439,7 @@ Each bucket is per user, on top of the chat budget (30 turns a minute), and is c
 without reading anything, **before** the backend call. A refused call answers with one fixed sentence ("... each call counts against the
 budget; ask the user to try again in a minute") and sends nothing. Catalyst Center (`ai-catalyst-read`) and ACI (`ai-aci-read`) are §42 and §47.
 
-| Bucket | Size | Covers | Charged |
+| Bucket | Default size | Covers | Charged |
 |---|---|---|---|
 | `ai-nautobot-read` | 60 / 60 s | the Nautobot tools (`DbNautobotQueryReader.context()`: also device-name check, neighbour comparison with Nautobot, file comparison) and the inventory surface (`DbInventoryReader`: resolve, search, attributes, field values, filter preview) | one slot per Nautobot request; not for the saved-inventory list or the glossary (no Nautobot), not for an `isolated` context (a report the user clicked, bucket `ai-report-generate`); not shared with the REST routes |
 | `reports-query` | 60 / 60 s | `preview_report_query` of both report tool sets (`DbReportReader._run`) | one slot; **the REST bucket** of `POST /reports/sources/{id}/query`, as `batfish-query` is shared; the catalog and the checks of a proposal cost nothing |
@@ -4451,4 +4451,11 @@ budget; ask the user to try again in a minute") and sends nothing. Catalyst Cent
 An inventory filter check reads one value list per field it names plus the preview, so it costs more than one `ai-nautobot-read` slot.
 Not metered here: device resolution for device commands and config backups (`device_access.py`, `config_backup.py`; their own buckets are
 `ai-device-command` and `ai-config-backup`).
+
+**Sizes are operator settings.** Each size is an environment variable read once at start (`core/config.py`), a positive integer, the window
+fixed: `AI_NAUTOBOT_READ_PER_MINUTE` (60), `REPORTS_QUERY_PER_MINUTE` (60; also the size of the REST report query endpoint, which shares the
+bucket), `AI_PARSE_PER_MINUTE` (12), `AI_LEARN_REPLAY_PER_10_MINUTES` (4, at least 2: a detail comparison costs two slots),
+`AI_CATALYST_READ_PER_MINUTE` (20) and `AI_ACI_READ_PER_MINUTE` (20). A wrong value stops the start with the variable's name. Keep the
+Catalyst Center and ACI sizes above the cost of one call (a call can cost up to 3 slots per controller, and a name scan 2 more); a
+budget smaller than one call refuses every such call. `batfish-query` is not one of them (it is the Template Editor's bucket, fixed).
 

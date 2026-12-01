@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.config import settings
 from models.ai_assistant import DeviceDriver
 from services.ai_assistant.controller_reader import Budget
 from services.ai_assistant.output_parser import GenieParser, to_rows
@@ -66,7 +67,7 @@ class ParseCommandOutputInput(BaseModel):
 # for all users: a per-user budget of its own, on top of the chat budget (D4-d). Worst case in a
 # turn: eight calls (the default tool steps); a user who parses more than twelve outputs a
 # minute is looping.
-PARSE_BUDGET = Budget(bucket="ai-parse", attempts=12, window_seconds=60)
+PARSE_BUDGET = Budget(bucket="ai-parse", attempts=settings.ai_parse_per_minute, window_seconds=60)
 RATE_LIMITED_TEXT = (
     "Too many parse requests in a short time (each parse_command_output call counts against "
     "the budget); ask the user to try again in a minute."

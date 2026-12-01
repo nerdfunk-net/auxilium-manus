@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 import service_factory
+from core.config import settings
 from core.database import SessionLocal
 from services.aci.details_service import AciDetailsService
 from services.aci.device_service import AciDeviceService
@@ -69,7 +70,7 @@ def _cache_key(source_id: str, credentials: Any) -> str:
 # A call can cost the APIC many reads (a cold policy snapshot is about 17), so it has a budget of
 # its own per user, on top of the chat budget. Charged after the permission, before any request,
 # once per APIC the call reads (D4-f).
-BUDGET = Budget(bucket="ai-aci-read", attempts=20, window_seconds=60)
+BUDGET = Budget(bucket="ai-aci-read", attempts=settings.ai_aci_read_per_minute, window_seconds=60)
 
 
 # The policy snapshots, one cache for the process: a snapshot is the same for anybody who may read
