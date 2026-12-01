@@ -94,7 +94,7 @@ Frontend panel (SSE, proposal cards)  ──►  /api/proxy/ai/*  ──►  rou
                                                 ├─ workflow_expand.py    compact plan <-> persisted canvas
                                                 ├─ template_render.py    sandboxed lenient render
                                                 ├─ template_reader.py / workflow_reader.py / run_reader.py /
-                                                │  inventory_reader.py   per-call DB access + RBAC
+                                                │  inventory_reader.py   per-call DB access + RBAC; each owns its contract
                                                 ├─ base_url_policy.py    outbound URL check for local servers
                                                 └─ knowledge/            curated reference texts the model can read
                                                              │
@@ -1573,7 +1573,7 @@ turn naming the stored handle (never the output), and the model reads it with `f
 **No new setting.** Results are gated by the existing opt-ins (inventory for discovery, addresses for the
 query tools) ANDed with the operator's `AI_ALLOWED_DATA`, as for the other surfaces.
 
-Per-user read budgets of the tool readers (Nautobot, report queries, parse, learn replay; after the permission, before the request): `doc/AI_TOOL_CHAIN.md` §62.
+Per-user read budgets of the tool readers (Nautobot, report queries, parse, learn replay; after the permission, before the request): `doc/AI_TOOL_CHAIN.md` §62. Where a reader's Protocol and errors live, and the import-direction guard: §63.
 
 ## 24. Workflow wiki notes (surface `workflow_editor`)
 

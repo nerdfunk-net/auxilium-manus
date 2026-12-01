@@ -161,7 +161,7 @@ rules apply to either loop.
 
 ### 6.1 Result handles instead of raw output in the prompt
 
-> **Superseded in part (2026-12-01)** by §19 D6: a handle belongs to the user (Redis, 4 h), not to a conversation, and is stored with every data class its rows were read under. Ownership is the store key plus `result_tools.load_stored_result`, not the choke point.
+> **Superseded in part (2026-12-01)** by §19 D6: a handle belongs to the user (Redis, 4 h), not to a conversation, and is stored with every data class its rows were read under. Ownership is the store key plus `results/access.py::load_stored_result`, not the choke point.
 
 A config can be thousands of lines; 50 devices cannot be pasted. Every execution tool returns a
 bounded summary plus a **handle**:
@@ -4369,7 +4369,7 @@ download.
   and a note not to repeat or guess values. The lists go from the server to the user in a card (`compare-result-card.tsx`), the same idea as the
   reports of §53. Consequences: no data-sharing switch is needed (nothing reaches the AI provider), text in the file cannot instruct the model, and
   the only file content a tool can return is the list of column names in a "column not found" error, which needs the content switch.
-  The handle carries `meta.model_hidden`: `result_tools._load` (so `query_result`, `fetch_slice`, `diff_results` and every reader that uses
+  The handle carries `meta.model_hidden`: `results/access.py::load_stored_result` (so `query_result`, `fetch_slice`, `diff_results` and every reader that uses
   `load_stored_result`) answers it like an expired handle, whatever the user's switches say.
 * **One CSV core for the step and the tool.** The assistant must not import `workflow_steps` (`test_ai_device_guard`), so the pure code lives in
   `backend/services/csv_lookup/` (no I/O, imports neither steps nor the assistant, pinned by a test): `parse.py` (`parse_csv_rows`, delimiter, BOM,
@@ -4459,3 +4459,27 @@ bucket), `AI_PARSE_PER_MINUTE` (12), `AI_LEARN_REPLAY_PER_10_MINUTES` (4, at lea
 Catalyst Center and ACI sizes above the cost of one call (a call can cost up to 3 slots per controller, and a name scan 2 more); a
 budget smaller than one call refuses every such call. `batfish-query` is not one of them (it is the Template Editor's bucket, fixed).
 
+
+## 63. Reader contracts and import direction (2026-12-01)
+
+A reader owns its contract: the Protocol the tools call and the errors it raises live in the reader module (or, where an import cycle
+forbids it, in a `*_contract.py` beside it), and the tool modules import them from there. No module under `services/ai_assistant`
+outside `tools/` imports a `tools/` module, except the composition roots that build tool sets (`surfaces.py`, `general_capabilities.py`,
+`chat_service.py` and `agent_loop.py` for `tools.base.Toolbox`) and `results/access.py` (answers a tool call with `tools.base`
+types). `tests/unit/test_ai_import_direction.py` is the ratchet: a new importer fails, and so does an exception that no longer imports.
+
+| Family | Contract and errors | Notes |
+|---|---|---|
+| Batfish | `batfish_contract.py` | WP-11 |
+| Catalyst Center, ACI | `catalyst_center_reader.py`, `aci_reader.py`; `BudgetExceededError` in `controller_reader.py` | WP-6 |
+| Inventory | `inventory_contract.py` (`InventoryReader`, `InventoryAccessError`, `InventoryQueryError`, `InventoryNotFoundError`) | a separate module because `glossary_kinds` needs the access error and `inventory_reader` imports the glossary service |
+| Runs | `run_reader.py` (`RunReader`, `RunAccessError`) | |
+| Reports | `report_reader.py` (`ReportReader`, `GeneralReportReader`, `ReportAccessError`, `ReportNotFoundError`) | `tools/report_shared.py::query_rows_output` reads the query and maps these errors |
+| Templates | `template_reader.py` (`TemplateReader`, `TemplatePermissionError`) | |
+| Workflow editor | `workflow_reader.py` (`ReferenceReader`, `WorkflowValidator`, `PluginCatalogue`, `ValidationOutcome`, `ReferencePermissionError`) | |
+
+Other places a tool author looks: `results/access.py` (`RESULT_STORE_KEY`, `HANDLE_FIELD`, `load_stored_result`: every handle-reading
+tool), `tools/inventory_common.py` (state, refusal answers, device-field helpers shared by the inventory, filter and glossary tools),
+`tools/base.py::AVAILABLE_TOOLS_KEY`, and in `output_parser.py` `GenieParser` (parse), `GenieLearner` (learn, diff) and `GenieSession`
+(both, what a surface hands to its tools and `DbGenieParser` implements). A reader method that reaches a budgeted backend may raise
+`controller_reader.BudgetExceededError`; the contract's docstring says which (§62).

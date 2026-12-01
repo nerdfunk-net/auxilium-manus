@@ -5,7 +5,7 @@ reads the CSV from a git repository, reads the device values from Nautobot and f
 only one side (``services/ai_assistant/file_compare_reader.py``).
 
 **The model never sees a value.** It receives counts and a note; the two lists are stored behind a
-result handle marked ``model_hidden`` (``result_tools`` refuses it) and shown to the user in a card
+result handle marked ``model_hidden`` (``results/access.py`` refuses it) and shown to the user in a card
 that fetches them with ``GET /ai/results/{handle}/compare``. So no serial number or file text
 reaches the AI provider, and text in the file cannot instruct the model. For the same reason no
 data-sharing switch is needed; the one exception is the list of the file's column names in a
