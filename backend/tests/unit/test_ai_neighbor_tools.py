@@ -184,7 +184,9 @@ def test_the_model_cannot_pass_commands() -> None:
 # -- get_discovery_result ----------------------------------------------------------------------
 
 
-def _store_run(store: ResultStore, outputs: list[tuple[str, str]], **meta: Any) -> str:
+def _store_run(
+    store: ResultStore, outputs: list[tuple[str, str]], *, partial: bool = False, **meta: Any
+) -> str:
     text, _, spans = _shape_blocks(outputs, lambda value: value)
     full = {
         "commands": [c for c, _ in outputs],
@@ -198,7 +200,13 @@ def _store_run(store: ResultStore, outputs: list[tuple[str, str]], **meta: Any) 
     return asyncio.run(
         store.put(
             USER,
-            StoredResult("device_command", frozenset({DataClass.CONTENT}), text=text, meta=full),
+            StoredResult(
+                "device_command",
+                frozenset({DataClass.CONTENT}),
+                text=text,
+                meta=full,
+                partial=partial,
+            ),
         )
     )
 
@@ -243,6 +251,26 @@ def test_l3_adjacency_records_carry_the_vrf(store) -> None:
         "192.0.2.1",
         "FULL/DR",
     )
+
+
+def test_a_cut_output_is_a_lower_bound_in_the_envelope(store) -> None:
+    handle = _store_run(store, [("show ip ospf neighbor", OSPF)], partial=True)
+
+    out = _call("get_discovery_result", _ctx(**{RESULT_STORE_KEY: store}), handle=handle)
+
+    payload = json.loads(out.content)
+    assert payload["total_rows_exact"] is False and payload["truncated"] is True
+    assert "was cut" in payload["note"]
+
+
+def test_a_whole_output_is_an_exact_count(store) -> None:
+    handle = _store_run(store, [("show ip ospf neighbor", OSPF)])
+
+    payload = json.loads(
+        _call("get_discovery_result", _ctx(**{RESULT_STORE_KEY: store}), handle=handle).content
+    )
+
+    assert payload["total_rows_exact"] is True and payload["truncated"] is False
 
 
 def test_a_command_that_is_not_a_neighbour_command_is_not_read_as_one(store) -> None:

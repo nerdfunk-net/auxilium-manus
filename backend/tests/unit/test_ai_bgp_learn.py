@@ -186,7 +186,9 @@ def store() -> ResultStore:
     return ResultStore(InMemoryResultBackend())
 
 
-def _store_run(store: ResultStore, commands: list[str], **meta: Any) -> str:
+def _store_run(
+    store: ResultStore, commands: list[str], *, partial: bool = False, **meta: Any
+) -> str:
     text, _, spans = _shape_blocks([(c, f"text of {c}") for c in commands], lambda v: v)
     full = {
         "commands": commands,
@@ -199,7 +201,13 @@ def _store_run(store: ResultStore, commands: list[str], **meta: Any) -> str:
     return asyncio.run(
         store.put(
             USER,
-            StoredResult("device_command", frozenset({DataClass.CONTENT}), text=text, meta=full),
+            StoredResult(
+                "device_command",
+                frozenset({DataClass.CONTENT}),
+                text=text,
+                meta=full,
+                partial=partial,
+            ),
         )
     )
 
@@ -228,6 +236,21 @@ def test_tool_parses_only_summary_and_neighbors_and_returns_the_table(store) -> 
     body = json.loads(out.content)
     assert body["facts"]["local_as"] == "65000" and body["neighbors"] == 3
     assert {r["neighbor"] for r in body["rows"]} >= {"192.168.178.241"}
+
+
+def test_a_cut_learn_is_a_lower_bound_in_the_envelope(store) -> None:
+    genie = FakeGenie({SUMMARY_CMD: SUMMARY, NEIGHBORS_CMD: NEIGHBORS})
+    body = json.loads(_call(store, genie, _store_run(store, COMMANDS, partial=True)).content)
+
+    assert body["total_rows_exact"] is False and body["truncated"] is True
+    assert "was cut" in body["note"]
+
+
+def test_a_whole_learn_is_an_exact_count(store) -> None:
+    genie = FakeGenie({SUMMARY_CMD: SUMMARY, NEIGHBORS_CMD: NEIGHBORS})
+    body = json.loads(_call(store, genie, _store_run(store, COMMANDS)).content)
+
+    assert body["total_rows_exact"] is True and body["truncated"] is False
 
 
 def test_tool_needs_genie_and_an_output_confirmed_for_genie(store) -> None:

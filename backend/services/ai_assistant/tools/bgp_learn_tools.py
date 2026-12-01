@@ -175,7 +175,13 @@ async def _get(ctx: ToolContext, args: GetBgpLearnResultInput) -> ToolOutput:
         note += " The stored output was cut, so the list may be incomplete: say so."
     extra: dict[str, Any] = {"facts": facts, "errors": errors, "neighbors": len(records)}
     return await publish_table(
-        ctx, records, kind="bgp_neighbors", data_class=DataClass.CONTENT, note=note, extra=extra
+        ctx,
+        records,
+        kind="bgp_neighbors",
+        data_class=DataClass.CONTENT,
+        source_truncated=reading.partial,
+        note=note,
+        extra=extra,
     )
 
 

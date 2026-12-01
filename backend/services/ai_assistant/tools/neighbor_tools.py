@@ -323,7 +323,13 @@ async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOu
     if loaded.partial:
         note += " The stored output was cut, so the list may be incomplete: say so."
     return await publish_table(
-        ctx, records, kind="neighbors", data_class=DataClass.CONTENT, note=note, extra=extra
+        ctx,
+        records,
+        kind="neighbors",
+        data_class=DataClass.CONTENT,
+        source_truncated=loaded.partial,
+        note=note,
+        extra=extra,
     )
 
 
