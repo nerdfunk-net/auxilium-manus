@@ -18,8 +18,9 @@ Other families and features are refused with a fixed message rather than guessed
 from __future__ import annotations
 
 import ipaddress
-import re
 from dataclasses import dataclass
+
+from services.ai_assistant.vocab import VRF_NAME
 
 # Order matters: the stored output is cut at a total size (device_exec_service.MAX_OUTPUT_CHARS)
 # and the cut drops the LAST commands. The small outputs the report is built from come first; the
@@ -69,7 +70,6 @@ _BGP_VRF_IOS: tuple[str, ...] = (
 _VRF_TABLE: dict[str, dict[str, tuple[str, ...]]] = {"ios": {"bgp": _BGP_VRF_IOS}}
 
 DEFAULT_VRF = "default"
-_VRF = re.compile(r"[A-Za-z0-9_.-]{1,32}")
 
 # family (neighbors.catalogue.family_of) -> feature -> commands
 _TABLE: dict[str, dict[str, tuple[str, ...]]] = {"ios": {"ospf": _OSPF_IOS, "bgp": _BGP_IOS}}
@@ -101,7 +101,7 @@ def plan_learn(family: str | None, feature: str, vrf: str = DEFAULT_VRF) -> Lear
 
 
 def _check_vrf(vrf: str) -> None:
-    if not _VRF.fullmatch(vrf):
+    if not VRF_NAME.fullmatch(vrf):
         raise UnsupportedLearnError(
             "A VRF name is 1 to 32 letters, digits, '.', '_' or '-', or 'default'."
         )

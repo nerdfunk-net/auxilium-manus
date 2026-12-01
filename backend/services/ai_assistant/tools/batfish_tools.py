@@ -63,6 +63,7 @@ from services.ai_assistant.tools.batfish_shaping import (
     summarize_interfaces,
     summarize_traces,
 )
+from services.ai_assistant.tools.inputs import VrfName
 from services.ai_assistant.tools.output import gate
 from services.ai_assistant.tools.result_publish import publish_table
 
@@ -203,12 +204,6 @@ NodeName = Annotated[
         min_length=1,
         max_length=100,
         pattern=r"(?i)^[a-z0-9][a-z0-9_.:/\-]*$",
-    ),
-]
-VrfName = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_.\-]+$"
     ),
 ]
 InterfaceName = Annotated[

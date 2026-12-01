@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.command_policy import (
     MAX_COMMAND_CHARS,
@@ -30,16 +30,13 @@ from services.ai_assistant.device_access import (
 )
 from services.ai_assistant.device_token import issue_token
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.inputs import DeviceName
 
 # Key of the ``DeviceResolver`` in ``ToolContext.extras``; the surface builder puts it there.
 DEVICE_RESOLVER_KEY = "device_resolver"
 # Key of the ``GenieParser`` in ``ToolContext.extras``; present only when exactly one pyATS source
 # is configured and the user may read it (doc/AI_TOOL_CHAIN.md §43).
 GENIE_PARSER_KEY = "genie_parser"
-
-DeviceName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._-]{1,100}$")
-]
 
 
 class ProposeDeviceCommandInput(BaseModel):

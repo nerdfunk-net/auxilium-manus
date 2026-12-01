@@ -22,7 +22,7 @@ from services.ai_assistant.released_workflow_reader import (
     ReleasedWorkflowReader,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.device_tools import DeviceName
+from services.ai_assistant.tools.inputs import DeviceName
 from services.ai_assistant.tools.run_tools import RUN_VIEWER_KEY, RunAccessError, read_step_result
 from services.ai_assistant.workflow_run_token import issue_run_token
 from services.execution.run_input_validation import RunInputValidationError, resolve_run_inputs

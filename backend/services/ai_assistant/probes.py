@@ -16,7 +16,6 @@ Platforms without an entry (Comware, ASA, ...) are refused with a fixed message.
 
 from __future__ import annotations
 
-import re
 from typing import Literal
 
 from services.ai_assistant.command_policy import (
@@ -25,12 +24,12 @@ from services.ai_assistant.command_policy import (
     check_probe_target,
 )
 from services.ai_assistant.neighbors.catalogue import DEFAULT_VRF, FAMILIES
+from services.ai_assistant.vocab import VRF_NAME
 
 ProbeKind = Literal["ping", "traceroute", "both"]
 
 DEFAULT_COUNT = 5
 MAX_COUNT = 10
-_VRF = re.compile(r"[A-Za-z0-9_.-]{1,32}")
 
 
 # Families whose exec traceroute has no timeout, probe-count or TTL option (REVIEW.md, issue 1).
@@ -115,7 +114,7 @@ def plan_probes(
         )
     address = check_probe_target(target)
     source_address = check_probe_target(source) if source else None
-    if not _VRF.fullmatch(vrf):
+    if not VRF_NAME.fullmatch(vrf):
         raise CommandNotAllowedError("the VRF name contains unsafe characters")
     if not 1 <= count <= MAX_COUNT:
         raise CommandNotAllowedError(f"count must be between 1 and {MAX_COUNT}")

@@ -15,11 +15,11 @@ Every source is evidence, none is the single source of truth (§24.11).
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from nautobot_read.errors import EXPECTED_ERRORS
 from nautobot_read.queries import dcim
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.command_policy import CommandNotAllowedError, check_commands
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
@@ -53,16 +53,11 @@ from services.ai_assistant.tools.batfish_tools import (
     run_target_query,
 )
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
+from services.ai_assistant.tools.inputs import DeviceName, VrfName
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
 from services.ai_assistant.tools.result_publish import publish_table
 from services.ai_assistant.tools.result_tools import HANDLE_FIELD, load_stored_result
 
-DeviceName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._-]{1,100}$")
-]
-VrfName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_.-]{1,32}$")
-]
 # Nautobot is read in pages of this size, up to MAX_DOCUMENTED_INTERFACES cabled interfaces; a
 # device with more is compared incompletely and the result says so.
 DOCUMENTED_PAGE = 200
@@ -185,7 +180,7 @@ async def _lookup(resolver: DeviceResolver, name: str) -> Lookup:
         return Lookup("none")
     except DeviceAmbiguousError:
         return Lookup("ambiguous")
-    except (DeviceNoAddressError, DeviceUnsupportedPlatformError):
+    except DeviceNoAddressError, DeviceUnsupportedPlatformError:
         return Lookup("match", name)  # one device has the name; it only cannot be logged into
     except DeviceAccessError:
         return Lookup("unknown")

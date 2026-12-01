@@ -8,9 +8,9 @@ text, and a free-form ``propose_device_command`` still refuses ``ping`` and ``tr
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.command_policy import CommandNotAllowedError
 from services.ai_assistant.device_access import (
@@ -29,14 +29,7 @@ from services.ai_assistant.probes import (
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
-
-DeviceName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._-]{1,100}$")
-]
-VrfName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_.-]{1,32}$")
-]
-Ipv4 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=15)]
+from services.ai_assistant.tools.inputs import DeviceName, Ipv4, VrfName
 
 
 class ProposePingTracerouteInput(BaseModel):

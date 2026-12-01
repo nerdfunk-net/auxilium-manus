@@ -9,9 +9,9 @@ the model reads the parsed handle; the playbook ``learn-ospf-of-a-device`` says 
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.command_policy import (
     MAX_SIGNED_COMMANDS,
@@ -33,10 +33,7 @@ from services.ai_assistant.tools.device_tools import (
     GENIE_PARSER_KEY,
     make_device_proposal,
 )
-
-DeviceName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._-]{1,100}$")
-]
+from services.ai_assistant.tools.inputs import DeviceName
 
 
 class ProposeFeatureLearnInput(BaseModel):

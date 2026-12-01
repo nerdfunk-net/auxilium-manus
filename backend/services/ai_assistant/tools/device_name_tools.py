@@ -31,7 +31,7 @@ from services.ai_assistant.tools.batfish_tools import (
 )
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
 
-DeviceName = Annotated[
+BatfishNodeName = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True,
@@ -46,7 +46,7 @@ BatfishName = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 class DeviceNameInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: DeviceName = Field(
+    name: BatfishNodeName = Field(
         description=(
             "A device name as the user or either system spells it, e.g. 'LAB.local.zz' or 'lab'"
         )

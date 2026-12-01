@@ -48,6 +48,7 @@ from services.ai_assistant.results.store import (
     ResultStoreUnavailableError,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.inputs import DeviceName
 from services.ai_assistant.tools.result_publish import publish_text
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.network.interface_names import is_complete_interface_name, same_interface
@@ -65,9 +66,6 @@ _STORE_TEXT_BUDGET_BYTES = MAX_STORED_BYTES - 16_384
 # Redaction budget for the stored copy (a config can be large); separate from the request's own.
 STORED_REDACT_CHARS = 2_100_000
 
-DeviceName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._-]{1,100}$")
-]
 RepositoryName = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._ -]{1,255}$")
 ]

@@ -15,10 +15,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from services.ai_assistant.vocab import VRF_NAME
+
 FAMILIES: tuple[str, ...] = ("ios", "nxos", "xr", "eos", "junos")
 DEFAULT_VRF = "default"
 MAX_VRF_CHARS = 32
-_VRF = re.compile(r"[A-Za-z0-9_.-]{1,32}")
 
 _FAMILY_OF_NETMIKO_TYPE = {
     "cisco_ios": "ios",
@@ -130,7 +131,7 @@ def family_of(netmiko_type: str | None) -> str | None:
 
 
 def _check_vrf(vrf: str) -> str:
-    if vrf != DEFAULT_VRF and not _VRF.fullmatch(vrf):
+    if vrf != DEFAULT_VRF and not VRF_NAME.fullmatch(vrf):
         raise UnsupportedDiscoveryError(
             f"A VRF name is 1 to {MAX_VRF_CHARS} letters, digits, '.', '_' or '-', or 'default'."
         )
