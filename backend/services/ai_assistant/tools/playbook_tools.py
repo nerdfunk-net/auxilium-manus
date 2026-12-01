@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import difflib
 import json
-from functools import cache
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -50,77 +49,12 @@ class GetPlaybookInput(BaseModel):
     )
 
 
-@cache
 def known_general_tool_names() -> frozenset[str]:
     """Every tool name the ``general`` surface can offer; playbooks are validated against it."""
-    from services.ai_assistant.tools.aci_tools import build_aci_tools
-    from services.ai_assistant.tools.batfish_tools import build_batfish_tools
-    from services.ai_assistant.tools.bgp_learn_tools import build_bgp_learn_tools
-    from services.ai_assistant.tools.catalyst_center_border_tools import (
-        build_catalyst_center_border_tools,
-    )
-    from services.ai_assistant.tools.catalyst_center_fabric_tools import (
-        build_catalyst_center_fabric_tools,
-    )
-    from services.ai_assistant.tools.catalyst_center_health_tools import (
-        build_catalyst_center_health_tools,
-    )
-    from services.ai_assistant.tools.catalyst_center_tools import build_catalyst_center_tools
-    from services.ai_assistant.tools.catalyst_center_vn_tools import build_catalyst_center_vn_tools
-    from services.ai_assistant.tools.client_data_tools import build_client_data_tools
-    from services.ai_assistant.tools.config_backup_tools import build_config_backup_tools
-    from services.ai_assistant.tools.device_name_tools import build_device_name_tools
-    from services.ai_assistant.tools.device_tools import build_device_tools
-    from services.ai_assistant.tools.dns_tools import build_dns_tools
-    from services.ai_assistant.tools.file_compare_tools import build_file_compare_tools
-    from services.ai_assistant.tools.host_lookup_tools import build_host_lookup_tools
-    from services.ai_assistant.tools.interface_error_tools import build_interface_error_tools
-    from services.ai_assistant.tools.interface_utilization_tools import (
-        build_interface_utilization_tools,
-    )
-    from services.ai_assistant.tools.learn_tools import build_learn_tools
-    from services.ai_assistant.tools.nautobot_tools import build_nautobot_tools
-    from services.ai_assistant.tools.neighbor_tools import build_neighbor_tools
-    from services.ai_assistant.tools.output_parse_tools import build_output_parse_tools
-    from services.ai_assistant.tools.probe_tools import build_probe_tools
-    from services.ai_assistant.tools.released_workflow_tools import build_released_workflow_tools
-    from services.ai_assistant.tools.report_general_tools import build_general_report_tools
-    from services.ai_assistant.tools.result_tools import build_result_tools
-    from services.ai_assistant.tools.run_tools import RUN_LOOKUP_TOOLS, RUN_VIEWER_TOOLS
+    # Imported here: the capability table imports this module (its playbook entry).
+    from services.ai_assistant.general_capabilities import known_general_tool_names as known
 
-    names = {
-        t.name
-        for t in (
-            *build_batfish_tools(),
-            *build_result_tools(),
-            *build_device_tools(),
-            *build_output_parse_tools(),
-            *build_interface_error_tools(),
-            *build_interface_utilization_tools(),
-            *build_neighbor_tools(),
-            *build_learn_tools(),
-            *build_probe_tools(),
-            *build_bgp_learn_tools(),
-            *build_device_name_tools(),
-            *build_dns_tools(),
-            *build_config_backup_tools(),
-            *build_nautobot_tools(),
-            *build_file_compare_tools(),
-            *build_catalyst_center_tools(),
-            *build_catalyst_center_fabric_tools(),
-            *build_catalyst_center_health_tools(),
-            *build_catalyst_center_vn_tools(),
-            *build_catalyst_center_border_tools(),
-            *build_aci_tools(),
-            *build_client_data_tools(),
-            *build_host_lookup_tools(),
-            *build_released_workflow_tools(),
-            *build_general_report_tools(can_propose=True),
-            *RUN_VIEWER_TOOLS,
-            *RUN_LOOKUP_TOOLS,
-        )
-    }
-    return frozenset(names | {t.name for t in build_playbook_tools()})
+    return known()
 
 
 def _visible(ctx: ToolContext, playbook: Playbook) -> bool:

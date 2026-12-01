@@ -28,29 +28,15 @@ from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import DeviceResolver
 from services.ai_assistant.dns_resolver import DnsResolver
 from services.ai_assistant.file_compare_reader import FileCompareReader
+from services.ai_assistant.general_capabilities import Assembly, assemble
 from services.ai_assistant.inventory_filter import describe_condition_tree, field_data_class
 from services.ai_assistant.output_parser import GenieParser
 from services.ai_assistant.prompts import (
-    ACI_PROMPT,
     BASE_SYSTEM_PROMPT,
-    CATALYST_PROMPT,
-    CLIENT_DATA_PROMPT,
-    CONFIG_BACKUP_PROMPT,
-    DEVICE_COMMANDS_PROMPT,
-    DNS_PROMPT,
-    FILE_COMPARE_PROMPT,
-    HOST_LOOKUP_PROMPT,
     INVENTORY_PROMPT,
-    LEARN_PROMPT,
-    NAUTOBOT_PROMPT,
-    NEIGHBOR_PROMPT,
-    PROBE_PROMPT,
-    RELEASED_WORKFLOWS_PROMPT,
     REPORT_TEMPLATE_PROMPT,
-    REPORTS_GENERAL_PROMPT,
     REPORTS_NAUTOBOT_PROMPT,
     REPORTS_PROMPT,
-    RUN_EXPLAIN_PROMPT,
     RUN_VIEWER_PROMPT,
     TEMPLATE_EDITOR_PROMPT,
     WORKFLOW_EDITOR_PROMPT,
@@ -59,56 +45,15 @@ from services.ai_assistant.prompts import (
 from services.ai_assistant.redaction import MAX_REDACT_CHARS_PER_REQUEST, Redactor
 from services.ai_assistant.released_workflow_reader import ReleasedWorkflowReader
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.batfish_tools import (
     BATFISH_READER_KEY,
     BatfishReader,
-    build_batfish_tools,
-)
-from services.ai_assistant.tools.bgp_learn_tools import build_bgp_learn_tools
-from services.ai_assistant.tools.catalyst_center_border_tools import (
-    build_catalyst_center_border_tools,
-)
-from services.ai_assistant.tools.catalyst_center_fabric_tools import (
-    build_catalyst_center_fabric_tools,
-)
-from services.ai_assistant.tools.catalyst_center_health_tools import (
-    build_catalyst_center_health_tools,
-)
-from services.ai_assistant.tools.catalyst_center_tools import (
-    CATALYST_READER_KEY,
-    build_catalyst_center_tools,
-)
-from services.ai_assistant.tools.catalyst_center_vn_tools import build_catalyst_center_vn_tools
-from services.ai_assistant.tools.client_data_tools import (
-    CLIENT_DATA_READER_KEY,
-    build_client_data_tools,
-)
-from services.ai_assistant.tools.config_backup_tools import (
-    CONFIG_READER_KEY,
-    build_config_backup_tools,
-)
-from services.ai_assistant.tools.device_name_tools import build_device_name_tools
-from services.ai_assistant.tools.device_tools import (
-    DEVICE_RESOLVER_KEY,
-    GENIE_PARSER_KEY,
-    build_device_tools,
-)
-from services.ai_assistant.tools.dns_tools import DNS_RESOLVER_KEY, build_dns_tools
-from services.ai_assistant.tools.file_compare_tools import (
-    FILE_COMPARE_READER_KEY,
-    build_file_compare_tools,
 )
 from services.ai_assistant.tools.glossary_tools import (
     GLOSSARY_TOOLS,
     STEP_ALIAS_TOOLS,
     StepAliasLookup,
-)
-from services.ai_assistant.tools.host_lookup_tools import build_host_lookup_tools
-from services.ai_assistant.tools.interface_error_tools import build_interface_error_tools
-from services.ai_assistant.tools.interface_utilization_tools import (
-    build_interface_utilization_tools,
 )
 from services.ai_assistant.tools.inventory_filter_tools import INVENTORY_FILTER_TOOLS
 from services.ai_assistant.tools.inventory_tools import (
@@ -116,33 +61,16 @@ from services.ai_assistant.tools.inventory_tools import (
     InventoryReader,
     InventoryState,
 )
-from services.ai_assistant.tools.learn_tools import build_learn_tools
 from services.ai_assistant.tools.nautobot_tools import (
-    NAUTOBOT_READER_KEY,
     NautobotQueryReader,
-    build_nautobot_tools,
 )
-from services.ai_assistant.tools.neighbor_tools import (
-    build_neighbor_live_tools,
-    build_neighbor_read_tools,
-)
-from services.ai_assistant.tools.output_parse_tools import build_output_parse_tools
-from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY, build_playbook_tools
-from services.ai_assistant.tools.probe_tools import build_probe_tools
-from services.ai_assistant.tools.released_workflow_tools import (
-    RELEASED_WORKFLOWS_KEY,
-    build_released_workflow_tools,
-)
+from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
 from services.ai_assistant.tools.report_general_tools import (
-    REPORTS_GENERAL_KEY,
     GeneralReportReader,
-    GeneralReportsState,
-    build_general_report_tools,
 )
 from services.ai_assistant.tools.report_tools import REPORT_TOOLS, ReportReader, ReportsState
-from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY, build_result_tools
+from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.ai_assistant.tools.run_tools import (
-    RUN_LOOKUP_TOOLS,
     RUN_VIEWER_TOOLS,
     RunReader,
     run_viewer_extras,
@@ -468,7 +396,7 @@ def build_general_session(
     reader: BatfishReader,
     store: ResultStore | None,
     sharing: SharingPolicy,
-    may_query_batfish: bool,
+    may_query_batfish: bool = False,
     known_secrets: Iterable[str] = (),
     device_resolver: DeviceResolver | None = None,
     config_reader: ConfigBackupReader | None = None,
@@ -486,11 +414,10 @@ def build_general_session(
 ) -> AssistantSession:
     """Ask the Net: read-only questions about the network (doc/AI_TOOL_CHAIN.md §10a, §20.3).
 
-    The Batfish tools are offered only to a user who may query Batfish (the same permission the
-    query endpoints need); the handle tools only when a result store exists. The Nautobot tools
-    (DCIM / IPAM reads) are independent of Batfish: the router passes ``nautobot_reader`` when the
-    user holds ``sources.nautobot:read``. No tool here writes or executes. Seven tools propose:
-    ``propose_device_command``, ``propose_neighbor_discovery``, ``propose_feature_learn``,
+    Which tools, extras and prompt blocks the session gets is decided by the capability table
+    (``general_capabilities.assemble``) from the readers passed here; the router builds them from
+    the user's grants (``build_general_readers``). No tool here writes or executes. Seven tools
+    propose: ``propose_device_command``, ``propose_neighbor_discovery``, ``propose_feature_learn``,
     ``propose_bgp_neighbor_detail`` and ``propose_ping_traceroute`` (only with a
     ``device_resolver``: operator switch, permission and content opt-in), ``propose_workflow_run``
     (released workflows) and ``propose_report`` (``reports:write``). Each issues a signed,
@@ -500,173 +427,60 @@ def build_general_session(
     """
     redactor = Redactor()
     redactor.add_known_secrets(known_secrets)
-    extras: dict[str, Any] = {BATFISH_READER_KEY: reader}
-    tools = []
-    if may_query_batfish:
-        tools.extend(build_batfish_tools())
-        if store is not None:
-            extras[RESULT_STORE_KEY] = store
-            tools.extend(build_result_tools())
-        # Playbooks only guide the Batfish tools, so they come with them; without the permission
-        # the session has no tools at all.
-        tools.extend(build_playbook_tools())
-        tools.extend(build_neighbor_read_tools())
-        if device_resolver is not None:
-            extras[DEVICE_RESOLVER_KEY] = device_resolver
-            tools.extend(build_device_tools())
-            # Neighbour discovery (doc/AI_TOOL_CHAIN.md §24): the proposal sits with the device
-            # tools; reading its result needs the result store.
-            tools.extend(build_neighbor_live_tools(with_results=store is not None))
-            # Feature learn (doc/AI_TOOL_CHAIN.md §49): a proposal like the other device tools.
-            tools.extend(build_learn_tools())
-            # Ping and traceroute (doc/AI_TOOL_CHAIN.md §51): a proposal, like the tools above.
-            tools.extend(build_probe_tools())
-            # Parsing (doc/AI_TOOL_CHAIN.md §43): the parse tool reads stored outputs, so it needs
-            # the store; Genie is offered only when the router found exactly one usable pyATS
-            # source for this user.
-            if store is not None:
-                tools.extend(build_output_parse_tools())
-                # Interface errors (doc/AI_TOOL_CHAIN.md §54): counts the parsed rows of
-                # 'show interfaces' on the server; reads a stored result, so it needs the store.
-                tools.extend(build_interface_error_tools())
-                # Interface utilization (§56): the same kind of pure read of parsed rows.
-                tools.extend(build_interface_utilization_tools())
-            if genie_parser is not None:
-                extras[GENIE_PARSER_KEY] = genie_parser
-                if store is not None:
-                    # The merged BGP neighbour table needs Genie and the result store.
-                    tools.extend(build_bgp_learn_tools())
-        # Backed-up configs from git (plan AI_CONFIG_FROM_GIT): content, so the router passes the
-        # reader only with the opt-in and the repository read permission.
-        if config_reader is not None:
-            extras[CONFIG_READER_KEY] = config_reader
-            tools.extend(build_config_backup_tools())
-    # Documented inventory reads (doc/AI_TOOL_CHAIN.md, "Nautobot tools"). They do not need
-    # Batfish, so they sit outside the Batfish branch.
-    if nautobot_reader is not None:
-        extras[NAUTOBOT_READER_KEY] = nautobot_reader
-        tools.extend(build_nautobot_tools())
-    # Compare a CSV file in git with a Nautobot field (doc/AI_TOOL_CHAIN.md §61). The model gets
-    # counts only; the card needs the result store, so without one the tools are not offered.
-    # Independent of Batfish and of the data switches (the model never reads a value).
-    if file_compare_reader is not None and store is not None:
-        extras[FILE_COMPARE_READER_KEY] = file_compare_reader
-        extras.setdefault(RESULT_STORE_KEY, store)
-        tools.extend(build_file_compare_tools())
-    # Cisco Catalyst Center reads (doc/AI_TOOL_CHAIN.md §42); independent of Batfish and Nautobot.
-    if catalyst_reader is not None:
-        extras[CATALYST_READER_KEY] = catalyst_reader
-        tools.extend(build_catalyst_center_tools())
-        tools.extend(build_catalyst_center_fabric_tools())
-        tools.extend(build_catalyst_center_health_tools())
-        tools.extend(build_catalyst_center_vn_tools())
-        tools.extend(build_catalyst_center_border_tools())
-    # Cisco ACI reads (doc/plans/ACI_TOOL_CHAIN.md); independent of Batfish and Nautobot.
-    if aci_reader is not None:
-        extras[ACI_READER_KEY] = aci_reader
-        tools.extend(build_aci_tools())
-    # Collected client data (doc/CLIENT_DATA.md): stored observations, independent of Batfish.
-    if client_data_reader is not None:
-        extras[CLIENT_DATA_READER_KEY] = client_data_reader
-        tools.extend(build_client_data_tools())
-    # DNS (doc/AI_TOOL_CHAIN.md §50): offered when the operator enabled it; independent of the
-    # other sources. The tool checks the data switches and the suffix policy itself.
-    if dns_resolver is not None:
-        extras[DNS_RESOLVER_KEY] = dns_resolver
-        tools.extend(build_dns_tools())
-    # One question, two sources: find_host asks the client data and the APIC together. It is a
-    # composition of find_client and find_aci_endpoint, so it needs both readers.
-    if client_data_reader is not None and aci_reader is not None:
-        tools.extend(build_host_lookup_tools())
-    # Run explanations (plan: runs in Ask the Net): the run-viewer tools plus list_runs, shared
-    # with the runs-page assistant. No run is open here, so every tool takes a run_id.
-    if run_reader is not None:
-        extras.update(run_viewer_extras(run_reader, sharing, can_list_runs=True))
-        tools.extend((*RUN_VIEWER_TOOLS, *RUN_LOOKUP_TOOLS))
-    # Released workflows (doc/AI_TOOL_CHAIN.md section 16): list/describe, one proposal, and the
-    # result read. The result and status come from the run tools, so they need the run reader.
-    if released_reader is not None and run_reader is not None:
-        extras[RELEASED_WORKFLOWS_KEY] = released_reader
-        tools.extend(build_released_workflow_tools())
-    # Reports (doc/AI_TOOL_CHAIN.md §53): read the report sources and propose a report the user
-    # then generates with a click. Independent of Batfish; each query is gated by the data
-    # switches inside the tools.
-    if report_reader is not None:
-        extras[REPORTS_GENERAL_KEY] = GeneralReportsState(report_reader)
-        tools.extend(build_general_report_tools(can_propose=can_propose_reports))
-    if may_query_batfish and nautobot_reader is not None:
-        # The two systems name a device differently (config hostname vs full name); this is the
-        # explicit lookup between them (doc/AI_TOOL_CHAIN.md §33). Only useful with both.
-        tools.extend(build_device_name_tools())
-    if may_query_batfish:
+    readers = {
+        "may_query_batfish": may_query_batfish,
+        "device_resolver": device_resolver,
+        "genie_parser": genie_parser,
+        "config_reader": config_reader,
+        "nautobot_reader": nautobot_reader,
+        "file_compare_reader": file_compare_reader,
+        "catalyst_reader": catalyst_reader,
+        "aci_reader": aci_reader,
+        "client_data_reader": client_data_reader,
+        "dns_resolver": dns_resolver,
+        "run_reader": run_reader,
+        "released_reader": released_reader,
+        "report_reader": report_reader,
+        "can_propose_reports": can_propose_reports,
+    }
+    offer = assemble(readers, has_store=store is not None, sharing=sharing)
+    extras: dict[str, Any] = {BATFISH_READER_KEY: reader, **offer.extras}
+    if store is not None and offer.needs_store:
+        extras[RESULT_STORE_KEY] = store
+    if offer.has("playbooks"):
         # Lets list_playbooks tell the model which of a playbook's tools this user lacks.
-        extras[AVAILABLE_TOOLS_KEY] = frozenset(t.name for t in tools)
+        extras[AVAILABLE_TOOLS_KEY] = frozenset(t.name for t in offer.tools)
     tool_context = ToolContext(user_id=user_id, redactor=redactor, extras=extras, sharing=sharing)
     parts = [
         BASE_SYSTEM_PROMPT,
-        general_prompt(device_commands=device_resolver is not None and may_query_batfish),
+        general_prompt(device_commands=offer.has("device_commands")),
         f"Data the user shares with you: {sharing.describe()}.",
+        *offer.blocks,
     ]
-    if device_resolver is not None and may_query_batfish:
-        parts.append(DEVICE_COMMANDS_PROMPT)
-        parts.append(NEIGHBOR_PROMPT)
-        parts.append(LEARN_PROMPT)
-        parts.append(PROBE_PROMPT)
-    if config_reader is not None and may_query_batfish:
-        parts.append(CONFIG_BACKUP_PROMPT)
-    if nautobot_reader is not None:
-        parts.append(NAUTOBOT_PROMPT)
-    if file_compare_reader is not None and store is not None:
-        parts.append(FILE_COMPARE_PROMPT)
-    if catalyst_reader is not None:
-        parts.append(CATALYST_PROMPT)
-    if aci_reader is not None:
-        parts.append(ACI_PROMPT)
-    if client_data_reader is not None:
-        parts.append(CLIENT_DATA_PROMPT)
-        if aci_reader is not None:
-            parts.append(HOST_LOOKUP_PROMPT)
-    if dns_resolver is not None:
-        parts.append(DNS_PROMPT)
-    if run_reader is not None:
-        parts.append(RUN_EXPLAIN_PROMPT)
-    if released_reader is not None and run_reader is not None:
-        parts.append(RELEASED_WORKFLOWS_PROMPT)
-    if report_reader is not None:
-        parts.append(REPORTS_GENERAL_PROMPT)
-    if not may_query_batfish:
-        offered = [
-            name
-            for name, reader_ in (
-                ("Nautobot", nautobot_reader),
-                ("Catalyst Center", catalyst_reader),
-                ("ACI", aci_reader),
-                ("client data", client_data_reader),
-                ("DNS", dns_resolver),
-                ("run", run_reader),
-                ("report", report_reader),
-            )
-            if reader_ is not None
-        ]
-        if not offered:
-            parts.append(
-                "The user is not allowed to query Batfish, so you have no tools. Say so and "
-                "answer only from general knowledge, without claiming anything about their "
-                "network."
-            )
-        else:
-            parts.append(
-                "The user is not allowed to query Batfish, so you have only the "
-                f"{' and '.join(offered)} tools. Say so where it matters."
-                + (
-                    " Nautobot shows what is documented, not how the network behaves."
-                    if nautobot_reader is not None
-                    else ""
-                )
-            )
+    if not offer.has("batfish"):
+        parts.append(_no_batfish_note(offer))
     return AssistantSession(
         system="\n\n".join(parts),
-        toolbox=Toolbox(tools, tool_context),
+        toolbox=Toolbox(offer.tools, tool_context),
         # No tools, no reason for the larger budget.
-        budget=GENERAL_BUDGET if tools else DEFAULT_BUDGET,
+        budget=GENERAL_BUDGET if offer.tools else DEFAULT_BUDGET,
+    )
+
+
+def _no_batfish_note(offer: Assembly) -> str:
+    offered = offer.labels()
+    if not offered:
+        return (
+            "The user is not allowed to query Batfish, so you have no tools. Say so and "
+            "answer only from general knowledge, without claiming anything about their "
+            "network."
+        )
+    return (
+        "The user is not allowed to query Batfish, so you have only the "
+        f"{' and '.join(offered)} tools. Say so where it matters."
+        + (
+            " Nautobot shows what is documented, not how the network behaves."
+            if offer.has("nautobot")
+            else ""
+        )
     )

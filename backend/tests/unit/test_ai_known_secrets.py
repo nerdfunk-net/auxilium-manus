@@ -42,7 +42,11 @@ def test_content_is_withheld_for_the_request_when_the_secrets_cannot_be_loaded()
     user.id = 7
     with patch.object(router, "try_load_visible_secret_values", return_value=None):
         session = router._session_for(
-            GeneralContext(surface="general"), user, MagicMock(), _config(), can_query_batfish=True
+            GeneralContext(surface="general"),
+            user,
+            MagicMock(),
+            _config(),
+            general_grants=frozenset({"batfish"}),
         )
 
     assert "run and device content" not in session.system
@@ -56,7 +60,11 @@ def test_content_stays_shared_when_the_secrets_were_loaded() -> None:
     user.id = 7
     with patch.object(router, "try_load_visible_secret_values", return_value=["s3cretvalue1"]):
         session = router._session_for(
-            GeneralContext(surface="general"), user, MagicMock(), _config(), can_query_batfish=True
+            GeneralContext(surface="general"),
+            user,
+            MagicMock(),
+            _config(),
+            general_grants=frozenset({"batfish"}),
         )
 
     assert "run and device content" in session.system

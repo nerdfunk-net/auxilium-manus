@@ -51,20 +51,16 @@ from models.ai_assistant import (
     WorkflowRunConfirmRequest,
     WorkflowRunConfirmResponse,
 )
-from services.ai_assistant.aci_reader import DbAciReader
 from services.ai_assistant.agent_loop import DEFAULT_BUDGET
 from services.ai_assistant.audit import AuditContext, log_config_download, log_file_compare_view
 from services.ai_assistant.batfish_reader import DbBatfishReader
-from services.ai_assistant.catalyst_center_reader import DbCatalystCenterReader
 from services.ai_assistant.chat_service import (
     ChatEvent,
     check_connection,
     redact_history,
     stream_chat,
 )
-from services.ai_assistant.client_data_reader import DbClientDataReader
 from services.ai_assistant.command_policy import CommandNotAllowedError
-from services.ai_assistant.config_backup import DbConfigBackupReader
 from services.ai_assistant.device_access import (
     DbDeviceCommandRunner,
     DbDeviceResolver,
@@ -82,19 +78,19 @@ from services.ai_assistant.device_exec_service import (
     SecretsUnavailableError,
     TooManyRunsError,
 )
-from services.ai_assistant.dns_resolver import SystemDnsResolver
 from services.ai_assistant.exceptions import (
     AiAssistantDisabledError,
     AiAssistantError,
     AiAssistantNotConfiguredError,
     AiSettingsValidationError,
 )
-from services.ai_assistant.file_compare_reader import DbFileCompareReader
-from services.ai_assistant.genie_parser import DbGenieParser, has_pyats_source
+from services.ai_assistant.general_capabilities import (
+    build_general_readers,
+    resolve_general_grants,
+)
 from services.ai_assistant.glossary_reader import DbGlossaryReader
 from services.ai_assistant.inventory_reader import DbInventoryReader
 from services.ai_assistant.known_secrets import try_load_visible_secret_values
-from services.ai_assistant.nautobot_query_reader import DbNautobotQueryReader
 from services.ai_assistant.parse_service import PARSED_KIND
 from services.ai_assistant.prompts import BASE_SYSTEM_PROMPT
 from services.ai_assistant.providers.base import ChatMessage
@@ -139,7 +135,6 @@ from services.ai_assistant.workflow_run_exec import WorkflowRunExecutor
 from services.ai_assistant.workflow_run_token import InvalidRunTokenError
 from services.auth.rbac_service import RBACService
 from services.reports.report_service import InvalidReportError
-from services.settings.settings_service import SettingsService
 
 logger = logging.getLogger(__name__)
 
@@ -194,18 +189,7 @@ def _session_for(
     *,
     can_write_workflows: bool = False,
     can_save_inventories: bool = False,
-    can_query_batfish: bool = False,
-    can_run_device_commands: bool = False,
-    can_read_config_backups: bool = False,
-    can_read_nautobot: bool = False,
-    can_compare_files: bool = False,
-    can_read_catalyst: bool = False,
-    can_read_aci: bool = False,
-    can_read_client_data: bool = False,
-    can_read_runs: bool = False,
-    can_start_released: bool = False,
-    can_read_reports: bool = False,
-    can_write_reports: bool = False,
+    general_grants: frozenset[str] = frozenset(),
     workflow_notes: str | None = None,
 ) -> AssistantSession:
     sharing = config.sharing
@@ -220,63 +204,14 @@ def _session_for(
         else:
             known = loaded
     if isinstance(context, GeneralContext):
+        # Which tools and prompt blocks: the capability table (general_capabilities).
         return build_general_session(
             user_id=user.id,
             reader=DbBatfishReader(user.id),
             store=get_result_store(),
             sharing=sharing,
-            may_query_batfish=can_query_batfish,
             known_secrets=known,
-            # The output of a device command is content: without the opt-in (or when the exact
-            # secret values could not be loaded, which switches content off above) the tool would
-            # be useless, so it is not offered.
-            device_resolver=(
-                DbDeviceResolver(user.id) if can_run_device_commands and sharing.content else None
-            ),
-            # Genie (doc/AI_TOOL_CHAIN.md §43) only when the user may read exactly one pyATS source.
-            genie_parser=(
-                DbGenieParser(user.id)
-                if can_run_device_commands and sharing.content and has_pyats_source(user.id)
-                else None
-            ),
-            # Backed-up configs are content too, and need the repository file read permission.
-            config_reader=(
-                DbConfigBackupReader(user.id, DbDeviceResolver(user.id))
-                if can_read_config_backups and sharing.content
-                else None
-            ),
-            # Documented inventory (DCIM / IPAM); what it may show is gated per field by the
-            # sharing policy inside the tools.
-            nautobot_reader=DbNautobotQueryReader(user.id) if can_read_nautobot else None,
-            # Compare a CSV file in git with Nautobot (doc/AI_TOOL_CHAIN.md §61): both permissions
-            # (checked again on every call); the model never reads a value, so no data switch.
-            file_compare_reader=(
-                DbFileCompareReader(user.id, DbNautobotQueryReader(user.id))
-                if can_compare_files
-                else None
-            ),
-            # Catalyst Center: offered with the permission alone, so a missing source is reported
-            # to the user by the tool instead of the tools silently vanishing.
-            catalyst_reader=DbCatalystCenterReader(user.id) if can_read_catalyst else None,
-            # ACI: offered with the permission alone, like Catalyst Center.
-            aci_reader=DbAciReader(user.id) if can_read_aci else None,
-            # Client data: offered with the permission alone; the reader checks it per call.
-            client_data_reader=DbClientDataReader(user.id) if can_read_client_data else None,
-            # DNS: the operator switch alone; the tool checks the data switches and the suffix
-            # policy (doc/AI_TOOL_CHAIN.md §50).
-            dns_resolver=(
-                SystemDnsResolver(settings.ai_dns_allowed_suffixes)
-                if settings.ai_dns_lookup_enabled
-                else None
-            ),
-            # Run explanations reuse the runs-page reader; it checks workflow_runs:read per call.
-            run_reader=DbRunReader(user.id) if can_read_runs else None,
-            # Released workflows: the reader checks workflows:execute and visibility per call.
-            released_reader=DbReleasedWorkflowReader(user.id) if can_start_released else None,
-            # Reports (doc/AI_TOOL_CHAIN.md §53): the reader checks reports:read per call; a
-            # proposal is offered only to someone who can generate it (reports:write).
-            report_reader=DbReportReader(user.id, "report_data") if can_read_reports else None,
-            can_propose_reports=can_write_reports,
+            **build_general_readers(user.id, general_grants, sharing),
         )
     if isinstance(context, ReportsContext):
         return build_reports_session(
@@ -439,18 +374,7 @@ def chat(
 ) -> StreamingResponse:
     can_write_workflows = False
     can_save_inventories = False
-    can_query_batfish = False
-    can_run_device_commands = False
-    can_read_config_backups = False
-    can_read_nautobot = False
-    can_compare_files = False
-    can_read_catalyst = False
-    can_read_aci = False
-    can_read_client_data = False
-    can_read_runs = False
-    can_start_released = False
-    can_read_reports = False
-    can_write_reports = False
+    general_grants: frozenset[str] = frozenset()
     workflow_notes: str | None = None
     try:
         config: AiRuntimeConfig = service.require_runtime_config(current_user.id)
@@ -460,29 +384,11 @@ def chat(
                 current_user.id, "sources.nautobot", "write"
             )
         if isinstance(body.context, GeneralContext):
-            # The Batfish tools show the same data as the query endpoints, so they need the same
-            # permission; the reader checks it again on every call.
-            rbac = RBACService(db)
-            can_query_batfish = rbac.has_permission(current_user.id, "sources.batfish", "query")
-            # Device commands: the operator switch, and the permission of the Netmiko preview API.
-            can_run_device_commands = settings.ai_device_commands_enabled and rbac.has_permission(
-                current_user.id, "netmiko", "execute"
+            # Permissions, operator switches and source checks of every general capability; each
+            # reader checks its permission again on every call.
+            general_grants = resolve_general_grants(
+                db, current_user.id, RBACService(db).has_permission
             )
-            can_read_config_backups = rbac.has_permission(current_user.id, "git.files", "read")
-            # The Nautobot tools need the source permission and a configured source.
-            can_read_nautobot = rbac.has_permission(
-                current_user.id, "sources.nautobot", "read"
-            ) and bool(SettingsService(db).list_nautobot_source_summaries().sources)
-            can_compare_files = can_read_config_backups and can_read_nautobot
-            can_read_catalyst = rbac.has_permission(
-                current_user.id, "sources.catalyst_center", "read"
-            )
-            can_read_aci = rbac.has_permission(current_user.id, "sources.aci", "read")
-            can_read_client_data = rbac.has_permission(current_user.id, "client_data", "read")
-            can_read_runs = rbac.has_permission(current_user.id, "workflow_runs", "read")
-            can_start_released = rbac.has_permission(current_user.id, "workflows", "execute")
-            can_read_reports = rbac.has_permission(current_user.id, "reports", "read")
-            can_write_reports = rbac.has_permission(current_user.id, "reports", "write")
         if isinstance(body.context, WorkflowCanvasContext):
             # S5-08: the editor tools list real credentials / sources / inventories, so they
             # need the same permission the workflow list does; proposing needs write.
@@ -520,18 +426,7 @@ def chat(
                 config,
                 can_write_workflows=can_write_workflows,
                 can_save_inventories=can_save_inventories,
-                can_query_batfish=can_query_batfish,
-                can_run_device_commands=can_run_device_commands,
-                can_read_config_backups=can_read_config_backups,
-                can_read_nautobot=can_read_nautobot,
-                can_compare_files=can_compare_files,
-                can_read_catalyst=can_read_catalyst,
-                can_read_aci=can_read_aci,
-                can_read_client_data=can_read_client_data,
-                can_read_runs=can_read_runs,
-                can_start_released=can_start_released,
-                can_read_reports=can_read_reports,
-                can_write_reports=can_write_reports,
+                general_grants=general_grants,
                 workflow_notes=workflow_notes,
             )
         except RedactionBudgetExceeded as exc:

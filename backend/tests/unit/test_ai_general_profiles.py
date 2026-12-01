@@ -1,8 +1,7 @@
 """Pin the Ask the Net tools and prompt blocks per permission profile (AT2/AT13 profile pin).
 
-The general surface is assembled in several hand-kept places (the chat route's permission flags,
-``_session_for`` and ``build_general_session``; AT2-02). Before that is replaced by one capability
-table (WP-9), this test pins what each profile gets today, end to end through ``POST /ai/chat``:
+The general surface is assembled from one capability table (``general_capabilities``, WP-9, AT2-02).
+This test pins what each profile gets, end to end through ``POST /ai/chat``:
 
 * ``viewer``: the seeded viewer role plus ``ai_assistant:use`` (a viewer must be granted it);
 * ``all``: every seeded permission;
@@ -25,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from core.config import settings
 from routers import ai_assistant as ai_router_module
-from services.ai_assistant import prompts, surfaces
+from services.ai_assistant import general_capabilities, prompts, surfaces
 from services.ai_assistant.chat_service import ChatEvent
 from services.ai_assistant.results.store import ResultStore
 from services.auth.rbac_seed import DEFAULT_PERMISSIONS, VIEWER_PERMISSIONS
@@ -82,8 +81,8 @@ def _profile(
     )
     monkeypatch.setattr(settings, "ai_device_commands_enabled", True)
     monkeypatch.setattr(settings, "ai_dns_lookup_enabled", True)
-    monkeypatch.setattr(ai_router_module, "SettingsService", _Sources)
-    monkeypatch.setattr(ai_router_module, "has_pyats_source", lambda _user_id: True)
+    monkeypatch.setattr(general_capabilities, "SettingsService", _Sources)
+    monkeypatch.setattr(general_capabilities, "has_pyats_source", lambda _user_id: True)
     monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
     store = ResultStore(InMemoryResultBackend())
     monkeypatch.setattr(ai_router_module, "get_result_store", lambda: store)

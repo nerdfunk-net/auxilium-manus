@@ -20,6 +20,7 @@ from core.models.users import User
 from repositories.plugin_repository import PluginRepository
 from routers import ai_assistant as ai_router_module
 from routers.ai_assistant import get_ai_settings_service, router
+from services.ai_assistant import general_capabilities
 from services.ai_assistant.chat_service import ChatEvent
 from services.ai_assistant.settings_service import AiSettingsService
 from services.auth.rbac_service import RBACService
@@ -1111,7 +1112,7 @@ def test_genie_is_offered_only_when_exactly_one_pyats_source_is_usable(
     client.patch("/api/ai/settings", json={"share_content_data": True})
     monkeypatch.setattr(settings, "ai_device_commands_enabled", True)
     monkeypatch.setattr(ai_router_module, "try_load_visible_secret_values", lambda _uid: [])
-    monkeypatch.setattr(ai_router_module, "has_pyats_source", lambda _uid: has_source)
+    monkeypatch.setattr(general_capabilities, "has_pyats_source", lambda _uid: has_source)
     monkeypatch.setattr(RBACService, "has_permission", lambda self, _uid, resource, action: True)
     seen = _capture_chat(monkeypatch)
 
