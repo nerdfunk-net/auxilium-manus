@@ -36,7 +36,6 @@ from services.ai_assistant.tools.aci_tools import (
     COST_LEAF_WALK,
     SourceInput,
     Text,
-    redacted_error,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
@@ -427,7 +426,7 @@ async def _between(ctx: ToolContext, args: ContractsBetweenInput) -> ToolOutput:
             }
         )
     if not results:
-        return redacted_error(ctx, " ".join(problems) or "No such EPGs.")
+        return ToolOutput(" ".join(problems) or "No such EPGs.", is_error=True)
     payload: dict[str, Any] = {"results": results, "limits": CONTRACT_LIMITS}
     if problems:
         payload["problems"] = problems

@@ -441,19 +441,14 @@ async def _read_facts(
     return {name: out[name] for name in args.facts}, withheld
 
 
-def redacted_error(ctx: ToolContext, message: str) -> ToolOutput:
-    """An error sentence that names things from the fabric: redacted like a success payload."""
-    return ToolOutput(ctx.redactor.redact(message), is_error=True)
-
-
-def _ambiguous(ctx: ToolContext, found: _Found) -> ToolOutput:
+def _ambiguous(found: _Found) -> ToolOutput:
     names = "; ".join(
         f"{d.name} (node {d.node_id}, source '{s.source_id}')" for s, d in found.matches
     )
-    return redacted_error(
-        ctx,
+    return ToolOutput(
         f"The lookup matches {len(found.matches)} switches in ACI: {names}. Ask the user "
         "which one, or look up by node id or serial number.",
+        is_error=True,
     )
 
 
@@ -475,13 +470,13 @@ async def _details(ctx: ToolContext, args: DeviceDetailsInput) -> ToolOutput:
             payload["source_errors"] = found.errors
         return json_output(ctx, payload)
     if len(found.matches) > 1:
-        return _ambiguous(ctx, found)
+        return _ambiguous(found)
     source, device = found.matches[0]
     if device.pod_id is None:
-        return redacted_error(
-            ctx,
+        return ToolOutput(
             f"The pod id of switch {device.name} (node {device.node_id}) is unknown, so its "
             "facts cannot be read. Do not guess a pod.",
+            is_error=True,
         )
     facts, withheld = await _read_facts(ctx, source, device, args)
     payload = {
