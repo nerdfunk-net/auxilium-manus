@@ -46,6 +46,7 @@ from services.ai_assistant.prompts import (
 from services.ai_assistant.redaction import MAX_REDACT_CHARS_PER_REQUEST, Redactor
 from services.ai_assistant.released_workflow_reader import ReleasedWorkflowReader
 from services.ai_assistant.results.store import ResultStore
+from services.ai_assistant.run_reader import RunReader
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.glossary_tools import (
@@ -70,7 +71,6 @@ from services.ai_assistant.tools.report_tools import REPORT_TOOLS, ReportReader,
 from services.ai_assistant.tools.result_tools import RESULT_STORE_KEY
 from services.ai_assistant.tools.run_tools import (
     RUN_VIEWER_TOOLS,
-    RunReader,
     run_viewer_extras,
 )
 from services.ai_assistant.tools.template_tools import (

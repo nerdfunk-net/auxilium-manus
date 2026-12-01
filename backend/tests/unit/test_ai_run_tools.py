@@ -11,8 +11,8 @@ import pytest
 from models.ai_assistant import RunViewerContext
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
+from services.ai_assistant.run_reader import RunAccessError
 from services.ai_assistant.surfaces import build_run_viewer_session
-from services.ai_assistant.tools.run_tools import RunAccessError
 
 # Artifact ids are uuid4 strings (FilesystemArtifactService.store); the tool parses one.
 ART = "0b3d6c8e-5a41-4c39-9f0e-2d7c1a9b4e11"

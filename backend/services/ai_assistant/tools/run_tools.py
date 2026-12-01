@@ -11,7 +11,7 @@ import asyncio
 import json
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,6 +24,7 @@ from services.ai_assistant.data_sharing import (
     mask_run_attributes,
     not_shared_marker,
 )
+from services.ai_assistant.run_reader import RunAccessError, RunReader
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import cap_strings, no_access
 from services.ai_assistant.workflow_expand import build_compact_view
@@ -38,26 +39,6 @@ MAX_ARTIFACT_CHARS = 8000
 MAX_FIELD_CHARS = 2000
 MAX_DISCOVERY_ROWS = 50
 TRUNCATION_NOTE = "…[truncated; the output is longer than shown]"
-
-
-class RunAccessError(Exception):
-    """Run missing, or the calling user may not read it (deliberately indistinguishable)."""
-
-
-class RunReader(Protocol):
-    async def get_run(self, run_id: int) -> dict[str, Any]: ...
-
-    async def list_events(
-        self, run_id: int, limit: int, node_id: str | None
-    ) -> list[dict[str, Any]]: ...
-
-    async def get_artifact(self, run_id: int, artifact_id: str) -> dict[str, Any] | None: ...
-
-    async def get_workflow(self, run_id: int) -> dict[str, Any] | None: ...
-
-    async def list_runs(
-        self, workflow_id: int | None, statuses: list[str] | None, limit: int
-    ) -> list[dict[str, Any]]: ...
 
 
 @dataclass(frozen=True)

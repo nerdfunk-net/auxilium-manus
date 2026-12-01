@@ -18,12 +18,13 @@ from services.ai_assistant.released_workflow_reader import (
     ReleasedWorkflow,
     ReleasedWorkflowAccessError,
 )
+from services.ai_assistant.run_reader import RunAccessError
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.released_workflow_tools import (
     RELEASED_WORKFLOWS_KEY,
     build_released_workflow_tools,
 )
-from services.ai_assistant.tools.run_tools import RunAccessError, run_viewer_extras
+from services.ai_assistant.tools.run_tools import run_viewer_extras
 from services.ai_assistant.workflow_run_token import verify_run_token
 
 ATTRS = (

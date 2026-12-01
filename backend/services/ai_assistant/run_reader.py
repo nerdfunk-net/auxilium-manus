@@ -8,14 +8,33 @@ its own short-lived session in a worker thread (tools run after the request sess
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Protocol
 
 from core.database import SessionLocal
 from core.domain_exceptions import AccessDeniedError, NotFoundError
 from repositories.workflow_repository import WorkflowRepository
-from services.ai_assistant.tools.run_tools import RunAccessError
 from services.auth.rbac_service import RBACService
 from services.execution.run_service import RunService
+
+
+class RunAccessError(Exception):
+    """Run missing, or the calling user may not read it (deliberately indistinguishable)."""
+
+
+class RunReader(Protocol):
+    async def get_run(self, run_id: int) -> dict[str, Any]: ...
+
+    async def list_events(
+        self, run_id: int, limit: int, node_id: str | None
+    ) -> list[dict[str, Any]]: ...
+
+    async def get_artifact(self, run_id: int, artifact_id: str) -> dict[str, Any] | None: ...
+
+    async def get_workflow(self, run_id: int) -> dict[str, Any] | None: ...
+
+    async def list_runs(
+        self, workflow_id: int | None, statuses: list[str] | None, limit: int
+    ) -> list[dict[str, Any]]: ...
 
 
 class DbRunReader:
