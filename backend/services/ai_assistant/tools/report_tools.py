@@ -10,13 +10,14 @@ query is validated but never run, and nothing is saved.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from models.report_definitions import MAX_SECTION_TEXT, MAX_SECTIONS, Presentation
-from models.reports import DatasetInfo, QueryResult, ReportQuery
+from models.reports import ReportQuery
 from services.ai_assistant.controller_reader import BudgetExceededError
+from services.ai_assistant.report_reader import ReportAccessError, ReportNotFoundError, ReportReader
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import json_output, no_access
 from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
@@ -37,30 +38,6 @@ BUDGET_REFUSAL = (
     "Too many report queries in a short time (each query counts against the budget); "
     "ask the user to try again in a minute."
 )
-
-
-class ReportAccessError(Exception):
-    """The calling user may not read reports, or the source is unavailable."""
-
-
-class ReportNotFoundError(Exception):
-    """No such snapshot."""
-
-
-class ReportReader(Protocol):
-    async def catalog(self, source_id: str) -> list[DatasetInfo]: ...
-
-    async def run_query(self, query: ReportQuery) -> QueryResult: ...
-
-    async def validate_query(self, query: ReportQuery) -> None: ...
-
-    async def list_reports(self) -> list[dict[str, Any]]: ...
-
-    async def get_report(self, report_id: int) -> dict[str, Any]:
-        """A saved report as ``{id, name, sections: [{id, title}]}``; may raise ReportNotFound."""
-        ...
-
-    async def get_snapshot(self, snapshot_id: int) -> dict[str, Any]: ...
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,7 @@ session in a worker thread (the tools are async; the report queries are blocking
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Protocol
 
 import service_factory
 from core.config import settings
@@ -16,7 +16,6 @@ from models.report_definitions import ReportSection
 from models.reports import DatasetInfo, QueryResult, ReportQuery
 from repositories.templates_repository import TemplatesRepository
 from services.ai_assistant.controller_reader import BudgetExceededError
-from services.ai_assistant.tools.report_tools import ReportAccessError, ReportNotFoundError
 from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.reports.errors import ReportQueryError, UnknownSourceError
@@ -25,6 +24,47 @@ from services.reports.report_service import ReportNotFoundError as SnapshotMissi
 from services.reports.report_service import ReportService
 from services.reports.template_sections import referenced_sections
 from services.templates.categories import CATEGORY_REPORT
+
+
+class ReportAccessError(Exception):
+    """The calling user may not read reports, or the source is unavailable."""
+
+
+class ReportNotFoundError(Exception):
+    """No such snapshot."""
+
+
+class ReportReader(Protocol):
+    async def catalog(self, source_id: str) -> list[DatasetInfo]: ...
+
+    async def run_query(self, query: ReportQuery) -> QueryResult: ...
+
+    async def validate_query(self, query: ReportQuery) -> None: ...
+
+    async def list_reports(self) -> list[dict[str, Any]]: ...
+
+    async def get_report(self, report_id: int) -> dict[str, Any]:
+        """A saved report as ``{id, name, sections: [{id, title}]}``; may raise ReportNotFound."""
+        ...
+
+    async def get_snapshot(self, snapshot_id: int) -> dict[str, Any]: ...
+
+
+class GeneralReportReader(Protocol):
+    async def list_sources(self) -> list[dict[str, str]]: ...
+
+    async def catalog(self, source_id: str) -> list[DatasetInfo]: ...
+
+    async def run_query(self, query: ReportQuery) -> QueryResult: ...
+
+    async def validate_query(self, query: ReportQuery) -> None: ...
+
+    async def list_templates(self) -> list[dict[str, Any]]: ...
+
+    async def get_template(self, template_id: int) -> dict[str, Any]:
+        """One active report template; raises ``ReportNotFoundError`` for any other."""
+        ...
+
 
 RECENT_SNAPSHOTS = 5
 

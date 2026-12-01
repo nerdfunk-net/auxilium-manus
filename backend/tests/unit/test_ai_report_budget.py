@@ -25,6 +25,7 @@ from services.ai_assistant.report_reader import (
     BUDGET_BUCKET,
     BUDGET_WINDOW_SECONDS,
     DbReportReader,
+    ReportAccessError,
 )
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.report_general_tools import (
@@ -35,7 +36,6 @@ from services.ai_assistant.tools.report_general_tools import (
 from services.ai_assistant.tools.report_tools import (
     BUDGET_REFUSAL,
     REPORT_TOOLS,
-    ReportAccessError,
     ReportsState,
 )
 

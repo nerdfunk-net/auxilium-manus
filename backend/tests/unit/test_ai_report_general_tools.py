@@ -12,6 +12,7 @@ from models.reports import DatasetInfo, FieldInfo, QueryResult, ReportQuery, Res
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.report_reader import ReportAccessError, ReportNotFoundError
 from services.ai_assistant.report_run_token import verify_report_token
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.report_general_tools import (
@@ -19,7 +20,6 @@ from services.ai_assistant.tools.report_general_tools import (
     GeneralReportsState,
     build_general_report_tools,
 )
-from services.ai_assistant.tools.report_tools import ReportAccessError, ReportNotFoundError
 from services.reports.errors import ReportQueryError
 
 DEVICES = DatasetInfo(

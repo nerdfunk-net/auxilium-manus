@@ -15,8 +15,11 @@ from core.models.report_snapshots import ReportSnapshot
 from core.models.templates import Template
 from models.reports import ReportQuery
 from services.ai_assistant import report_reader as module
-from services.ai_assistant.report_reader import DbReportReader
-from services.ai_assistant.tools.report_tools import ReportAccessError, ReportNotFoundError
+from services.ai_assistant.report_reader import (
+    DbReportReader,
+    ReportAccessError,
+    ReportNotFoundError,
+)
 from services.auth.rbac_service import RBACService
 
 LAYOUT = '# {{ report.name }}\n{{ sections["devices"].table }}\n{{ sections.totals.value }}'

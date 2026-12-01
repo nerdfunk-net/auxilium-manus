@@ -13,7 +13,6 @@ generated report go from the server to the user, not through the model
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -24,19 +23,20 @@ from models.report_definitions import (
     ReportDefinitionCreate,
     ReportSection,
 )
-from models.reports import DatasetInfo, QueryResult, ReportQuery
+from models.reports import ReportQuery
 from services.ai_assistant.controller_reader import BudgetExceededError
+from services.ai_assistant.report_reader import (
+    GeneralReportReader,
+    ReportAccessError,
+    ReportNotFoundError,
+)
 from services.ai_assistant.report_run_token import issue_report_token
 from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import no_access
 from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
 from services.ai_assistant.tools.report_shared import dataset_view, json_text, query_rows_output
-from services.ai_assistant.tools.report_tools import (
-    BUDGET_REFUSAL,
-    ReportAccessError,
-    ReportNotFoundError,
-)
+from services.ai_assistant.tools.report_tools import BUDGET_REFUSAL
 from services.reports.errors import ReportQueryError
 
 REPORTS_GENERAL_KEY = "reports_general"
@@ -44,22 +44,6 @@ REPORTS_GENERAL_KEY = "reports_general"
 _NO_ACCESS = no_access(
     "You cannot read reports here (missing permission, or the source is not available)."
 )
-
-
-class GeneralReportReader(Protocol):
-    async def list_sources(self) -> list[dict[str, str]]: ...
-
-    async def catalog(self, source_id: str) -> list[DatasetInfo]: ...
-
-    async def run_query(self, query: ReportQuery) -> QueryResult: ...
-
-    async def validate_query(self, query: ReportQuery) -> None: ...
-
-    async def list_templates(self) -> list[dict[str, Any]]: ...
-
-    async def get_template(self, template_id: int) -> dict[str, Any]:
-        """One active report template; raises ``ReportNotFoundError`` for any other."""
-        ...
 
 
 @dataclass(frozen=True)

@@ -12,11 +12,8 @@ from models.ai_assistant import ReportsContext
 from models.reports import DatasetInfo, FieldInfo, QueryResult, ReportQuery, ResultColumn
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
+from services.ai_assistant.report_reader import ReportAccessError, ReportNotFoundError
 from services.ai_assistant.surfaces import build_reports_session
-from services.ai_assistant.tools.report_tools import (
-    ReportAccessError,
-    ReportNotFoundError,
-)
 from services.reports.errors import ReportQueryError
 
 CATALOG = [
