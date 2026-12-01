@@ -46,7 +46,6 @@ from services.ai_assistant.prompts import (
     DEVICE_NAMES_PROMPT,
     DNS_PROMPT,
     FILE_COMPARE_PROMPT,
-    HOST_LOOKUP_PROMPT,
     LEARN_GENIE_PROMPT,
     LEARN_PROMPT,
     NAUTOBOT_PROMPT,
@@ -101,7 +100,6 @@ from services.ai_assistant.tools.file_compare_tools import (
     FILE_COMPARE_READER_KEY,
     build_file_compare_tools,
 )
-from services.ai_assistant.tools.host_lookup_tools import build_host_lookup_tools
 from services.ai_assistant.tools.interface_error_tools import build_interface_error_tools
 from services.ai_assistant.tools.interface_utilization_tools import (
     build_interface_utilization_tools,
@@ -416,13 +414,6 @@ CAPABILITIES: tuple[Capability, ...] = (
         tools=lambda _offer: build_client_data_tools(),
         extras=_extra(CLIENT_DATA_READER_KEY, "client_data_reader"),
         blocks=_blocks(CLIENT_DATA_PROMPT),
-    ),
-    # find_host composes find_client and find_aci_endpoint, so it needs both readers.
-    Capability(
-        "host_lookup",
-        requires=("client_data", "aci"),
-        tools=lambda _offer: build_host_lookup_tools(),
-        blocks=_blocks(HOST_LOOKUP_PROMPT),
     ),
     # DNS (§50): the operator switch alone; the tool checks the data switches and the suffixes.
     Capability(

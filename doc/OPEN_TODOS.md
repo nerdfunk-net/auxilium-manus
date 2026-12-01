@@ -112,7 +112,7 @@ Review: `doc/analysis/REVIEW.md`; findings 1, 2, 4, 5 fixed, 3 not applicable (e
 - **Live checks.** The step ran on a lab IOS router and switch (no NX-OS, no VRF with entries; the per-VRF status in `client_data_collections.vrfs` is unit-tested only). Open: NX-OS output, a larger network, `show vrf`
   on very old IOS, ARP volume on big L3 cores (`read_timeout`), the panel in a browser, and the Ask the Net tools with a real model (the
   maintainer runs it with their own key; record the result in `doc/AI_TOOL_CHAIN.md` §48).
-- **LLDP/CDP uplinks, `find_host` and the "Find the IP address X" playbook/prompt change: checked live** by the maintainer in their lab
+- **LLDP/CDP uplinks, `find_host` (removed 2026-12-01) and the "Find the IP address X" playbook/prompt change: checked live** by the maintainer in their lab
   (2026-11-08, it works). The lab is IOS only and has no port-channel. Still open: NX-OS output, port-channels (the channel summary
   parsing and matching a bundle such as Po1 through its member ports), VPC, FEX, breakout and stack port names, a larger network, other CDP capability wording, and a busy access port (a hypervisor, a hub) that advertises nothing, which the
   MAC-count rule (`mac_count`) still guesses (`doc/CLIENT_DATA.md` "Uplinks and the likely location").

@@ -134,7 +134,6 @@ def test_the_known_tool_names_are_every_tool_of_every_entry() -> None:
         "list_catalyst_center_transits",
         "check_aci_connectivity",
         "find_client",
-        "find_host",
         "get_dns_lookup",
         "list_runs",
         "propose_workflow_run",

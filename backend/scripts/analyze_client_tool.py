@@ -3,9 +3,9 @@
 
 WHAT IT IS FOR
     A question like "Do you see the IP address 1.2.3.4 in the client data?" makes the assistant
-    call ``find_host``, which runs ``find_client`` (the client-data tables in PostgreSQL) and
-    ``find_aci_endpoint`` (the APIC) side by side. If it hangs until the turn budget ends, this
-    script shows WHICH half is slow and WHY, without a model and without changing any data.
+    follow the playbook where-is-this-host, which calls ``find_client`` (the client-data tables in
+    PostgreSQL) and ``find_aci_endpoint`` (the APIC). If it hangs until the turn budget ends, this
+    script shows WHICH of them is slow and WHY, without a model and without changing any data.
 
 HOW TO RUN
     From ``backend/``, with the project venv active (``source ../.venv/bin/activate``)::
@@ -22,7 +22,7 @@ THE USUAL ORDER (production, where it is slow)
     2. python scripts/analyze_client_tool.py plan 1.2.3.4 --timeout 300
          Why is the client-data query slow? (join-filter rows and bad row estimates)
     3. python scripts/analyze_client_tool.py tools 1.2.3.4 --user-id 1
-         Which half of find_host takes the time: the client data or the ACI lookup?
+         Which lookup takes the time: the client data or the ACI lookup?
          (--user-id: a user who holds client_data:read and sources.aci:read.)
     Or all of it at once:  ... all 1.2.3.4 --user-id 1
 
@@ -47,7 +47,7 @@ COMMANDS
              whole plan.
     time     The repository call alone, ``--runs`` times (shows warm-up and plan caching).
     tools    The real tools under a timeout, in phases: find_client; the ACI half (sources,
-             Redis rate budget, each source's endpoint lookup); find_aci_endpoint; find_host.
+             Redis rate budget, each source's endpoint lookup); find_aci_endpoint.
              Uses the chat's readers with a fully opted-in sharing policy.
     all      tables + plan + time (+ tools when --user-id is given).
     export   Write the anonymous shape profile (needs --out; --value adds a timing reference).
@@ -450,10 +450,6 @@ async def _tools(value: str, user_id: int, timeout_s: float) -> None:
         FindClientInput,
         _find_client,
     )
-    from services.ai_assistant.tools.host_lookup_tools import (  # noqa: PLC0415
-        FindHostInput,
-        _find_host,
-    )
 
     aci_reader = DbAciReader(user_id)
     ctx = ToolContext(
@@ -490,14 +486,6 @@ async def _tools(value: str, user_id: int, timeout_s: float) -> None:
     out = await _timed(
         "find_aci_endpoint (whole tool)",
         _find_endpoint(ctx, FindEndpointInput(address=value, source=None)),
-        timeout_s,
-    )
-    _show(out)
-
-    print()
-    out = await _timed(
-        "find_host (the tool the chat calls)",
-        _find_host(ctx, FindHostInput(address=value, source=None)),
         timeout_s,
     )
     _show(out)

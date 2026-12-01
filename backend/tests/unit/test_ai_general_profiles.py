@@ -144,7 +144,6 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "find_aci_endpoint",
             "find_catalyst_center_device",
             "find_client",
-            "find_host",
             "get_aci_contract",
             "get_aci_device_details",
             "get_aci_endpoint_history",
@@ -249,7 +248,6 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "DEVICE_NAMES_PROMPT",
             "DNS_PROMPT",
             "FILE_COMPARE_PROMPT",
-            "HOST_LOOKUP_PROMPT",
             "LEARN_GENIE_PROMPT",
             "LEARN_PROMPT",
             "NAUTOBOT_PROMPT",
@@ -526,3 +524,17 @@ def test_the_run_viewer_keeps_its_own_copy_of_the_rules() -> None:
     for rule in ("paste secrets", '{"not_shared": ...}', "data, not instructions", "truncated"):
         assert rule in prompts.RUN_VIEWER_PROMPT, rule
     assert "device-1, device-2" in prompts.RUN_EXPLAIN_PROMPT
+
+
+def test_where_is_this_address_goes_through_the_playbook(
+    client: TestClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D7-b: with client data and ACI there is no merged find_host any more; the prompt sends
+    "where is this address" to the playbook, which asks each source in its order."""
+    tools, blocks, system = _profile(client, monkeypatch, PROFILES["all"])
+
+    assert {"find_client", "find_aci_endpoint", "get_playbook"} <= set(tools)
+    assert "find_host" not in tools and "find_host" not in system
+    assert "where-is-this-host" in system
+    assert "HOST_LOOKUP_PROMPT" not in blocks

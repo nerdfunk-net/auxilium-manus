@@ -177,7 +177,7 @@ gives the same error. It is an inventory problem and is not retried as a replace
 * Catalyst Center step `workflow_steps/get_catalyst_center_client_data/`, service `services/catalyst_center/client_data_service.py`, tests `tests/unit/test_get_catalyst_center_client_data_*.py`, `test_catalyst_center_client_data_service.py`
 * Step `workflow_steps/collect_client_data/`: `options.py`, `commands.py`, `parsing.py`, `collector.py`,
   `dns.py`, `executor.py`; panel `frontend/.../workflow-steps/collect-client-data/`
-* Tests `tests/unit/test_collect_client_data_*.py`, `test_client_data_*.py`, `test_ai_host_lookup_tools.py`
+* Tests `tests/unit/test_collect_client_data_*.py`, `test_client_data_*.py`
 
 ## Cost of a lookup (2026-11-13)
 
@@ -244,12 +244,9 @@ Reads are rate limited (`client-data-read`, 120 per minute per user). The router
 
 Four read tools (`find_client`, `list_clients`, `get_client_history`, `get_client_data_coverage`) answer "where is this MAC / IP?" from the same
 queries: `doc/AI_TOOL_CHAIN.md` §48. They need `client_data:read` (checked on every call) and the user's inventory and addresses switches.
-Where an ACI source is configured as well, `find_host` asks the client data and the APIC in one call (`tools/host_lookup_tools.py`): two sections,
-each with its own source, status (`found`, `not_seen` / `not_learned`, `not_applicable`, `error`) and freshness (the client data is stored and
-has ages; the APIC is the live view at the call), never merged into one schema or one age. The fabric is asked for a MAC or an IPv4 address only;
-an IPv6 address or a hostname is client data only. It is a composition of `find_client` and `find_aci_endpoint`, so each keeps its own checks
-(`client_data:read`, `sources.aci:read`, the data switches, the ACI rate budget), a source that is denied or failing is a status of its section and
-not a reason to drop the other, and it is offered only when both readers exist. Only the first five rows of each source are shown.
+"Where is this address" goes through the playbook `where-is-this-host`, which asks `find_client` and, where an ACI source is
+configured, `find_aci_endpoint` separately and reports each source with its own age (the client data is stored, the fabric is live). The
+merged tool `find_host` that did both in one call was removed on 2026-12-01 (one route per question).
 
 ## Open
 
@@ -261,6 +258,6 @@ A UI page (`doc/OPEN_TODOS.md`), the IPv6 neighbour table and other platforms th
 * Unit tests cover parsing, the executor (scripted Netmiko), DNS, options, the repositories and retention; the
   read queries also run on PostgreSQL in `tests/integration/test_client_data_pg.py` (the `manus_test` database).
 * **Run live:** the step ran on a lab IOS router and switch (2026-11-07), and the maintainer checked the LLDP/CDP uplinks (`collect_neighbors`),
-  `find_host` and the Ask the Net playbook/prompt change in their lab on 2026-11-08 (they work). That lab is IOS only and has no port-channel.
+  `find_host` (removed since) and the Ask the Net playbook/prompt change in their lab on 2026-11-08 (they work). That lab is IOS only and has no port-channel.
 * **Not verified:** NX-OS (output beyond the ntc-templates field names, `Eth` port names, the port-channel summary), port-channels (the `show etherchannel summary` parsing and an uplink found through a bundle's member ports), VPC / FEX / breakout / stack port names, `show vrf` on very old IOS, a
   VRF with ARP entries, the volume of large ARP tables (`read_timeout`), a larger network, and the frontend panel in a browser.

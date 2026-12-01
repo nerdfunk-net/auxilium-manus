@@ -504,8 +504,7 @@ def test_where_is_this_host_playbook_orders_client_data_nautobot_batfish_aci_dns
     # The merged playbook also answers "all information about the IP address X" in one table.
     assert "all information about the ip address" in playbook.when.lower()
     assert "| Source | Result | Age / basis |" in body
-    # ACI is asked after Nautobot and Batfish, so one find_host call (client data and ACI
-    # together) is deliberately not part of it.
+    # ACI is asked after Nautobot and Batfish; there is no merged client-data-and-ACI tool (D7-b).
     assert "find_host" not in body
 
 

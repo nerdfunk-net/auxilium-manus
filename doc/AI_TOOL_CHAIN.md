@@ -3753,14 +3753,10 @@ collected. They read **stored observations, not the live network**; every row ca
   `list_clients` hides uplink rows by default. Coverage has the neighbour table as a third table (`neighbor_status`, `neighbor_entries`,
   `neighbor_age_seconds`; `summary.neighbours_not_collected`). `doc/CLIENT_DATA.md` "Uplinks and the likely location".
 * **Speed of the lookups (2026-11-13):** the correlated view was built for the whole network before the filter cut it, which was quadratic (61 s and 176 million discarded join rows for one IP on 9,800 MAC rows, so `find_client` ran into the 120 s budget). A lookup now correlates only the MACs its filters can match, and PostgreSQL runs it without nested loops; 0.1-0.5 s with 29,000 MAC rows and 17,400 hostnames, also without a filter. The answer is unchanged (compared with the full view in `test_client_data_narrowing.py`). `doc/CLIENT_DATA.md` "Cost of a lookup".
-* **`find_host`** (`tools/host_lookup_tools.py`, 2026-11-08): one call for "find the IP address X" / "where is this MAC" when **both** the client
-  data and an ACI source are available (offered only then; the prompt `HOST_LOOKUP_PROMPT` is added with it). It runs `find_client` and
-  `find_aci_endpoint` (so every check of both stays: `client_data:read` and `sources.aci:read` per call, the inventory and addresses switches
-  before any read, the ACI rate budget) and returns two sections, `client_data` and `aci`, each with `source`, `freshness` (stored with ages /
-  the APIC's live view at the call), `status` (`found`, `not_seen` / `not_learned`, `not_applicable`, `error`) and its `result` (first five rows;
-  the full lists are one call of the single tools away). The two are never merged into one schema or one age. The fabric is asked for a MAC or an
-  IPv4 address only (`not_applicable` for IPv6 and hostnames); a source that is denied, failing or rate limited is an `error` section next to the
-  other's answer, and only both failing is an error result. The playbook `where-is-this-host` uses it when it is offered.
+* **`find_host` (removed 2026-12-01, D7-b).** From 2026-11-08 a merged tool asked the client data and the ACI fabric in one call
+  when both were offered (with `HOST_LOOKUP_PROMPT`). It was taken off the surface: "where is this address" is one route, the playbook
+  `where-is-this-host`, which asks `find_client` and `find_aci_endpoint` separately in its fixed source order and reports each source
+  with its own age (the client data is stored, the fabric live). Every check of both tools is unchanged.
 * **Gates:** the inventory **and** the addresses switch for the three address tools (device names and addresses), checked before any read so
   existence cannot leak (mutation-checked); coverage lists device names only and needs the inventory switch. `client_data:read` is checked
   on **every call** by the reader (a revoked grant stops the tools at once, tested) and decides whether the router offers the tools at all.
@@ -3771,11 +3767,11 @@ collected. They read **stored observations, not the live network**; every row ca
   (`doc/OPEN_TODOS.md`).
 * **Wiring:** `build_general_session(client_data_reader=...)` (offered with the permission alone, like ACI), `routers/ai_assistant/chat.py`
   (`can_read_client_data`), `known_general_tool_names()` (playbooks may name the tools), the "no tools" sentence lists "client data".
-* **Checked live (2026-11-08):** the maintainer ran the LLDP/CDP uplinks, `find_host` and the playbook/prompt change in their lab and report that they work. The lab is IOS only and has no port-channel, so NX-OS and port-channel uplinks are still unverified.
+* **Checked live (2026-11-08):** the maintainer ran the LLDP/CDP uplinks, `find_host` (since removed, above) and the playbook/prompt change in their lab and report that they work. The lab is IOS only and has no port-channel, so NX-OS and port-channel uplinks are still unverified.
 * **Not verified:** a run with a real model (the maintainer does it with their own key; record the result here, as §42 and §47 do), the tools
   against real collected data from a larger network, and the quality of `likely_location` on topologies with port-channels, VPC, wireless or
   hypervisors. The built-in playbook `where-is-this-host` (sources in the order client data, Nautobot, Batfish, ACI, DNS; coverage when the client data is empty; data class A) fixes the order and the age/uplink wording (it is not verified with a real model). A live question "Find the IP address 192.168.180.2" was answered from Batfish and Nautobot alone ("not configured on any device, unassigned in Nautobot") without `find_client`; `CLIENT_DATA_PROMPT` and the playbook now say that Nautobot stays part of the answer (a network device's address is documented there) and that `find_client` is always called as well, because those sources only know devices. Checked again live by the maintainer on 2026-11-08: works. Open: a per-user rate bucket like
-  `ai-aci-read` (the data is local, so it is not needed for load), (and the ACI merge is `find_host`, above).
+  `ai-aci-read` (the data is local, so it is not needed for load).
 
 * **Playbook `where-is-this-network`** (2026-11-16): "Where is the prefix 192.168.178.0/24 configured?", "Where do you see the network X?", "Where is the xxx network configured?". Fixed order for a small local model: Nautobot (`list_prefixes`, a name first resolved by role, tag, location), Batfish (`get_ip_owners` with the prefix, `get_routes` with `prefix_match_type=exact`), the git config backups (one `search_config_backups` over the octets the mask fixes, never `get_config_backup` per device), ACI (`list_aci_subnets`); one table. The system prompt points to it. The config-backup tools are still offered only with the Batfish tools, the content switch and `git.files:read` (§30); without them the playbook writes "config backups: not available" and goes on. Not verified with a real model.
 
