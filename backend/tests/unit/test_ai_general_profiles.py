@@ -16,10 +16,12 @@ pin in the same commit and say why.
 
 from __future__ import annotations
 
+import itertools
+import re
 from typing import Any
 
 import pytest
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import SHARE_ALL, InMemoryResultBackend
 from fastapi.testclient import TestClient
 
 from core.config import settings
@@ -27,6 +29,8 @@ from routers import ai_assistant as ai_router_module
 from services.ai_assistant import general_capabilities, prompts, surfaces
 from services.ai_assistant.chat_service import ChatEvent
 from services.ai_assistant.results.store import ResultStore
+from services.ai_assistant.surfaces import build_general_session
+from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 from services.auth.rbac_seed import DEFAULT_PERMISSIONS, VIEWER_PERMISSIONS
 from services.auth.rbac_service import RBACService
 from tests.unit.test_ai_assistant_router import (  # noqa: F401 (fixtures)
@@ -54,8 +58,13 @@ BLOCKS = {
     for name, text in vars(module).items()
     if name.endswith("_PROMPT") and isinstance(text, str) and name != "GENERAL_PROMPT"
 }
-BLOCKS["general_prompt(device_commands=True)"] = surfaces.general_prompt(device_commands=True)
-BLOCKS["general_prompt(device_commands=False)"] = surfaces.general_prompt(device_commands=False)
+# The base prompt in each variant: the proposals it names (AT2-01).
+_PROPOSALS = ("device_commands", "workflows", "reports")
+for _combo in itertools.product((False, True), repeat=len(_PROPOSALS)):
+    _named = [name for name, on in zip(_PROPOSALS, _combo, strict=True) if on]
+    BLOCKS[f"general_prompt({', '.join(_named)})"] = prompts.general_prompt(
+        **dict(zip(_PROPOSALS, _combo, strict=True))
+    )
 BLOCKS["no Batfish"] = "The user is not allowed to query Batfish"
 
 
@@ -221,24 +230,36 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "summarize_interface_errors",
             "summarize_interface_utilization",
         ),
+        # AT2-01: GENERAL_PROMPT split into a base and the Batfish, device-name, stored-result and
+        # playbook blocks; sentences that name two families' tools are their own blocks (config
+        # backup or live, neighbours in the model / in Nautobot, Genie learn); the base names
+        # every proposal the session has.
         "blocks": (
             "ACI_PROMPT",
             "BASE_SYSTEM_PROMPT",
+            "BATFISH_PROMPT",
             "CATALYST_PROMPT",
             "CLIENT_DATA_PROMPT",
+            "CONFIG_BACKUP_LIVE_PROMPT",
             "CONFIG_BACKUP_PROMPT",
             "DEVICE_COMMANDS_PROMPT",
+            "DEVICE_NAMES_PROMPT",
             "DNS_PROMPT",
             "FILE_COMPARE_PROMPT",
             "HOST_LOOKUP_PROMPT",
+            "LEARN_GENIE_PROMPT",
             "LEARN_PROMPT",
             "NAUTOBOT_PROMPT",
+            "NEIGHBOR_CABLING_PROMPT",
+            "NEIGHBOR_MODEL_PROMPT",
             "NEIGHBOR_PROMPT",
+            "PLAYBOOK_PROMPT",
             "PROBE_PROMPT",
             "RELEASED_WORKFLOWS_PROMPT",
             "REPORTS_GENERAL_PROMPT",
+            "RESULT_HANDLES_PROMPT",
             "RUN_EXPLAIN_PROMPT",
-            "general_prompt(device_commands=True)",
+            "general_prompt(device_commands, workflows, reports)",
         ),
     },
     "git_files_only": {
@@ -247,7 +268,8 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
         "blocks": (
             "BASE_SYSTEM_PROMPT",
             "DNS_PROMPT",
-            "general_prompt(device_commands=False)",
+            "PLAYBOOK_PROMPT",
+            "general_prompt()",
             "no Batfish",
         ),
     },
@@ -257,7 +279,8 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
         "blocks": (
             "BASE_SYSTEM_PROMPT",
             "DNS_PROMPT",
-            "general_prompt(device_commands=False)",
+            "PLAYBOOK_PROMPT",
+            "general_prompt()",
             "no Batfish",
         ),
     },
@@ -297,14 +320,17 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "list_virtual_chassis",
             "preview_report_query",
         ),
+        # AT2-01: no Batfish block any more (the base named 23 Batfish tools a viewer lacks); the
+        # read-only reports block, because a viewer cannot propose a report.
         "blocks": (
             "BASE_SYSTEM_PROMPT",
             "DNS_PROMPT",
             "FILE_COMPARE_PROMPT",
             "NAUTOBOT_PROMPT",
-            "REPORTS_GENERAL_PROMPT",
+            "PLAYBOOK_PROMPT",
+            "REPORTS_READ_PROMPT",
             "RUN_EXPLAIN_PROMPT",
-            "general_prompt(device_commands=False)",
+            "general_prompt()",
             "no Batfish",
         ),
     },
@@ -335,3 +361,71 @@ def test_the_blocks_are_collected_not_hand_listed() -> None:
     """A prompt constant nobody listed is a block, so adding one to the session fails the pin."""
     assert {"INVENTORY_PROMPT", "TEMPLATE_EDITOR_PROMPT", "ACI_PROMPT"} <= set(BLOCKS)
     assert "GENERAL_PROMPT" not in BLOCKS
+
+
+def _named_tools(system: str) -> set[str]:
+    """Every general tool name the prompt mentions (whole words only)."""
+    words = set(re.findall(r"[a-z][a-z0-9_]*", system))
+    return words & known_general_tool_names()
+
+
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_every_tool_named_in_the_prompt_is_offered(
+    client: TestClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    """G5 (AT2-01): the assembled prompt never names a tool the session does not offer."""
+    tools, _blocks, system = _profile(client, monkeypatch, PROFILES[profile])
+
+    assert sorted(_named_tools(system) - set(tools)) == []
+
+
+def _arguments_for(name: str) -> dict[str, Any]:
+    """The readers a minimal session needs for one capability: its own and its dependencies'."""
+    entry = next(c for c in general_capabilities.CAPABILITIES if c.name == name)
+    readers: dict[str, Any] = {}
+    if entry.argument is not None:
+        readers[entry.argument] = True if entry.factory is general_capabilities._flag else object()
+    for needed in (*entry.requires, *entry.requires_any[:1]):
+        readers.update(_arguments_for(needed))
+    return readers
+
+
+_PAIRS = list(
+    itertools.combinations_with_replacement([c.name for c in general_capabilities.CAPABILITIES], 2)
+)
+
+
+@pytest.mark.parametrize(("first", "second"), _PAIRS, ids=["+".join(pair) for pair in _PAIRS])
+def test_every_tool_named_in_a_minimal_session_is_offered(first: str, second: str) -> None:
+    """G5 over the table: any capability with any other, each with only what it needs."""
+    readers = {**_arguments_for(first), **_arguments_for(second)}
+    session = build_general_session(
+        user_id=1,
+        reader=object(),  # type: ignore[arg-type]  # never called while the session is built
+        store=ResultStore(InMemoryResultBackend()),
+        sharing=SHARE_ALL,
+        **readers,
+    )
+    offered = {spec.name for spec in session.toolbox.specs()}
+
+    assert sorted(_named_tools(session.system) - offered) == []
+
+
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_the_base_prompt_never_denies_an_offered_proposal(
+    client: TestClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    """AT2-01: the base said "you cannot ... start workflows" beside the released workflows."""
+    tools, _blocks, system = _profile(client, monkeypatch, PROFILES[profile])
+    base = system.split("How to work:")[0]
+
+    for tool, denial in (
+        ("propose_device_command", "cannot run commands"),
+        ("propose_workflow_run", "start workflows"),
+    ):
+        assert (denial in base) is (tool not in tools), (tool, denial)
+    assert ("generate a report" in base) is ("propose_report" in tools)

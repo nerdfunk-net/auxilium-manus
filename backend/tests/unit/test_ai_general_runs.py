@@ -173,7 +173,9 @@ def test_device_labels_do_not_depend_on_which_other_run_was_loaded() -> None:
 def test_runs_only_session_does_not_claim_nautobot() -> None:
     system = _session(ListingReader(), may_query_batfish=False).system
     assert "only the run tools" in system
-    assert "Nautobot" not in system.split("Data the user shares")[-1]
+    # The sentence that lists the user's tools (the playbook block, offered since D5-c, names
+    # Nautobot as one source of a playbook "whichever are offered").
+    assert "Nautobot" not in system.split("not allowed to query Batfish")[-1]
 
 
 def test_no_tools_prompt_when_nothing_is_offered() -> None:

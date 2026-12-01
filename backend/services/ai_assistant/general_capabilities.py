@@ -37,19 +37,28 @@ from services.ai_assistant.genie_parser import DbGenieParser, has_pyats_source
 from services.ai_assistant.nautobot_query_reader import DbNautobotQueryReader
 from services.ai_assistant.prompts import (
     ACI_PROMPT,
+    BATFISH_PROMPT,
     CATALYST_PROMPT,
     CLIENT_DATA_PROMPT,
+    CONFIG_BACKUP_LIVE_PROMPT,
     CONFIG_BACKUP_PROMPT,
     DEVICE_COMMANDS_PROMPT,
+    DEVICE_NAMES_PROMPT,
     DNS_PROMPT,
     FILE_COMPARE_PROMPT,
     HOST_LOOKUP_PROMPT,
+    LEARN_GENIE_PROMPT,
     LEARN_PROMPT,
     NAUTOBOT_PROMPT,
+    NEIGHBOR_CABLING_PROMPT,
+    NEIGHBOR_MODEL_PROMPT,
     NEIGHBOR_PROMPT,
+    PLAYBOOK_PROMPT,
     PROBE_PROMPT,
     RELEASED_WORKFLOWS_PROMPT,
     REPORTS_GENERAL_PROMPT,
+    REPORTS_READ_PROMPT,
+    RESULT_HANDLES_PROMPT,
     RUN_EXPLAIN_PROMPT,
 )
 from services.ai_assistant.released_workflow_reader import DbReleasedWorkflowReader
@@ -273,6 +282,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         factory=_flag,
         produces_handles=True,
         tools=lambda _offer: build_batfish_tools(),
+        blocks=_blocks(BATFISH_PROMPT),
     ),
     Capability(
         "neighbor_reads", requires=("batfish",), tools=lambda _offer: build_neighbor_read_tools()
@@ -306,6 +316,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         requires=("device_commands",),
         tools=_genie_tools,
         extras=_extra(GENIE_PARSER_KEY, "genie_parser"),
+        blocks=lambda offer: (LEARN_GENIE_PROMPT,) if offer.has_store else (),
     ),
     Capability(
         "config_backups",
@@ -319,6 +330,17 @@ CAPABILITIES: tuple[Capability, ...] = (
         extras=_extra(CONFIG_READER_KEY, "config_reader"),
         blocks=_blocks(CONFIG_BACKUP_PROMPT),
     ),
+    # Prompt-only entries: a sentence that names the tools of two capabilities (G5).
+    Capability(
+        "config_live",
+        requires=("config_backups", "device_commands"),
+        blocks=_blocks(CONFIG_BACKUP_LIVE_PROMPT),
+    ),
+    Capability(
+        "neighbor_model",
+        requires=("device_commands", "neighbor_reads"),
+        blocks=_blocks(NEIGHBOR_MODEL_PROMPT),
+    ),
     # Documented inventory (DCIM / IPAM); the tools gate each field by the sharing policy.
     Capability(
         "nautobot",
@@ -330,6 +352,11 @@ CAPABILITIES: tuple[Capability, ...] = (
         tools=lambda _offer: build_nautobot_tools(),
         extras=_extra(NAUTOBOT_READER_KEY, "nautobot_reader"),
         blocks=_blocks(NAUTOBOT_PROMPT),
+    ),
+    Capability(
+        "neighbor_cabling",
+        requires=("device_results", "nautobot"),
+        blocks=_blocks(NEIGHBOR_CABLING_PROMPT),
     ),
     # A CSV file in git against a Nautobot field (§61): the model gets counts only and the card
     # needs the store, so no data switch applies.
@@ -425,20 +452,26 @@ CAPABILITIES: tuple[Capability, ...] = (
         factory=lambda user_id: DbReportReader(user_id, "report_data"),
         tools=_report_tools,
         extras=_report_extras,
-        blocks=_blocks(REPORTS_GENERAL_PROMPT),
+        blocks=lambda offer: (
+            (REPORTS_GENERAL_PROMPT,)
+            if offer.reader("can_propose_reports")
+            else (REPORTS_READ_PROMPT,)
+        ),
     ),
-    # propose_report only for someone who can generate the report.
+    # propose_report only for someone who can generate the report (a flag for the entry above).
     Capability(
         "report_proposals",
         permissions=(("reports", "write"),),
         argument="can_propose_reports",
         factory=_flag,
+        requires=("reports",),
     ),
     # The explicit lookup between Batfish and Nautobot device names (§33): only useful with both.
     Capability(
         "device_names",
         requires=("batfish", "nautobot"),
         tools=lambda _offer: build_device_name_tools(),
+        blocks=_blocks(DEVICE_NAMES_PROMPT),
     ),
     # Handles and the paging tools (query_result, fetch_slice, diff_results), D5-b: whenever a
     # store exists and any entry above that produces handles is offered.
@@ -446,6 +479,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         "results",
         needs_store=True,
         tools=lambda _offer: build_result_tools(),
+        blocks=_blocks(RESULT_HANDLES_PROMPT),
         when=lambda offer: any(_BY_NAME[name].produces_handles for name in offer.offered),
     ),
     # Playbooks (D5-c): in every session that has a tool some playbook names. Last, so every
@@ -453,6 +487,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "playbooks",
         tools=lambda _offer: build_playbook_tools(),
+        blocks=_blocks(PLAYBOOK_PROMPT),
         when=lambda offer: not offer.tool_names.isdisjoint(playbook_tool_names()),
     ),
 )

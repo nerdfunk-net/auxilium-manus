@@ -453,7 +453,11 @@ def build_general_session(
     tool_context = ToolContext(user_id=user_id, redactor=redactor, extras=extras, sharing=sharing)
     parts = [
         BASE_SYSTEM_PROMPT,
-        general_prompt(device_commands=offer.has("device_commands")),
+        general_prompt(
+            device_commands=offer.has("device_commands"),
+            workflows=offer.has("released_workflows"),
+            reports=offer.has("report_proposals"),
+        ),
         f"Data the user shares with you: {sharing.describe()}.",
         *offer.blocks,
     ]
