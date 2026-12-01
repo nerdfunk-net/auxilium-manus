@@ -29,8 +29,3 @@ def try_load_visible_secret_values(user_id: int) -> list[str] | None:
     except Exception:
         logger.warning("could not load credential values for assistant redaction", exc_info=True)
         return None
-
-
-def load_visible_secret_values(user_id: int) -> list[str]:
-    """Like ``try_load_visible_secret_values`` but an empty list on failure (never raises)."""
-    return try_load_visible_secret_values(user_id) or []

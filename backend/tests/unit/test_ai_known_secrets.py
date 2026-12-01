@@ -35,11 +35,6 @@ def test_a_successful_lookup_returns_the_values() -> None:
         assert known_secrets.try_load_visible_secret_values(7) == ["s3cretvalue1"]
 
 
-def test_the_old_helper_still_never_raises() -> None:
-    with patch(f"{MOD}.SessionLocal", side_effect=RuntimeError("db down")):
-        assert known_secrets.load_visible_secret_values(7) == []
-
-
 def test_content_is_withheld_for_the_request_when_the_secrets_cannot_be_loaded() -> None:
     from routers import ai_assistant as router
 
