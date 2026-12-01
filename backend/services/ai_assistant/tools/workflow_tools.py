@@ -11,7 +11,7 @@ import asyncio
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,38 +29,16 @@ from services.ai_assistant.workflow_expand import (
     WorkflowPlanIn,
     expand_plan,
 )
+from services.ai_assistant.workflow_reader import (
+    PluginCatalogue,
+    ReferencePermissionError,
+    ReferenceReader,
+    WorkflowValidator,
+)
 
 MAX_LISTED_STEPS = 200
 
 ReferenceKind = Literal["credentials", "git_repositories", "sources", "inventories"]
-
-
-class ReferencePermissionError(Exception):
-    """The calling user may not list this kind of reference."""
-
-
-class ValidationOutcome(Protocol):
-    findings: Sequence[Any]
-
-
-class PluginCatalogue(Protocol):
-    def list_plugins(self, include_disabled: bool = False) -> list[PluginDefinition]: ...
-
-    def get_plugin(
-        self, plugin_id: str, include_disabled: bool = False
-    ) -> PluginDefinition | None: ...
-
-    def get_plugin_config(self, plugin_id: str) -> dict[str, Any] | None: ...
-
-
-class ReferenceReader(Protocol):
-    async def list_references(self, kind: str) -> list[dict[str, Any]]: ...
-
-
-class WorkflowValidator(Protocol):
-    async def validate(
-        self, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
-    ) -> ValidationOutcome: ...
 
 
 @dataclass(frozen=True)

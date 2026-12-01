@@ -14,8 +14,8 @@ from repositories.plugin_repository import PluginRepository
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.surfaces import build_workflow_editor_session
 from services.ai_assistant.tools.base import ToolOutput
-from services.ai_assistant.tools.workflow_tools import ReferencePermissionError
 from services.ai_assistant.workflow_expand import WorkflowPlanIn, expand_plan
+from services.ai_assistant.workflow_reader import ReferencePermissionError
 from services.plugin_registry.plugin_registry_service import PluginRegistryService
 
 

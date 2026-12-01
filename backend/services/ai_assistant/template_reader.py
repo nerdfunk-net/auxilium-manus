@@ -7,13 +7,22 @@ opens its own short-lived session (in a worker thread) and checks the calling us
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Protocol
 
 from core.database import SessionLocal
-from services.ai_assistant.tools.template_tools import TemplatePermissionError
 from services.auth.rbac_service import RBACService
 from services.templates.exceptions import TemplateNotFoundError
 from services.templates.templates_service import TemplatesService
+
+
+class TemplatePermissionError(Exception):
+    """The calling user may not read templates."""
+
+
+class TemplateReader(Protocol):
+    async def list_templates(self, search: str | None, limit: int) -> list[dict[str, Any]]: ...
+
+    async def get_template(self, template_id: int) -> dict[str, Any] | None: ...
 
 
 class DbTemplateReader:

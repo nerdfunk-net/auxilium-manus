@@ -8,8 +8,8 @@ from typing import Any
 from models.ai_assistant import EditorVariableIn, TemplateEditorContext
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.surfaces import build_template_editor_session
+from services.ai_assistant.template_reader import TemplatePermissionError
 from services.ai_assistant.tools.base import ToolOutput
-from services.ai_assistant.tools.template_tools import TemplatePermissionError
 
 
 class FakeReader:

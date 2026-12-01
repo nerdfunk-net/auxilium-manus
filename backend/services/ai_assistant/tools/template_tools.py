@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,6 +16,7 @@ from models.ai_assistant import EditorVariableIn, TemplateEditorContext
 from services.ai_assistant.knowledge_loader import load_knowledge
 from services.ai_assistant.redaction import Redactor, SecretRelocationError
 from services.ai_assistant.render_isolated import render_isolated
+from services.ai_assistant.template_reader import TemplatePermissionError, TemplateReader
 from services.ai_assistant.template_render import build_context, check_syntax
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 
@@ -25,16 +26,6 @@ MAX_RENDER_OUTPUT_CHARS = 8000
 # Scope under which the editor state's tokens are issued (surfaces._editor_state_block);
 # ``propose_template`` restores only these.
 EDITOR_TOKEN_SCOPE = "template_editor"
-
-
-class TemplatePermissionError(Exception):
-    """The calling user may not read templates."""
-
-
-class TemplateReader(Protocol):
-    async def list_templates(self, search: str | None, limit: int) -> list[dict[str, Any]]: ...
-
-    async def get_template(self, template_id: int) -> dict[str, Any] | None: ...
 
 
 @dataclass(frozen=True)

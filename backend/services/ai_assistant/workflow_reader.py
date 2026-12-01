@@ -7,14 +7,15 @@ its own short-lived session in a worker thread and checks the calling user's RBA
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 from core.database import SessionLocal
 from core.domain_exceptions import AccessDeniedError, NotFoundError
 from core.source_keys import SourceType, source_key_prefix
+from models.plugins import PluginDefinition
 from repositories.inventory_repository import InventoryRepository
 from repositories.settings_repository import SettingsRepository
-from services.ai_assistant.tools.workflow_tools import ReferencePermissionError
 from services.auth.rbac_service import RBACService
 from services.credentials.credentials_service import CredentialsService
 from services.git.repository_service import GitRepositoryService
@@ -30,6 +31,34 @@ SOURCE_TYPES: tuple[SourceType, ...] = (
     "batfish",
     "catalyst_center",
 )
+
+
+class ReferencePermissionError(Exception):
+    """The calling user may not list this kind of reference."""
+
+
+class ValidationOutcome(Protocol):
+    findings: Sequence[Any]
+
+
+class PluginCatalogue(Protocol):
+    def list_plugins(self, include_disabled: bool = False) -> list[PluginDefinition]: ...
+
+    def get_plugin(
+        self, plugin_id: str, include_disabled: bool = False
+    ) -> PluginDefinition | None: ...
+
+    def get_plugin_config(self, plugin_id: str) -> dict[str, Any] | None: ...
+
+
+class ReferenceReader(Protocol):
+    async def list_references(self, kind: str) -> list[dict[str, Any]]: ...
+
+
+class WorkflowValidator(Protocol):
+    async def validate(
+        self, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
+    ) -> ValidationOutcome: ...
 
 
 class DbReferenceReader:

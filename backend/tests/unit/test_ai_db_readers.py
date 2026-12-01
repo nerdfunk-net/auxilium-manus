@@ -27,13 +27,13 @@ from services.ai_assistant.providers.gemini_provider import GeminiProvider
 from services.ai_assistant.providers.openai_compat_provider import OpenAiCompatProvider
 from services.ai_assistant.providers.registry import build_provider
 from services.ai_assistant.run_reader import RunAccessError
+from services.ai_assistant.template_reader import TemplatePermissionError
 from services.ai_assistant.tools.inventory_tools import (
     InventoryAccessError,
     InventoryNotFoundError,
     InventoryQueryError,
 )
-from services.ai_assistant.tools.template_tools import TemplatePermissionError
-from services.ai_assistant.tools.workflow_tools import ReferencePermissionError
+from services.ai_assistant.workflow_reader import ReferencePermissionError
 from services.auth.rbac_service import RBACService
 from services.sources.nautobot.evaluator import InventoryEvaluationError
 from services.templates.exceptions import TemplateNotFoundError

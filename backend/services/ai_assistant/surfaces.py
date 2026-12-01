@@ -47,6 +47,7 @@ from services.ai_assistant.redaction import MAX_REDACT_CHARS_PER_REQUEST, Redact
 from services.ai_assistant.released_workflow_reader import ReleasedWorkflowReader
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.run_reader import RunReader
+from services.ai_assistant.template_reader import TemplateReader
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.glossary_tools import (
@@ -77,7 +78,6 @@ from services.ai_assistant.tools.template_tools import (
     EDITOR_TOKEN_SCOPE,
     TEMPLATE_EDITOR_TOOLS,
     TemplateEditorState,
-    TemplateReader,
 )
 from services.ai_assistant.tools.workflow_notes_tools import (
     GET_NOTES_TOOL,
@@ -92,12 +92,14 @@ from services.ai_assistant.tools.workflow_notes_tools import (
 )
 from services.ai_assistant.tools.workflow_tools import (
     WORKFLOW_EDITOR_TOOLS,
-    PluginCatalogue,
-    ReferenceReader,
     WorkflowEditorState,
-    WorkflowValidator,
 )
 from services.ai_assistant.workflow_expand import build_compact_view
+from services.ai_assistant.workflow_reader import (
+    PluginCatalogue,
+    ReferenceReader,
+    WorkflowValidator,
+)
 
 MAX_VARIABLE_VALUE_CHARS = 1000
 
