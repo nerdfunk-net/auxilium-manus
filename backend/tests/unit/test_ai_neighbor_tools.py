@@ -32,11 +32,10 @@ from services.ai_assistant.device_exec_service import _shape_blocks
 from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import neighbor_tools as nt
-from services.ai_assistant.tools.base import ToolContext, ToolOutput
+from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY
-from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
 
 USER = 7
 IOS = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "cisco_ios", "cisco_ios")

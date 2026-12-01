@@ -16,11 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.playbooks import Playbook, load_playbooks
-from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-
-# Key in ``ToolContext.extras`` for the names of the tools this session really offers, so a
-# playbook can say which of its tools the user does not have right now.
-AVAILABLE_TOOLS_KEY = "available_tools"
+from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, ToolContext, ToolOutput
 
 # Entries per answer stay well under the tool output cap, so the JSON is never cut mid-string.
 _LIST_BUDGET_CHARS = 14_000

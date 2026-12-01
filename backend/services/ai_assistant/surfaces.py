@@ -51,7 +51,7 @@ from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.run_reader import RunReader
 from services.ai_assistant.template_reader import TemplateReader
-from services.ai_assistant.tools.base import Toolbox, ToolContext
+from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Toolbox, ToolContext
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.glossary_tools import (
     GLOSSARY_TOOLS,
@@ -64,7 +64,6 @@ from services.ai_assistant.tools.inventory_tools import INVENTORY_TOOLS
 from services.ai_assistant.tools.nautobot_tools import (
     NautobotQueryReader,
 )
-from services.ai_assistant.tools.playbook_tools import AVAILABLE_TOOLS_KEY
 from services.ai_assistant.tools.report_tools import REPORT_TOOLS, ReportsState
 from services.ai_assistant.tools.run_tools import (
     RUN_VIEWER_TOOLS,

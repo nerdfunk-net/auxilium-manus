@@ -17,7 +17,7 @@ from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import playbook_tools as pt
-from services.ai_assistant.tools.base import ToolContext
+from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, ToolContext
 from tests.unit.test_ai_batfish_tools import FakeReader
 
 
@@ -47,7 +47,7 @@ def dirs(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
 
 
 def _ctx(*, sharing: SharingPolicy | None = None, available: frozenset[str] | None = None):
-    extras = {} if available is None else {pt.AVAILABLE_TOOLS_KEY: available}
+    extras = {} if available is None else {AVAILABLE_TOOLS_KEY: available}
     return ToolContext(
         user_id=1,
         redactor=Redactor(),
@@ -372,7 +372,7 @@ def test_session_without_batfish_permission_has_no_tools_at_all() -> None:
 def test_session_tells_the_playbook_tools_what_is_available() -> None:
     session = _session(store=None)  # no handle tools
 
-    available = session.toolbox._context.extras[pt.AVAILABLE_TOOLS_KEY]
+    available = session.toolbox._context.extras[AVAILABLE_TOOLS_KEY]
 
     assert "get_routes" in available
     assert "get_playbook" in available

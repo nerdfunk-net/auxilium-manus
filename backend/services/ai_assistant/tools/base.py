@@ -23,6 +23,11 @@ from services.ai_assistant.redaction import Redactor
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_OUTPUT_CHARS = 20000
+
+# Key in ``ToolContext.extras`` for the names of the tools this session really offers, so a
+# playbook can say which of its tools the user does not have right now.
+AVAILABLE_TOOLS_KEY = "available_tools"
+
 # Matches the marker our own gating code emits; used only to tell the user what is withheld.
 _NOT_SHARED = re.compile(r'"not_shared":\s*"([a-z_]+)"')
 
