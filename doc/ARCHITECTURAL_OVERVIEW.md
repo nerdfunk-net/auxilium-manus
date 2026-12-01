@@ -1092,7 +1092,7 @@ server-side; the frontend hides every assistant surface through one hook when `G
 says unavailable. A user-configured server URL (OpenAI-compatible) goes through the same outbound
 URL policy as the other sources, at save time and before each call, and redirects are never followed.
 
-Code: `backend/routers/ai_assistant.py`, `backend/routers/ai_conversations.py`,
+Code: `backend/routers/ai_assistant/` (package), `backend/routers/ai_conversations.py`,
 `backend/services/ai_assistant/` (`conversation_service.py` for saved chats),
 `frontend/src/components/features/ai-assistant/`.
 

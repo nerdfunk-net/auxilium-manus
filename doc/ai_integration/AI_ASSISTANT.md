@@ -76,7 +76,7 @@ reads run without a click because they touch no device.
 ## 3. Architecture
 
 ```
-Frontend panel (SSE, proposal cards)  ──►  /api/proxy/ai/*  ──►  routers/ai_assistant.py
+Frontend panel (SSE, proposal cards)  ──►  /api/proxy/ai/*  ──►  routers/ai_assistant/
  template editor / workflow builder                                  │ auth, rate limit, thin
                                                                      ▼
                                               services/ai_assistant/
@@ -670,7 +670,7 @@ canvas and saves with the normal Save, which also runs the server-side validatio
 **Phase 1 (settings, Claude adapter, SSE chat) - verified by the product owner with a real key:**
 
 - Backend: `core/models/user_ai_settings.py`, `repositories/user_ai_settings_repository.py`,
-  `services/ai_assistant/` (settings, chat, providers, prompts), `routers/ai_assistant.py`
+  `services/ai_assistant/` (settings, chat, providers, prompts), `routers/ai_assistant/`
   (`GET /ai/status`, `GET|PATCH /ai/settings`, `POST /ai/settings/test`, `POST /ai/chat`),
   permission `ai_assistant:use`.
 - Frontend: `components/features/ai-assistant/` (SSE parser, `useAssistantChat`,

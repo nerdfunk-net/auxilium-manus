@@ -198,7 +198,8 @@ Read `doc/ai_collaboration/PROCESS.md` first.
 In-app AI assistant (chat panels in the template editor, the workflow builder, the runs page and the
 inventory page; per-user provider and key; proposals applied as unsaved state; device and run data
 sent only with the user's opt-in): `backend/services/ai_assistant/`,
-`backend/routers/ai_assistant.py`, `frontend/src/components/features/ai-assistant/`. Read
+`backend/routers/ai_assistant/` (package: `chat`, `settings_routes`, `results`, `exec_routes`; shared
+`deps`), `frontend/src/components/features/ai-assistant/`. Read
 `doc/ai_integration/AI_ASSISTANT.md` first. Tools there must be pure reads or proposals - never
 persist or execute.
 
@@ -206,7 +207,7 @@ Ask the Net (`/ask-the-net`, surface `general`: free questions about the network
 snapshot with read-only tools, plus device configs from the git backup (§30) and user-confirmed read-only
 device commands (§29) and neighbour discovery (§45); frontend `components/features/ask-the-net/`): read
 `doc/AI_TOOL_CHAIN.md` first: §1-§26 are design notes (a superseded one says so at its top); for a feature read its newest section (§27 onwards: device commands §29, config backups §30, neighbours §45) and `doc/OPEN_TODOS.md` for what is open. A new assistant surface touches
-`models/ai_assistant.py`, `models/ai_conversations.py`, `routers/ai_assistant.py`, `services/ai_assistant/surfaces.py`
+`models/ai_assistant.py`, `models/ai_conversations.py`, `routers/ai_assistant/chat.py`, `services/ai_assistant/surfaces.py`
 and the frontend `AssistantContext` types. Tool results above 20 rows are stored in Redis behind a handle
 (`services/ai_assistant/results/`).
 

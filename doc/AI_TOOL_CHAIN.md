@@ -992,7 +992,8 @@ after:   step ──┐
   (§14)? This decides whether `results/`, `ai_result_repository.py` and `core/models/ai_results.py`
   exist.
 - Does `routers/ai_assistant.py` get too large? A separate `routers/ai_exec.py` for confirm, status and
-  cancel keeps rate-limit buckets and permissions separate.
+  cancel keeps rate-limit buckets and permissions separate. *(Done 2026-12-01: `routers/ai_assistant/` is a package;
+  the confirm routes are `exec_routes.py`, chat `chat.py`, downloads `results.py`, shared dependencies `deps.py`.)*
 
 ## 18. Pre-checks before implementation (plan item 0.3), facts by reading the code
 
@@ -2391,7 +2392,7 @@ Phase 1 (§20.3) on branch `feature/ask-the-net`. Built, each with tests that ru
 | 2 | Result envelope `{rows, total_rows, total_rows_exact, truncated, handle, note}`; shrinks to fit the output cap | `tools/envelope.py` |
 | 3 | Handle store (Redis, 4 h, per user, 2 MB, class re-checked on read); `query_result`, `fetch_slice` | `results/store.py`, `tools/result_tools.py` |
 | 4 | Six Batfish tools, shaping, `publish_table`, DB-backed reader | `tools/batfish_tools.py`, `tools/batfish_shaping.py`, `tools/result_publish.py`, `batfish_reader.py` |
-| 5 | `general` surface: `GeneralContext`, prompt, `build_general_session`, router dispatch, result store factory | `surfaces.py`, `routers/ai_assistant.py`, `results/factory.py` |
+| 5 | `general` surface: `GeneralContext`, prompt, `build_general_session`, router dispatch, result store factory | `surfaces.py`, `routers/ai_assistant/chat.py`, `results/factory.py` |
 
 Decisions taken while building (2026-11-01, answered by the product owner): the model chooses network and
 snapshot from the discovery tools (default newest); data classes per tool (inventory for discovery,
@@ -2705,7 +2706,7 @@ the output only with the content opt-in. Gates follow §13.2 and D1 to D4.
 | 2 | Operator switch `AI_DEVICE_COMMANDS_ENABLED` (default off; `core/config.py`, docker compose and `.env.example`). The import guard `tests/unit/test_ai_device_guard.py`: only `device_access.py` may import Netmiko, paramiko, `workflow_steps`, the step registry or runner | done |
 | 3 | `device_access.py`: `select_device` (exact name, then a single case-insensitive match; ambiguous or substring matches never count; mask removed from `primary_ip4`; `validate_device_host` on the result), `DbDeviceResolver` (as the user: `sources.nautobot:read`, every configured Nautobot source), `DbDeviceCommandRunner`. `core/safe_hosts.py` gained `validate_device_host` (the sanity rules without the arbitrary-host switch) and `NetmikoPreviewService.run_commands` a `host_from_inventory` flag, so an inventory host works in production without `ALLOW_NETMIKO_ARBITRARY_HOSTS` while loopback, link-local and metadata hosts stay refused | done |
 | 4 | `tools/device_tools.py` `propose_device_command(device, commands)`; `device_token.py` (HMAC over user, source, device, commands, expiry; 10 minutes; constant-time compare; user-bound). Offered by `build_general_session(device_resolver=...)`, which the router passes only if the switch is on, the user has `netmiko:execute` **and** the content opt-in holds (content is switched off when the exact secrets cannot be loaded). The prompt (`DEVICE_COMMANDS_PROMPT`) uses your two examples. Pinned: without a resolver the surface has no `propose` tool; with one, exactly `propose_device_command` | done |
-| 5 | `device_exec_service.py` and `POST /ai/exec/device-command` in `routers/ai_assistant.py` (see `AI_ASSISTANT.md` §23). Failures map to `invalid_confirmation` 400, `command_not_allowed` 400, `device_not_found` 404, `device_ambiguous` / `device_no_address` / `device_changed` 409, `device_access_denied` 403, `secrets_unavailable` 503; anything else is a generic 500 with an error id. `StoredProposal` accepts the kind `device_command` for saved conversations | done |
+| 5 | `device_exec_service.py` and `POST /ai/exec/device-command` in `routers/ai_assistant/exec_routes.py` (see `AI_ASSISTANT.md` §23). Failures map to `invalid_confirmation` 400, `command_not_allowed` 400, `device_not_found` 404, `device_ambiguous` / `device_no_address` / `device_changed` 409, `device_access_denied` 403, `secrets_unavailable` 503; anything else is a generic 500 with an error id. `StoredProposal` accepts the kind `device_command` for saved conversations | done |
 | 6 | Frontend: `DeviceCommandProposalCard` (device and host, the exact commands as plain text, an SSH-login dropdown of the user's own `ssh` credentials, Run / Reject, expiry checked on render and again at the click, the redacted output afterwards), `useDeviceCommandMutation`, `parseDeviceCommand` + `completeDeviceCommand` in `useAssistantChat`, and the panel's follow-up turn (handle only, validated against `res_[0-9a-f]{12}`) | done |
 | 7 | Live check in the lab (below) | config path checked by the product owner 2026-11-01 (§30); the card/Run click path to be confirmed |
 
@@ -3071,7 +3072,7 @@ general surface) is the sum of input + output tokens over every model call of on
 re-sent each step, so a 16-step learn run reaches it with about 25k tokens per call. It is not a request size.
 
 **Per-user cap.** `user_ai_settings.max_turn_tokens` (nullable int; `PATCH /ai/settings` `max_turn_tokens`, 0 = back to the
-default, at most 10 000 000; the settings page has a "Token limit" card). `routers/ai_assistant.py` replaces only
+default, at most 10 000 000; the settings page has a "Token limit" card). `routers/ai_assistant/chat.py` replaces only
 `max_total_tokens` of the surface budget with it, and only on a surface that has one (the editors keep none).
 
 **Diagnostics** (counts and the error category only, never content):
@@ -3297,7 +3298,7 @@ Nautobot says what is documented, the controller says what it collected. Two pur
 
   `withheld_fields` names what a switch would release. Values are redacted before JSON encoding, text is cut at
   500 characters.
-* **Wiring.** `surfaces.py::build_general_session(catalyst_reader=...)`, `routers/ai_assistant.py`
+* **Wiring.** `surfaces.py::build_general_session(catalyst_reader=...)`, `routers/ai_assistant/chat.py`
   (`can_read_catalyst`), `playbook_tools.known_general_tool_names`.
 * **Tests.** `backend/tests/unit/test_ai_catalyst_center_tools.py` (51). Mutation-checked: ungating the inventory
   switch or the address lookup, ungating interface descriptions, dropping the redaction, sharing a field no rule
@@ -3766,7 +3767,7 @@ collected. They read **stored observations, not the live network**; every row ca
 * **REST:** the same queries are `GET /client-data`, `/client-data/history` and `/client-data/devices` (`routers/client_data.py`, permission
   `client_data:read`, bucket `client-data-read` 120 per minute; `page_size` at most 500, `limit` at most 1000). There is no UI page yet
   (`doc/OPEN_TODOS.md`).
-* **Wiring:** `build_general_session(client_data_reader=...)` (offered with the permission alone, like ACI), `routers/ai_assistant.py`
+* **Wiring:** `build_general_session(client_data_reader=...)` (offered with the permission alone, like ACI), `routers/ai_assistant/chat.py`
   (`can_read_client_data`), `known_general_tool_names()` (playbooks may name the tools), the "no tools" sentence lists "client data".
 * **Checked live (2026-11-08):** the maintainer ran the LLDP/CDP uplinks, `find_host` and the playbook/prompt change in their lab and report that they work. The lab is IOS only and has no port-channel, so NX-OS and port-channel uplinks are still unverified.
 * **Not verified:** a run with a real model (the maintainer does it with their own key; record the result here, as §42 and §47 do), the tools
@@ -4056,7 +4057,7 @@ can use a report template, be opened in the Reports app and downloaded as PDF an
 * **Files.** `services/reports/sources/{nautobot_source,row_evaluator}.py`, `services/reports/{csv_export,template_sections}.py`,
   `services/ai_assistant/{report_run_token,report_run_exec}.py`, `tools/report_general_tools.py`, `report_reader.py`
   (sources, templates; a query now runs against the source named in the query), `surfaces.py::build_general_session`
-  (`report_reader`, `can_propose_reports`), `routers/ai_assistant.py` (`/exec/report-generate`), frontend
+  (`report_reader`, `can_propose_reports`), `routers/ai_assistant/exec_routes.py` (`/exec/report-generate`), frontend
   `ai-assistant/components/report-run-proposal-card.tsx`, `hooks/use-report-generate-confirm.ts`,
   `hooks/queries/use-report-snapshot-download.ts`. Tests: `test_report_row_evaluator.py`, `test_report_nautobot_source.py`,
   `test_report_csv_export.py`, `test_report_template_sections.py`, `test_ai_report_run_token.py`, `test_ai_report_run_exec.py`,
