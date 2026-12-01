@@ -36,7 +36,6 @@ class BypassEntryError(ValueError):
 
 _LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
-IpNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 # ("net", network) | ("ip", address) | ("domain", name) | ("name", single-label name)
 ParsedEntry = tuple[str, Any]

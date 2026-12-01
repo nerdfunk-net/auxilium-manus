@@ -68,9 +68,6 @@ class AiProxySettingsService:
             configured=enabled and bool(url),
         )
 
-    def is_enabled(self) -> bool:
-        return self.get().configured
-
     def resolve(self) -> ProxyConfig | None:
         """The proxy to use for a provider call, or ``None`` when none is enabled.
 

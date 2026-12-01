@@ -1,8 +1,9 @@
 """The tool loop: call the model, run any tools it asks for, feed results back, repeat.
 
 Runs entirely server-side inside one request. The client never sees tool_use / tool_result
-blocks, only neutral ``tool`` status events and ``proposal`` events. Bounded by
-``MAX_TOOL_STEPS`` so a confused model cannot loop forever or burn a user's quota.
+blocks, only neutral ``tool`` status events and ``proposal`` events. Bounded by the surface's
+``RunBudget`` (tool steps, tokens, seconds; steps clamped to ``HARD_MAX_TOOL_STEPS``) so a
+confused model cannot loop forever or burn a user's quota.
 """
 
 from __future__ import annotations
