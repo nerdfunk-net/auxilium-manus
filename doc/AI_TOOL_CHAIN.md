@@ -2768,7 +2768,8 @@ the config backup in a `device_configs` git repository, with the backup's age, n
 * **Prompt/playbook.** `CONFIG_BACKUP_PROMPT`; built-in playbook `config-backup-or-live` (no paths or repo
   names; operator facts go in a local playbook, see `knowledge/README.md`).
 * **Tests.** `test_git_config_path_template.py`, `test_ai_config_backup.py`, router gate test in
-  `test_ai_assistant_router.py`. Mutation checks of the new tests were not done.
+  `test_ai_assistant_router.py`. The gates were mutation-checked on 2026-11-30: the content opt-in, the inventory switch of
+  `list_config_backups`, the reader's `git.files:read` check and its budgets each fail a test when removed (`test_ai_config_backup.py`).
 * **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-01): `contain()` now refuses any symlink component with
   `lstat` (also one that points inside the checkout); the file is read by `read_backup_text` (no shared
   cache, cut on a line boundary at 2M characters and flagged `truncated`); the whole text is redacted first
@@ -3240,8 +3241,8 @@ backed-up config of a `device_configs` repository and lists the devices; the mod
   answer is shrunk to 15,000 characters before it is serialised (`output_cut`); invalid regex gives fixed text; a
   blank query is refused. Still true: the search holds the repository lease for its scan (up to 30 s), and the rate
   limiter is fail-open like the other assistant buckets.
-* **Open.** No live check against the lab repository yet (compare with `grep -rl` in the checkout). Mutation checks of
-  the new tests were not done. Only the current tree is searched (no history, unlike the step's `include_history`).
+* **Open.** No live check against the lab repository yet (compare with `grep -rl` in the checkout). The search budget
+  (its own bucket) and the permission were mutation-checked on 2026-11-30 (`test_ai_config_backup.py`). Only the current tree is searched (no history, unlike the step's `include_history`).
 
 ## 42. Catalyst Center tools: `find_catalyst_center_device`, `get_catalyst_center_device_details` (2026-11-03)
 
@@ -3778,7 +3779,9 @@ collected. They read **stored observations, not the live network**; every row ca
 
 ## 49. Feature learn: "learn OSPF of X" (2026-11-08)
 
-Built 2026-11-08, **unit-tested only, not run against a device from Ask the Net**. The command list was read from a real
+Built 2026-11-08. **Checked live** later on the lab pair (two IOS routers, iBGP, AS 65000): the learn card, Genie parsing, the merged
+neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and without `detail`; what is still open is in `doc/OPEN_TODOS.md`
+("Feature learn"). The command list was read from a real
 `pyats learn ospf --testbed-file ... -v` run (IOS-XE 17.15 IOL, `os: ios`, default VRF).
 
 **BGP neighbour detail** (2026-11-08, unit-tested only): `propose_bgp_neighbor_detail(device, neighbor)` in the same file signs
@@ -3822,7 +3825,7 @@ per-interface `show ip ospf interface <name>` (repeats the full command).
 `MAX_SIGNED_COMMANDS = 16`: `check_commands(..., limit=)` in the tool and in `DeviceExecService._execute`. Every command still
 passes `check_command` alone; the signed token is what the confirm step trusts.
 
-**BGP (7 commands, added 2026-11-08, read from the installed Genie source, not from a run: the lab has no BGP):**
+**BGP (7 commands, added 2026-11-08, read from the installed Genie source, not from a run; the lab had no BGP then, it has an iBGP pair since):**
 `show bgp all summary`, `show bgp all detail`, `show bgp all cluster-ids`, `show bgp all neighbors`, `show ip bgp all dampening
 parameters`, `show ip bgp template peer-policy`, `show ip bgp template peer-session`. Genie also runs per neighbour / address
 family / VRF: `show bgp all neighbors <n> policy`, `... advertised-routes`, `... received-routes`, `... routes` and
@@ -3992,7 +3995,8 @@ workflow does the walk in the worker; the playbook starts it and explains the re
 
 ## 53. Reports from Ask the Net: `propose_report` (2026-11-13)
 
-Built and unit-tested; the Nautobot source was checked against a lab Nautobot, a real model and the browser flow were not (see "Not verified"). "Write a report that lists the
+Built and unit-tested; the Nautobot source was checked against a lab Nautobot; the browser flow was checked later on the isolated stack and the maintainer
+confirmed report writing with a real model in their own system (`doc/OPEN_TODOS.md`). "Write a report that lists the
 serial numbers of the network devices" is answered from the Reports engine, so the result is an ordinary report snapshot: it
 can use a report template, be opened in the Reports app and downloaded as PDF and as raw data (CSV).
 
@@ -4075,7 +4079,7 @@ can use a report template, be opened in the Reports app and downloaded as PDF an
   and 200 on a report-database snapshot; the same user with the permission gets 200 on all of them (send answers 409 only because
   mail was not configured). The viewer shows "This report holds data from a source you may not read (sources.nautobot:read)."
   instead of data.
-* **Not verified / open.** A real model choosing sources, fields and templates; Nautobot versions older than 2.2 (the software fields would fail the whole source); a Nautobot with more than 5000
+* **Not verified / open.** Nautobot versions older than 2.2 (the software fields would fail the whole source); a Nautobot with more than 5000
   devices, and a software version used by very many devices (the nested `devices` list is not paged, so `device_count` could be
   a lower bound). Filters other than a device name or a version are applied after the read. Later: more Nautobot datasets
   (interfaces, IP addresses, locations), more filters pushed down, an XLSX download, saved reports as a tool target
@@ -4235,7 +4239,8 @@ Same shape as §54: `show interfaces` through TextFSM (§43), the server does th
 > **Budget (2026-11-30):** these reads share the Catalyst Center bucket `ai-catalyst-read`, charged once per controller read; see §42 "Budget and controller skeleton".
 
 "How healthy is device X?" and "Which sites are unhealthy?" Two pure reads of Catalyst Center as the calling user
-(`tools/catalyst_center_health_tools.py`). Built 2026-11-18, **unit-tested only**; the site health call is **not verified live**.
+(`tools/catalyst_center_health_tools.py`). Built 2026-11-18; both calls were checked live on the DevNet sandbox the same day (see "Live check" at the end of this
+section; no fabric is configured there).
 
 * **Device health.** Same lookup as §42 (`name`, `management_ip`, `serial_number`; several matches are an error). Reads
   `GET /device-detail?identifier=uuid&searchBy=` through the existing `CatalystCenterHealthService` (verified on the DevNet
@@ -4254,9 +4259,8 @@ Same shape as §54: `show interfaces` through TextFSM (§43), the server does th
 * **Wiring.** `CatalystSource` gained `health` and `site_health`; `service_factory.build_catalyst_center_site_health_service`.
 * **Tests.** `test_catalyst_center_site_health_service.py`, `test_ai_catalyst_center_health_tools.py`. Mutation-checked:
   ungating the inventory switch and the name filter each fail a test.
-* **Open (check on the DevNet sandbox):** the `site-health` field names (`siteName`, `networkHealthAverage`,
-  `numberOfNetworkDevice`, `networkHealth<Role>`, `clientHealthWired|Wireless`), paging, `siteType` values; whether newer
-  releases (3.x) moved site health to another path; the score scales; a live model run of both questions.
+* **Open:** the field names, paging and `siteType` values were confirmed on the sandbox (below); still open are the score
+  scales and a live model run of both questions.
 * **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-18): site health pages at 50 and has no `FLOOR`; underlay reads only the asked
   `fabric_site`, reads the site list once and degrades to `incomplete_sites`; "unknown site" only for an unknown site; 404 on one
   SD-Access call no longer discards the rest; lists capped and rows first; non-finite or fractional numbers are skipped
