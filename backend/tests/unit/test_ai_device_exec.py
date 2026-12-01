@@ -150,9 +150,9 @@ def test_a_forged_or_foreign_token_never_reaches_the_device() -> None:
 
 def test_an_expired_token_is_refused(monkeypatch) -> None:
     token = _token()
-    from services.ai_assistant import device_token
+    from services.ai_assistant import signed_token
 
-    monkeypatch.setattr(device_token.time, "time", lambda: 10**12)
+    monkeypatch.setattr(signed_token.time, "time", lambda: 10**12)
 
     with pytest.raises(ex.InvalidConfirmationError):
         _run(_executor(), token)

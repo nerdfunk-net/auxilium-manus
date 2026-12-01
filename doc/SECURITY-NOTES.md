@@ -268,6 +268,12 @@ same read-only commands on the same device as the same user. The per-user bucket
 from the token, never from the request, and are read-only by policy. Released-workflow
 confirmations, which may change devices, are single-use (`token_once`).
 
+The three confirmation tokens (device command, released-workflow run, report) share one signing
+scheme, `services/ai_assistant/signed_token.py`: HMAC-SHA256 over the payload with a key derived
+from `SECRET_KEY` and a per-purpose context (a token of one purpose never verifies as another),
+constant-time comparison before the payload is read, bound to the user, 10 minutes. Each purpose
+keeps its own payload, size limit and error class.
+
 ## Refresh tokens are not single-use
 
 A refresh token is not single-use: a stolen token can be refreshed in parallel with its owner until

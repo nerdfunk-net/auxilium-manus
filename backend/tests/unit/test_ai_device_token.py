@@ -9,6 +9,7 @@ import pytest
 
 from core.config import settings
 from services.ai_assistant import device_token as dt
+from services.ai_assistant import signed_token
 
 
 @pytest.fixture(autouse=True)
@@ -128,13 +129,13 @@ def test_a_token_signed_with_another_secret_is_refused(monkeypatch) -> None:
 
 def test_the_signature_is_compared_in_constant_time(monkeypatch) -> None:
     calls: list[tuple] = []
-    real = dt.hmac.compare_digest
+    real = signed_token.hmac.compare_digest
 
     def spy(a, b):
         calls.append((a, b))
         return real(a, b)
 
-    monkeypatch.setattr(dt.hmac, "compare_digest", spy)
+    monkeypatch.setattr(signed_token.hmac, "compare_digest", spy)
     token, _ = _issue()
 
     dt.verify_token(token, user_id=7, now=1001.0)

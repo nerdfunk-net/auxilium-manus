@@ -9,20 +9,14 @@ accepted from the model. The key is derived from the application secret.
 
 from __future__ import annotations
 
-import base64
-import binascii
-import hashlib
-import hmac
-import json
 import secrets
-import time
 from dataclasses import dataclass
 from typing import Any
 
-from core.config import settings
+from services.ai_assistant import signed_token
 from services.ai_assistant.released_run_builder import ProposedDevice
 
-TOKEN_TTL_SECONDS = 600
+TOKEN_TTL_SECONDS = signed_token.TOKEN_TTL_SECONDS
 MAX_TOKEN_CHARS = 16384
 _KEY_CONTEXT = b"manus-ai-workflow-run-token-v1"
 
@@ -69,8 +63,7 @@ def _device(raw: Any) -> ProposedDevice:
 
 
 def _sign(body: bytes) -> bytes:
-    key = hashlib.sha256(_KEY_CONTEXT + settings.secret_key.encode("utf-8")).digest()
-    return hmac.new(key, body, hashlib.sha256).digest()
+    return signed_token.sign(_KEY_CONTEXT, body)
 
 
 def issue_run_token(
@@ -83,7 +76,7 @@ def issue_run_token(
     now: float | None = None,
 ) -> tuple[str, float]:
     """The token and its expiry (Unix seconds)."""
-    expires_at = (time.time() if now is None else now) + TOKEN_TTL_SECONDS
+    expires_at = signed_token.expiry(now)
     payload = {
         "u": user_id,
         "w": workflow_id,
@@ -102,25 +95,15 @@ def issue_run_token(
         "j": secrets.token_hex(16),
         "x": expires_at,
     }
-    body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    encoded = base64.urlsafe_b64encode(body).decode("ascii")
-    signature = base64.urlsafe_b64encode(_sign(encoded.encode("ascii"))).decode("ascii")
-    return f"{encoded}.{signature}", expires_at
+    return signed_token.issue(_KEY_CONTEXT, payload), expires_at
 
 
 def verify_run_token(token: object, *, user_id: int, now: float | None = None) -> WorkflowRunGrant:
     """The grant, or ``InvalidRunTokenError``; the signature is checked before the payload."""
-    if not isinstance(token, str) or len(token) > MAX_TOKEN_CHARS or token.count(".") != 1:
-        raise InvalidRunTokenError
-    encoded, signature = token.split(".")
+    payload = signed_token.verify(
+        _KEY_CONTEXT, token, max_chars=MAX_TOKEN_CHARS, error=InvalidRunTokenError
+    )
     try:
-        given = base64.urlsafe_b64decode(signature.encode("ascii"))
-    except (binascii.Error, UnicodeEncodeError) as exc:
-        raise InvalidRunTokenError from exc
-    if not hmac.compare_digest(given, _sign(encoded.encode("ascii", "replace"))):
-        raise InvalidRunTokenError
-    try:
-        payload = json.loads(base64.urlsafe_b64decode(encoded.encode("ascii")))
         inputs = payload["i"]
         if not isinstance(inputs, dict):
             raise TypeError
@@ -133,8 +116,13 @@ def verify_run_token(token: object, *, user_id: int, now: float | None = None) -
             token_id=_text(payload["j"]),
             expires_at=float(payload["x"]),
         )
-    except (binascii.Error, ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         raise InvalidRunTokenError from exc
-    if grant.user_id != user_id or (time.time() if now is None else now) >= grant.expires_at:
-        raise InvalidRunTokenError
+    signed_token.check_holder(
+        token_user_id=grant.user_id,
+        expires_at=grant.expires_at,
+        user_id=user_id,
+        now=now,
+        error=InvalidRunTokenError,
+    )
     return grant
