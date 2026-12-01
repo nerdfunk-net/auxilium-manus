@@ -103,10 +103,14 @@ class RunRef(BaseModel):
     )
 
 
+# A closed set: an unknown value ('parse') is an input error, never silently ignored (AT9a-11).
+StepInclude = Literal["attributes", "parsed", "discovery"]
+
+
 class StepResultInput(RunRef):
     node_id: str = Field(min_length=1, max_length=255, description="step_node_id from get_run")
     device: str | None = Field(default=None, max_length=255, description="Only this device")
-    include: list[str] = Field(
+    include: list[StepInclude] = Field(
         default_factory=list,
         max_length=3,
         description=(
@@ -252,7 +256,7 @@ def _group_summary(
 
 
 def _device_summary(
-    ctx: ToolContext, labeler: DeviceLabeler, device: dict[str, Any], include: set[str]
+    ctx: ToolContext, labeler: DeviceLabeler, device: dict[str, Any], include: set[StepInclude]
 ) -> dict[str, Any]:
     commands = [
         {
@@ -458,7 +462,7 @@ async def _get_step_result(ctx: ToolContext, args: StepResultInput) -> ToolOutpu
 
 
 async def read_step_result(
-    ctx: ToolContext, run_id: int, node_id: str, include: list[str]
+    ctx: ToolContext, run_id: int, node_id: str, include: list[StepInclude]
 ) -> ToolOutput:
     """``get_step_result`` for another tool (``get_run_result``): same access, gates and limits."""
     return await _get_step_result(

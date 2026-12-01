@@ -531,3 +531,17 @@ def test_a_string_over_the_cap_is_cut_with_the_marker() -> None:
     assert data["error_message"] == (
         "e" * 2000 + " …[truncated; the output is longer than shown]"
     )
+
+
+def test_an_unknown_include_value_is_an_input_error_not_ignored() -> None:
+    """'parse' instead of 'parsed' used to answer without the parsed output and no error."""
+    out = _call(_session(content=True), "get_step_result", node_id="cmd-1", include=["parse"])
+
+    assert out.is_error and out.content.startswith("Invalid input for get_step_result: include.0")
+
+
+def test_the_include_values_are_a_closed_set_in_the_schema() -> None:
+    spec = next(s for s in _session().toolbox.specs() if s.name == "get_step_result")
+    items = spec.input_schema["properties"]["include"]["items"]
+
+    assert set(items["enum"]) == {"attributes", "parsed", "discovery"}
