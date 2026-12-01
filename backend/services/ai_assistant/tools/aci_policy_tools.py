@@ -514,8 +514,8 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             "Which ACI contracts connect two EPGs? Returns the contracts the first provides and "
             "the second consumes, and the reverse, with subjects and filter entries. 'No contract' "
             "is an answer. It does not know vzAny, preferred groups, taboo contracts or VRF "
-            "enforcement, so never say 'traffic is allowed' from this alone; for reachability use "
-            "Batfish or a live test. EPGs are 'tenant/app_profile/epg' or a unique name. Needs "
+            "enforcement, so never say 'traffic is allowed' from this alone; for two hosts use "
+            "check_aci_connectivity. EPGs are 'tenant/app_profile/epg' or a unique name. Needs "
             "the inventory switch.",
             ContractsBetweenInput,
             _between,
