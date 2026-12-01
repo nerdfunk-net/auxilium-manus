@@ -6,6 +6,7 @@ import { AssistantPanel } from "@/components/features/ai-assistant/components/as
 import { DataSharingNotice } from "@/components/features/ai-assistant/components/data-sharing-notice";
 import type { AssistantContext } from "@/components/features/ai-assistant/types/ai-assistant";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useAiSettingsQuery } from "@/hooks/queries/use-ai-settings-query";
 import { useAiStatusQuery } from "@/hooks/queries/use-ai-status-query";
 import { useNautobotConfiguredSourcesQuery } from "@/hooks/queries/use-nautobot-configured-sources-query";
 import { useAuthStore } from "@/lib/auth-store";
@@ -42,7 +43,13 @@ export function AskTheNetPage() {
   const nautobotConfigured = nautobotSources.data
     ? nautobotSources.data.length > 0
     : undefined;
-  const hasDataPermission = hasAskTheNetData(user, nautobotConfigured);
+  // Config backups and device commands need the content opt-in.
+  const { data: aiSettings } = useAiSettingsQuery(available);
+  const hasDataPermission = hasAskTheNetData(
+    user,
+    nautobotConfigured,
+    aiSettings?.share_content_data,
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-4 lg:p-6">

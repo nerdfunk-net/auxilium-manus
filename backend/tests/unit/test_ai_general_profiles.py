@@ -267,11 +267,27 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "git_files_only": {
         # D5-c: playbooks come with any tool a playbook names (where-is-this-host names DNS).
-        "tools": ("get_dns_lookup", "get_playbook", "list_playbooks"),
+        "tools": (
+            "get_dns_lookup",
+            "get_playbook",
+            "list_playbooks",
+            # D5-d: config backups need git.files:read and content, not Batfish; their handles
+            # bring the result tools (D5-b).
+            "diff_results",
+            "fetch_slice",
+            "get_config_backup",
+            "get_config_section",
+            "list_config_backups",
+            "offer_config_download",
+            "query_result",
+            "search_config_backups",
+        ),
         "blocks": (
             "BASE_SYSTEM_PROMPT",
+            "CONFIG_BACKUP_PROMPT",
             "DNS_PROMPT",
             "PLAYBOOK_PROMPT",
+            "RESULT_HANDLES_PROMPT",
             "general_prompt()",
             "no Batfish",
         ),
@@ -327,6 +343,16 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "viewer": {
         "tools": (
+            # D5-d: config backups need git.files:read and content, not Batfish; their handles
+            # bring the result tools (D5-b).
+            "diff_results",
+            "fetch_slice",
+            "get_config_backup",
+            "get_config_section",
+            "list_config_backups",
+            "offer_config_download",
+            "query_result",
+            "search_config_backups",
             "compare_file_with_nautobot",
             "get_artifact",
             "get_device",
@@ -365,11 +391,13 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
         # read-only reports block, because a viewer cannot propose a report.
         "blocks": (
             "BASE_SYSTEM_PROMPT",
+            "CONFIG_BACKUP_PROMPT",
             "DNS_PROMPT",
             "FILE_COMPARE_PROMPT",
             "NAUTOBOT_PROMPT",
             "PLAYBOOK_PROMPT",
             "REPORTS_READ_PROMPT",
+            "RESULT_HANDLES_PROMPT",
             "RUN_EXPLAIN_PROMPT",
             "general_prompt()",
             "no Batfish",

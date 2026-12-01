@@ -37,6 +37,11 @@ let nautobotSources: { data?: { source_id: string }[] } = {};
 vi.mock("@/hooks/queries/use-nautobot-configured-sources-query", () => ({
   useNautobotConfiguredSourcesQuery: () => nautobotSources,
 }));
+// `undefined` data: the user's assistant settings are not known yet.
+let aiSettings: { data?: { share_content_data: boolean } } = {};
+vi.mock("@/hooks/queries/use-ai-settings-query", () => ({
+  useAiSettingsQuery: () => aiSettings,
+}));
 vi.mock(
   "@/components/features/ai-assistant/components/assistant-panel",
   () => ({
@@ -57,6 +62,7 @@ beforeEach(() => {
   useAssistantSessionStore.getState().resetAll();
   panelProps = null;
   nautobotSources = {};
+  aiSettings = {};
   status = { data: { available: true, reason: "ok" }, isLoading: false };
   permissions = ["ai_assistant:use", "sources.batfish:query"];
 });
@@ -216,12 +222,22 @@ describe("AskTheNetPage", () => {
     expect(note).not.toMatch(/general knowledge/);
   });
 
-  it.each([
-    ["git.files:read"],
-    ["workflows:execute"],
-    ["netmiko:execute"],
-    ["reports:write"],
-  ])(
+  it.each([["git.files:read"], ["netmiko:execute"]])(
+    "counts %s only while the user shares content (D5-a, D5-d)",
+    (permission) => {
+      permissions = ["ai_assistant:use", permission];
+      aiSettings = { data: { share_content_data: false } };
+      const { unmount } = render(<AskTheNetPage />);
+      expect(screen.getByTestId("no-data-permission")).toBeTruthy();
+      unmount();
+
+      aiSettings = { data: { share_content_data: true } };
+      render(<AskTheNetPage />);
+      expect(screen.queryByTestId("no-data-permission")).toBeNull();
+    },
+  );
+
+  it.each([["workflows:execute"], ["reports:write"]])(
     "does not treat %s as data to read: held alone it gives no tool",
     (permission) => {
       permissions = ["ai_assistant:use", permission];

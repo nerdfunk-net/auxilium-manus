@@ -3,8 +3,8 @@
 The Ask the Net page tells a user who holds none of them that Batfish, Nautobot, runs and reports
 are out of reach. That is only true if every listed permission, held alone, makes
 ``build_general_session`` attach tools, and no permission that attaches tools alone is missing from
-the list (review 2026-11-13: config backups and released workflows attach nothing without Batfish
-or the run reader).
+the list (review 2026-11-13: released workflows attach nothing without the run reader; since
+D5-a / D5-d config backups and device commands attach tools without Batfish, given content).
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ FRONTEND_CONSTANTS = (
     / "frontend/src/components/features/ask-the-net/constants/ask-the-net.ts"
 )
 
-# Permission -> the reader the chat route builds from it (routers/ai_assistant.py ``_session_for``),
-# when that permission is the only one the user holds. The comment names the condition, if any.
+# Permission -> the reader the chat route builds from it (``general_capabilities``), when that
+# permission is the only one the user holds. The comment names the condition, if any.
 ATTACHES_ALONE: dict[tuple[str, str], str] = {
     ("sources.nautobot", "read"): "nautobot_reader",  # and a configured Nautobot source
     ("sources.catalyst_center", "read"): "catalyst_reader",
@@ -32,10 +32,11 @@ ATTACHES_ALONE: dict[tuple[str, str], str] = {
     ("client_data", "read"): "client_data_reader",
     ("workflow_runs", "read"): "run_reader",
     ("reports", "read"): "report_reader",
+    ("git.files", "read"): "config_reader",  # and the content opt-in (D5-d)
+    ("netmiko", "execute"): "device_resolver",  # the operator switch and content opt-in (D5-a)
 }
 # Held alone these attach nothing (the reader is built but the session does not use it).
 ATTACHES_NOTHING_ALONE: dict[tuple[str, str], str] = {
-    ("git.files", "read"): "config_reader",  # config backups live inside the Batfish branch
     ("workflows", "execute"): "released_reader",  # needs the run reader as well
 }
 

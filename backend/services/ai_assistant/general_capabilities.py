@@ -330,13 +330,15 @@ CAPABILITIES: tuple[Capability, ...] = (
         extras=_extra(GENIE_PARSER_KEY, "genie_parser"),
         blocks=lambda offer: (LEARN_GENIE_PROMPT,) if offer.has_store else (),
     ),
+    # Backed-up configs from git (§30, §41), D5-d: content and the repository file read
+    # permission, no Batfish; the gates inside the tools are unchanged.
     Capability(
         "config_backups",
+        label="config backup",
         permissions=(("git.files", "read"),),
         needs_content=True,
         argument="config_reader",
         factory=lambda user_id: DbConfigBackupReader(user_id, DbDeviceResolver(user_id)),
-        requires=("batfish",),
         produces_handles=True,
         tools=lambda _offer: build_config_backup_tools(),
         extras=_extra(CONFIG_READER_KEY, "config_reader"),
