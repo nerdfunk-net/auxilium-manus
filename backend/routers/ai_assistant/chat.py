@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -16,6 +16,7 @@ from core.database import get_db
 from core.models.users import User
 from core.rate_limit import rate_limited
 from models.ai_assistant import (
+    AssistantContext,
     ChatRequest,
     GeneralContext,
     InventoryContext,
@@ -164,6 +165,50 @@ def _session_for(
     )
 
 
+@dataclass(frozen=True)
+class _SurfaceGrants:
+    """What the request's surface may offer, decided while the DB session is open."""
+
+    can_write_workflows: bool = False
+    can_save_inventories: bool = False
+    general: frozenset[str] = frozenset()
+    # The workflow's wiki for the prompt: "" = no notes yet, None = not readable or no workflow.
+    workflow_notes: str | None = None
+
+
+def _surface_grants(context: AssistantContext | None, user_id: int, db: Session) -> _SurfaceGrants:
+    """The permission checks each surface needs before its session is built (one place per
+    surface; the tools check their own permission again on every call)."""
+    rbac = RBACService(db)
+    if isinstance(context, InventoryContext):
+        # An inventory proposal is only useful to someone who can save it.
+        return _SurfaceGrants(
+            can_save_inventories=rbac.has_permission(user_id, "sources.nautobot", "write")
+        )
+    if isinstance(context, GeneralContext):
+        # Permissions, operator switches and source checks of every general capability; each
+        # reader checks its permission again on every call.
+        return _SurfaceGrants(general=resolve_general_grants(db, user_id, rbac.has_permission))
+    if isinstance(context, WorkflowCanvasContext):
+        # S5-08: the editor tools list real credentials / sources / inventories, so they
+        # need the same permission the workflow list does; proposing needs write.
+        if not rbac.has_permission(user_id, "workflows", "read"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "workflows_read_required",
+                    "message": "The workflow assistant requires workflows:read",
+                },
+            )
+        can_write = rbac.has_permission(user_id, "workflows", "write")
+        notes = None
+        if context.workflow_id is not None:
+            # The wiki is always read for the prompt; the reader applies visibility rules.
+            notes = DbWorkflowNotesReader(user_id).read_notes_sync(context.workflow_id)
+        return _SurfaceGrants(can_write_workflows=can_write, workflow_notes=notes)
+    return _SurfaceGrants()
+
+
 def _sse(event: ChatEvent) -> str:
     return f"event: {event.event}\ndata: {json.dumps(event.data)}\n\n"
 
@@ -176,41 +221,9 @@ def chat(
     service: AiSettingsService = Depends(get_ai_settings_service),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
-    can_write_workflows = False
-    can_save_inventories = False
-    general_grants: frozenset[str] = frozenset()
-    workflow_notes: str | None = None
     try:
         config: AiRuntimeConfig = service.require_runtime_config(current_user.id)
-        if isinstance(body.context, InventoryContext):
-            # An inventory proposal is only useful to someone who can save it.
-            can_save_inventories = RBACService(db).has_permission(
-                current_user.id, "sources.nautobot", "write"
-            )
-        if isinstance(body.context, GeneralContext):
-            # Permissions, operator switches and source checks of every general capability; each
-            # reader checks its permission again on every call.
-            general_grants = resolve_general_grants(
-                db, current_user.id, RBACService(db).has_permission
-            )
-        if isinstance(body.context, WorkflowCanvasContext):
-            # S5-08: the editor tools list real credentials / sources / inventories, so they
-            # need the same permission the workflow list does; proposing needs write.
-            rbac = RBACService(db)
-            if not rbac.has_permission(current_user.id, "workflows", "read"):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail={
-                        "code": "workflows_read_required",
-                        "message": "The workflow assistant requires workflows:read",
-                    },
-                )
-            can_write_workflows = rbac.has_permission(current_user.id, "workflows", "write")
-            if body.context.workflow_id is not None:
-                # The wiki is always read for the prompt; the reader applies visibility rules.
-                workflow_notes = DbWorkflowNotesReader(current_user.id).read_notes_sync(
-                    body.context.workflow_id
-                )  # "" = no notes yet, None = not readable
+        grants = _surface_grants(body.context, current_user.id, db)
     except AiAssistantError as exc:
         raise_http(exc)
     finally:
@@ -228,10 +241,10 @@ def chat(
                 current_user,
                 request,
                 config,
-                can_write_workflows=can_write_workflows,
-                can_save_inventories=can_save_inventories,
-                general_grants=general_grants,
-                workflow_notes=workflow_notes,
+                can_write_workflows=grants.can_write_workflows,
+                can_save_inventories=grants.can_save_inventories,
+                general_grants=grants.general,
+                workflow_notes=grants.workflow_notes,
             )
         except RedactionBudgetExceeded as exc:
             raise HTTPException(

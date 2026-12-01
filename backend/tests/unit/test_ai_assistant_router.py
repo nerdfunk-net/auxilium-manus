@@ -404,6 +404,45 @@ def test_chat_with_workflow_context_gets_the_workflow_tools(
     assert "<canvas_state>" in str(seen["system"])
 
 
+def test_the_saved_wiki_of_the_workflow_reaches_the_prompt(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The route reads the workflow's notes while the DB session is open, as the user, and hands
+    them to the session (nothing else in the request carries them)."""
+    _configure(client)
+    seen: dict[str, object] = {}
+    read: list[tuple[int, int]] = []
+
+    class FakeNotesReader:
+        def __init__(self, user_id: int) -> None:
+            self.user_id = user_id
+
+        def read_notes_sync(self, workflow_id: int) -> str:
+            read.append((self.user_id, workflow_id))
+            return "Backups run nightly before the change window."
+
+    async def fake_stream(config, messages, **kwargs):
+        seen["system"] = kwargs["system"]
+        yield ChatEvent("done", {})
+
+    monkeypatch.setattr(chat_routes, "stream_chat", fake_stream)
+    monkeypatch.setattr(chat_routes, "DbWorkflowNotesReader", FakeNotesReader)
+    monkeypatch.setattr(chat_routes, "try_load_visible_secret_values", lambda _uid: [])
+    client.app.state.plugin_service = PluginRegistryService(  # type: ignore[attr-defined]
+        PluginRepository(plugins_file=settings.plugins_file)
+    )
+    body = {
+        "messages": [{"role": "user", "content": "what does this workflow do?"}],
+        "context": {"surface": "workflow_editor", "workflow_id": 12, "canvas_nodes": []},
+    }
+
+    response = client.post("/api/ai/chat", json=body)
+
+    assert response.status_code == 200
+    assert read == [(1, 12)]
+    assert "Backups run nightly before the change window." in str(seen["system"])
+
+
 def _workflow_chat(client: TestClient, monkeypatch: pytest.MonkeyPatch, granted: set[str]):
     """Post a workflow-editor chat where the user holds only ``granted`` workflows:* actions."""
     _configure(client)
