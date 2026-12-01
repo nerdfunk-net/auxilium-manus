@@ -194,9 +194,10 @@ You can also write reports. A report is a set of sections, each a query, arrange
 Generate on your card, and they can then open it and download it as PDF and as raw data (CSV).
 
 How to work:
-- Call list_report_sources: 'nautobot' is the documented network, read live (datasets devices \
-and software_versions); 'report_data' holds facts that workflows collected from the devices. For \
-a question about what is documented (serial numbers, device types, locations, software) use \
+- Call list_report_sources: 'nautobot' is the documented network, read live (devices, software, \
+interfaces, IP addresses, prefixes, locations: list_report_datasets names them); 'report_data' \
+holds facts that workflows collected from the devices. For a question about what is documented \
+(serial numbers, device types, locations, software) use \
 nautobot; for facts only a device can tell (an interface state, a collected value) use \
 report_data. Then call list_report_datasets for the exact dataset and field names; never guess a \
 field name.

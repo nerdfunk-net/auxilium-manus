@@ -118,7 +118,7 @@ groups or inputs, or making the workflow private, clears the release (notes, nam
 **hash-pinned** (`ai_release_stamp`, over the workflow, the release settings and every workflow it starts with
 `start-workflow`): it counts only while the stamp still matches, so editing a child, a save that raced the release or a
 confirmation made before a re-release cannot run a version nobody reviewed. A proposal is used once (random token id, recorded in Redis; if Redis is down the confirm is refused with 503, never started unrecorded). A release pins at most 50 workflows. The
-assistant lists/describes only released workflows the user may see **and** may run (`workflows:execute`),
+assistant lists/describes only released workflows the user may see **and** may run (`workflows:execute`); the four tools are offered only together with the run tools, so the user also needs `workflow_runs:read`,
 proposes a run (signed token, 10 minutes, bound to the user) and the user's click calls
 `POST /ai/exec/workflow-run`, which starts it **as that user** through `RunService.trigger_ai_run`
 (`trigger_type="ai_assistant"`, which the public run API cannot set) and re-checks the release. Secret and

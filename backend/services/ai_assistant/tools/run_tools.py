@@ -584,7 +584,8 @@ RUN_VIEWER_TOOLS: tuple[Tool, ...] = (
         "get_run",
         "Run overview: status, timings, error category, every step with its status (failed steps "
         "show device_failures_by_cause, e.g. 'connect/timeout': 14), and fan-out device groups. "
-        "Start here when explaining a failure.",
+        "Start here when explaining a failure. Device names need the user's inventory opt-in; "
+        "error text and run inputs need the content opt-in.",
         RunRef,
         _get_run,
     ),
@@ -614,7 +615,8 @@ RUN_VIEWER_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "get_run_workflow",
-        "The workflow definition this run belongs to (steps, config, edges), as saved now.",
+        "The workflow definition this run belongs to (steps, config, edges), as saved now. "
+        "Needs the user's permission to read workflows.",
         RunRef,
         _get_run_workflow,
     ),
