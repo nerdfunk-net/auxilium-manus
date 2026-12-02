@@ -468,9 +468,7 @@ class RunCommandExecutorTests(unittest.IsolatedAsyncioTestCase):
                 return_value={
                     "results": {
                         "device-1": {
-                            "commands": {
-                                "show version": {"parsed": None, "error": SHIM_ERROR}
-                            }
+                            "commands": {"show version": {"parsed": None, "error": SHIM_ERROR}}
                         }
                     }
                 }
