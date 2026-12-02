@@ -31,13 +31,13 @@ class Reader:
         self.suggestions = suggestions or []
         self.lookups: list[str] = []
 
-    async def glossary_lookup(self, term):
+    async def lookup(self, term):
         self.lookups.append(term)
         if self.lookup_denied:
             raise InventoryAccessError
         return self.entries
 
-    async def glossary_suggest(self, term):
+    async def suggest(self, term):
         return self.suggestions
 
     async def field_values(self, field):

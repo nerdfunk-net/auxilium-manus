@@ -70,18 +70,12 @@ _DID_YOU_MEAN = (
 )
 
 
-async def _suggest(reader: Any, term: str) -> list[str]:
-    """Close names, or none when the reader cannot suggest (never an error for the model)."""
-    suggest = getattr(reader, "glossary_suggest", None) or getattr(reader, "suggest", None)
-    return list(await suggest(term)) if suggest is not None else []
-
-
 async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
     reader = inventory_state(ctx).reader
     try:
-        entries = await reader.glossary_lookup(args.term)
+        entries = await reader.lookup(args.term)
     except InventoryAccessError:
         return NO_ACCESS
     known: dict[str, list[dict[str, str]]] = {}
@@ -119,7 +113,7 @@ async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
     if withheld:
         result["withheld"] = withheld
     if not found and not withheld:
-        suggestions = await _suggest(reader, args.term)
+        suggestions = await reader.suggest(args.term)
         if suggestions:
             result["did_you_mean"] = suggestions
             result["note"] = _DID_YOU_MEAN
@@ -192,7 +186,7 @@ async def _get_step_alias(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
         found.append(item)
     result: dict[str, Any] = {"term": args.term, "entries": found}
     if not found:
-        suggestions = await _suggest(lookup, args.term)
+        suggestions = await lookup.suggest(args.term)
         if suggestions:
             result["did_you_mean"] = suggestions
             result["note"] = _DID_YOU_MEAN

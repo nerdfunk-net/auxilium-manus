@@ -134,10 +134,10 @@ class DbInventoryReader:
             raise InventoryQueryError
         return [d.model_dump(mode="json") for d in devices]
 
-    async def glossary_lookup(self, term: str) -> list[dict[str, Any]]:
+    async def lookup(self, term: str) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self._glossary, term)
 
-    async def glossary_suggest(self, term: str) -> list[str]:
+    async def suggest(self, term: str) -> list[str]:
         return await asyncio.to_thread(self._glossary_suggest, term)
 
     def _glossary_suggest(self, term: str) -> list[str]:
