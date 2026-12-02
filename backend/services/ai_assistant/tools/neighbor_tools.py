@@ -71,7 +71,7 @@ _UNSUPPORTED_PLATFORM = (
 )
 _NOT_DISCOVERY_OUTPUT = (
     "This handle is not the output of a neighbour discovery (or it was stored before parsing was "
-    "possible). Use the raw handle of the discovery the user ran, or read it with fetch_slice."
+    "possible). Use the handle of the discovery the user ran, or read it with fetch_slice."
 )
 _MODEL_NOTE = (
     "Modelled from the device configurations of the snapshot, not read from the network: it can "
@@ -160,7 +160,7 @@ async def _propose(ctx: ToolContext, args: ProposeNeighborDiscoveryInput) -> Too
     else:
         purpose = (
             "These commands come from a reviewed list for neighbour discovery. After the run, call "
-            "get_discovery_result with the RAW output handle (not the parsed one)."
+            "get_discovery_result with the output handle."
         )
     return make_device_proposal(ctx, device, commands, plan.parser, purpose=purpose)
 
@@ -407,7 +407,7 @@ _PROPOSE_DESCRIPTION = (
 _RESULT_DESCRIPTION = (
     "Neighbours from the output of a discovery the user ran: one record per CDP/LLDP neighbour or "
     "routing adjacency, or the routing table grouped by next hop, each L2 neighbour checked "
-    "against the inventory. Pass the RAW output handle. Set compare_with_nautobot to compare with "
+    "against the inventory. Pass the output handle. Set compare_with_nautobot to compare with "
     "the cabling documented in Nautobot for the device the output came from. A pure read. Needs "
     "the content switch; the comparison with Nautobot also needs the addresses switch."
 )

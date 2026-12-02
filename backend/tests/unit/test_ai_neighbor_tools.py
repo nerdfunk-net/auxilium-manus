@@ -19,7 +19,7 @@ from _ai_helpers import (
 from nautobot_read.queries import dcim
 
 from core.config import settings
-from services.ai_assistant import device_token
+from services.ai_assistant import device_token, prompts
 from services.ai_assistant.batfish_contract import BatfishAnswer
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import (
@@ -112,7 +112,20 @@ def test_l2_discovery_is_a_signed_device_command_proposal() -> None:
     grant = device_token.verify_token(out.proposal["token"], user_id=USER)
     assert grant.commands == ("show cdp neighbors detail", "show lldp neighbors detail")
     assert grant.parser == "textfsm"
-    assert "RAW" in out.content
+    assert "get_discovery_result with the output handle." in out.content
+
+
+def test_either_handle_of_a_discovery_is_said_to_work() -> None:
+    # WP-8: a parsed handle is followed to its raw source, so no text asks for "the RAW handle".
+    proposal = _call("propose_neighbor_discovery", _ctx(), device="LAB").content
+    result = _tool("get_discovery_result").description
+
+    assert "Pass the output handle." in result
+    assert "Use the handle of the discovery the user ran" in nt._NOT_DISCOVERY_OUTPUT
+    assert "After the run read the output with get_discovery_result" in prompts.NEIGHBOR_PROMPT
+    assert "RAW" not in proposal
+    for text in (result, nt._NOT_DISCOVERY_OUTPUT, prompts.NEIGHBOR_PROMPT):
+        assert "RAW handle" not in text and "raw handle" not in text and "RAW output" not in text
 
 
 def test_protocol_discovery_is_raw_text_and_tells_the_model_to_ask() -> None:
