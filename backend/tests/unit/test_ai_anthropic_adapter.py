@@ -235,3 +235,143 @@ def test_missing_message_stop_is_an_error() -> None:
 
     with pytest.raises(ProviderUnavailableError, match="cut off"):
         _collect(provider, messages=[ChatMessage(role="user", content="hi")])
+
+
+# -- the same errors and the same retries as the httpx adapters (AT2-08, D10-b) ---------------
+
+
+def _status_error(status: int):
+    import anthropic
+    import httpx2
+
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx2.Response(status, request=request)
+    return anthropic.APIStatusError("raw body sk-ant-leak", response=response, body=None)
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 407, 413, 429, 500, 503, 529])
+def test_a_status_error_is_worded_like_the_httpx_adapters(status: int) -> None:
+    from services.ai_assistant.providers.anthropic_provider import map_anthropic_error
+    from services.ai_assistant.providers.http_common import error_for_status
+
+    mapped = map_anthropic_error(_status_error(status))
+    expected = error_for_status(status)
+
+    assert (type(mapped), mapped.message) == (type(expected), expected.message)
+    assert "sk-ant-leak" not in mapped.message
+
+
+class _ScriptedClient:
+    """``messages.stream`` fails (or answers) once per scripted entry."""
+
+    def __init__(self, script: list[Any]) -> None:
+        self.script = list(script)
+        self.calls = 0
+        self.sleeps: list[float] = []
+
+    def stream(self, **_kwargs: Any):
+        self.calls += 1
+        entry = self.script.pop(0)
+        if isinstance(entry, Exception):
+            return _Failing(entry)
+        return entry
+
+
+class _Failing:
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    async def __aenter__(self):
+        raise self.error
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+
+def _scripted(script: list[Any], monkeypatch: pytest.MonkeyPatch):
+    client = _ScriptedClient(script)
+
+    async def no_wait(seconds: float) -> None:
+        client.sleeps.append(seconds)
+
+    monkeypatch.setattr("services.ai_assistant.providers.anthropic_provider.asyncio.sleep", no_wait)
+    provider = AnthropicProvider("sk-ant-test")
+    provider._client.messages = client  # type: ignore[assignment]
+    return provider, client
+
+
+_HI = [ChatMessage(role="user", content="hi")]
+
+
+def _ok() -> FakeStream:
+    return FakeStream(_message("end_turn", [TextBlock(type="text", text="hi")]), ["hi"])
+
+
+def test_the_sdk_does_not_retry_on_its_own() -> None:
+    assert AnthropicProvider("sk-ant-test")._client.max_retries == 0
+
+
+def test_a_transient_server_error_is_retried_before_any_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider, client = _scripted([_status_error(503), _status_error(500), _ok()], monkeypatch)
+
+    events = _collect(provider, messages=_HI)
+
+    assert client.calls == 3
+    assert client.sleeps == [1.0, 2.0]  # the httpx adapters' delays
+    assert [e.text for e in events if e.type == "text"] == ["hi"]
+
+
+def test_a_dropped_connection_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    import anthropic
+    import httpx2
+
+    error = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://x"))
+    provider, client = _scripted([error, _ok()], monkeypatch)
+
+    _collect(provider, messages=_HI)
+
+    assert client.calls == 2
+
+
+@pytest.mark.parametrize("status", [429, 400, 401, 404])
+def test_other_errors_are_not_retried(status: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    from services.ai_assistant.providers.base import ProviderError
+
+    provider, client = _scripted([_status_error(status), _ok()], monkeypatch)
+
+    with pytest.raises(ProviderError):
+        _collect(provider, messages=_HI)
+
+    assert client.calls == 1
+
+
+def test_the_retries_are_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    from services.ai_assistant.providers.http_common import RETRY_DELAYS_SECONDS
+
+    attempts = len(RETRY_DELAYS_SECONDS) + 1
+    provider, client = _scripted([_status_error(503)] * (attempts + 2), monkeypatch)
+
+    with pytest.raises(ProviderUnavailableError):
+        _collect(provider, messages=_HI)
+
+    assert client.calls == attempts
+
+
+def test_an_error_after_text_was_sent_is_never_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Breaks(FakeStream):
+        @property
+        def text_stream(self):
+            async def gen():
+                yield "partial"
+                raise _status_error(503)
+
+            return gen()
+
+    provider, client = _scripted([_Breaks(_message("end_turn", []), []), _ok()], monkeypatch)
+
+    with pytest.raises(ProviderUnavailableError):
+        _collect(provider, messages=_HI)
+
+    assert client.calls == 1

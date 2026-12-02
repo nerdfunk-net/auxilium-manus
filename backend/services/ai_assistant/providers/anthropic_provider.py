@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
@@ -10,15 +11,17 @@ import anthropic
 
 from services.ai_assistant.providers.base import (
     ChatMessage,
-    ProviderAuthError,
     ProviderError,
-    ProviderRateLimitError,
     ProviderRefusalError,
-    ProviderRequestError,
     ProviderUnavailableError,
     StreamEvent,
     ToolCall,
     ToolSpec,
+)
+from services.ai_assistant.providers.http_common import (
+    RETRY_DELAYS_SECONDS,
+    RETRYABLE_STATUSES,
+    error_for_status,
 )
 from services.ai_assistant.providers.proxy import ProxyConfig, httpx_client_options
 
@@ -34,24 +37,23 @@ _CACHE = {"type": "ephemeral"}
 
 
 def map_anthropic_error(exc: Exception) -> ProviderError:
-    """Translate an SDK exception; the raw API body is deliberately never echoed."""
-    if isinstance(exc, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
-        return ProviderAuthError("The provider rejected the API key")
-    if isinstance(exc, anthropic.RateLimitError):
-        return ProviderRateLimitError("The provider rate limit or quota was reached")
-    if isinstance(exc, anthropic.NotFoundError):
-        return ProviderRequestError("Model not found or not available for this API key")
+    """Translate an SDK exception; the raw API body is deliberately never echoed.
+
+    A status error is worded by ``http_common.error_for_status`` like the httpx adapters, so the
+    three providers answer the same HTTP status with the same sentence (AT2-08).
+    """
     if isinstance(exc, anthropic.APITimeoutError | anthropic.APIConnectionError):
         return ProviderUnavailableError("Could not reach the provider")
     if isinstance(exc, anthropic.APIStatusError):
-        if exc.status_code == 407:
-            return ProviderUnavailableError(
-                "The proxy rejected its credentials; check the AI proxy settings"
-            )
-        if exc.status_code >= 500 or exc.status_code == 529:
-            return ProviderUnavailableError("The provider is temporarily unavailable")
-        return ProviderRequestError("The provider rejected the request")
+        return error_for_status(exc.status_code)
     return ProviderUnavailableError("The provider request failed")
+
+
+def _is_transient(exc: Exception) -> bool:
+    """A failure worth one more try before any output was sent (the httpx adapters' rule)."""
+    if isinstance(exc, anthropic.APIConnectionError):  # includes timeouts
+        return True
+    return isinstance(exc, anthropic.APIStatusError) and exc.status_code in RETRYABLE_STATUSES
 
 
 def _to_api_message(message: ChatMessage) -> dict[str, Any]:
@@ -100,14 +102,18 @@ def _billed_input_tokens(usage: Any) -> int:
 
 class AnthropicProvider:
     def __init__(self, api_key: str, *, proxy: ProxyConfig | None = None) -> None:
-        # max_retries: the SDK retries 429/5xx with backoff; keep its default.
+        # max_retries=0: the SDK would also retry 429 (and 408/409). Retries are ours, as in the
+        # httpx adapters: transient 5xx and dropped connections before output, never 429 (D10-b).
         # The SDK's own client would trust certifi only; ours also trusts the OS store (company CA)
         # and carries the proxy when one is configured. ``close()`` closes it too.
         http_client = anthropic.DefaultAsyncHttpxClient(
             timeout=REQUEST_TIMEOUT_SECONDS, **httpx_client_options(proxy, API_URL)
         )
         self._client = anthropic.AsyncAnthropic(
-            api_key=api_key, timeout=REQUEST_TIMEOUT_SECONDS, http_client=http_client
+            api_key=api_key,
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            http_client=http_client,
+            max_retries=0,
         )
 
     async def aclose(self) -> None:
@@ -131,16 +137,27 @@ class AnthropicProvider:
         }
         if tools:
             request["tools"] = _cached_tools(tools)
-        try:
-            async with self._client.messages.stream(**request) as stream:
-                async for text in stream.text_stream:
-                    yield StreamEvent(type="text", text=text)
-                final = await stream.get_final_message()
-        except ProviderError:
-            raise
-        except anthropic.AnthropicError as exc:
-            logger.warning("Anthropic request failed: %s", type(exc).__name__)
-            raise map_anthropic_error(exc) from exc
+        final = None
+        for attempt in range(len(RETRY_DELAYS_SECONDS) + 1):
+            sent_text = False
+            try:
+                async with self._client.messages.stream(**request) as stream:
+                    async for text in stream.text_stream:
+                        sent_text = True
+                        yield StreamEvent(type="text", text=text)
+                    final = await stream.get_final_message()
+                break
+            except ProviderError:
+                raise
+            except anthropic.AnthropicError as exc:
+                # Retried only before any text went out, so a retry can never repeat output.
+                if sent_text or not _is_transient(exc) or attempt == len(RETRY_DELAYS_SECONDS):
+                    logger.warning("Anthropic request failed: %s", type(exc).__name__)
+                    raise map_anthropic_error(exc) from exc
+                logger.info("Anthropic request failed (%s); retrying", type(exc).__name__)
+                await asyncio.sleep(RETRY_DELAYS_SECONDS[attempt])
+        if final is None:  # unreachable: the loop either breaks with a message or raises
+            raise ProviderUnavailableError("Could not reach the provider")
 
         if final.stop_reason == "refusal":
             raise ProviderRefusalError("The provider declined to answer this request")
