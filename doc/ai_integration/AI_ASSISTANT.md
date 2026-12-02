@@ -503,7 +503,10 @@ ML/entropy-based detection.
   is the only way a surface decides whether to render assistant UI. When it reports
   unavailable, nothing assistant-related is rendered — no panel, no button, no empty placeholder.
 - Server state through TanStack Query hooks + `queryKeys`; the stream itself via a small
-  dedicated hook (`use-assistant-chat.ts`) since it is not request/response. The chat state itself
+  dedicated hook (`use-assistant-chat.ts`; the SSE read loop is `readSseEvents`, every `proposal` event goes through
+  `utils/proposal-parsers.ts::parseProposal`, and a card that cannot be read, or of an unknown kind, is an **error line** on the
+  reply, never a silent drop or a card that crashes the panel) since it is not request/response. The panel draws a proposal with
+  `components/proposal-card.tsx` (one switch over the kind; the shared Apply/Reject footer is `proposal-card-parts.tsx`). The chat state itself
   (messages, draft, open state) lives in an in-memory session store, and the panel header offers Save
   and a Saved-conversations dialog (§18).
 - Shadcn UI components only. **Diff view (agreed: simple, library-based):** use a small

@@ -4519,3 +4519,12 @@ Small shared pieces of the inventory and glossary family (AT5-04): `inventory_fi
 fields of a filter have a Nautobot value list, and the one read per field; the empty-list policy stays with each caller),
 `tools/inputs.Name`, `vocab.DEVICE_FILTER_FIELDS` (the device filters of `list_devices` and `compare_file_with_nautobot`), and one glossary
 reader shape, `lookup` / `suggest`, on `InventoryReader` and `DbGlossaryReader` alike.
+
+**Proposal kinds and activity labels (WP-16, G11 / G12).** `proposal_kinds.py` names the twelve `kind` values a tool may put in
+`ToolOutput.proposal`, in three families (signed-token, editor, display-only); `ToolOutput` refuses any other kind at construction,
+and `tests/unit/test_ai_proposal_kinds.py` compares the set with the keys of `PARSERS` in the panel's `proposal-parsers.ts`. The field is
+not renamed. The activity label of each tool is `tool_labels.TOOL_LABELS` (one table for every surface); the `tool` SSE event and the saved
+chip carry `label`, a name no tool has gets the fixed `FALLBACK_LABEL`, and the frontend keeps no table of its own
+(`tests/unit/test_ai_tool_labels.py`: every tool has a label, none is stale). A new tool needs its label there; a new proposal kind
+needs the set, the parser table and the card switch.
+
