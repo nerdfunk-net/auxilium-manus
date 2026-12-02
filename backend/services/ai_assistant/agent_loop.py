@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass, field
 
@@ -95,7 +95,7 @@ async def _within_budget(
     stream: AsyncIterator[StreamEvent],
     time_left: Callable[[], float | None],
     stop: Callable[[str, str], ProviderRequestError],
-) -> AsyncIterator[StreamEvent]:
+) -> AsyncGenerator[StreamEvent]:
     """The events of a model call, each awaited under what is left of the time budget (AT2-03).
 
     The deadline is applied per event and never around a ``yield``: a timeout scope that stays open
