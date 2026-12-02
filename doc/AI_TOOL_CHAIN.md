@@ -3100,6 +3100,13 @@ two budget messages say "too many tool steps" and "too many tokens".
 **Limit.** `surfaces.GENERAL_BUDGET.max_seconds` is now 300 (was 180) because a local model is much slower than a hosted
 one and each step re-sends the conversation. Steps (16) and tokens (400k, per-user override in §35a) are unchanged.
 
+**Every surface, and the model call itself (WP-14, D6-c).** `agent_loop.MAX_TURN_SECONDS = 300` is now also the `DEFAULT_BUDGET` of the editor
+surfaces (they had no time limit), and the limit holds while a model call streams: `_within_budget` awaits each stream event under what
+is left, so a provider that stalls ends the turn with the same "took too long" message instead of hanging until the HTTP timeout.
+Providers: the Anthropic adapter words errors with `http_common.error_for_status` and retries like the httpx adapters (transient
+5xx and dropped connections before any output, 1 s then 2 s; never 429, D10-b). Gemini still treats a stream without `usageMetadata`
+as cut off only when it also has no `finishReason` (AT2-06 waits for a recorded real stream, D10-c).
+
 **Timing log.** Every question logs, from `services.ai_assistant.agent_loop`:
 
 * INFO `Ask the Net turn finished: elapsed=... model=...s tools=...s tokens=... steps=[model=12.3s tool:get_routes=4.1s ...]`

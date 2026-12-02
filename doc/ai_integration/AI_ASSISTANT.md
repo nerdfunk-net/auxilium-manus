@@ -576,7 +576,7 @@ redaction module has been proven (§4.3).
 within one request — required by Anthropic when continuing after a tool call). The tool loop runs
 entirely server-side inside one request; the client history stays plain text.
 
-**Agent loop** (`services/ai_assistant/agent_loop.py`): max 8 tool steps per turn; a refusal, a
+**Agent loop** (`services/ai_assistant/agent_loop.py`): max 8 tool steps per turn and 300 s wall clock on every surface (`MAX_TURN_SECONDS`, also while a model call streams: each stream event is awaited under what is left, a stalled call is closed); a refusal, a
 `max_tokens` cut-off or a step-limit hit become `error` events; tool exceptions never reach the
 client (generic tool error result + server log); tool inputs validated with Pydantic; tool output
 capped and redacted.
@@ -1195,7 +1195,7 @@ and subject with Resume and Delete. Only panels given a `conversationScope` show
 | `GET /ai/conversations?surface=&subject_key=` | Summaries (no messages), newest first |
 | `GET /ai/conversations/{id}` | One conversation with its messages |
 | `POST /ai/conversations` | Save a new one; title defaults to the first user message (80 chars) |
-| `PUT /ai/conversations/{id}` | Replace messages and/or rename |
+| `PUT /ai/conversations/{id}` | Replace messages and/or rename. The body carries `expected_updated_at` (the `updated_at` the client last received: from the save, or from the resumed conversation, `savedUpdatedAt` in the session store); one compare-and-set update, and **409 `ai_conversation_conflict`** when the row was saved from another place since (a second tab). `updated_at` is written from Python so the version has microseconds on every dialect |
 | `DELETE /ai/conversations/{id}` | Delete |
 
 - **Access:** `ai_assistant:use`, like the settings endpoints (not the enable switch: a user can still
@@ -1494,7 +1494,7 @@ Companies that control outbound traffic with an HTTP/HTTPS proxy can route every
   to a direct connection. Deleting the credential is refused (`credential_in_use`, kind `ai_proxy`).
 - **URL policy.** `base_url_policy.validate_proxy_url`: same rules as the server URL (http/https, no embedded
   credentials, no link-local/metadata target, no query), checked on save and again before every call
-  (`chat_service._check_proxy_url`). Plain `http://` is allowed because corporate proxies usually listen on http
+  (`chat_service._check_proxy_url`, reached by every non-chat call through `chat_service.complete_once`: the connection test and the `contact-the-ai` step). Plain `http://` is allowed because corporate proxies usually listen on http
   and tunnel TLS with CONNECT; the UI warns that the proxy login then travels unencrypted to the proxy.
 - **Application.** `providers/proxy.py::httpx_client_options` builds the client options for all three adapters
   (Anthropic gets a `DefaultAsyncHttpxClient` carrying the proxy). A configured proxy ignores

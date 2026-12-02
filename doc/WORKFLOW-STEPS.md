@@ -1385,8 +1385,8 @@ before anything is sent (no placeholders, no `device.*`, no reserved bag `parsed
 path). The run viewer shows the answer, provider, model and target, or the failure reason, under "AI response"
 (`metadata["<node id>.ai_response"]`, `step-result-viewer/ai-response-panel.tsx`). Config: `prompt`,
 `system_prompt`, `output_attribute`, `max_output_tokens` (1-4096),
-`timeout_seconds` (1-600). Outcomes `success` / `failure`. A failed call (AI unavailable, prompt withheld, provider
-error, timeout, empty answer) is a whole-step failure: every device leaves through `failure` as FAILED with one
+`timeout_seconds` (1-600). Outcomes `success` / `failure`. The call goes through `chat_service.complete_once` (proxy URL re-checked before every call, like the chat); an answer the model cut off at `max_output_tokens` is a failure (`invalid_response`, "raise the limit"), never stored as if it were whole. A failed call (AI unavailable, prompt withheld, provider
+error, timeout, cut or empty answer) is a whole-step failure: every device leaves through `failure` as FAILED with one
 `DeviceError` (`contact_the_ai_failed`, the fixed wording and a `FailureInfo`), so `notify-on-error` has a reason to report;
 `success` is answered empty and no answer is stored on any device.
 
