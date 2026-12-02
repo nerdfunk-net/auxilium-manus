@@ -520,7 +520,7 @@ def test_a_config_near_the_size_cap_still_gets_a_handle_and_says_it_was_cut() ->
     data = json.loads(_call("get_config_backup", ctx, device="LAB").content)
 
     assert data["handle"].startswith("res_")
-    assert "truncated" in data
+    assert "file_truncated" in data
     stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, data["handle"]))
     assert stored.partial is True
     assert stored.text.endswith(tools.STORE_CUT_MARKER)
@@ -749,6 +749,7 @@ def test_a_truncated_backup_says_so_in_the_answer_and_the_stored_text() -> None:
     out = _call("get_config_backup", ctx, device="LAB")
     data = json.loads(out.content)
 
-    assert "longer than the size limit" in data["truncated"]
+    assert "longer than the size limit" in data["file_truncated"]
+    assert "truncated" not in data
     stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, data["handle"]))
     assert "backup truncated" in (stored.text or "")

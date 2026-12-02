@@ -270,6 +270,14 @@ _LARGE_NOTE = (
 )
 
 
+_FILE_CUT = "The file is longer than the size limit; only the start is available."
+
+
+def _file_cut(cut: bool) -> dict[str, str]:
+    """``file_truncated`` when the file itself was cut (the reader's cap or the store's)."""
+    return {"file_truncated": _FILE_CUT} if cut else {}
+
+
 def _answer(
     backup: ConfigBackup, redacted: str, handle: str | None, cut: bool, *, store_cut: bool = False
 ) -> dict[str, object]:
@@ -291,8 +299,7 @@ def _answer(
         answer["note"] = (
             "The text was cut and no handle could be stored; say the answer is partial."
         )
-    if backup.truncated or store_cut:
-        answer["truncated"] = "The file is longer than the size limit; only the start is available."
+    answer.update(_file_cut(backup.truncated or store_cut))
     return answer
 
 
@@ -394,7 +401,12 @@ async def _select(sections: list[Section], args: GetConfigSectionInput) -> list[
 
 
 def _section_answer(
-    backup: ConfigBackup, selected: list[Section], handle: str | None, shown: list[Section]
+    backup: ConfigBackup,
+    selected: list[Section],
+    handle: str | None,
+    shown: list[Section],
+    *,
+    file_cut: bool,
 ) -> dict[str, object]:
     answer: dict[str, object] = {
         "repository": backup.repository,
@@ -407,8 +419,9 @@ def _section_answer(
             for s in shown
         ],
     }
+    answer.update(_file_cut(file_cut))
     if len(shown) < len(selected):
-        answer["truncated"] = True
+        answer["sections_truncated"] = True
         omitted = [outline([s])[0] for s in selected[len(shown) :][:OUTLINE_MAX_ENTRIES]]
         answer["not_shown"] = omitted
         answer["note"] = (
@@ -426,7 +439,8 @@ async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> 
     read = await _read_redacted(ctx, args.device, args.kind, args.repository)
     if isinstance(read, ToolOutput):
         return read
-    backup, redacted, _store_cut = read
+    backup, redacted, store_cut = read
+    file_cut = backup.truncated or store_cut
     sections = split_sections(redacted)
     try:
         selected = await _select(sections, args)
@@ -445,6 +459,7 @@ async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> 
                     "outline": entries[:OUTLINE_MAX_ENTRIES],
                     "outline_cut": len(entries) > OUTLINE_MAX_ENTRIES,
                     "note": "Call again with topic, starts_with or header_regex to read sections.",
+                    **_file_cut(file_cut),
                 }
             )
         )
@@ -454,7 +469,13 @@ async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> 
                 {
                     "sections_found": 0,
                     "source": "git backup, not the live device",
-                    "note": "No section matches. Call without a selector to see the outline.",
+                    "note": "No section matches. Call without a selector to see the outline."
+                    + (
+                        " The file was cut, so a section after the cut may be missing."
+                        if file_cut
+                        else ""
+                    ),
+                    **_file_cut(file_cut),
                 }
             )
         )
@@ -483,8 +504,10 @@ async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> 
             "no_paging": True,
             "part": args.topic or args.starts_with or args.header_regex,
         }
-        handle = await _store(ctx, part, meta, partial=part_cut)
-    return ToolOutput(json.dumps(_section_answer(backup, selected, handle, shown)))
+        handle = await _store(ctx, part, meta, partial=part_cut or file_cut)
+    return ToolOutput(
+        json.dumps(_section_answer(backup, selected, handle, shown, file_cut=file_cut))
+    )
 
 
 async def _offer_config_download(ctx: ToolContext, args: OfferConfigDownloadInput) -> ToolOutput:

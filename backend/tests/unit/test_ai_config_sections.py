@@ -237,21 +237,23 @@ def test_xr_style_blocks_end_at_the_bang() -> None:
 
 
 class FakeReader:
-    def __init__(self, text: str) -> None:
-        self.backup = cb.ConfigBackup(text, "backups", "2026-10-30T10:00:00+00:00")
+    def __init__(self, text: str, *, truncated: bool = False) -> None:
+        self.backup = cb.ConfigBackup(
+            text, "backups", "2026-10-30T10:00:00+00:00", truncated=truncated
+        )
 
     async def read(self, device, kind, repository):
         return self.backup
 
 
-def _ctx(text: str, *, content: bool = True) -> ToolContext:
+def _ctx(text: str, *, content: bool = True, truncated: bool = False) -> ToolContext:
     redactor = Redactor()
     redactor.add_known_secrets(("hunter2hunter2",))
     return ToolContext(
         user_id=7,
         redactor=redactor,
         extras={
-            tools.CONFIG_READER_KEY: FakeReader(text),
+            tools.CONFIG_READER_KEY: FakeReader(text, truncated=truncated),
             RESULT_STORE_KEY: ResultStore(InMemoryResultBackend()),
         },
         sharing=SharingPolicy(inventory=True, content=content),
@@ -302,11 +304,57 @@ def test_an_answer_too_big_for_the_chat_lists_the_rest_and_keeps_a_download() ->
 
     data = json.loads(_call(ctx, starts_with="interface Loopback").content)
 
-    assert data["truncated"] is True
+    assert data["sections_truncated"] is True
+    assert "truncated" not in data  # one key, one meaning (AT9b-04)
+    assert "file_truncated" not in data
     assert data["not_shown"] and data["handle"].startswith("res_")
     stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, data["handle"]))
     assert stored.kind == tools.HANDLE_KIND and stored.meta["no_paging"] is True
     assert "Loopback1999" in (stored.text or "")
+
+
+# -- a file the reader cut (WP-8, AT9b-04) ------------------------------------------------------
+
+_FILE_CUT = "The file is longer than the size limit; only the start is available."
+
+
+def test_a_section_read_from_a_cut_file_says_the_file_was_cut() -> None:
+    data = json.loads(_call(_ctx(CONFIG, truncated=True), starts_with="router bgp").content)
+
+    assert data["sections_found"] == 1
+    assert data["file_truncated"] == _FILE_CUT
+
+
+def test_no_match_in_a_cut_file_is_not_a_claim_that_it_is_not_configured() -> None:
+    data = json.loads(_call(_ctx(CONFIG, truncated=True), starts_with="router eigrp").content)
+
+    assert data["sections_found"] == 0
+    assert data["file_truncated"] == _FILE_CUT
+    assert "after the cut may be missing" in data["note"]
+
+
+def test_the_outline_of_a_cut_file_says_so() -> None:
+    data = json.loads(_call(_ctx(CONFIG, truncated=True)).content)
+
+    assert data["file_truncated"] == _FILE_CUT
+
+
+def test_a_whole_file_has_no_file_truncated_key_in_any_section_answer() -> None:
+    ctx = _ctx(CONFIG)
+
+    for kwargs in ({}, {"starts_with": "router bgp"}, {"starts_with": "router eigrp"}):
+        assert "file_truncated" not in json.loads(_call(ctx, **kwargs).content)
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_the_part_kept_for_download_is_partial_when_the_file_was_cut(cut: bool) -> None:
+    ctx = _ctx(BIG, truncated=cut)
+
+    data = json.loads(_call(ctx, starts_with="interface Loopback").content)
+
+    stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, data["handle"]))
+    assert stored.partial is cut
+    assert ("file_truncated" in data) is cut
 
 
 def test_invalid_regex_is_a_tool_error() -> None:
