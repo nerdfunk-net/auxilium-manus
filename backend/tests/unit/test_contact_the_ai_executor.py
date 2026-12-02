@@ -53,8 +53,15 @@ def _ai(**overrides) -> AiRuntimeConfig:
 
 
 class _FakeProvider:
-    def __init__(self, reply: str = "All good.", error: Exception | None = None, delay: float = 0):
+    def __init__(
+        self,
+        reply: str = "All good.",
+        error: Exception | None = None,
+        delay: float = 0,
+        stop_reason: str = "",
+    ):
         self.reply, self.error, self.delay = reply, error, delay
+        self.stop_reason = stop_reason
         self.prompt = ""
         self.system = ""
         self.closed = False
@@ -68,7 +75,7 @@ class _FakeProvider:
         if self.error:
             raise self.error
         yield StreamEvent(type="text", text=self.reply)
-        yield StreamEvent(type="turn")
+        yield StreamEvent(type="turn", stop_reason=self.stop_reason)
 
     async def aclose(self) -> None:
         self.closed = True
@@ -240,6 +247,27 @@ class ContactTheAiTests(unittest.IsolatedAsyncioTestCase):
         )
         errors = outcome.context.devices["r1"].errors
         self.assertEqual([e.code for e in errors], ["old", "contact_the_ai_failed"])
+
+    async def test_an_unsafe_saved_proxy_url_is_refused_before_anything_is_sent(self) -> None:
+        # AT2-05: the proxy URL is re-checked before every call, as in the chat paths.
+        from services.ai_assistant.providers.proxy import ProxyConfig
+
+        ai = _ai(proxy=ProxyConfig(url="http://169.254.169.254:3128"))
+        outcome, fake = await _run({"prompt": "hi"}, make_context([_device("r1")]), ai=ai)
+        self.assertEqual((outcome.name, outcome.failure.kind), ("failure", "bad_request"))
+        self.assertEqual(fake.prompt, "")
+        self.assertNotIn("169.254", outcome.summary or "")
+
+    async def test_an_answer_cut_at_the_token_limit_fails_instead_of_being_stored(self) -> None:
+        outcome, fake = await _run(
+            {"prompt": "hi", "max_output_tokens": 50},
+            make_context([_device("r1")]),
+            provider=_FakeProvider(reply="half an ans", stop_reason="max_tokens"),
+        )
+        self.assertEqual((outcome.name, outcome.failure.kind), ("failure", "invalid_response"))
+        self.assertIn("cut off", outcome.summary or "")
+        self.assertNotIn("half an ans", str(outcome.context.metadata))
+        self.assertTrue(fake.closed)
 
     async def test_unknown_provider_error_uses_default_wording(self) -> None:
         outcome, _ = await _run(

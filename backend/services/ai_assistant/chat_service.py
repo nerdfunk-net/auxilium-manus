@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from services.ai_assistant.agent_loop import DEFAULT_BUDGET, RunBudget, run_agent
@@ -37,7 +37,14 @@ TEST_MAX_OUTPUT_TOKENS = 64
 ProviderFactory = Callable[..., LlmProvider]
 
 
-__all__ = ["ChatEvent", "check_connection", "redact_history", "stream_chat"]
+__all__ = [
+    "ChatEvent",
+    "Completion",
+    "check_connection",
+    "complete_once",
+    "redact_history",
+    "stream_chat",
+]
 
 
 def redact_history(messages: list[ChatMessage], redactor: Redactor) -> list[ChatMessage]:
@@ -151,21 +158,61 @@ async def _close(provider: LlmProvider | None) -> None:
         logger.warning("Closing the AI provider client failed", exc_info=True)
 
 
-async def check_connection(
-    config: AiRuntimeConfig, *, provider_factory: ProviderFactory = build_provider
-) -> dict[str, Any]:
-    """Cheap request proving the key + model work. Returns ``{ok, code?, message?}``."""
+@dataclass(frozen=True)
+class Completion:
+    """The text of one tool-free model call and why the model stopped (``""`` if it did not say)."""
+
+    text: str
+    stop_reason: str
+
+
+async def complete_once(
+    config: AiRuntimeConfig,
+    *,
+    system: str,
+    prompt: str,
+    max_tokens: int,
+    provider_factory: ProviderFactory = build_provider,
+) -> Completion:
+    """One model call without tools: re-check the proxy URL, build the provider, ask, close it.
+
+    The one path for a call that is not a chat turn (the connection test, the ``contact-the-ai``
+    step), so the proxy re-check of ``doc/ai_integration/AI_ASSISTANT.md`` §22 cannot be forgotten
+    in a third copy. Provider errors propagate; the caller words them.
+    """
     provider: LlmProvider | None = None
     try:
         await _check_proxy_url(config)
         provider = provider_factory(**_provider_kwargs(config))
-        async for _ in provider.stream(
+        parts: list[str] = []
+        stop_reason = ""
+        async for event in provider.stream(
             model=config.model,
-            system=BASE_SYSTEM_PROMPT,
-            messages=[ChatMessage(role="user", content=CONNECTION_TEST_PROMPT)],
-            max_tokens=TEST_MAX_OUTPUT_TOKENS,
+            system=system,
+            messages=[ChatMessage(role="user", content=prompt)],
+            max_tokens=max_tokens,
         ):
-            pass
+            if event.type == "text":
+                parts.append(event.text)
+            else:
+                stop_reason = event.stop_reason
+        return Completion("".join(parts), stop_reason)
+    finally:
+        await _close(provider)
+
+
+async def check_connection(
+    config: AiRuntimeConfig, *, provider_factory: ProviderFactory = build_provider
+) -> dict[str, Any]:
+    """Cheap request proving the key + model work. Returns ``{ok, code?, message?}``."""
+    try:
+        await complete_once(
+            config,
+            system=BASE_SYSTEM_PROMPT,
+            prompt=CONNECTION_TEST_PROMPT,
+            max_tokens=TEST_MAX_OUTPUT_TOKENS,
+            provider_factory=provider_factory,
+        )
     except ProviderError as exc:
         return {"ok": False, "code": exc.code, "message": exc.message}
     except AiAssistantError as exc:
@@ -173,6 +220,4 @@ async def check_connection(
     except Exception:
         logger.exception("Unexpected error testing AI assistant connection")
         return {"ok": False, "code": "internal_error", "message": "The connection test failed"}
-    finally:
-        await _close(provider)
     return {"ok": True}

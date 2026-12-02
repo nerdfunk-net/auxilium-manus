@@ -41,10 +41,10 @@ from core.config import settings
 from core.models.runs import WorkflowRun
 from models.failure import FailureInfo
 from models.workflow_context import DeviceContext, StepOutcome, WorkflowContext
+from services.ai_assistant.chat_service import complete_once
 from services.ai_assistant.exceptions import AiAssistantError
 from services.ai_assistant.known_secrets import try_load_visible_secret_values
 from services.ai_assistant.providers.base import (
-    ChatMessage,
     ProviderAuthError,
     ProviderError,
     ProviderRateLimitError,
@@ -205,23 +205,6 @@ def _clean_reply(text: str) -> str:
     return reply
 
 
-async def _ask(ai: AiRuntimeConfig, *, system: str, prompt: str, max_tokens: int) -> str:
-    provider = build_provider(ai.provider, api_key=ai.api_key, base_url=ai.base_url, proxy=ai.proxy)
-    try:
-        parts: list[str] = []
-        async for event in provider.stream(
-            model=ai.model,
-            system=system,
-            messages=[ChatMessage(role="user", content=prompt)],
-            max_tokens=max_tokens,
-        ):
-            if event.type == "text":
-                parts.append(event.text)
-        return "".join(parts)
-    finally:
-        await provider.aclose()
-
-
 async def execute(
     *,
     config: dict[str, Any],
@@ -371,8 +354,15 @@ async def execute(
         len(prompt),
     )
     try:
-        reply = await asyncio.wait_for(
-            _ask(ai, system=system, prompt=prompt, max_tokens=max_tokens), timeout=timeout
+        completion = await asyncio.wait_for(
+            complete_once(
+                ai,
+                system=system,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                provider_factory=build_provider,
+            ),
+            timeout=timeout,
         )
     except TimeoutError:
         logger.warning("%s: provider call timed out after %ss", _STEP_ID, timeout)
@@ -389,8 +379,17 @@ async def execute(
             node_id, _PROVIDER_WORDING.get(info.kind, _PROVIDER_DEFAULT), context, info
         )
 
+    if completion.stop_reason == "max_tokens":
+        # A half answer stored as if it were whole would feed later steps wrong data.
+        return _step_failed(
+            node_id,
+            f"the AI answer was cut off at max_output_tokens ({max_tokens}); raise the limit",
+            context,
+            FailureInfo(phase="api", kind="invalid_response", hint="check_request"),
+        )
+
     # Fake addresses the model repeats go back to the real ones; tokens and secrets never do.
-    answer = _clean_reply(redactor.restore_addresses(reply))
+    answer = _clean_reply(redactor.restore_addresses(completion.text))
     if not answer:
         return _step_failed(
             node_id,

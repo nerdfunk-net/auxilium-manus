@@ -161,3 +161,66 @@ def test_missing_adapter_fails_the_connection_check_cleanly() -> None:
 
     assert result["ok"] is False
     assert result["code"] == "ai_settings_invalid"
+
+
+# -- complete_once (AT2-05): the one "build the provider, ask, close" path ---------------------
+
+
+def test_complete_once_returns_the_text_and_the_stop_reason_and_closes() -> None:
+    from services.ai_assistant.chat_service import complete_once
+
+    provider = ScriptedProvider(
+        [
+            StreamEvent(type="text", text="Hel"),
+            StreamEvent(type="text", text="lo"),
+            StreamEvent(type="turn", stop_reason="max_tokens"),
+        ]
+    )
+
+    result = asyncio.run(
+        complete_once(
+            CONFIG, system="s", prompt="p", max_tokens=9, provider_factory=_factory(provider)
+        )
+    )
+
+    assert (result.text, result.stop_reason) == ("Hello", "max_tokens")
+    (call,) = provider.calls
+    assert call["system"] == "s" and call["max_tokens"] == 9 and call["model"] == CONFIG.model
+    assert [m.content for m in call["messages"]] == ["p"] and "tools" not in call
+    assert provider.closed == 1
+
+
+def test_complete_once_closes_the_provider_when_the_call_fails() -> None:
+    from services.ai_assistant.chat_service import complete_once
+
+    provider = ScriptedProvider(error=ProviderAuthError("bad key"))
+
+    with pytest.raises(ProviderAuthError):
+        asyncio.run(
+            complete_once(
+                CONFIG, system="s", prompt="p", max_tokens=9, provider_factory=_factory(provider)
+            )
+        )
+
+    assert provider.closed == 1
+
+
+def test_complete_once_rechecks_the_proxy_url_before_building_a_provider() -> None:
+    from dataclasses import replace
+
+    from services.ai_assistant.chat_service import complete_once
+    from services.ai_assistant.providers.proxy import ProxyConfig
+
+    built: list[object] = []
+    config = replace(CONFIG, proxy=ProxyConfig(url="http://169.254.169.254:3128"))
+
+    def factory(**kwargs):
+        built.append(kwargs)
+        return ScriptedProvider()
+
+    with pytest.raises(ProviderRequestError, match="proxy URL is not allowed"):
+        asyncio.run(
+            complete_once(config, system="s", prompt="p", max_tokens=9, provider_factory=factory)
+        )
+
+    assert built == []
