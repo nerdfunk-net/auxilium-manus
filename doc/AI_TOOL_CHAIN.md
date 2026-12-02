@@ -3476,7 +3476,7 @@ chooses closed values. The layer 3 question ("which protocol?") is a conversatio
 | Tool | Class | What it does |
 |---|---|---|
 | `propose_neighbor_discovery(device, layer, protocol, vrf)` | proposal | `layer` `l2`/`l3`/`both`; `protocol` `routing_table`/`ospf`/`bgp`/`eigrp`/`isis`/`discover`; `vrf` `default` or a name (`[A-Za-z0-9_.-]{1,32}`). Picks the commands from `neighbors/catalogue.py`, checks them with `command_policy.check_commands` again, and builds the **same signed `device_command` card** as §29 (`device_tools.make_device_proposal`). No new token, endpoint or frontend code. Parser `textfsm`, or `none` for `discover` |
-| `get_discovery_result(handle, compare_with_nautobot?)` | read, content | Takes the RAW handle of the run. Slices the stored output at the recorded offsets, parses it with TextFSM (`parse_stored_text`, no new handle), classifies each command back through the catalogue (a command that is not in it is never read as a neighbour), normalises rows into records (`neighbors/records.py`), matches L2 neighbours to the inventory (`DeviceResolver`, at most 25 lookups) and, with `compare_with_nautobot`, reconciles the live L2 neighbours with Nautobot's cabling for **the device the output came from** (its name is stored with the output, the model cannot name another; all cabled interfaces are read in pages of 200, up to 1000; addresses switch required). Result via `publish_table` (20-row preview, handle for the rest) |
+| `get_discovery_result(handle, compare_with_nautobot?)` | read, content | Takes the handle of the run (the parsed handle is followed back to the raw one since 2026-12-02; `tools/device_output.py`). Slices the stored output at the recorded offsets, parses it with TextFSM (`parse_stored_text`, no new handle), classifies each command back through the catalogue (a command that is not in it is never read as a neighbour), normalises rows into records (`neighbors/records.py`), matches L2 neighbours to the inventory (`DeviceResolver`, at most 25 neighbours: by name, host part, then management address, §55 "Device identity") and, with `compare_with_nautobot`, reconciles the live L2 neighbours with Nautobot's cabling for **the device the output came from** (its name is stored with the output, the model cannot name another; all cabled interfaces are read in pages of 200, up to 1000; addresses switch required). Result via `publish_table` (20-row preview, handle for the rest) |
 | `get_modelled_neighbors(network, device, edge_type)` | read, addresses | Batfish `edges` question (new reader kind `edges`, a generic question with `edgeType`). L3 only; says that Batfish has no CDP/LLDP |
 | `get_neighbor_sources(device?)` | read, inventory | which evidence exists and what the device's platform supports |
 
@@ -4124,10 +4124,12 @@ parsed rows: the server counts them and the model sees only a preview of the int
   cut or another command of the handle did not parse, and then `clean` is false even with no counters (a cut output can hide the bad
   interface). `errors_checked` / `drops_checked` say whether the platform's template had counters of that group at all.
   Rows are sorted by the largest single counter, never by a sum (`input_errors` already contains `crc`).
-* **One interface.** `interface` takes the full name or an abbreviation (`Gi0/1`: the letters are a prefix of at least two characters,
-  the numbers are equal, so `Gi0/1` never matches `Gi0/10`; subinterfaces are included: `Gi0/1` also reports `Gi0/1.100`, `Gi0/1.100` only
-  itself). An abbreviation that fits more than one type of interface (`Se0/1`: `Serial0/1` and `Service-Engine0/1`; `Po1`: `Port-channel1`
-  and `Port1`) is refused with the matching names, the full name is never a clash. The matched interfaces are reported **even when clean**, because the
+* **One interface.** `interface` takes the full name or an abbreviation, decided by `services/network/interface_names.py::abbreviation_matches`
+  (the same table the neighbour join uses, so `Gi0/1`, `Gig 0/1`, `TenGigE1/0/1` and `Portchannel1` work): the numbers are equal, so `Gi0/1`
+  never matches `Gi0/10`; subinterfaces are included (`Gi0/1` also reports `Gi0/1.100`, `Gi0/1.100` only itself). A type prefix the table does
+  not know keeps the older rule (the letters are a prefix of the type, at least two). An abbreviation of such a prefix that fits more than one type
+  of interface (`Se0/1`: `Serial0/1` and `Service-Engine0/1`) is refused with the matching names; a prefix the table knows names one type
+  (`Po1` is `Port-channel1`, never `Port1`, since 2026-12-02); the full name is never a clash. The matched interfaces are reported **even when clean**, because the
   question was about them; no match is an error.
 * **Counters are cumulative** (since the last clear or the boot): a note says so on every answer, and the playbook tells the model to
   say it once and to use `rates_percent` to size a problem. A delta (two runs some minutes apart) is not built; it needs two confirms.

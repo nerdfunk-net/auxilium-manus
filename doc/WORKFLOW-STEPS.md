@@ -1695,7 +1695,9 @@ the same way regardless of which parser produced it — it never branches on
 Both parsers are **non-fatal per command**: a command with no matching TextFSM
 template, or no Genie parser, gets `{"parsed": None, "error": "<reason>"}` for that
 command only — it never fails a device whose raw command execution already
-succeeded. Because of this, `Capability.PARSED` is never a guaranteed `produces` for
+succeeded. The Genie `error` is the shim's text made plain and capped
+(`services/pyats/genie_parse.py::cap_shim_text`: control, bidirectional and zero-width characters
+removed, 300 characters), because run results are read by Ask the Net. Because of this, `Capability.PARSED` is never a guaranteed `produces` for
 `run-command` (see `effective_produces` in `services/workflow_context/guards.py`); a
 step that needs structured command output should declare `requires_parsed:
 [<parsed_output_key>]` rather than assuming the capability.
@@ -2570,7 +2572,7 @@ closed again (`DeviceSessionPool.close_host`) before the next level starts. Code
   host name (its SSH host name decides, the display name only on an exact match) and a neighbour that reported no
   address. Two qualified names that differ (`core1.a.example`, `core1.b.example`) are two devices. A neighbour first seen
   without an address and later with one is followed, and the old `no_management_ip` row is dropped. Names, platform
-  strings and ports from CDP are attacker-influenced text: control characters removed, cut to 100 characters, never used
+  strings and ports from CDP are attacker-influenced text: control, C1, zero-width and bidirectional characters removed (`services/parsing/text.py`, the class the Ask the Net neighbour tools use too), cut to 100 characters, never used
   to build a command or a path.
 - **Closed reasons** a neighbour was not logged into (`seen_not_visited[].reason`): `follow_disabled`,
   `no_management_ip`, `not_infrastructure`, `out_of_scope`, `unsupported_platform`, `limit_reached`, `unreachable`,
