@@ -31,6 +31,10 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 NOTES_EXTRAS_KEY = "workflow_notes"
 # How much of the notes goes into the system prompt; the tool returns more.
 MAX_PROMPT_NOTES_CHARS = 8000
+# The most of the notes one ``get_workflow_notes`` answer carries, below the tool output cap
+# (``MAX_TOOL_OUTPUT_CHARS``, 20,000) so the choke point never cuts it and the model knows what it
+# did not see (AT9b-05).
+NOTES_READ_CHARS = 18_000
 
 
 class NotesReader(Protocol):
@@ -109,7 +113,15 @@ async def _get_notes(ctx: ToolContext, args: NoInput) -> ToolOutput:
         return ToolOutput(UNREADABLE_MESSAGE, is_error=True)
     if notes == "":
         return ToolOutput("The workflow has no wiki notes yet.")
-    return ToolOutput(redact_notes(ctx.redactor, notes, mask_addresses=state.mask_addresses))
+    redacted = redact_notes(ctx.redactor, notes, mask_addresses=state.mask_addresses)
+    shown, cut = cut_notes(redacted, NOTES_READ_CHARS)
+    if not cut:
+        return ToolOutput(redacted)
+    return ToolOutput(
+        f"{shown}\n\n[The notes continue: {len(redacted) - len(shown)} more characters were not "
+        "shown to you. If you propose a complete text without them, the user is warned that they "
+        "will be removed.]"
+    )
 
 
 def _withheld_message() -> str:
@@ -117,6 +129,41 @@ def _withheld_message() -> str:
     return (
         f"The wiki notes are withheld ({marker['not_shared']}): credentials could not be checked."
     )
+
+
+def _unseen_warning(
+    ctx: ToolContext, state: WorkflowNotesState, current: str, restored: str
+) -> str | None:
+    """A warning when the saved notes are longer than one read shows and the proposal leaves the
+    unseen end out: applying it would remove text the assistant never saw (AT9b-05)."""
+    redacted = redact_notes(ctx.redactor, current, mask_addresses=state.mask_addresses)
+    shown, cut = cut_notes(redacted, NOTES_READ_CHARS)
+    if not cut:
+        return None
+    tail = redacted[len(shown) :]
+    # The proposal (its tokens already restored) keeps the end when it contains it as real text.
+    raw_tail = ctx.redactor.restore_issued(tail, NOTES_TOKEN_SCOPE).strip()
+    if raw_tail in restored:  # kept (an end of nothing but blanks is in every text)
+        return None
+    return (
+        f"{len(tail)} characters at the end of the saved notes were not seen by the assistant "
+        "and are not in this proposal; applying it removes them."
+    )
+
+
+def _warnings(
+    ctx: ToolContext, state: WorkflowNotesState, current: str, restored: str
+) -> list[str]:
+    warnings: list[str] = []
+    if ctx.redactor.secret_values_in(restored) - ctx.redactor.secret_values_in(current):
+        warnings.append(
+            "The new text contains something that looks like a credential. Notes are readable by "
+            "everyone who can open this workflow; check it before applying."
+        )
+    unseen = _unseen_warning(ctx, state, current, restored)
+    if unseen is not None:
+        warnings.append(unseen)
+    return warnings
 
 
 async def _propose_notes(ctx: ToolContext, args: ProposeNotesInput) -> ToolOutput:
@@ -157,12 +204,7 @@ async def _propose_notes(ctx: ToolContext, args: ProposeNotesInput) -> ToolOutpu
         return ToolOutput("The proposed notes are identical to the current notes.", is_error=True)
     ctx.audit_refs.add(f"workflow_notes:{state.workflow_id}")
 
-    warnings: list[str] = []
-    if ctx.redactor.secret_values_in(restored) - ctx.redactor.secret_values_in(current):
-        warnings.append(
-            "The new text contains something that looks like a credential. Notes are readable by "
-            "everyone who can open this workflow; check it before applying."
-        )
+    warnings = _warnings(ctx, state, current, restored)
     proposal = {
         "kind": "workflow_notes",
         "workflow_id": state.workflow_id,

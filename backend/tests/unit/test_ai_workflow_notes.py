@@ -120,6 +120,124 @@ def test_long_wiki_is_cut_in_prompt_but_tool_returns_more(registry):
     assert not out.is_error and len(out.content) > 8000
 
 
+LONG_NOTES = "line of text\n" * 4000  # 52 000 characters, more than one answer can carry
+
+
+def _shown_and_unseen(notes: str) -> tuple[str, int]:
+    from services.ai_assistant.tools.workflow_notes_tools import NOTES_READ_CHARS, cut_notes
+
+    shown, _ = cut_notes(notes, NOTES_READ_CHARS)
+    return shown, len(notes) - len(shown)
+
+
+def test_a_long_wiki_is_cut_to_what_one_answer_can_carry_and_says_so(registry):
+    from services.ai_assistant.tools.base import MAX_TOOL_OUTPUT_CHARS
+
+    sess, _ = make(registry, notes=LONG_NOTES)
+
+    out = call(sess, "get_workflow_notes")
+
+    shown, unseen = _shown_and_unseen(LONG_NOTES)
+    assert not out.is_error and len(out.content) <= MAX_TOOL_OUTPUT_CHARS
+    assert out.content.startswith(shown)
+    assert out.content[len(shown) :] == (
+        f"\n\n[The notes continue: {unseen} more characters were not shown to you. If you "
+        "propose a complete text without them, the user is warned that they will be removed.]"
+    )
+    assert not out.truncated  # the choke point did not have to cut it
+
+
+def test_a_wiki_that_fits_is_returned_whole_without_a_marker(registry):
+    from services.ai_assistant.tools.workflow_notes_tools import NOTES_READ_CHARS
+
+    whole = "x" * (NOTES_READ_CHARS - 1) + "\n"
+    sess, _ = make(registry, notes=whole)
+
+    out = call(sess, "get_workflow_notes")
+
+    assert out.content == whole and "continue" not in out.content
+
+
+def test_a_proposal_built_from_a_cut_read_warns_how_much_it_removes(registry):
+    sess, _ = make(registry, notes=LONG_NOTES)
+    seen = call(sess, "get_workflow_notes").content
+    shown, unseen = _shown_and_unseen(LONG_NOTES)
+    assert seen.startswith(shown)
+
+    out = call(
+        sess,
+        "propose_workflow_notes",
+        {"notes": shown + "## Gotchas\nBe careful.\n", "summary": "Add gotchas"},
+    )
+
+    assert not out.is_error and out.proposal is not None
+    assert out.proposal["warnings"] == [
+        f"{unseen} characters at the end of the saved notes were not seen by the assistant and "
+        "are not in this proposal; applying it removes them."
+    ]
+
+
+def test_a_proposal_that_keeps_the_unseen_end_is_not_warned(registry):
+    sess, _ = make(registry, notes=LONG_NOTES)
+    shown, _ = _shown_and_unseen(LONG_NOTES)
+
+    out = call(
+        sess,
+        "propose_workflow_notes",
+        {"notes": LONG_NOTES + "## Gotchas\nBe careful.\n", "summary": "Add gotchas"},
+    )
+
+    assert out.proposal is not None and out.proposal["warnings"] == []
+    assert shown  # the tail was part of the text the proposal kept
+
+
+def test_a_kept_unseen_end_with_an_address_is_recognised_as_kept(registry):
+    """The end holds an address; a proposal that keeps it as real text keeps it."""
+    notes = "line of text\n" * 4000 + "contact 10.1.2.3 for the lab\n"
+    sess, _ = make(registry, notes=notes)
+    call(sess, "get_workflow_notes")
+
+    out = call(sess, "propose_workflow_notes", {"notes": notes + "more\n", "summary": "s"})
+
+    assert out.proposal is not None and out.proposal["warnings"] == []
+
+
+def test_an_unseen_end_of_blanks_is_not_worth_a_warning(registry):
+    notes = "a" * 17_000 + "\n" + "\n" * 3000
+    sess, _ = make(registry, notes=notes)
+    call(sess, "get_workflow_notes")
+
+    out = call(sess, "propose_workflow_notes", {"notes": "a" * 17_000 + "\nnew\n", "summary": "s"})
+
+    assert out.proposal is not None and out.proposal["warnings"] == []
+
+
+def test_a_proposal_on_short_notes_has_no_unseen_warning(registry):
+    sess, _ = make(registry, notes="old\n")
+
+    out = call(sess, "propose_workflow_notes", {"notes": "old\nnew\n", "summary": "s"})
+
+    assert out.proposal is not None and out.proposal["warnings"] == []
+
+
+def test_the_marker_and_the_warning_count_the_same_characters_after_redaction(registry):
+    """A secret is replaced by a shorter token: both numbers count the text the model was shown."""
+    import re
+
+    notes = "enable secret 9 hunter2hunter2\n" + "line of text\n" * 4000
+    sess, _ = make(registry, notes=notes)
+    seen = call(sess, "get_workflow_notes").content
+    assert "hunter2hunter2" not in seen
+    marker = re.search(r"continue: (\d+) more characters", seen)
+    assert marker is not None
+    body = seen[: marker.start()].rstrip("[").rstrip()
+
+    out = call(sess, "propose_workflow_notes", {"notes": body + "\nnew\n", "summary": "s"})
+
+    assert out.proposal is not None
+    assert out.proposal["warnings"][0].startswith(f"{marker.group(1)} characters at the end")
+
+
 def test_get_notes_tool_redacts(registry):
     sess, reader = make(registry)
     out = call(sess, "get_workflow_notes")

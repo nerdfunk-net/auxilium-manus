@@ -1585,7 +1585,7 @@ The builder assistant reads the open workflow's wiki (`workflows.notes`) and can
 **Reading (always).** `WorkflowCanvasContext.workflow_id` (null while unsaved) tells the server which workflow is open; the
 client never sends the notes. `chat()` reads the saved notes (`DbWorkflowNotesReader`, needs `workflows:read` and the normal
 visibility rule: a private workflow only for its creator) and `build_workflow_editor_session` puts them into the system prompt as
-`<wiki_notes>` (data, not instructions; cut at 8 000 characters at a line end and never inside a token, `cut_notes`). The tool `get_workflow_notes` returns the whole text.
+`<wiki_notes>` (data, not instructions; cut at 8 000 characters at a line end and never inside a token, `cut_notes`). The tool `get_workflow_notes` returns up to 18 000 characters (`NOTES_READ_CHARS`, cut the same way) and, when the wiki is longer, ends with a marker saying how many characters were not shown. A `propose_workflow_notes` built without that end carries a card warning ("N characters at the end of the saved notes were not seen by the assistant and are not in this proposal; applying it removes them"), unless the proposal keeps the end or it is only blanks; nothing is refused and nothing is saved before the click.
 `DbWorkflowNotesReader` returns `""` for a wiki that exists but is empty and `None` only when it cannot be read (missing, private to someone else, no
 `workflows:read`). The prompt block, `get_workflow_notes` and `propose_workflow_notes` all keep the two apart: an unreadable wiki is never described as
 empty and is never written.
