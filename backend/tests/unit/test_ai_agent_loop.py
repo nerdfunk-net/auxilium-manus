@@ -716,3 +716,89 @@ def test_every_model_call_logs_its_own_and_the_running_token_count(caplog) -> No
     assert len(lines) == 2
     assert "step=0 input=600 output=7 total=607 limit=1000" in lines[0]
     assert "step=1 input=600 output=7 total=1214 limit=1000" in lines[1]
+
+
+# -- the time budget also covers a model call that streams (AT2-03, D6-c) ----------------------
+
+
+class _StallingProvider:
+    """Streams ``before`` text deltas, then waits far longer than any budget."""
+
+    def __init__(self, before: int = 0) -> None:
+        self.before = before
+        self.cleaned = False
+
+    async def stream(self, **kwargs):
+        try:
+            for i in range(self.before):
+                yield _text(f"part{i} ")
+            await asyncio.sleep(60)
+            yield _turn(stop="end_turn")
+        finally:
+            self.cleaned = True
+
+
+def _stall(provider: _StallingProvider, seconds: float) -> list[ChatEvent]:
+    from services.ai_assistant.agent_loop import RunBudget
+
+    events: list[ChatEvent] = []
+
+    async def go() -> None:
+        async for event in run_agent(
+            provider=provider,
+            model="m",
+            system="s",
+            messages=[ChatMessage(role="user", content="hi")],
+            toolbox=None,
+            budget=RunBudget(max_tool_steps=5, max_seconds=seconds),
+        ):
+            events.append(event)
+
+    with pytest.raises(ProviderRequestError, match="too long"):
+        asyncio.run(asyncio.wait_for(go(), timeout=10))
+    return events
+
+
+def test_a_model_call_that_never_answers_is_cut_by_the_time_budget() -> None:
+    provider = _StallingProvider()
+
+    _stall(provider, 0.2)
+
+    assert provider.cleaned  # the stream was closed, not abandoned
+
+
+def test_a_model_call_that_stalls_after_some_text_is_cut_too() -> None:
+    provider = _StallingProvider(before=2)
+
+    events = _stall(provider, 0.2)
+
+    assert [e.data["text"] for e in events if e.event == "text"] == ["part0 ", "part1 "]
+    assert provider.cleaned
+
+
+def test_every_surface_has_the_same_300_second_turn_limit() -> None:
+    from services.ai_assistant.agent_loop import DEFAULT_BUDGET, MAX_TURN_SECONDS
+    from services.ai_assistant.surfaces import GENERAL_BUDGET
+
+    assert MAX_TURN_SECONDS == 300
+    assert DEFAULT_BUDGET.max_seconds == MAX_TURN_SECONDS
+    assert GENERAL_BUDGET.max_seconds == MAX_TURN_SECONDS
+
+
+def test_a_turn_the_client_abandons_closes_the_model_stream_at_once() -> None:
+    provider = _StallingProvider(before=1)
+
+    async def go() -> None:
+        turn = run_agent(
+            provider=provider,
+            model="m",
+            system="s",
+            messages=[ChatMessage(role="user", content="hi")],
+            toolbox=None,
+        )
+        first = await turn.__anext__()
+        assert first.event == "text"
+        await turn.aclose()  # Stop pressed, tab closed
+        assert provider.cleaned
+
+    asyncio.run(asyncio.wait_for(go(), timeout=10))

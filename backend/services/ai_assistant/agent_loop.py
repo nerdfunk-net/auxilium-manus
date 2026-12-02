@@ -12,6 +12,7 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass, field
 
 from services.ai_assistant.audit import safe_label
@@ -37,6 +38,9 @@ MAX_OUTPUT_TOKENS = 16000
 # Cumulative input + output tokens one question may use on a surface with a token budget, unless
 # the user set their own (``user_ai_settings.max_turn_tokens``).
 DEFAULT_TURN_TOKENS = 400_000
+# Wall-clock limit of one turn on every surface (D6-c): a local model is much slower than a hosted
+# one and every step re-sends the conversation, so one figure for all.
+MAX_TURN_SECONDS = 300
 
 
 @dataclass(frozen=True)
@@ -56,7 +60,7 @@ class RunBudget:
         object.__setattr__(self, "max_tool_steps", min(self.max_tool_steps, HARD_MAX_TOOL_STEPS))
 
 
-DEFAULT_BUDGET = RunBudget()
+DEFAULT_BUDGET = RunBudget(max_seconds=MAX_TURN_SECONDS)
 
 _TOO_LONG = "The assistant took too long for one question; please narrow the request"
 
@@ -85,6 +89,33 @@ class _Timings:
             f"elapsed={elapsed:.1f}s model={model:.1f}s tools={tools:.1f}s tokens={tokens} "
             f"steps=[{listing}]"
         )
+
+
+async def _within_budget(
+    stream: AsyncIterator[StreamEvent],
+    time_left: Callable[[], float | None],
+    stop: Callable[[str, str], ProviderRequestError],
+) -> AsyncIterator[StreamEvent]:
+    """The events of a model call, each awaited under what is left of the time budget (AT2-03).
+
+    The deadline is applied per event and never around a ``yield``: a timeout scope that stays open
+    while the consumer runs would cancel the consumer's own work. A stream that outlives the budget
+    is closed (the provider's ``async with`` releases the connection) and ends the turn.
+    """
+    events = stream.__aiter__()
+    try:
+        while True:
+            try:
+                event = await asyncio.wait_for(events.__anext__(), timeout=time_left())
+            except StopAsyncIteration:
+                return
+            except TimeoutError as exc:
+                raise stop("time budget used up inside a model call", _TOO_LONG) from exc
+            yield event
+    finally:
+        close = getattr(events, "aclose", None)
+        if close is not None:
+            await close()
 
 
 async def run_agent(
@@ -133,22 +164,26 @@ async def run_agent(
         step_text: list[str] = []
         separate = wrote_text
         model_started = clock()
-        async for event in provider.stream(
+        stream = provider.stream(
             model=model,
             system=system,
             messages=conversation,
             max_tokens=MAX_OUTPUT_TOKENS,
             tools=specs,
-        ):
-            if event.type == "text":
-                if separate and event.text:
-                    yield ChatEvent("text", {"text": "\n\n"})
-                    separate = False
-                step_text.append(event.text)
-                wrote_text = wrote_text or bool(event.text)
-                yield ChatEvent("text", {"text": event.text})
-            else:
-                turn = event
+        )
+        # aclosing: when the consumer stops early the model stream is closed now, not by the
+        # garbage collector (the provider connection would stay open and keep generating).
+        async with aclosing(_within_budget(stream, time_left, stop)) as events:
+            async for event in events:
+                if event.type == "text":
+                    if separate and event.text:
+                        yield ChatEvent("text", {"text": "\n\n"})
+                        separate = False
+                    step_text.append(event.text)
+                    wrote_text = wrote_text or bool(event.text)
+                    yield ChatEvent("text", {"text": event.text})
+                else:
+                    turn = event
 
         timings.add("model", clock() - model_started)
         if turn is None:
