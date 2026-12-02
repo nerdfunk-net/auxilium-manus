@@ -29,6 +29,7 @@ from services.ai_assistant.device_access import (
     ResolvedDevice,
 )
 from services.ai_assistant.device_exec_service import _shape_blocks
+from services.ai_assistant.neighbors import records
 from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import neighbor_tools as nt
@@ -529,7 +530,7 @@ def test_rows_that_are_all_dropped_are_an_error_not_an_empty_list(store, monkeyp
     ctx = _ctx(**{RESULT_STORE_KEY: store})
     assert len(json.loads(_call("get_discovery_result", ctx, handle=handle).content)["rows"]) == 1
 
-    monkeypatch.setattr(nt, "normalize_rows", lambda step, rows: [])
+    monkeypatch.setattr(records, "normalize_rows", lambda step, rows: [])
     payload = json.loads(_call("get_discovery_result", ctx, handle=handle).content)
 
     assert payload["rows"] == []

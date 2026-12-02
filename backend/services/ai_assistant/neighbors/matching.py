@@ -160,50 +160,68 @@ def reconcile(
     from it may simply be on a page that was not read, so such a port is ``not_compared`` instead
     of ``undocumented`` and ``not_seen_live`` is not worked out at all.
     """
-    live_by_port: dict[str, list[Record]] = {}
-    for record in live:
-        if record.get("layer") == "l2" and record.get("local_interface"):
-            port = canonical_interface_name(str(record["local_interface"])).lower()
-            live_by_port.setdefault(port, []).append(record)
-    doc_by_port = {
-        canonical_interface_name(str(d.get("local_interface") or "")).lower(): d
-        for d in documented
-        if d.get("local_interface")
-    }
+    live_by_port = _live_by_port(live)
+    doc_by_port = _doc_by_port(documented)
     missing = "undocumented" if complete else "not_compared"
     out: dict[str, list[dict[str, Any]]] = {"confirmed": [], "conflict": [], missing: []}
     if complete:
         out["not_seen_live"] = []
     for port, records in live_by_port.items():
-        item: dict[str, Any] = {
-            "local_interface": str(records[0].get("local_interface")),
-            "live": _live_label(records),
-        }
-        hosts = {_host(str(r.get("neighbor_name") or "")) for r in records} - {""}
-        if len(hosts) > 1:
-            item["live_sources_differ"] = True
-        doc = doc_by_port.get(port)
-        if doc is None:
-            out[missing].append(item)
-            continue
-        doc_device = _host(str(doc.get("remote_device") or ""))
-        doc_interface = str(doc.get("remote_interface") or "")
-        item["documented"] = _label(doc_device, doc_interface)
-        agrees = any(_agrees(r, doc_device, doc_interface) for r in records)
-        out["confirmed" if agrees else "conflict"].append(item)
+        bucket, item = _classify_port(records, doc_by_port.get(port), missing)
+        out[bucket].append(item)
     if complete:
-        for port, doc in doc_by_port.items():
-            if port not in live_by_port:
-                out["not_seen_live"].append(
-                    {
-                        "local_interface": str(doc.get("local_interface")),
-                        "documented": _label(
-                            _host(str(doc.get("remote_device") or "")),
-                            str(doc.get("remote_interface") or ""),
-                        ),
-                    }
-                )
+        out["not_seen_live"] = [
+            _documented_item(doc) for port, doc in doc_by_port.items() if port not in live_by_port
+        ]
     return {**out, "complete": complete, "counts": {key: len(items) for key, items in out.items()}}
+
+
+def _port_key(interface: object) -> str:
+    return canonical_interface_name(str(interface or "")).lower()
+
+
+def _live_by_port(live: Sequence[Record]) -> dict[str, list[Record]]:
+    """The live L2 records grouped by canonical local port (CDP and LLDP can both report one)."""
+    by_port: dict[str, list[Record]] = {}
+    for record in live:
+        if record.get("layer") == "l2" and record.get("local_interface"):
+            by_port.setdefault(_port_key(record["local_interface"]), []).append(record)
+    return by_port
+
+
+def _doc_by_port(documented: Sequence[Record]) -> dict[str, Record]:
+    return {_port_key(d.get("local_interface")): d for d in documented if d.get("local_interface")}
+
+
+def _documented_item(doc: Record) -> dict[str, Any]:
+    """A documented far end nothing live was seen on."""
+    return {
+        "local_interface": str(doc.get("local_interface")),
+        "documented": _label(
+            _host(str(doc.get("remote_device") or "")), str(doc.get("remote_interface") or "")
+        ),
+    }
+
+
+def _classify_port(
+    records: Sequence[Record], doc: Record | None, missing: str
+) -> tuple[str, dict[str, Any]]:
+    """``(bucket, item)`` of one live port: ``missing`` without documentation, else
+    ``confirmed`` or ``conflict``."""
+    item: dict[str, Any] = {
+        "local_interface": str(records[0].get("local_interface")),
+        "live": _live_label(records),
+    }
+    hosts = {_host(str(r.get("neighbor_name") or "")) for r in records} - {""}
+    if len(hosts) > 1:
+        item["live_sources_differ"] = True
+    if doc is None:
+        return missing, item
+    doc_device = _host(str(doc.get("remote_device") or ""))
+    doc_interface = str(doc.get("remote_interface") or "")
+    item["documented"] = _label(doc_device, doc_interface)
+    agrees = any(_agrees(r, doc_device, doc_interface) for r in records)
+    return ("confirmed" if agrees else "conflict"), item
 
 
 def documented_from_interfaces(answer: Mapping[str, Any]) -> list[dict[str, str]]:

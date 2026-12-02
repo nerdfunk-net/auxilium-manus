@@ -297,3 +297,58 @@ def normalize_rows(step: Step, rows: Sequence[Row]) -> list[Record]:
 def routing_summary(step: Step, rows: Sequence[Row]) -> Record:
     """Counts per protocol and the default route of a routing-table command's rows."""
     return aggregate_routes(_route_rows(rows, step), step)[1]
+
+
+def records_from_entries(
+    entries: Iterable[Any], steps: Mapping[str, Step]
+) -> tuple[list[Record], list[dict[str, str]], dict[str, Record]]:
+    """``(records, errors, routing)`` of the parsed commands of a stored discovery run.
+
+    ``entries`` are parsed commands (``command``, ``parsed``, ``error``); ``steps`` maps a command
+    to its catalogue step, and a command without one is skipped. A command that did not parse is an
+    error entry, and so is one whose rows gave no usable neighbour (never "no neighbours"). A
+    routing table is aggregated once: its records and its per-VRF summary come from one pass.
+    """
+    records: list[Record] = []
+    errors: list[dict[str, str]] = []
+    routing: dict[str, Record] = {}
+    for entry in entries:
+        step = steps.get(entry.command)
+        if step is None:
+            continue
+        if entry.error is not None or not isinstance(entry.parsed, list):
+            errors.append({"command": entry.command, "error": entry.error or "no rows"})
+            continue
+        if step.protocol == "routing_table":
+            found, routing[step.vrf] = aggregate_routes(_route_rows(entry.parsed, step), step)
+            records.extend(found)
+            continue
+        found = normalize_rows(step, entry.parsed)
+        records.extend(found)
+        if entry.parsed and not found:
+            # Rows came back but none could be used: never answer "no neighbours" for that.
+            errors.append(
+                {
+                    "command": entry.command,
+                    "error": f"The command returned {len(entry.parsed)} row(s), but none could be "
+                    "read as a neighbour of this VRF (rows of other VRFs or without a peer).",
+                }
+            )
+    return records, errors, routing
+
+
+def summary_counts(records: Sequence[Record]) -> dict[str, int]:
+    """How many records are L2 neighbours, L3 adjacencies and next-hop groups, and how many of
+    them the inventory did not match (``matched`` false) or could not settle (``matched`` null)."""
+    return {
+        "l2": sum(r["layer"] == "l2" for r in records),
+        "l3_adjacencies": sum(
+            r["layer"] == "l3" and r["protocol"] != "routing_table" for r in records
+        ),
+        "next_hop_groups": sum(r.get("protocol") == "routing_table" for r in records),
+        "not_in_inventory": sum(r.get("inventory", {}).get("matched") is False for r in records),
+        "inventory_unclear": sum(
+            "matched" in r.get("inventory", {}) and r["inventory"]["matched"] is None
+            for r in records
+        ),
+    }

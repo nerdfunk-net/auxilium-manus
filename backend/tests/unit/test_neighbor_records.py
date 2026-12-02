@@ -342,3 +342,88 @@ def test_route_protocol_codes() -> None:
         "other",
         "other",
     ]
+
+
+# -- the records of a whole stored run (WP-8, AT7-03) ---------------------------------------
+
+
+class _Entry:
+    def __init__(self, command: str, parsed, error: str | None = None) -> None:
+        self.command, self.parsed, self.error = command, parsed, error
+
+
+def test_a_stored_run_gives_records_errors_and_the_routing_summary() -> None:
+    steps = {
+        "show cdp neighbors detail": _step("l2", "cdp"),
+        "show ip route": _step("l3", "routing_table"),
+        "show lldp neighbors detail": _step("l2", "lldp"),
+        "show version": None,
+    }
+    entries = [
+        _Entry("show cdp neighbors detail", _parse("show cdp neighbors detail", CDP)),
+        _Entry("show ip route", _parse("show ip route", ROUTE)),
+        _Entry("show lldp neighbors detail", None, "no parser"),
+        _Entry("show version", [{"x": 1}]),  # not a neighbour command: skipped
+        _Entry("something else", [{"x": 1}]),  # not in the run's steps: skipped
+    ]
+
+    records, errors, routing = rec.records_from_entries(
+        entries, {k: v for k, v in steps.items() if v is not None}
+    )
+
+    assert {r["layer"] for r in records} == {"l2", "l3"}
+    assert errors == [{"command": "show lldp neighbors detail", "error": "no parser"}]
+    assert list(routing) == ["default"]
+    step = steps["show ip route"]
+    assert routing["default"] == rec.routing_summary(step, _parse("show ip route", ROUTE))
+
+
+def test_a_routing_table_is_aggregated_once_per_command(monkeypatch) -> None:
+    calls: list[int] = []
+    real = rec.aggregate_routes
+
+    def counting(routes, step):
+        calls.append(1)
+        return real(routes, step)
+
+    monkeypatch.setattr(rec, "aggregate_routes", counting)
+    rec.records_from_entries(
+        [_Entry("show ip route", _parse("show ip route", ROUTE))],
+        {"show ip route": _step("l3", "routing_table")},
+    )
+
+    assert calls == [1]
+
+
+def test_rows_that_give_no_record_are_an_error_not_an_empty_answer() -> None:
+    _, errors, routing = rec.records_from_entries(
+        [_Entry("show cdp neighbors detail", [{"junk": "row"}])],
+        {"show cdp neighbors detail": _step("l2", "cdp")},
+    )
+
+    assert routing == {}
+    assert errors == [
+        {
+            "command": "show cdp neighbors detail",
+            "error": "The command returned 1 row(s), but none could be read as a neighbour of "
+            "this VRF (rows of other VRFs or without a peer).",
+        }
+    ]
+
+
+def test_summary_counts_split_the_layers_and_the_inventory_answers() -> None:
+    records = [
+        {"layer": "l2", "protocol": "cdp", "inventory": {"matched": True}},
+        {"layer": "l2", "protocol": "cdp", "inventory": {"matched": False}},
+        {"layer": "l2", "protocol": "lldp", "inventory": {"matched": None}},
+        {"layer": "l3", "protocol": "ospf"},
+        {"layer": "l3", "protocol": "routing_table"},
+    ]
+
+    assert rec.summary_counts(records) == {
+        "l2": 3,
+        "l3_adjacencies": 1,
+        "next_hop_groups": 1,
+        "not_in_inventory": 1,
+        "inventory_unclear": 1,
+    }
