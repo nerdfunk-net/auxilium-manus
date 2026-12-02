@@ -46,10 +46,11 @@ from services.ai_assistant.neighbors.matching import (
 from services.ai_assistant.neighbors.model import edge_records
 from services.ai_assistant.neighbors.records import normalize_rows, routing_summary
 from services.ai_assistant.parse_service import parse_stored_text
-from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
+from services.ai_assistant.results.access import HANDLE_FIELD
 from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_inputs import NodeName, Target
 from services.ai_assistant.tools.batfish_tools import answer_context, run_target_query
+from services.ai_assistant.tools.device_output import load_device_output
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
 from services.ai_assistant.tools.inputs import DeviceName, VrfName
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
@@ -238,17 +239,14 @@ async def _documented(
 
 
 async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOutput:
-    loaded = await load_stored_result(ctx, args.handle)
+    loaded = await load_device_output(ctx, args.handle, not_output=_NOT_DISCOVERY_OUTPUT)
     if isinstance(loaded, ToolOutput):
         return loaded
-    meta = loaded.meta or {}
-    commands = meta.get("commands")
-    if loaded.kind != "device_command" or loaded.text is None or not isinstance(commands, list):
-        return ToolOutput(_NOT_DISCOVERY_OUTPUT, is_error=True)
+    meta = loaded.meta
     family = catalogue.family_of(
         netmiko_device_type(meta.get("network_driver"), meta.get("platform"))
     )
-    names = [str(c) for c in commands]
+    names = loaded.commands
     steps = {name: catalogue.classify_command(family, name) if family else None for name in names}
     neighbor_steps = {n: s for n, s in steps.items() if s is not None and s.protocol != "discover"}
     if not neighbor_steps:
@@ -263,10 +261,9 @@ async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOu
         network_driver=meta.get("network_driver"),
         platform=meta.get("platform"),
         genie=None,
-        source_handle=args.handle,
+        source_handle=loaded.handle,
         partial=loaded.partial,
     )
-    ctx.audit_refs.add(f"result:{args.handle}")
     records: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     routing: dict[str, Any] = {}

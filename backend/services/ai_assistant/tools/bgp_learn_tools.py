@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -37,10 +36,11 @@ from services.ai_assistant.output_parser import (
     slice_outputs,
     valid_spans,
 )
-from services.ai_assistant.parse_service import PARSED_KIND, parse_stored_text
+from services.ai_assistant.parse_service import parse_stored_text
 from services.ai_assistant.redaction import RedactionBudgetExceeded, Redactor
-from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
+from services.ai_assistant.results.access import HANDLE_FIELD
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.device_output import DeviceOutput, load_device_output
 from services.ai_assistant.tools.device_tools import GENIE_PARSER_KEY
 from services.ai_assistant.tools.result_publish import publish_table
 from services.network.pyats.platform import UnsupportedPlatformError, resolve_pyats_os
@@ -86,38 +86,20 @@ _CUT = (
 )
 
 
-@dataclass(frozen=True)
-class _Reading:
-    handle: str
-    text: str
-    meta: dict[str, Any]
-    commands: list[str]
-    partial: bool
+_Reading = DeviceOutput
 
 
 async def _load_reading(ctx: ToolContext, handle: str) -> _Reading | ToolOutput:
     """The raw learn output behind ``handle`` (a parsed handle is followed to its source)."""
-    loaded = await load_stored_result(ctx, handle)
+    loaded = await load_device_output(ctx, handle, not_output=_NOT_A_LEARN)
     if isinstance(loaded, ToolOutput):
         return loaded
-    meta = loaded.meta or {}
-    if loaded.kind == PARSED_KIND and isinstance(meta.get("source_handle"), str):
-        # The model passed the handle of the parsed rows; they point back at the raw output.
-        handle = meta["source_handle"]
-        loaded = await load_stored_result(ctx, handle)
-        if isinstance(loaded, ToolOutput):
-            return loaded
-        meta = loaded.meta or {}
-    commands = meta.get("commands")
-    if loaded.kind != "device_command" or loaded.text is None or not isinstance(commands, list):
-        return ToolOutput(_NOT_A_LEARN, is_error=True)
-    names = [str(c) for c in commands]
     if not any(
-        bgp_records.is_summary_command(n) or bgp_records.is_neighbors_command(n) for n in names
+        bgp_records.is_summary_command(n) or bgp_records.is_neighbors_command(n)
+        for n in loaded.commands
     ):
         return ToolOutput(_NOT_A_LEARN, is_error=True)
-    ctx.audit_refs.add(f"result:{handle}")
-    return _Reading(handle, loaded.text, dict(meta), names, loaded.partial)
+    return loaded
 
 
 def _genie_of(ctx: ToolContext, reading: _Reading) -> GenieSession | ToolOutput:

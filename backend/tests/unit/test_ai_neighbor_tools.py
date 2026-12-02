@@ -290,6 +290,56 @@ def test_protocol_discovery_output_is_not_parsed_as_neighbours(store) -> None:
     assert out.is_error and "fetch_slice" in out.content
 
 
+def _parsed_handle_of(store: ResultStore, raw: str) -> str:
+    """The handle of the parsed rows of ``raw``, as the card shows it next to the raw one."""
+    return asyncio.run(
+        store.put(
+            USER,
+            StoredResult(
+                "parsed_output",
+                frozenset({DataClass.CONTENT}),
+                rows=[{"_command": "show cdp neighbors detail", "parsed": []}],
+                meta={"parser": "textfsm", "source_handle": raw},
+            ),
+        )
+    )
+
+
+def test_a_parsed_handle_is_followed_back_to_the_raw_output(store) -> None:
+    """WP-8 (AT7-04): the model may pass either handle, as it may for the BGP learn tools."""
+    raw = _store_run(
+        store, [("show cdp neighbors detail", CDP), ("show lldp neighbors detail", "")]
+    )
+    ctx = _ctx(FakeDeviceResolver(known={"sw2": None}), **{RESULT_STORE_KEY: store})
+
+    from_raw = _call("get_discovery_result", ctx, handle=raw)
+    from_parsed = _call("get_discovery_result", ctx, handle=_parsed_handle_of(store, raw))
+
+    assert not from_parsed.is_error
+    rows = [r["neighbor_name"] for r in json.loads(from_parsed.content)["rows"]]
+    assert rows == [r["neighbor_name"] for r in json.loads(from_raw.content)["rows"]] != []
+    # both handles are in the audit trail (the model passed one, the loader read the other)
+    assert {f"result:{raw}"} <= ctx.audit_refs
+
+
+def test_a_parsed_handle_without_a_usable_source_is_refused(store) -> None:
+    orphan = asyncio.run(
+        store.put(
+            USER,
+            StoredResult(
+                "parsed_output",
+                frozenset({DataClass.CONTENT}),
+                rows=[{"a": 1}],
+                meta={"parser": "textfsm"},
+            ),
+        )
+    )
+
+    out = _call("get_discovery_result", _ctx(**{RESULT_STORE_KEY: store}), handle=orphan)
+
+    assert out.is_error and "not the output of a neighbour discovery" in out.content
+
+
 def test_an_unknown_handle_and_the_content_opt_in_are_checked(store) -> None:
     ctx = _ctx(**{RESULT_STORE_KEY: store})
     assert _call("get_discovery_result", ctx, handle="res_000000000000").is_error
