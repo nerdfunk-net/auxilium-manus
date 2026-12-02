@@ -15,12 +15,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from services.ai_assistant.interface_errors import (
-    interface_matches,
-    interface_type_clash,
-    is_interface_row,
+from services.ai_assistant.interface_errors import is_interface_row
+from services.network.interface_names import (
+    abbreviation_clash,
+    abbreviation_matches,
+    canonical_interface_name,
 )
-from services.network.interface_names import canonical_interface_name
 
 OnlyFilter = Literal["all", "neighbor_facing"]
 SortBy = Literal["peak", "input", "output"]
@@ -225,14 +225,14 @@ def summarize_utilization(
     neighbors = neighbors_by_port(rows)
     neighbor_data = _neighbor_data(rows, neighbors)
     clash = (
-        interface_type_clash([r["interface"] for r in interface_rows], interface)
+        abbreviation_clash([r["interface"] for r in interface_rows], interface)
         if interface is not None
         else ()
     )
     candidates = [
         r
         for r in interface_rows
-        if not clash and (interface is None or interface_matches(r["interface"], interface))
+        if not clash and (interface is None or abbreviation_matches(r["interface"], interface))
     ]
     findings = [_finding(r, neighbors) for r in candidates]
     if only == "neighbor_facing":

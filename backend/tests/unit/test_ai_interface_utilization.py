@@ -248,6 +248,21 @@ def test_only_neighbor_facing_keeps_the_ports_with_a_neighbor() -> None:
     assert summary.interfaces_checked == 1
 
 
+def test_a_cdp_short_form_names_the_port_in_the_filter_and_in_the_neighbor_join() -> None:
+    """WP-8 (AT6-03): one rule for "is this the same port", the one the neighbour join uses."""
+    rows = [
+        row("TenGigabitEthernet1/0/1", input_rate="1"),
+        row("TenGigabitEthernet1/0/2"),
+        neighbor("Ten 1/0/1"),
+    ]
+
+    for wanted in ("TenGigE1/0/1", "Ten 1/0/1", "Te1/0/1"):
+        summary = iu.summarize_utilization(rows, interface=wanted, only="neighbor_facing")
+
+        assert [f["interface"] for f in summary.findings] == ["TenGigabitEthernet1/0/1"], wanted
+        assert summary.findings[0]["neighbors"][0]["name"] == "sw2.lab"
+
+
 def test_two_neighbors_on_one_port_are_both_listed() -> None:
     rows = [row("Gi1/0/1"), neighbor("Gi1/0/1", "a"), neighbor("Gi1/0/1", "b")]
 

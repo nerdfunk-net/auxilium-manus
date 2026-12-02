@@ -9,10 +9,11 @@ device, the store or the network, and no input row is changed.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+
+from services.network.interface_names import abbreviation_clash, abbreviation_matches
 
 # Error counters. ``input_errors`` already includes ``crc``, ``frame`` and ``overrun`` on IOS, so
 # the counters are reported one by one and never added into a total. The first eight are the IOS
@@ -46,8 +47,6 @@ DROP_COUNTERS: tuple[str, ...] = (
 ALL_COUNTERS: tuple[str, ...] = ERROR_COUNTERS + DROP_COUNTERS
 
 _RATE_DECIMALS = 6
-_MIN_ABBREVIATION_LETTERS = 2
-_NAME_PARTS = re.compile(r"([A-Za-z][A-Za-z-]*?)(\d[\d/.:]*)")
 
 
 def counter_value(raw: Any) -> int | None:
@@ -70,45 +69,6 @@ def counter_value(raw: Any) -> int | None:
 def is_interface_row(row: Mapping[str, Any]) -> bool:
     name = row.get("interface")
     return isinstance(name, str) and name.strip() != ""
-
-
-def interface_matches(name: str, wanted: str) -> bool:
-    """Whether ``wanted`` names the interface ``name``: the full name, or an abbreviation of it.
-
-    ``Gi0/1`` matches ``GigabitEthernet0/1`` (the letters are a prefix, the numbers are equal) and
-    its subinterfaces (``GigabitEthernet0/1.100``), but not ``GigabitEthernet0/10``. A name that
-    already has a subinterface number (``Gi0/1.100``) matches only that one. Case is ignored. An
-    abbreviation needs at least two letters; ``interface_type_clash`` finds the case where it fits
-    more than one type of interface.
-    """
-    wanted = wanted.strip()
-    if not wanted:
-        return False
-    if name.casefold() == wanted.casefold():
-        return True
-    have, ask = _NAME_PARTS.fullmatch(name.strip()), _NAME_PARTS.fullmatch(wanted)
-    if have is None or ask is None or len(ask.group(1)) < _MIN_ABBREVIATION_LETTERS:
-        return False
-    if not have.group(1).casefold().startswith(ask.group(1).casefold()):
-        return False
-    have_number, ask_number = have.group(2), ask.group(2)
-    return have_number == ask_number or (
-        "." not in ask_number and have_number.startswith(f"{ask_number}.")
-    )
-
-
-def interface_type_clash(names: Iterable[str], wanted: str) -> tuple[str, ...]:
-    """The matched names when ``wanted`` is an abbreviation that fits more than one interface type.
-
-    ``Se0/1`` fits ``Serial0/1`` and ``Service-Engine0/1``, ``Po1`` fits ``Port-channel1`` and
-    ``Port1``: answering for both would put one interface's errors under the other's name. A full
-    name (some interface has exactly that name) is never a clash. Empty when there is none.
-    """
-    matched = [n for n in names if interface_matches(n, wanted)]
-    if any(n.casefold() == wanted.strip().casefold() for n in matched):
-        return ()
-    types = {m.group(1).casefold() for n in matched if (m := _NAME_PARTS.fullmatch(n.strip()))}
-    return tuple(matched) if len(types) > 1 else ()
 
 
 @dataclass(frozen=True)
@@ -257,13 +217,13 @@ def summarize_interface_errors(
     interface_rows = [r for r in rows if is_interface_row(r)]
     unparsed = sum(1 for r in rows if "_error" in r and not is_interface_row(r))
     if interface is not None:
-        clash = interface_type_clash([r["interface"] for r in interface_rows], interface)
+        clash = abbreviation_clash([r["interface"] for r in interface_rows], interface)
         if clash:
             return _ambiguous_summary(interface_rows, unparsed, clash)
     checked = [
         r
         for r in interface_rows
-        if interface is None or interface_matches(r["interface"], interface)
+        if interface is None or abbreviation_matches(r["interface"], interface)
     ]
     findings, totals, looked_at = _collect(checked, keep_clean=interface is not None)
     problems = [f for f in findings if f["errors"] or f["drops"]]

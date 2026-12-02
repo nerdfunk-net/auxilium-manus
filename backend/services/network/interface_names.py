@@ -10,6 +10,7 @@ two unknown names is still exact. Pure and side-effect free (doc/AI_TOOL_CHAIN.m
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 # (alias prefixes in lower case, canonical long name). Longest alias wins, so ``twe`` is never read
 # as ``t`` + ``we``. An alias must be followed by a digit (optionally after spaces) to count.
@@ -106,3 +107,80 @@ def interface_name_variants(raw: str) -> tuple[str, ...]:
             seen.add(name.lower())
             unique.append(name)
     return tuple(unique)
+
+
+# -- a typed name against the names of one device ---------------------------------------------
+
+_MIN_ABBREVIATION_LETTERS = 2
+_NAME_PARTS = re.compile(r"([A-Za-z][A-Za-z-]*?)(\d[\d/.:]*)")
+
+
+def _has_known_prefix(typed: str) -> bool:
+    """Whether ``typed`` is a name whose type prefix the table above knows (``Gi``, ``Gig 0/1``)."""
+    match = _NAME.fullmatch(typed)
+    return match is not None and match.group("prefix").lower() in {a for a, _ in _ALIASES}
+
+
+def _same_or_sub_interface(name: str, typed: str) -> bool:
+    """The canonical names are equal; a ``typed`` name without a subinterface number also
+    includes the subinterfaces of that port (``Gi0/1`` includes ``GigabitEthernet0/1.100``)."""
+    have, ask = (
+        canonical_interface_name(name).casefold(),
+        canonical_interface_name(typed).casefold(),
+    )
+    if have == ask:
+        return True
+    rest = _NAME.fullmatch(typed)
+    return rest is not None and "." not in rest.group("rest") and have.startswith(f"{ask}.")
+
+
+def _prefix_matches(name: str, wanted: str) -> bool:
+    """The fallback for a prefix the table does not know: its letters are a prefix of the type's.
+
+    ``Giga0/1`` fits ``GigabitEthernet0/1``, ``Se0/1`` fits ``Serial0/1``. An abbreviation needs at
+    least two letters, the numbers must be equal, and a ``wanted`` name without a subinterface
+    number also includes the subinterfaces.
+    """
+    have, ask = _NAME_PARTS.fullmatch(name.strip()), _NAME_PARTS.fullmatch(wanted)
+    if have is None or ask is None or len(ask.group(1)) < _MIN_ABBREVIATION_LETTERS:
+        return False
+    if not have.group(1).casefold().startswith(ask.group(1).casefold()):
+        return False
+    have_number, ask_number = have.group(2), ask.group(2)
+    return have_number == ask_number or (
+        "." not in ask_number and have_number.startswith(f"{ask_number}.")
+    )
+
+
+def abbreviation_matches(name: str, wanted: str) -> bool:
+    """Whether ``wanted`` names the interface ``name``: the full name, or an abbreviation of it.
+
+    A type prefix the table above knows (``Gi``, ``Gig 0/1``, ``TenGigE``, ``Po``) is decided by the
+    table, so it is the one rule the neighbour join of the interface tools uses too. Any other
+    prefix keeps the older rule (``_prefix_matches``). Case is ignored; ``Gi0/1`` matches
+    ``GigabitEthernet0/1`` and its subinterfaces but not ``GigabitEthernet0/10``.
+    """
+    typed = wanted.strip()
+    if not typed:
+        return False
+    if name.strip().casefold() == typed.casefold():
+        return True
+    if _has_known_prefix(typed):
+        return _same_or_sub_interface(name, typed)
+    return _prefix_matches(name, typed)
+
+
+def abbreviation_clash(names: Iterable[str], wanted: str) -> tuple[str, ...]:
+    """The matched names when ``wanted`` is an abbreviation that fits more than one interface type.
+
+    ``Se0/1`` fits ``Serial0/1`` and ``Service-Engine0/1``: answering for both would put one
+    interface's errors under the other's name. A prefix the table knows names one type (``Po1`` is
+    ``Port-channel1``, never ``Port1``: ``abbreviation_matches`` answers for that type only), and a
+    full name (some interface has exactly that name) is never a clash. Empty when there is none.
+    """
+    typed = wanted.strip()
+    matched = [n for n in names if abbreviation_matches(n, typed)]
+    if any(n.casefold() == typed.casefold() for n in matched):
+        return ()
+    types = {m.group(1).casefold() for n in matched if (m := _NAME_PARTS.fullmatch(n.strip()))}
+    return tuple(matched) if len(types) > 1 else ()

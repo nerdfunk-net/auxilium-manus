@@ -19,6 +19,7 @@ from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import interface_error_tools as iet
 from services.ai_assistant.tools.base import ToolContext
+from services.network.interface_names import abbreviation_clash, abbreviation_matches
 
 USER = 4
 
@@ -103,7 +104,7 @@ def test_the_allow_list_is_the_two_groups_and_leaves_queue_flushes_out() -> None
 def test_an_interface_is_named_in_full_or_by_an_abbreviation(
     name: str, wanted: str, expected: bool
 ) -> None:
-    assert ie.interface_matches(name, wanted) is expected
+    assert abbreviation_matches(name, wanted) is expected
 
 
 # -- the summary -------------------------------------------------------------------------------
@@ -477,26 +478,25 @@ def test_a_named_interface_includes_its_subinterfaces() -> None:
 
 
 def test_a_subinterface_name_matches_only_itself() -> None:
-    assert ie.interface_matches("GigabitEthernet0/1.100", "Gi0/1.100")
-    assert not ie.interface_matches("GigabitEthernet0/1.200", "Gi0/1.100")
-    assert not ie.interface_matches("GigabitEthernet0/1", "Gi0/1.100")
+    assert abbreviation_matches("GigabitEthernet0/1.100", "Gi0/1.100")
+    assert not abbreviation_matches("GigabitEthernet0/1.200", "Gi0/1.100")
+    assert not abbreviation_matches("GigabitEthernet0/1", "Gi0/1.100")
 
 
 @pytest.mark.parametrize(
     ("names", "wanted"),
     [
         (["Serial0/1", "Service-Engine0/1"], "Se0/1"),
-        (["Port-channel1", "Port1"], "Po1"),
     ],
 )
 def test_an_abbreviation_of_two_interface_types_is_a_clash(names, wanted) -> None:
-    assert ie.interface_type_clash(names, wanted) == tuple(names)
+    assert abbreviation_clash(names, wanted) == tuple(names)
 
 
 def test_a_full_name_or_a_single_type_is_not_a_clash() -> None:
-    assert ie.interface_type_clash(["Port-channel1", "Port1"], "Port-channel1") == ()
-    assert ie.interface_type_clash(["GigabitEthernet0/1", "GigabitEthernet0/1.5"], "Gi0/1") == ()
-    assert ie.interface_type_clash(["Serial0/1"], "Se0/1") == ()
+    assert abbreviation_clash(["Port-channel1", "Port1"], "Port-channel1") == ()
+    assert abbreviation_clash(["GigabitEthernet0/1", "GigabitEthernet0/1.5"], "Gi0/1") == ()
+    assert abbreviation_clash(["Serial0/1"], "Se0/1") == ()
 
 
 def test_a_clashing_abbreviation_is_refused_by_the_tool(store) -> None:
