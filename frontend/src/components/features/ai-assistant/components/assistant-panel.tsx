@@ -39,13 +39,7 @@ import {
   type ReportRunResult,
   type WorkflowRunResult,
   type DisplayMessage,
-  type InventoryProposal,
-  type QueryProposal,
-  type ReportOutlineProposal,
-  type SectionTextProposal,
   type SavedConversation,
-  type WorkflowNotesProposal,
-  type WorkflowProposal,
 } from "../types/ai-assistant";
 import { CHAT_LIMITS } from "../utils/chat-history";
 import {
@@ -55,55 +49,27 @@ import {
 import { RESULT_HANDLE } from "../utils/result-handle";
 import { AssistantMessageText } from "./assistant-message-text";
 import { SavedConversationsDialog } from "./saved-conversations-dialog";
-import { CompareResultCard } from "./compare-result-card";
-import { ConfigDownloadCard } from "./config-download-card";
-import { DeviceCommandProposalCard } from "./device-command-proposal-card";
-import { ReportRunProposalCard } from "./report-run-proposal-card";
-import { WorkflowRunProposalCard } from "./workflow-run-proposal-card";
-import { InventoryProposalCard } from "./inventory-proposal-card";
-import { QueryProposalCard } from "./query-proposal-card";
-import { ReportOutlineCard, SectionTextCard } from "./report-proposal-cards";
-import { WorkflowProposalCard } from "./workflow-proposal-card";
-import { TemplateProposalCard } from "./template-proposal-card";
-import { WorkflowNotesProposalCard } from "./workflow-notes-proposal-card";
+import {
+  ProposalCard,
+  type InventoryProposalTarget,
+  type ProposalActions,
+  type ProposalTargets,
+  type QueryProposalTarget,
+  type ReportProposalTarget,
+  type TemplateProposalTarget,
+  type WorkflowNotesTarget,
+  type WorkflowProposalTarget,
+} from "./proposal-card";
 
-/** Where a template proposal is applied: the editor's unsaved buffer. */
-export interface TemplateProposalTarget {
-  currentContent: string;
-  onApply: (content: string) => void;
-}
-
-/** Where a workflow proposal is applied: the builder canvas, as unsaved state. */
-export interface WorkflowProposalTarget {
-  currentFingerprint: string;
-  onApply: (proposal: WorkflowProposal) => void;
-}
-
-/** Where wiki notes are shown and saved (the open workflow's notes). */
-export interface WorkflowNotesTarget {
-  /** The saved notes right now. */
-  currentNotes: string;
-  /** Saves the notes as the user; true when saved (a failure is reported by the target). */
-  onApply: (proposal: WorkflowNotesProposal) => Promise<boolean>;
-}
-
-/** Where report drafts are applied: the report editor on the Reports tab. */
-export interface ReportProposalTarget {
-  onApplyOutline: (proposal: ReportOutlineProposal) => void;
-  onApplySectionText: (proposal: SectionTextProposal) => void;
-}
-
-/** Where an inventory proposal is applied: the inventory builder, as unsaved state. */
-export interface InventoryProposalTarget {
-  /** Fingerprint of the builder's filter right now (see `filterTreeFingerprint`). */
-  currentFingerprint: string;
-  onApply: (proposal: InventoryProposal) => void;
-}
-
-/** Where a query proposal is applied: the Explore query builder. */
-export interface QueryProposalTarget {
-  onApply: (proposal: QueryProposal) => void;
-}
+// The target types moved with the card that uses them; callers keep importing them from here.
+export type {
+  InventoryProposalTarget,
+  QueryProposalTarget,
+  ReportProposalTarget,
+  TemplateProposalTarget,
+  WorkflowNotesTarget,
+  WorkflowProposalTarget,
+};
 
 interface AssistantPanelProps {
   /** Stored conversation to show, for example `workflow_editor:12` (see the session store). */
@@ -527,6 +493,40 @@ export function AssistantPanel({
   // text growing above it. A card of the message that is still streaming therefore waits until
   // the answer is complete: first the text, then the card.
   const answeringId = isStreaming ? messages[messages.length - 1]?.id : null;
+  const proposalTargets = useMemo<ProposalTargets>(
+    () => ({
+      template: templateTarget,
+      workflow: workflowTarget,
+      notes: notesTarget,
+      query: queryTarget,
+      report: reportTarget,
+      inventory: inventoryTarget,
+    }),
+    [
+      templateTarget,
+      workflowTarget,
+      notesTarget,
+      queryTarget,
+      reportTarget,
+      inventoryTarget,
+    ],
+  );
+  const proposalActions = useMemo<ProposalActions>(
+    () => ({
+      setState: setProposalState,
+      onDeviceResult: handleDeviceResult,
+      onWorkflowRunStarted: handleWorkflowRunStarted,
+      onReportGenerated: handleReportGenerated,
+      onAskRunResult: handleAskRunResult,
+    }),
+    [
+      setProposalState,
+      handleDeviceResult,
+      handleWorkflowRunStarted,
+      handleReportGenerated,
+      handleAskRunResult,
+    ],
+  );
   const renderMessage = (message: DisplayMessage) => (
     <div
       key={message.id}
@@ -581,124 +581,15 @@ export function AssistantPanel({
         !message.tools?.length && (
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         )}
-      {message.proposal?.kind === "device_command" &&
-        message.id !== answeringId && (
-          <DeviceCommandProposalCard
-            proposal={message.proposal}
-            busy={isStreaming}
-            onResult={(result) => handleDeviceResult(message.id, result)}
-            onReject={() => setProposalState(message.id, "rejected")}
-          />
-        )}
-      {message.proposal?.kind === "config_download" && (
-        <ConfigDownloadCard proposal={message.proposal} />
-      )}
-      {message.proposal?.kind === "compare_result" && (
-        <CompareResultCard proposal={message.proposal} />
-      )}
-      {message.proposal?.kind === "workflow_run" && (
-        <WorkflowRunProposalCard
+      {message.proposal && (
+        <ProposalCard
+          messageId={message.id}
           proposal={message.proposal}
+          // A confirmation card waits until the answer that explains it is complete.
+          held={message.id === answeringId}
           busy={isStreaming}
-          onResult={(result) => handleWorkflowRunStarted(message.id, result)}
-          onAskResult={handleAskRunResult}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "report_run" && (
-        <ReportRunProposalCard
-          proposal={message.proposal}
-          busy={isStreaming}
-          onResult={(result) => handleReportGenerated(message.id, result)}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "template" && templateTarget && (
-        <TemplateProposalCard
-          proposal={message.proposal}
-          currentContent={templateTarget.currentContent}
-          onApply={() => {
-            if (message.proposal?.kind === "template") {
-              templateTarget.onApply(message.proposal.content);
-              setProposalState(message.id, "applied");
-            }
-          }}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "workflow" && workflowTarget && (
-        <WorkflowProposalCard
-          proposal={message.proposal}
-          currentFingerprint={workflowTarget.currentFingerprint}
-          onApply={() => {
-            if (message.proposal?.kind === "workflow") {
-              workflowTarget.onApply(message.proposal);
-              setProposalState(message.id, "applied");
-            }
-          }}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "workflow_notes" && notesTarget && (
-        <WorkflowNotesProposalCard
-          proposal={message.proposal}
-          currentNotes={notesTarget.currentNotes}
-          onApply={async () => {
-            if (message.proposal?.kind !== "workflow_notes") return false;
-            const saved = await notesTarget.onApply(message.proposal);
-            if (saved) setProposalState(message.id, "applied");
-            return saved;
-          }}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "inventory" && inventoryTarget && (
-        <InventoryProposalCard
-          proposal={message.proposal}
-          currentFingerprint={inventoryTarget.currentFingerprint}
-          onApply={() => {
-            if (message.proposal?.kind === "inventory") {
-              inventoryTarget.onApply(message.proposal);
-              setProposalState(message.id, "applied");
-            }
-          }}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "query" && queryTarget && (
-        <QueryProposalCard
-          proposal={message.proposal}
-          onApply={() => {
-            if (message.proposal?.kind === "query") {
-              queryTarget.onApply(message.proposal);
-              setProposalState(message.id, "applied");
-            }
-          }}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "report_outline" && reportTarget && (
-        <ReportOutlineCard
-          proposal={message.proposal}
-          onApply={() => {
-            if (message.proposal?.kind === "report_outline") {
-              reportTarget.onApplyOutline(message.proposal);
-              setProposalState(message.id, "applied");
-            }
-          }}
-          onReject={() => setProposalState(message.id, "rejected")}
-        />
-      )}
-      {message.proposal?.kind === "section_text" && reportTarget && (
-        <SectionTextCard
-          proposal={message.proposal}
-          onApply={() => {
-            if (message.proposal?.kind === "section_text") {
-              reportTarget.onApplySectionText(message.proposal);
-              setProposalState(message.id, "applied");
-            }
-          }}
-          onReject={() => setProposalState(message.id, "rejected")}
+          targets={proposalTargets}
+          actions={proposalActions}
         />
       )}
       {message.savedProposal && (
