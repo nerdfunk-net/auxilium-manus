@@ -17,6 +17,7 @@ from models.ai_conversations import (
     AiConversationCreate,
     AiConversationUpdate,
     StoredMessage,
+    StoredToolChip,
 )
 from services.ai_assistant.conversation_service import AiConversationService
 from services.ai_assistant.exceptions import (
@@ -270,6 +271,32 @@ def test_a_missing_conversation_is_still_not_found_not_a_conflict(
 def test_the_expected_version_is_required() -> None:
     with pytest.raises(ValueError, match="expected_updated_at"):
         AiConversationUpdate(title="x")  # type: ignore[call-arg]
+
+
+def test_a_saved_tool_chip_keeps_its_label(service: AiConversationService) -> None:
+    chip = StoredToolChip(id="t1", name="list_devices", label="Looking through Nautobot devices")
+    created = service.create(
+        1,
+        _create(
+            "workflow_editor",
+            "12",
+            StoredMessage(role="user", content="q"),
+            StoredMessage(role="assistant", content="a", tools=[chip]),
+        ),
+    )
+
+    (loaded,) = [m for m in service.get(1, created.id).messages if m.tools]
+
+    assert loaded.tools[0].label == "Looking through Nautobot devices"
+
+
+def test_a_chip_without_a_label_is_still_valid() -> None:
+    assert StoredToolChip(id="t1", name="list_devices").label == ""
+
+
+def test_a_tool_chip_label_is_bounded() -> None:
+    with pytest.raises(ValueError, match="label"):
+        StoredToolChip(id="t1", name="x", label="l" * 121)
 
 
 def test_oversized_conversation_is_refused(service: AiConversationService) -> None:

@@ -25,6 +25,7 @@ from services.ai_assistant.providers.base import (
     StreamEvent,
     ToolResult,
 )
+from services.ai_assistant.tool_labels import tool_label
 from services.ai_assistant.tools.base import Toolbox
 
 logger = logging.getLogger(__name__)
@@ -237,7 +238,10 @@ async def run_agent(
         results: list[ToolResult] = []
         for call in turn.tool_calls:
             remaining = time_left()
-            yield ChatEvent("tool", {"id": call.id, "name": call.name, "status": "running"})
+            label = tool_label(call.name)
+            yield ChatEvent(
+                "tool", {"id": call.id, "name": call.name, "status": "running", "label": label}
+            )
             tool_started = clock()
             try:
                 output = await asyncio.wait_for(toolbox.execute(call), timeout=remaining)
@@ -250,6 +254,7 @@ async def run_agent(
                 {
                     "id": call.id,
                     "name": call.name,
+                    "label": label,
                     "status": "error" if output.is_error else "done",
                     "truncated": output.truncated,
                     "withheld": list(output.withheld),

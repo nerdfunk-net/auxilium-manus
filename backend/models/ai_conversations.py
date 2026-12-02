@@ -22,6 +22,8 @@ class StoredToolChip(BaseModel):
 
     id: str = Field(max_length=128)
     name: str = Field(max_length=64)
+    # The panel's activity label (``tool_labels``); empty for a chip saved before labels existed.
+    label: str = Field(default="", max_length=120)
     status: Literal["running", "done", "error"] = "done"
     truncated: bool = False
     withheld: list[str] = Field(default_factory=list, max_length=10)

@@ -802,3 +802,29 @@ def test_a_turn_the_client_abandons_closes_the_model_stream_at_once() -> None:
         assert provider.cleaned
 
     asyncio.run(asyncio.wait_for(go(), timeout=10))
+
+
+# -- the activity label travels with every tool event (D7-c) -----------------------------------
+
+
+def test_every_tool_event_carries_the_label_the_backend_chose() -> None:
+    from services.ai_assistant.tool_labels import FALLBACK_LABEL, tool_label
+
+    provider = ScriptedProvider(
+        [
+            [_turn(_call("t1", name="echo"), _call("t2", name="ghost\nname"), stop="tool_use")],
+            [_text("ok"), _turn()],
+        ]
+    )
+
+    events = [e for e in _run(provider, _toolbox()) if e.event == "tool"]
+
+    assert [(e.data["name"], e.data["status"]) for e in events] == [
+        ("echo", "running"),
+        ("echo", "done"),
+        ("ghost\nname", "running"),
+        ("ghost\nname", "error"),
+    ]
+    assert [e.data["label"] for e in events[:2]] == [tool_label("echo")] * 2
+    # A name the model made up is never turned into label text.
+    assert [e.data["label"] for e in events[2:]] == [FALLBACK_LABEL] * 2
