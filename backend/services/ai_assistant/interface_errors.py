@@ -204,6 +204,47 @@ def _severity(finding: Mapping[str, Any]) -> int:
     return max([*finding["errors"].values(), *finding["drops"].values(), 0])
 
 
+def _ambiguous_summary(
+    interface_rows: Sequence[Mapping[str, Any]], unparsed: int, clash: tuple[str, ...]
+) -> ErrorSummary:
+    """The summary of a name that fits several interface types: nothing is checked."""
+    return ErrorSummary(
+        findings=(),
+        interfaces_in_output=len(interface_rows),
+        interfaces_checked=0,
+        interfaces_with_errors=0,
+        interfaces_with_drops=0,
+        interfaces_with_problems=0,
+        counter_totals={},
+        counters_looked_at=(),
+        counters_not_in_output=ALL_COUNTERS,
+        unparsed=unparsed,
+        ambiguous=clash,
+    )
+
+
+def _collect(
+    checked: Sequence[Mapping[str, Any]], *, keep_clean: bool
+) -> tuple[list[dict[str, Any]], dict[str, int], set[str]]:
+    """``(findings, counter totals, counters seen)`` of the checked rows, worst first.
+
+    ``keep_clean`` reports the interfaces without a problem too (the question named them).
+    """
+    looked_at: set[str] = set()
+    totals: dict[str, int] = {}
+    findings: list[dict[str, Any]] = []
+    for row in checked:
+        values = _values_of(row)
+        looked_at.update(k for k in ALL_COUNTERS if values[k] is not None)
+        finding = _finding(row, values)
+        for counter, count in {**finding["errors"], **finding["drops"]}.items():
+            totals[counter] = totals.get(counter, 0) + count
+        if keep_clean or finding["errors"] or finding["drops"]:
+            findings.append(finding)
+    findings.sort(key=lambda f: (-_severity(f), f["interface"].casefold()))
+    return findings, totals, looked_at
+
+
 def summarize_interface_errors(
     rows: Sequence[Mapping[str, Any]], *, interface: str | None = None
 ) -> ErrorSummary:
@@ -218,36 +259,13 @@ def summarize_interface_errors(
     if interface is not None:
         clash = interface_type_clash([r["interface"] for r in interface_rows], interface)
         if clash:
-            return ErrorSummary(
-                findings=(),
-                interfaces_in_output=len(interface_rows),
-                interfaces_checked=0,
-                interfaces_with_errors=0,
-                interfaces_with_drops=0,
-                interfaces_with_problems=0,
-                counter_totals={},
-                counters_looked_at=(),
-                counters_not_in_output=ALL_COUNTERS,
-                unparsed=unparsed,
-                ambiguous=clash,
-            )
+            return _ambiguous_summary(interface_rows, unparsed, clash)
     checked = [
         r
         for r in interface_rows
         if interface is None or interface_matches(r["interface"], interface)
     ]
-    looked_at: set[str] = set()
-    totals: dict[str, int] = {}
-    findings: list[dict[str, Any]] = []
-    for row in checked:
-        values = _values_of(row)
-        looked_at.update(k for k in ALL_COUNTERS if values[k] is not None)
-        finding = _finding(row, values)
-        for counter, count in {**finding["errors"], **finding["drops"]}.items():
-            totals[counter] = totals.get(counter, 0) + count
-        if interface is not None or finding["errors"] or finding["drops"]:
-            findings.append(finding)
-    findings.sort(key=lambda f: (-_severity(f), f["interface"].casefold()))
+    findings, totals, looked_at = _collect(checked, keep_clean=interface is not None)
     problems = [f for f in findings if f["errors"] or f["drops"]]
     return ErrorSummary(
         findings=tuple(findings),

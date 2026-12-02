@@ -14,7 +14,6 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.data_sharing import DataClass
-from services.ai_assistant.interface_errors import is_interface_row
 from services.ai_assistant.interface_utilization import (
     OnlyFilter,
     SortBy,
@@ -22,14 +21,12 @@ from services.ai_assistant.interface_utilization import (
     has_rate_columns,
     summarize_utilization,
 )
-from services.ai_assistant.parse_service import PARSED_KIND
-from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
+from services.ai_assistant.results.access import HANDLE_FIELD
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.parsed_interface_rows import (
-    MAX_COLUMNS_SHOWN,
-    NO_INTERFACE_ROWS,
-    NOT_PARSED_ROWS,
     ambiguous_name,
+    columns_error,
+    load_interface_rows,
     no_matching_interface,
 )
 from services.ai_assistant.tools.result_publish import publish_table
@@ -142,39 +139,43 @@ def _notes(summary: UtilizationSummary, *, partial: bool, with_neighbors: bool) 
     return " ".join(notes)
 
 
-async def _summarize_interface_utilization(
-    ctx: ToolContext, args: SummarizeInterfaceUtilizationInput
-) -> ToolOutput:
-    loaded = await load_stored_result(ctx, args.handle)
-    if isinstance(loaded, ToolOutput):
-        return loaded
-    if loaded.kind != PARSED_KIND or loaded.rows is None:
-        return ToolOutput(NOT_PARSED_ROWS, is_error=True)
-    rows = loaded.rows
-    if not any(is_interface_row(r) for r in rows):
-        return ToolOutput(NO_INTERFACE_ROWS, is_error=True)
-    if not has_rate_columns(rows):
-        columns = sorted({str(k) for r in rows if is_interface_row(r) for k in r})
-        return ToolOutput(
-            "None of the rate columns this tool knows (input_rate, output_rate, "
-            "bandwidth_input_rate, bandwidth_output_rate) is in the parsed rows, so nothing can "
-            f"be said about traffic. The template has the columns: "
-            f"{', '.join(columns[:MAX_COLUMNS_SHOWN])}.",
-            is_error=True,
-        )
-    summary = summarize_utilization(
-        rows, interface=args.interface, only=args.only, sort_by=args.sort_by
-    )
+def _refusal(
+    summary: UtilizationSummary, args: SummarizeInterfaceUtilizationInput, *, partial: bool
+) -> ToolOutput | None:
+    """The answer when the summary cannot be given (a name problem, no neighbour data, a cut)."""
     if summary.ambiguous:
         return ToolOutput(ambiguous_name(summary.ambiguous), is_error=True)
     if args.only == "neighbor_facing" and summary.neighbor_data != "available":
         reason = _REASONS[summary.neighbor_data]
         return ToolOutput(_NO_NEIGHBOR_DATA.format(reason=reason), is_error=True)
-    if args.only == "neighbor_facing" and loaded.partial:
+    if args.only == "neighbor_facing" and partial:
         # Either table may be the one that was cut: the uplink list would be a silent subset.
         return ToolOutput(_PARTIAL_NEIGHBOR_FACING, is_error=True)
     if args.interface is not None and summary.interfaces_checked == 0:
         return ToolOutput(no_matching_interface(summary.interfaces_in_output), is_error=True)
+    return None
+
+
+async def _summarize_interface_utilization(
+    ctx: ToolContext, args: SummarizeInterfaceUtilizationInput
+) -> ToolOutput:
+    loaded = await load_interface_rows(ctx, args.handle)
+    if isinstance(loaded, ToolOutput):
+        return loaded
+    if not has_rate_columns(loaded.rows):
+        return columns_error(
+            loaded.rows,
+            known="input_rate, output_rate, bandwidth_input_rate, bandwidth_output_rate",
+            kind="rate columns",
+            topic="traffic",
+            template="template",
+        )
+    summary = summarize_utilization(
+        loaded.rows, interface=args.interface, only=args.only, sort_by=args.sort_by
+    )
+    refusal = _refusal(summary, args, partial=loaded.partial)
+    if refusal is not None:
+        return refusal
     complete = not loaded.partial and summary.unparsed == 0
     with_neighbors = args.only == "neighbor_facing"
     neighbor_facing = sum(1 for f in summary.findings if "neighbors" in f)

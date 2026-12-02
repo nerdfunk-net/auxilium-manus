@@ -16,17 +16,14 @@ from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.interface_errors import (
     ALL_COUNTERS,
     ErrorSummary,
-    is_interface_row,
     summarize_interface_errors,
 )
-from services.ai_assistant.parse_service import PARSED_KIND
-from services.ai_assistant.results.access import HANDLE_FIELD, load_stored_result
+from services.ai_assistant.results.access import HANDLE_FIELD
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.parsed_interface_rows import (
-    MAX_COLUMNS_SHOWN,
-    NO_INTERFACE_ROWS,
-    NOT_PARSED_ROWS,
     ambiguous_name,
+    columns_error,
+    load_interface_rows,
     no_matching_interface,
 )
 from services.ai_assistant.tools.result_publish import publish_table
@@ -92,34 +89,28 @@ def _summary_dict(summary: ErrorSummary, *, filtered: bool, complete: bool) -> d
     }
 
 
-async def _summarize_interface_errors(
-    ctx: ToolContext, args: SummarizeInterfaceErrorsInput
-) -> ToolOutput:
-    loaded = await load_stored_result(ctx, args.handle)
-    if isinstance(loaded, ToolOutput):
-        return loaded
-    if loaded.kind != PARSED_KIND or loaded.rows is None:
-        return ToolOutput(NOT_PARSED_ROWS, is_error=True)
-    rows = loaded.rows
-    if not any(is_interface_row(r) for r in rows):
-        return ToolOutput(NO_INTERFACE_ROWS, is_error=True)
-    summary = summarize_interface_errors(rows, interface=args.interface)
+def _refusal(
+    summary: ErrorSummary, args: SummarizeInterfaceErrorsInput, rows: Any
+) -> ToolOutput | None:
+    """The answer when no summary can be given: an ambiguous name, no match or no known counters."""
     if summary.ambiguous:
         return ToolOutput(ambiguous_name(summary.ambiguous), is_error=True)
     if args.interface is not None and summary.interfaces_checked == 0:
         return ToolOutput(no_matching_interface(summary.interfaces_in_output), is_error=True)
     if not summary.counters_looked_at:
-        columns = sorted({str(k) for r in rows if is_interface_row(r) for k in r})
-        return ToolOutput(
-            "None of the error or drop counters this tool knows "
-            f"({', '.join(ALL_COUNTERS)}) is in the parsed rows, so nothing can be said about "
-            "errors. The template of this platform has the columns: "
-            f"{', '.join(columns[:MAX_COLUMNS_SHOWN])}.",
-            is_error=True,
+        return columns_error(
+            rows,
+            known=", ".join(ALL_COUNTERS),
+            kind="error or drop counters",
+            topic="errors",
+            template="template of this platform",
         )
-    complete = not loaded.partial and summary.unparsed == 0
+    return None
+
+
+def _notes(summary: ErrorSummary, *, partial: bool) -> str:
     notes = [_CUMULATIVE]
-    if loaded.partial:
+    if partial:
         notes.append(_PARTIAL_NOTE)
     if summary.unparsed:
         notes.append(_UNPARSED_NOTE)
@@ -127,14 +118,27 @@ async def _summarize_interface_errors(
         notes.append(_NO_DROPS_NOTE)
     if not summary.errors_checked:
         notes.append(_NO_ERRORS_NOTE)
-    note = " ".join(notes)
+    return " ".join(notes)
+
+
+async def _summarize_interface_errors(
+    ctx: ToolContext, args: SummarizeInterfaceErrorsInput
+) -> ToolOutput:
+    loaded = await load_interface_rows(ctx, args.handle)
+    if isinstance(loaded, ToolOutput):
+        return loaded
+    summary = summarize_interface_errors(loaded.rows, interface=args.interface)
+    refusal = _refusal(summary, args, loaded.rows)
+    if refusal is not None:
+        return refusal
+    complete = not loaded.partial and summary.unparsed == 0
     return await publish_table(
         ctx,
         [dict(f) for f in summary.findings],
         kind=FINDINGS_KIND,
         data_class=DataClass.CONTENT,
         source_truncated=loaded.partial,
-        note=note,
+        note=_notes(summary, partial=loaded.partial),
         extra={
             "summary": _summary_dict(
                 summary, filtered=args.interface is not None, complete=complete
