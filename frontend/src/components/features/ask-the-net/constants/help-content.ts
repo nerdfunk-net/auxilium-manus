@@ -17,7 +17,8 @@ export interface HelpSection {
 
 /**
  * The help page of Ask the Net: every tool group, what each tool does and questions that use it.
- * Keep it in step with the tool list in doc/AI_TOOL_CHAIN.md and `build_general_session`.
+ * Every tool of Ask the Net must be named here (guard G10, tests/unit/test_ai_tool_catalogue.py); the
+ * tool list is the catalogue in doc/ai_toolchain/REFERENCE.md.
  */
 export const HELP_SECTIONS: readonly HelpSection[] = [
   {

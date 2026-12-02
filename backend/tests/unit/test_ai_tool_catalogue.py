@@ -33,31 +33,81 @@ HELP = (
 )
 GENERATOR = ROOT / "backend" / "scripts" / "gen_ai_tool_catalogue.py"
 
-# The documents that state what is true now (the log, ``doc/AI_TOOL_CHAIN.md``, is exempt).
+# The documents that state what is true now: the reference, the assistant's own document and the
+# feature notes. The design log (``ai_toolchain/LOG.md``) and the index are exempt.
+DOCS = ROOT / "doc"
 NORMATIVE_DOCUMENTS = (
     REFERENCE,
-    ROOT / "doc" / "ai_integration" / "AI_ASSISTANT.md",
+    DOCS / "ai_integration" / "AI_ASSISTANT.md",
+    *sorted(
+        path
+        for path in (DOCS / "ai_toolchain").glob("*.md")
+        if path.name not in {"LOG.md", "REFERENCE.md"}
+    ),
 )
 
-# Names that start with a verb and sit in backticks but are not tools, each with its reason. A name
-# on this list must still appear in a normative document (the second test), so it cannot rot.
-LOOKS_LIKE_A_TOOL = {
+# Names that start with a verb and sit in backticks but are not tools that exist, each with its
+# reason. A name on a list must still appear in a normative document (the second test), so a list
+# cannot rot.
+CODE_SYMBOLS = {
     "check_agent": "a failure hint of the route-to-agent step",
+    "check_command": "a function of command_policy.py",
+    "check_commands": "a function of command_policy.py",
     "check_platform": "a failure hint of a read step",
+    "check_probe_command": "a function of command_policy.py",
+    "check_probe_target": "a function of command_policy.py",
+    "compare_access_denied": "an error code of the comparison route",
+    "compare_result": "a proposal kind and handle kind (the card), not a tool",
     "describe_condition_tree": "a function of the inventory filter",
-    "execute_command": "an example of a forbidden tool name in an injected instruction",
+    "fetch_virtual_chassis": "a function of libs/nautobot_read",
+    "find_devices_by_primary_ip": "a function of device_access.py",
+    "find_files_named": "a function of the file comparison reader",
     "get_configs": "an operation code of a transfer step",
-    "get_device_history": "planned, not built (AI_ASSISTANT.md §20)",
+    "get_epgs": "a method of the ACI details service",
+    "get_facts": "a function of pybatfish",
+    "get_snapshot": "a method of the report reader",
+    "get_vrf_scopes": "a method of the ACI details service",
+    "list_all": "a method of the Nautobot library client",
+    "list_page": "a method of the Nautobot library client",
+    "parse_csv_rows": "a function of services/csv_lookup",
     "parse_errors": "a field of the device-command route's response",
+    "parse_ipv4_literal": "a function that parses a strict IPv4 address",
+    "parse_stored_text": "a function of the neighbour tools",
+    "query_init_issues": "a helper of query_helpers.py",
+    "query_parse_warnings": "a helper of query_helpers.py",
     "resolve_batfish_connection": "a function of the Batfish source service",
+    "resolve_by_ip": "a method of the device resolver",
+    "resolve_device_ref": "a function of device_access.py",
     "resolve_general_grants": "a function of the capability table",
+    "resolve_pyats_os": "a function of services/network/pyats",
+    "resolve_without_address": "a function of the neighbour comparison",
     "run_batched": "a function of the workflow steps",
+    "run_budget_seconds": "a function of the device-command service",
+    "run_commands": "the operation of the run-command step",
     "run_git_workflow_step": "a function of the git workflow steps",
     "run_inputs": "a field of a workflow run",
-    "run_query": "the old name of preview_report_query, kept for history",
+    "run_target_query": "a function of the neighbour tools",
     "run_viewer": "the name of a surface",
+    "search_lines": "an operation of the killable regex child",
+    "start_node": "a parameter of a Batfish question",
+    "summarize_interfaces": "a function of batfish_shaping.py",
+    "trigger_ai_run": "a method of the run service",
+    "validate_device_host": "a function of device_access.py",
+    "validate_reference_inputs": "a function of the run service",
+}
+# Tool names that were designed, renamed or removed and that a note mentions as history.
+NOT_BUILT_OR_GONE = {
+    "execute_command": "an example of a forbidden tool name in an injected instruction",
+    "find_host": "removed 2026-12-01 (D7-b); the client data and ACI tools replace it",
+    "get_device_history": "planned, not built (AI_ASSISTANT.md §20)",
+    "get_documented_neighbors": "a design name; the Nautobot tools read the cabling (§44)",
+    "get_organisation_reference": "never built and dropped from the design (D12-c)",
+    "get_run_status": "a name in a design table; get_run is the tool",
+    "propose_show_command": "an example name in a design note, never built",
+    "run_query": "the old name of preview_report_query, kept for history",
     "trigger_run": "an example of a forbidden tool name in an injected instruction",
 }
+LOOKS_LIKE_A_TOOL = {**CODE_SYMBOLS, **NOT_BUILT_OR_GONE}
 
 _BACKTICKED = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
 
@@ -185,3 +235,11 @@ def test_every_reviewed_lookalike_still_appears_in_a_normative_document() -> Non
 
 def test_a_reviewed_lookalike_is_not_a_tool() -> None:
     assert set(LOOKS_LIKE_A_TOOL) & catalogue.every_tool_name() == set()
+    assert set(CODE_SYMBOLS) & set(NOT_BUILT_OR_GONE) == set()
+
+
+def test_the_exempt_documents_are_the_log_and_the_index_only() -> None:
+    names = {path.name for path in NORMATIVE_DOCUMENTS}
+
+    assert "LOG.md" not in names and "AI_TOOL_CHAIN.md" not in names
+    assert {"REFERENCE.md", "AI_ASSISTANT.md", "batfish.md", "playbooks.md"} <= names

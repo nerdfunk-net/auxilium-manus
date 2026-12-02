@@ -212,7 +212,7 @@ persist or execute.
 Ask the Net (`/ask-the-net`, surface `general`: free questions about the network, answered from a Batfish
 snapshot with read-only tools, plus device configs from the git backup (§30) and user-confirmed read-only
 device commands (§29) and neighbour discovery (§45); frontend `components/features/ask-the-net/`): read
-`doc/AI_TOOL_CHAIN.md` first: §1-§26 are design notes (a superseded one says so at its top); for a feature read its newest section (§27 onwards: device commands §29, config backups §30, neighbours §45) and `doc/OPEN_TODOS.md` for what is open. A new assistant surface touches
+`doc/ai_toolchain/REFERENCE.md` first (rules for a tool, surfaces, gates, budgets and the generated catalogue of every tool; after adding a tool run `backend/scripts/gen_ai_tool_catalogue.py`); for a feature read its newest section, found by number in the index `doc/AI_TOOL_CHAIN.md` (§29 device commands, §30 config backups, §45 neighbours; the design log is `doc/ai_toolchain/LOG.md`), and `doc/OPEN_TODOS.md` for what is open. A new assistant surface touches
 `models/ai_assistant.py`, `models/ai_conversations.py`, `routers/ai_assistant/chat.py`, `services/ai_assistant/surfaces.py`
 and the frontend `AssistantContext` types. Tool results above 20 rows are stored in Redis behind a handle
 (`services/ai_assistant/results/`).
