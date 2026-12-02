@@ -18,6 +18,7 @@ from enum import StrEnum
 from typing import Any
 
 from services.network.netmiko.output_check import find_cli_error
+from services.parsing.text import INVISIBLE
 
 # The device types the neighbour commands and the TextFSM templates are catalogued for.
 SUPPORTED_CISCO_DEVICE_TYPES = frozenset({"cisco_ios", "cisco_xe", "cisco_nxos"})
@@ -32,9 +33,6 @@ PROTOCOL_OFF = re.compile(
     re.IGNORECASE,
 )
 
-
-# Characters that make a value blank for the column choice (control and invisible characters).
-_INVISIBLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\ufeff]")
 
 # The TextFSM columns of a neighbour row, first non-blank wins (ntc-templates differ per platform
 # and protocol). On IOS LLDP ``neighbor_interface`` is the neighbour's port *description* and
@@ -66,7 +64,7 @@ def _column(row: Mapping[str, Any], *names: str) -> str:
         if value is None:
             continue
         text = str(value)
-        if _INVISIBLE.sub("", text).strip():
+        if INVISIBLE.sub("", text).strip():
             return text
     return ""
 

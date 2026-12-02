@@ -17,13 +17,13 @@ from typing import Any
 
 from services.ai_assistant.neighbors.catalogue import Step
 from services.parsing.neighbors import neighbor_fields
+from services.parsing.text import clean_device_text
 
 Row = Mapping[str, Any]
 Record = dict[str, Any]
 
 MAX_TEXT_CHARS = 100
 MAX_EXAMPLE_PREFIXES = 3
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\ufeff]")
 
 # Route codes of the IOS family and Arista (one or two letters, matched whole; case matters:
 # ``i`` is IS-IS, ``I`` is IGRP).
@@ -63,11 +63,7 @@ _NO_NEIGHBOR = frozenset({"connected", "local"})
 
 def clean_text(value: Any, limit: int = MAX_TEXT_CHARS) -> str:
     """Text from a device as plain, single-line, length-capped data (never an instruction)."""
-    if value is None:
-        return ""
-    text = _CONTROL.sub(" ", str(value))
-    text = " ".join(text.split())
-    return text if len(text) <= limit else f"{text[:limit]}…"
+    return clean_device_text(value, limit)
 
 
 def _pick(row: Row, *names: str) -> str:

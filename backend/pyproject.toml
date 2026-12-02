@@ -3,7 +3,7 @@ line-length = 100
 target-version = "py314"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "S", "ASYNC"]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "PLE2502"]  # PLE2502: no literal bidi override in source (AT7-06)
 ignore = [
     "B008",     # FastAPI Depends() in argument defaults is the framework idiom
     "S105",     # false positives: OAuth2 "token_type"/"bearer" values, enum members, and the

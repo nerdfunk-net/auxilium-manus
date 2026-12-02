@@ -19,6 +19,7 @@ from services.parsing.neighbors import (
     classify_neighbor_table,
     neighbor_fields,
 )
+from services.parsing.text import INVISIBLE
 from workflow_steps.common.neighbor_capabilities import (
     INFRASTRUCTURE_CAPABILITIES,
     parse_capabilities,
@@ -29,7 +30,6 @@ SUPPORTED_DEVICE_TYPES = SUPPORTED_CISCO_DEVICE_TYPES
 _MAX_TEXT = 100
 _MAX_SOFTWARE = 200
 
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _NXOS = re.compile(r"\bnexus|\bn[2-9]k\b|\bn[2-9][0-9]{2}\b", re.IGNORECASE)
 # Platforms that run IOS-XE (Catalyst 9000, ISR/ASR, CSR, Catalyst 8000), checked after NX-OS.
 _XE = re.compile(
@@ -82,10 +82,10 @@ _STATUS_BY_KIND = {
 
 
 def sanitize_text(value: object, limit: int = _MAX_TEXT) -> str:
-    """Control characters removed and the text cut to *limit* characters."""
+    """Invisible characters (control, C1, zero-width, bidirectional) removed, cut to *limit*."""
     if not isinstance(value, str):
         return ""
-    return _CONTROL.sub("", value).strip()[:limit]
+    return INVISIBLE.sub("", value).strip()[:limit]
 
 
 def _ipv4_or_none(value: object) -> str | None:

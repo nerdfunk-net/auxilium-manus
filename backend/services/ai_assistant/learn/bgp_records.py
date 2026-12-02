@@ -18,8 +18,9 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
+from services.parsing.text import clean_device_text
+
 MAX_TEXT_CHARS = 100
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏ -‮﻿]")
 _SUMMARY = re.compile(r"show (?:ip )?bgp (?:vrf \S+ )?all summary", re.IGNORECASE)
 # ``show bgp all neighbors`` and, for a VRF, ``show bgp ipv4 unicast vrf <v> neighbors`` (the form
 # Genie registers; there is no ``show bgp vrf <v> all neighbors`` parser).
@@ -90,8 +91,8 @@ def _dict(value: Any) -> Mapping[str, Any]:
 def _text(value: Any) -> str | None:
     if not isinstance(value, (str, int)) or isinstance(value, bool):
         return None
-    cleaned = _CONTROL.sub(" ", str(value)).strip()
-    return cleaned[:MAX_TEXT_CHARS] or None
+    cleaned = clean_device_text(value, MAX_TEXT_CHARS, collapse=False, mark_cut=False)
+    return cleaned or None
 
 
 def _int(value: Any) -> int | None:
