@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from typing import Annotated, Any
 
+from nautobot_read.client import NautobotError
 from nautobot_read.errors import EXPECTED_ERRORS
 from nautobot_read.queries import dcim
 from nautobot_read.vocabularies import AmbiguousNameError
@@ -122,6 +123,8 @@ async def _nautobot_side(ctx: ToolContext, args: DeviceNameInput) -> dict[str, A
         return {"status": "rate_limited", "message": BUDGET_REFUSAL}
     except AmbiguousNameError as exc:  # the message lists the candidates with their ids
         return {"status": "ambiguous", "message": str(exc)}
+    except NautobotError as exc:  # an outage or a bad answer says nothing about the device
+        return {"status": "unavailable", "message": str(exc)}
     except EXPECTED_ERRORS as exc:  # written for the model: says what was tried and what matched
         return {"status": "not_found", "message": str(exc)}
 

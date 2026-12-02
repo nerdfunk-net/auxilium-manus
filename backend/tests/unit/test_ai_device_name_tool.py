@@ -10,7 +10,7 @@ import json
 from typing import Any
 
 import pytest
-from nautobot_read.client import Page
+from nautobot_read.client import NautobotError, Page
 
 from services.ai_assistant.batfish_contract import (
     BatfishAccessError,
@@ -97,6 +97,26 @@ def _call(box: Toolbox, **args: Any) -> tuple[Any, Any]:
         return out, json.loads(out.content)
     except ValueError:
         return out, None
+
+
+class BrokenNautobot(ByNameNautobot):
+    """Nautobot is down or sends a bad answer: the library raises ``NautobotError``."""
+
+    async def list_page(self, root, selection, filters, *, limit, offset):
+        raise NautobotError("Nautobot sent an unexpected response.")
+
+
+def test_a_nautobot_failure_is_unavailable_not_a_missing_device() -> None:
+    """AT4-06: the status said the device does not exist when Nautobot could not be asked."""
+    box, _, _ = _box(nautobot=BrokenNautobot({}))
+
+    _, data = _call(box, name="lab")
+
+    assert data["nautobot"] == {
+        "status": "unavailable",
+        "message": "Nautobot sent an unexpected response.",
+    }
+    assert data["batfish"]["status"] == "found"  # the other side still answers
 
 
 def test_a_full_name_is_matched_to_the_batfish_node_and_the_nautobot_device() -> None:
