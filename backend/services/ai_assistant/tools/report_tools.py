@@ -29,6 +29,7 @@ from services.ai_assistant.tools.report_shared import (
 from services.reports.errors import ReportQueryError
 
 MAX_SECTION_ROWS_SHOWN = 50
+MAX_REPORTS_LISTED = 50
 
 
 @dataclass(frozen=True)
@@ -150,7 +151,13 @@ async def _list_reports(ctx: ToolContext, args: NoInput) -> ToolOutput:
         return _NO_ACCESS
     if not reports:
         return ToolOutput("No saved reports.")
-    return ToolOutput(json_text(reports))
+    listing: dict[str, Any] = {"total": len(reports)}
+    if len(reports) > MAX_REPORTS_LISTED:
+        listing["note"] = (
+            f"{len(reports) - MAX_REPORTS_LISTED} more report(s) not shown; ask about one by name."
+        )
+    listing["reports"] = reports[:MAX_REPORTS_LISTED]
+    return ToolOutput(json_text(listing))
 
 
 def _section_view(entry: dict[str, Any]) -> dict[str, Any]:
@@ -166,13 +173,19 @@ def _section_view(entry: dict[str, Any]) -> dict[str, Any]:
     result = entry.get("result")
     if result:
         rows = result["rows"]
+        shown = min(len(rows), MAX_SECTION_ROWS_SHOWN)
         view["columns"] = [c["key"] for c in result["columns"]]
-        view["total_rows"] = len(rows)
-        view["rows"] = rows_as_dicts(result["columns"], rows[:MAX_SECTION_ROWS_SHOWN])
-        if len(rows) > MAX_SECTION_ROWS_SHOWN or entry.get("truncated"):
+        # The count and the note come before the rows: a size cut drops the tail first.
+        if entry.get("truncated"):
+            # The query limit cut the stored result, so the count is only a lower bound.
             view["note"] = (
-                f"Showing {min(len(rows), MAX_SECTION_ROWS_SHOWN)} of {len(rows)} stored rows."
+                f"At least {len(rows)} stored rows (the query limit was reached); showing {shown}."
             )
+        else:
+            view["total_rows"] = len(rows)
+            if len(rows) > MAX_SECTION_ROWS_SHOWN:
+                view["note"] = f"Showing {shown} of {len(rows)} stored rows."
+        view["rows"] = rows_as_dicts(result["columns"], rows[:MAX_SECTION_ROWS_SHOWN])
     return view
 
 

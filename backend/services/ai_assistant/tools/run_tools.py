@@ -34,6 +34,7 @@ RUN_VIEWER_KEY = "run_viewer"
 MAX_RUNS_LISTED = 20
 DEFAULT_RUNS_LISTED = 10
 MAX_DEVICES_LISTED = 20
+MAX_GROUPS_LISTED = 50
 MAX_EVENTS_LISTED = 100
 MAX_ARTIFACT_CHARS = 8000
 MAX_FIELD_CHARS = 2000
@@ -389,12 +390,19 @@ async def _get_run(ctx: ToolContext, args: RunRef) -> ToolOutput:
         "error_category": run.get("error_category"),
         "error_id": run.get("error_id"),
         "run_inputs": gated(ctx.sharing, DataClass.CONTENT, run.get("run_inputs")),
-        "steps": [_step_summary(ctx, s) for s in run.get("step_results", [])],
-        "fan_out_groups": [
-            _group_summary(ctx, _state(ctx).labelers[run_id], g)
-            for g in run.get("device_groups", [])
-        ],
     }
+    # The counts and the note come before the lists: a size cut of the answer drops the tail first.
+    groups = run.get("device_groups", [])
+    summary["fan_out_group_count"] = len(groups)
+    if len(groups) > MAX_GROUPS_LISTED:
+        summary["note"] = (
+            f"{len(groups) - MAX_GROUPS_LISTED} more fan-out group(s) not shown; "
+            "get_step_result with 'device' shows one device."
+        )
+    summary["steps"] = [_step_summary(ctx, s) for s in run.get("step_results", [])]
+    summary["fan_out_groups"] = [
+        _group_summary(ctx, _state(ctx).labelers[run_id], g) for g in groups[:MAX_GROUPS_LISTED]
+    ]
     if run.get("error_message"):
         summary["error_message"] = gated(ctx.sharing, DataClass.CONTENT, run["error_message"])
     return ToolOutput(_json(ctx.redactor.redact_data(summary)))

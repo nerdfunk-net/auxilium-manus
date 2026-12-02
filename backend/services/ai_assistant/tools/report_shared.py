@@ -85,10 +85,8 @@ def rows_output(ctx: ToolContext, result: QueryResult, *, reports_page: bool) ->
     columns = [c.model_dump() for c in result.columns]
     shown = result.rows[:MAX_ROWS_SHOWN]
     cut = len(shown) < len(result.rows)
-    payload: dict[str, Any] = {
-        "columns": [c["key"] for c in columns],
-        "rows": rows_as_dicts(columns, shown),
-    }
+    # The count and the note come before the rows: a size cut of the answer drops the tail first.
+    payload: dict[str, Any] = {"columns": [c["key"] for c in columns]}
     if result.truncated:
         if reports_page:
             payload["rows_returned"] = len(result.rows)
@@ -104,4 +102,5 @@ def rows_output(ctx: ToolContext, result: QueryResult, *, reports_page: bool) ->
                 f"Showing {len(shown)} of {len(result.rows)} rows. Summarize (group_by + "
                 "metrics) for exact totals instead of counting rows."
             )
+    payload["rows"] = rows_as_dicts(columns, shown)
     return json_output(ctx, payload, truncated=cut or result.truncated)

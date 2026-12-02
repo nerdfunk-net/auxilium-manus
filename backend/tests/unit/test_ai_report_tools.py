@@ -14,6 +14,7 @@ from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.report_reader import ReportAccessError, ReportNotFoundError
 from services.ai_assistant.surfaces import build_reports_session
+from services.ai_assistant.tools import report_tools as tools
 from services.reports.errors import ReportQueryError
 
 CATALOG = [
@@ -240,6 +241,107 @@ def test_list_reports_shows_structure_without_opt_in() -> None:
     out = _call(session, "list_reports")
 
     assert "Per site" in out.content and "inventory" in out.content and not out.is_error
+
+
+def _many_reports(count: int):
+    async def list_reports(self):
+        return [
+            {"id": n, "name": f"Report {n}", "sections": [], "snapshots": []}
+            for n in range(1, count + 1)
+        ]
+
+    return list_reports
+
+
+def test_list_reports_says_how_many_there_are_before_the_list() -> None:
+    session, _ = _session()
+
+    data = json.loads(_call(session, "list_reports").content)
+
+    assert list(data) == ["total", "reports"]
+    assert data["total"] == 1 and data["reports"][0]["name"] == "Fleet"
+
+
+def test_list_reports_stops_at_fifty_and_counts_the_rest(monkeypatch) -> None:
+    monkeypatch.setattr(FakeReportReader, "list_reports", _many_reports(70))
+    session, _ = _session()
+
+    data = json.loads(_call(session, "list_reports").content)
+
+    assert list(data)[:3] == ["total", "note", "reports"]
+    assert data["total"] == 70 and len(data["reports"]) == tools.MAX_REPORTS_LISTED == 50
+    assert data["note"] == "20 more report(s) not shown; ask about one by name."
+    assert data["reports"][-1]["id"] == 50
+
+
+def test_exactly_fifty_reports_need_no_note(monkeypatch) -> None:
+    monkeypatch.setattr(FakeReportReader, "list_reports", _many_reports(50))
+    session, _ = _session()
+
+    data = json.loads(_call(session, "list_reports").content)
+
+    assert data["total"] == 50 and len(data["reports"]) == 50 and "note" not in data
+
+
+def _snapshot_with(rows: int, *, truncated: bool) -> dict:
+    result = RESULT.model_copy(update={"rows": RESULT.rows[:rows]}).model_dump(mode="json")
+    entry = {**SNAPSHOT["content"]["sections"][0], "result": result, "truncated": truncated}
+    return {**SNAPSHOT, "content": {**SNAPSHOT["content"], "sections": [entry]}}
+
+
+def _results(monkeypatch, snapshot: dict) -> dict:
+    async def get_snapshot(self, snapshot_id):
+        return snapshot
+
+    monkeypatch.setattr(FakeReportReader, "get_snapshot", get_snapshot)
+    session, _ = _session(report_data=True)
+    return json.loads(_call(session, "get_report_results", snapshot_id=7).content)["sections"][0]
+
+
+def test_a_section_cut_by_its_query_limit_says_at_least(monkeypatch) -> None:
+    section = _results(monkeypatch, _snapshot_with(30, truncated=True))
+
+    assert "total_rows" not in section
+    assert section["note"] == ("At least 30 stored rows (the query limit was reached); showing 30.")
+
+
+def test_a_big_section_cut_by_its_query_limit_says_at_least_and_how_many_show(monkeypatch) -> None:
+    section = _results(monkeypatch, _snapshot_with(120, truncated=True))
+
+    assert section["note"] == (
+        "At least 120 stored rows (the query limit was reached); showing 50."
+    )
+
+
+def test_a_complete_section_over_fifty_rows_keeps_its_count_and_note(monkeypatch) -> None:
+    section = _results(monkeypatch, _snapshot_with(120, truncated=False))
+
+    assert section["total_rows"] == 120
+    assert section["note"] == "Showing 50 of 120 stored rows."
+
+
+def test_a_small_complete_section_has_a_count_and_no_note(monkeypatch) -> None:
+    section = _results(monkeypatch, _snapshot_with(5, truncated=False))
+
+    assert section["total_rows"] == 5 and "note" not in section
+
+
+def test_a_section_lists_its_count_and_note_before_its_rows(monkeypatch) -> None:
+    section = _results(monkeypatch, _snapshot_with(120, truncated=False))
+
+    keys = list(section)
+    assert keys.index("total_rows") < keys.index("rows")
+    assert keys.index("note") < keys.index("rows")
+
+
+def test_the_rows_of_a_query_come_after_their_count_and_note() -> None:
+    session, _ = _session(report_data=True)
+
+    data = json.loads(_call(session, "preview_report_query", query=QUERY).content)
+
+    keys = list(data)
+    assert keys.index("total_rows") < keys.index("rows")
+    assert keys.index("note") < keys.index("rows")
 
 
 def test_get_report_results_is_gated() -> None:

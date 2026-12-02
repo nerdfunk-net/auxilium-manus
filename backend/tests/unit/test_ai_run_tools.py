@@ -13,6 +13,7 @@ from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.run_reader import RunAccessError
 from services.ai_assistant.surfaces import build_run_viewer_session
+from services.ai_assistant.tools import run_tools as tools
 
 # Artifact ids are uuid4 strings (FilesystemArtifactService.store); the tool parses one.
 ART = "0b3d6c8e-5a41-4c39-9f0e-2d7c1a9b4e11"
@@ -75,8 +76,9 @@ RUN = {
 
 
 class FakeRunReader:
-    def __init__(self, denied: bool = False) -> None:
+    def __init__(self, denied: bool = False, groups: int | None = None) -> None:
         self.denied = denied
+        self.groups = groups
 
     def _check(self) -> None:
         if self.denied:
@@ -84,7 +86,13 @@ class FakeRunReader:
 
     async def get_run(self, run_id):
         self._check()
-        return RUN
+        if self.groups is None:
+            return RUN
+        groups = [
+            {"child_index": n, "status": "success", "device_names": [f"sw{n}"], "node_states": {}}
+            for n in range(self.groups)
+        ]
+        return {**RUN, "device_groups": groups}
 
     async def list_events(self, run_id, limit, node_id):
         self._check()
@@ -114,11 +122,13 @@ class FakeRunReader:
         return {"name": "Backup", "canvas_nodes": [], "canvas_edges": [], "static_attributes": []}
 
 
-def _session(*, inventory=False, content=False, run_id: int | None = 7, denied=False):
+def _session(
+    *, inventory=False, content=False, run_id: int | None = 7, denied=False, groups=None
+):
     return build_run_viewer_session(
         user_id=1,
         context=RunViewerContext(surface="run_viewer", run_id=run_id),
-        reader=FakeRunReader(denied),
+        reader=FakeRunReader(denied, groups),
         sharing=SharingPolicy(inventory=inventory, content=content),
     )
 
@@ -127,7 +137,34 @@ def _call(session, name: str, **input_: Any):
     return asyncio.run(session.toolbox.execute(ToolCall("1", name, input_)))
 
 
-def test_surface_offers_only_read_tools() -> None:
+def test_get_run_counts_its_fan_out_groups_before_the_lists() -> None:
+    data = json.loads(_call(_session(), "get_run").content)
+
+    assert data["fan_out_group_count"] == 1 and "note" not in data
+    keys = list(data)
+    assert keys.index("fan_out_group_count") < keys.index("steps") < keys.index("fan_out_groups")
+
+
+def test_get_run_lists_at_most_fifty_groups_and_says_how_many_are_left() -> None:
+    data = json.loads(_call(_session(groups=120), "get_run").content)
+
+    assert data["fan_out_group_count"] == 120
+    assert len(data["fan_out_groups"]) == tools.MAX_GROUPS_LISTED == 50
+    assert data["fan_out_groups"][-1]["child_index"] == 49
+    assert data["note"] == (
+        "70 more fan-out group(s) not shown; get_step_result with 'device' shows one device."
+    )
+    keys = list(data)
+    assert keys.index("note") < keys.index("steps")
+
+
+def test_exactly_fifty_groups_need_no_note() -> None:
+    data = json.loads(_call(_session(groups=50), "get_run").content)
+
+    assert len(data["fan_out_groups"]) == 50 and "note" not in data
+
+
+
     names = {s.name for s in _session().toolbox.specs()}
 
     assert names == {
