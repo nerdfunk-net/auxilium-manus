@@ -16,6 +16,9 @@ from tests.unit._step_helpers import patch_ssh_credential
 from workflow_steps.common.failure_records import INVALID_INPUT
 from workflow_steps.run_command.executor import execute
 
+# A shim error as the step must not store it raw: an escape, a bidi override, and 600 characters.
+SHIM_ERROR = "Schema failed" + "\x1b" + "[31m " + "\u202e" + "  " + "x" * 600
+
 
 def _device(device_id: str = "device-1") -> DeviceContext:
     return DeviceContext(
@@ -434,6 +437,70 @@ class RunCommandExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(device.status, DeviceStatus.OK)
         self.assertIsNone(device.parsed["parsed"]["show version"]["parsed"])
         self.assertEqual(device.parsed["parsed"]["show version"]["error"], "ParserNotFound")
+
+    async def test_genie_error_text_is_plain_and_capped_in_the_stored_run(self) -> None:
+        run = MagicMock()
+        run.id = 1
+        db = MagicMock()
+        with (
+            patch(
+                "workflow_steps.common.run_session.object_session",
+                return_value=db,
+            ),
+            patch_ssh_credential("workflow_steps.run_command.executor"),
+            patch("workflow_steps.run_command.executor.NetmikoService") as netmiko_cls,
+            patch(
+                "workflow_steps.run_command.enrichment.PyATSSourceConfigService"
+            ) as source_service_cls,
+            patch("workflow_steps.run_command.enrichment.service_factory") as service_factory_mock,
+        ):
+            netmiko = netmiko_cls.return_value
+            netmiko.send_commands = AsyncMock(
+                return_value=NetmikoCommandResult(
+                    success=True,
+                    output="Cisco IOS",
+                    command_outputs={"show version": "nonsense"},
+                )
+            )
+            source_service_cls.return_value.resolve_credentials.return_value = MagicMock()
+            shim = MagicMock()
+            shim.parse_batch = AsyncMock(
+                return_value={
+                    "results": {
+                        "device-1": {
+                            "commands": {
+                                "show version": {"parsed": None, "error": SHIM_ERROR}
+                            }
+                        }
+                    }
+                }
+            )
+            service_factory_mock.get_pyats_app_service.return_value = shim
+
+            outcomes = await execute(
+                config={
+                    "credential_reference": "lab-ssh",
+                    "commands": ["show version"],
+                    "parser": "genie",
+                    "pyats_source_id": "lab-pyats",
+                },
+                context=WorkflowContext(
+                    run_id="run-uuid-1",
+                    workflow_id="wf-1",
+                    devices={"device-1": _device()},
+                ),
+                run=run,
+                artifact_service=InMemoryArtifactService(),
+                node_id="node-1",
+                device_sessions=MagicMock(),
+            )
+
+        self.assertEqual(len(outcomes), 1)
+        device = outcomes[0].context.devices["device-1"]
+        self.assertEqual(device.status, DeviceStatus.OK)
+        self.assertIsNone(device.parsed["parsed"]["show version"]["parsed"])
+        stored = device.parsed["parsed"]["show version"]["error"]
+        self.assertEqual(stored, ("Schema failed [31m " + "x" * 600)[:300] + "…")
 
     async def test_genie_infra_failure_does_not_fail_device(self) -> None:
         run = MagicMock()

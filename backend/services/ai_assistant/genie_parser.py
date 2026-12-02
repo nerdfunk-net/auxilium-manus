@@ -19,6 +19,7 @@ from core.database import SessionLocal
 from services.ai_assistant.output_parser import ParsedCommand, ParserUnavailableError
 from services.auth.rbac_service import RBACService
 from services.pyats.common.exceptions import PyATSAPIError, PyATSValidationError
+from services.pyats.genie_parse import command_answers, device_payload
 from services.pyats.source_config_service import (
     PyATSSourceConfigService,
     PyATSSourceNotFoundError,
@@ -136,12 +137,7 @@ class DbGenieParser:
         to_parse = [(c, o) for c, o in outputs if o.strip() and local[c] is None]
         if not to_parse:
             return [local[c] or ParsedCommand(c, None, NO_OUTPUT) for c, _ in outputs]
-        devices = {
-            _DEVICE_KEY: {
-                "os": os_name,
-                "commands": [{"command": c, "output": o} for c, o in to_parse],
-            }
-        }
+        devices = {_DEVICE_KEY: device_payload(os_name, to_parse)}
         try:
             response = await service_factory.get_pyats_app_service().parse_batch(
                 credentials, devices=devices, timeout_seconds=SHIM_TIMEOUT_SECONDS
@@ -207,11 +203,8 @@ class DbGenieParser:
 
 def _commands_of(response: Any) -> dict[str, Any]:
     """The per-command answers of the shim's reply, or ``ParserUnavailableError`` if misshapen."""
-    try:
-        commands = response["results"][_DEVICE_KEY]["commands"]
-    except (KeyError, TypeError) as exc:
-        raise ParserUnavailableError(SHIM_FAILED) from exc
-    if not isinstance(commands, dict):
+    commands = command_answers(response, _DEVICE_KEY)
+    if commands is None:
         raise ParserUnavailableError(SHIM_FAILED)
     return commands
 

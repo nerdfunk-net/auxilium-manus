@@ -12,6 +12,7 @@ import service_factory
 from models.workflow_context import Capability, DeviceContext
 from services.network.pyats.platform import UnsupportedPlatformError, resolve_pyats_os
 from services.pyats.common.exceptions import PyATSAPIError, PyATSValidationError
+from services.pyats.genie_parse import cap_shim_text, command_answers, device_payload
 from services.pyats.source_config_service import (
     PyATSSourceConfigService,
     PyATSSourceNotFoundError,
@@ -108,14 +109,11 @@ async def enrich_with_genie(
             # Non-fatal by design: the raw output stays, only the Genie parse is skipped.
             logger.warning("Genie parse skipped: no pyATS os for device_id=%s", device_id)
             continue
-        payload[device_id] = {
-            "os": os_name,
-            "commands": [
-                {"command": command, "output": output}
-                for command, output in raw_outputs.items()
-                if output is not None  # always set without TextFSM
-            ],
-        }
+        payload[device_id] = device_payload(
+            os_name,
+            # always set without TextFSM
+            ((command, output) for command, output in raw_outputs.items() if output is not None),
+        )
 
     if not payload:
         return success_devices
@@ -136,14 +134,18 @@ async def enrich_with_genie(
     enriched: dict[str, DeviceContext] = dict(success_devices)
     ok_count = 0
     error_count = 0
-    for device_id, device_result in raw_results.items():
+    for device_id in raw_results:
         device = enriched.get(device_id)
         if device is None:
             continue
-        commands = device_result.get("commands") or {}
+        commands = command_answers(response, device_id) or {}
         parsed_entry: dict[str, Any] = {}
         for command, entry in commands.items():
-            parsed_entry[command] = {"parsed": entry.get("parsed"), "error": entry.get("error")}
+            parsed_entry[command] = {
+                "parsed": entry.get("parsed"),
+                # the shim's text is another system's: plain and capped before it is stored
+                "error": cap_shim_text(entry.get("error")),
+            }
             if entry.get("error"):
                 error_count += 1
             else:
