@@ -113,6 +113,82 @@ describe("proxyRequest", () => {
     expect(sentSignal.aborted).toBe(true);
   });
 
+  it("passes an event stream through as it arrives instead of buffering it", async () => {
+    const encoder = new TextEncoder();
+    let upstream!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        upstream = controller;
+        controller.enqueue(encoder.encode('event: token\ndata: {"text":"Hel"}\n\n'));
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+            "Content-Length": "999",
+            Connection: "keep-alive",
+            "Set-Cookie": "x=1",
+          },
+        }),
+      ),
+    );
+
+    // The upstream stream is still open here: a proxy that waited for the end would never return.
+    const result = (await proxyRequest({
+      path: ["ai", "chat"],
+      request: new Request("http://next.internal/api/proxy/ai/chat", {
+        method: "POST",
+        body: "{}",
+      }),
+    })) as { body: ReadableStream<Uint8Array>; status: number; headers: Headers };
+
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("text/event-stream");
+    expect(result.headers.get("cache-control")).toBe("no-cache");
+    expect(result.headers.get("content-length")).toBeNull();
+    expect(result.headers.get("connection")).toBeNull();
+    expect(result.headers.get("set-cookie")).toBeNull();
+
+    const reader = result.body.getReader();
+    const decoder = new TextDecoder();
+    const first = await reader.read();
+    expect(decoder.decode(first.value)).toBe('event: token\ndata: {"text":"Hel"}\n\n');
+
+    upstream.enqueue(encoder.encode('event: done\ndata: {}\n\n'));
+    upstream.close();
+    const second = await reader.read();
+    expect(decoder.decode(second.value)).toBe("event: done\ndata: {}\n\n");
+    expect((await reader.read()).done).toBe(true);
+  });
+
+  it("keeps the status of an event stream the backend refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("event: error\ndata: {}\n\n", {
+          status: 429,
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      ),
+    );
+
+    const result = (await proxyRequest({
+      path: ["ai", "chat"],
+      request: new Request("http://next.internal/api/proxy/ai/chat", {
+        method: "POST",
+        body: "{}",
+      }),
+    })) as { status: number; headers: Headers };
+
+    expect(result.status).toBe(429);
+    expect(result.headers.get("content-type")).toBe("text/event-stream");
+  });
+
   it("refuses a cross-site state-changing request (S1-09)", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
