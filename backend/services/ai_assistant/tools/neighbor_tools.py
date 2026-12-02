@@ -35,6 +35,7 @@ from services.ai_assistant.device_access import (
     netmiko_device_type,
     resolve_device_ref,
 )
+from services.ai_assistant.device_families import DEFAULT_VRF, family_of
 from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.ai_assistant.neighbors import catalogue
 from services.ai_assistant.neighbors.matching import (
@@ -99,7 +100,7 @@ class ProposeNeighborDiscoveryInput(BaseModel):
         ),
     )
     vrf: VrfName = Field(
-        default=catalogue.DEFAULT_VRF,
+        default=DEFAULT_VRF,
         description="Layer 3 only: 'default' or a VRF name taken from the discovery output",
     )
 
@@ -142,7 +143,7 @@ async def _propose(ctx: ToolContext, args: ProposeNeighborDiscoveryInput) -> Too
         device = await resolve_device_ref(resolver, args.device)
     except DeviceAccessError as exc:
         return ToolOutput(str(exc), is_error=True)
-    family = catalogue.family_of(netmiko_device_type(device.network_driver, device.platform))
+    family = family_of(netmiko_device_type(device.network_driver, device.platform))
     if family is None:
         return ToolOutput(_UNSUPPORTED_PLATFORM, is_error=True)
     try:
@@ -251,9 +252,7 @@ _RESULT_CUT = " The stored output was cut, so the list may be incomplete: say so
 def _neighbor_steps(output: DeviceOutput) -> dict[str, catalogue.Step]:
     """The commands of the run that are neighbour reads (not the protocol listing)."""
     meta = output.meta
-    family = catalogue.family_of(
-        netmiko_device_type(meta.get("network_driver"), meta.get("platform"))
-    )
+    family = family_of(netmiko_device_type(meta.get("network_driver"), meta.get("platform")))
     steps = {
         name: catalogue.classify_command(family, name) if family else None
         for name in output.commands
@@ -350,9 +349,7 @@ async def _get_sources(ctx: ToolContext, args: NeighborSourcesInput) -> ToolOutp
         except DeviceAccessError as exc:
             live = {"available": False, "reason": str(exc)}
         else:
-            family = catalogue.family_of(
-                netmiko_device_type(device.network_driver, device.platform)
-            )
+            family = family_of(netmiko_device_type(device.network_driver, device.platform))
             live["platform_family"] = family
             live["supported"] = catalogue.supported(family) if family else _UNSUPPORTED_PLATFORM
     offered = ctx.extras.get(AVAILABLE_TOOLS_KEY)

@@ -20,7 +20,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from services.ai_assistant.vocab import VRF_NAME
+from services.ai_assistant.device_families import DEFAULT_VRF, check_vrf
 
 # Order matters: the stored output is cut at a total size (device_exec_service.MAX_OUTPUT_CHARS)
 # and the cut drops the LAST commands. The small outputs the report is built from come first; the
@@ -69,7 +69,6 @@ _BGP_VRF_IOS: tuple[str, ...] = (
 )
 _VRF_TABLE: dict[str, dict[str, tuple[str, ...]]] = {"ios": {"bgp": _BGP_VRF_IOS}}
 
-DEFAULT_VRF = "default"
 
 # family (neighbors.catalogue.family_of) -> feature -> commands
 _TABLE: dict[str, dict[str, tuple[str, ...]]] = {"ios": {"ospf": _OSPF_IOS, "bgp": _BGP_IOS}}
@@ -100,15 +99,8 @@ def plan_learn(family: str | None, feature: str, vrf: str = DEFAULT_VRF) -> Lear
     return LearnPlan(feature, commands)
 
 
-def _check_vrf(vrf: str) -> None:
-    if not VRF_NAME.fullmatch(vrf):
-        raise UnsupportedLearnError(
-            "A VRF name is 1 to 32 letters, digits, '.', '_' or '-', or 'default'."
-        )
-
-
 def _plan_vrf(family: str | None, feature: str, vrf: str) -> LearnPlan:
-    _check_vrf(vrf)
+    check_vrf(vrf, UnsupportedLearnError)
     if family not in _TABLE:
         raise UnsupportedLearnError(
             "Feature learn is supported for Cisco IOS / IOS-XE only so far."
@@ -176,5 +168,5 @@ def plan_bgp_neighbor(family: str | None, neighbor: str, vrf: str = DEFAULT_VRF)
         )
     address = parse_neighbor_address(neighbor)
     if vrf != DEFAULT_VRF:
-        _check_vrf(vrf)
+        check_vrf(vrf, UnsupportedLearnError)
     return LearnPlan("bgp-neighbor", tuple(t.format(n=address, vrf=vrf) for t in templates))

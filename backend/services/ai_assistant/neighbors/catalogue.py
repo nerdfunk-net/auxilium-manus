@@ -15,20 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from services.ai_assistant.vocab import VRF_NAME
-
-FAMILIES: tuple[str, ...] = ("ios", "nxos", "xr", "eos", "junos")
-DEFAULT_VRF = "default"
-MAX_VRF_CHARS = 32
-
-_FAMILY_OF_NETMIKO_TYPE = {
-    "cisco_ios": "ios",
-    "cisco_xe": "ios",
-    "cisco_nxos": "nxos",
-    "cisco_xr": "xr",
-    "arista_eos": "eos",
-    "juniper_junos": "junos",
-}
+from services.ai_assistant.device_families import DEFAULT_VRF, check_vrf
 
 
 class UnsupportedDiscoveryError(ValueError):
@@ -125,19 +112,6 @@ _DISCOVER: dict[str, tuple[str, ...]] = {
 }
 
 
-def family_of(netmiko_type: str | None) -> str | None:
-    """The catalogue family of a Netmiko device type, or ``None`` for an unsupported platform."""
-    return _FAMILY_OF_NETMIKO_TYPE.get(netmiko_type or "")
-
-
-def _check_vrf(vrf: str) -> str:
-    if vrf != DEFAULT_VRF and not VRF_NAME.fullmatch(vrf):
-        raise UnsupportedDiscoveryError(
-            f"A VRF name is 1 to {MAX_VRF_CHARS} letters, digits, '.', '_' or '-', or 'default'."
-        )
-    return vrf
-
-
 def _step(entry: Entry, vrf: str) -> Step:
     if entry.layer == "l2" or vrf == DEFAULT_VRF:
         return Step(entry.command, entry.layer, entry.protocol, DEFAULT_VRF)
@@ -150,7 +124,7 @@ def _step(entry: Entry, vrf: str) -> Step:
 
 def plan_discovery(family: str, layer: str, protocol: str, vrf: str) -> DiscoveryPlan:
     """The commands for ``layer`` (``l2``, ``l3`` or ``both``), routing ``protocol`` and ``vrf``."""
-    vrf = _check_vrf(vrf)
+    vrf = check_vrf(vrf, UnsupportedDiscoveryError)
     entries = _TABLE.get(family)
     if entries is None:
         raise UnsupportedDiscoveryError("Neighbour discovery is not supported for this platform.")

@@ -23,8 +23,7 @@ from services.ai_assistant.command_policy import (
     check_probe_command,
     check_probe_target,
 )
-from services.ai_assistant.neighbors.catalogue import DEFAULT_VRF, FAMILIES
-from services.ai_assistant.vocab import VRF_NAME
+from services.ai_assistant.device_families import DEFAULT_VRF, FAMILIES, is_vrf_name
 
 ProbeKind = Literal["ping", "traceroute", "both"]
 
@@ -114,7 +113,7 @@ def plan_probes(
         )
     address = check_probe_target(target)
     source_address = check_probe_target(source) if source else None
-    if not VRF_NAME.fullmatch(vrf):
+    if not is_vrf_name(vrf):
         raise CommandNotAllowedError("the VRF name contains unsafe characters")
     if not 1 <= count <= MAX_COUNT:
         raise CommandNotAllowedError(f"count must be between 1 and {MAX_COUNT}")

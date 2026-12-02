@@ -25,8 +25,8 @@ from services.ai_assistant.device_access import (
     netmiko_device_type,
     resolve_device_ref,
 )
+from services.ai_assistant.device_families import DEFAULT_VRF, family_of
 from services.ai_assistant.learn import catalogue
-from services.ai_assistant.neighbors.catalogue import family_of
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.device_tools import (
     DEVICE_RESOLVER_KEY,
@@ -47,7 +47,7 @@ class ProposeFeatureLearnInput(BaseModel):
         )
     )
     vrf: str = Field(
-        default=catalogue.DEFAULT_VRF,
+        default=DEFAULT_VRF,
         pattern=r"^[A-Za-z0-9_.-]{1,32}$",
         description=(
             "'default' (the global table) or the name of one VRF taken from 'show vrf' or the "
@@ -74,7 +74,7 @@ async def _propose(ctx: ToolContext, args: ProposeFeatureLearnInput) -> ToolOutp
         f"These {len(commands)} commands come from a reviewed list that learns '{plan.feature}'. "
         f"Follow the playbook learn-{plan.feature}-of-a-device to read the result. "
     )
-    if args.vrf != catalogue.DEFAULT_VRF:
+    if args.vrf != DEFAULT_VRF:
         purpose += f"They read the VRF '{args.vrf}' only, not the default VRF. "
     if not genie:
         purpose += (
@@ -105,7 +105,7 @@ class ProposeBgpNeighborDetailInput(BaseModel):
         description="One neighbour IPv4 or IPv6 address taken from the BGP summary of a learn",
     )
     vrf: str = Field(
-        default=catalogue.DEFAULT_VRF,
+        default=DEFAULT_VRF,
         pattern=r"^[A-Za-z0-9_.-]{1,32}$",
         description=(
             "The VRF the neighbour was found in; pass the same 'vrf' as the learn. 'default' for "

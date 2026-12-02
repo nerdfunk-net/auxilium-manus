@@ -20,7 +20,7 @@ from services.ai_assistant.device_access import (
     netmiko_device_type,
     resolve_device_ref,
 )
-from services.ai_assistant.neighbors import catalogue
+from services.ai_assistant.device_families import DEFAULT_VRF, family_of
 from services.ai_assistant.probes import (
     DEFAULT_COUNT,
     MAX_COUNT,
@@ -45,7 +45,7 @@ class ProposePingTracerouteInput(BaseModel):
         ),
     )
     vrf: VrfName = Field(
-        default=catalogue.DEFAULT_VRF,
+        default=DEFAULT_VRF,
         description="'default' (the global table) or a VRF name the user gave or you read",
     )
     count: int = Field(
@@ -66,7 +66,7 @@ async def _propose(ctx: ToolContext, args: ProposePingTracerouteInput) -> ToolOu
         device = await resolve_device_ref(resolver, args.device)
     except DeviceAccessError as exc:
         return ToolOutput(str(exc), is_error=True)
-    family = catalogue.family_of(netmiko_device_type(device.network_driver, device.platform))
+    family = family_of(netmiko_device_type(device.network_driver, device.platform))
     try:
         if family is None:
             raise UnsupportedProbeError(

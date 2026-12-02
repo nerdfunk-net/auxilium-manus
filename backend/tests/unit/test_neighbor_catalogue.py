@@ -6,13 +6,14 @@ import pytest
 from ntc_templates.parse import ParsingException, parse_output
 
 from services.ai_assistant.command_policy import check_command
+from services.ai_assistant.device_families import FAMILIES, family_of
 from services.ai_assistant.neighbors import catalogue as cat
 
 ALL_PROTOCOLS = ("routing_table", "ospf", "bgp", "eigrp", "isis")
 
 
 def _every_plan():
-    for family in cat.FAMILIES:
+    for family in FAMILIES:
         for layer in ("l2", "l3"):
             for protocol in (*ALL_PROTOCOLS, "discover"):
                 for vrf in ("default", "BLUE"):
@@ -76,7 +77,7 @@ def test_every_parsed_command_has_an_installed_template() -> None:
     ],
 )
 def test_family_of_a_netmiko_type(driver: str | None, family: str | None) -> None:
-    assert cat.family_of(driver) == family
+    assert family_of(driver) == family
 
 
 def test_l2_on_ios_asks_cdp_and_lldp_detail() -> None:

@@ -11,5 +11,6 @@ import re
 # An inventory device name as the device tools accept it.
 DEVICE_NAME_PATTERN = r"[A-Za-z0-9._-]{1,100}"
 # A VRF name the catalogues may put into a command.
-VRF_PATTERN = r"[A-Za-z0-9_.-]{1,32}"
+MAX_VRF_CHARS = 32
+VRF_PATTERN = rf"[A-Za-z0-9_.-]{{1,{MAX_VRF_CHARS}}}"
 VRF_NAME = re.compile(VRF_PATTERN)
