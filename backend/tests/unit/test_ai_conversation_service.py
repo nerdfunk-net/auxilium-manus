@@ -20,6 +20,7 @@ from models.ai_conversations import (
 )
 from services.ai_assistant.conversation_service import AiConversationService
 from services.ai_assistant.exceptions import (
+    AiConversationConflictError,
     AiConversationLimitError,
     AiConversationNotFoundError,
     AiConversationTooLargeError,
@@ -75,7 +76,9 @@ def test_other_users_conversation_is_not_found(service: AiConversationService) -
     with pytest.raises(AiConversationNotFoundError):
         service.get(2, created.id)
     with pytest.raises(AiConversationNotFoundError):
-        service.update(2, created.id, AiConversationUpdate(title="x"))
+        service.update(
+            2, created.id, AiConversationUpdate(title="x", expected_updated_at=created.updated_at)
+        )
     with pytest.raises(AiConversationNotFoundError):
         service.delete(2, created.id)
     assert service.list(2, surface=None, subject_key=None) == []
@@ -134,6 +137,7 @@ def test_resave_updates_messages_and_title(service: AiConversationService) -> No
         1,
         created.id,
         AiConversationUpdate(
+            expected_updated_at=created.updated_at,
             title="Renamed",
             messages=[
                 StoredMessage(role="user", content="one"),
@@ -144,6 +148,128 @@ def test_resave_updates_messages_and_title(service: AiConversationService) -> No
 
     assert updated.title == "Renamed"
     assert [m.content for m in updated.messages] == ["one", "two"]
+
+
+def _saved_elsewhere(db: Session, created, messages: list[dict[str, str]]) -> None:
+    """Another tab saved in the meantime: new messages and a later ``updated_at``."""
+    db.execute(
+        update(AiConversation)
+        .where(AiConversation.id == created.id)
+        .values(messages=messages, updated_at=created.updated_at + timedelta(seconds=5))
+    )
+    db.commit()
+
+
+def test_a_save_made_from_an_old_version_is_refused_and_changes_nothing(
+    service: AiConversationService, db: Session
+) -> None:
+    # AT2-09: two tabs on one chat; the second save must not silently replace the first.
+    created = service.create(1, _create())
+    _saved_elsewhere(db, created, [{"role": "user", "content": "from the other tab"}])
+
+    with pytest.raises(AiConversationConflictError):
+        service.update(
+            1,
+            created.id,
+            AiConversationUpdate(
+                expected_updated_at=created.updated_at,
+                messages=[StoredMessage(role="user", content="mine")],
+                title="Mine",
+            ),
+        )
+
+    kept = service.get(1, created.id)
+    assert [m.content for m in kept.messages] == ["from the other tab"]
+    assert kept.title == created.title
+
+
+def test_a_save_made_from_the_current_version_goes_through_and_a_second_one_from_it_does_not(
+    service: AiConversationService, db: Session
+) -> None:
+    created = service.create(1, _create())
+    _saved_elsewhere(db, created, [{"role": "user", "content": "other"}])
+    current = service.get(1, created.id)
+
+    first = service.update(
+        1,
+        created.id,
+        AiConversationUpdate(
+            expected_updated_at=current.updated_at,
+            messages=[StoredMessage(role="user", content="first")],
+        ),
+    )
+    # the same, now stale, version once more (a double click, a second tab)
+    db.execute(
+        update(AiConversation)
+        .where(AiConversation.id == created.id)
+        .values(updated_at=first.updated_at + timedelta(seconds=5))
+    )
+    db.commit()
+    with pytest.raises(AiConversationConflictError):
+        service.update(
+            1,
+            created.id,
+            AiConversationUpdate(
+                expected_updated_at=current.updated_at,
+                messages=[StoredMessage(role="user", content="second")],
+            ),
+        )
+
+    assert [m.content for m in service.get(1, created.id).messages] == ["first"]
+
+
+def test_a_save_touches_only_its_own_conversation_even_with_an_equal_version(
+    service: AiConversationService, db: Session
+) -> None:
+    first = service.create(1, _create(subject="1"))
+    second = service.create(1, _create(subject="2"))
+    db.execute(update(AiConversation).values(updated_at=first.updated_at))  # the same version
+    db.commit()
+
+    service.update(
+        1,
+        first.id,
+        AiConversationUpdate(
+            expected_updated_at=first.updated_at,
+            messages=[StoredMessage(role="user", content="only the first")],
+        ),
+    )
+
+    assert [m.content for m in service.get(1, second.id).messages] == ["Add a backup step", "Done"]
+
+
+def test_saving_identical_messages_still_moves_the_version(
+    service: AiConversationService,
+) -> None:
+    created = service.create(1, _create())
+
+    again = service.update(
+        1,
+        created.id,
+        AiConversationUpdate(
+            expected_updated_at=created.updated_at,
+            messages=[
+                StoredMessage(role="user", content="Add a backup step"),
+                StoredMessage(role="assistant", content="Done"),
+            ],
+        ),
+    )
+
+    assert again.updated_at > created.updated_at
+
+
+def test_a_missing_conversation_is_still_not_found_not_a_conflict(
+    service: AiConversationService,
+) -> None:
+    with pytest.raises(AiConversationNotFoundError):
+        service.update(
+            1, 999, AiConversationUpdate(title="x", expected_updated_at=datetime.now(UTC))
+        )
+
+
+def test_the_expected_version_is_required() -> None:
+    with pytest.raises(ValueError, match="expected_updated_at"):
+        AiConversationUpdate(title="x")  # type: ignore[call-arg]
 
 
 def test_oversized_conversation_is_refused(service: AiConversationService) -> None:

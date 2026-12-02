@@ -26,6 +26,7 @@ from models.ai_conversations import (
 )
 from repositories.ai_conversation_repository import AiConversationRepository
 from services.ai_assistant.exceptions import (
+    AiConversationConflictError,
     AiConversationLimitError,
     AiConversationNotFoundError,
     AiConversationTooLargeError,
@@ -123,7 +124,13 @@ class AiConversationService:
             values["title"] = Redactor().redact(data.title.strip())[:200] or row.title
         if data.messages is not None:
             values["messages"] = messages_to_json(self._prepare(data.messages))
-        return _detail(self.repo.update(row, values))
+        updated = self.repo.update_if_unchanged(row, values, data.expected_updated_at)
+        if updated is None:
+            raise AiConversationConflictError(
+                "This conversation was saved elsewhere in the meantime; resume it from the saved "
+                "conversations to see the newer version"
+            )
+        return _detail(updated)
 
     def delete(self, user_id: int, conversation_id: int) -> None:
         self.repo.delete(self._require(user_id, conversation_id))

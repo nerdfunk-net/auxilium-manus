@@ -31,6 +31,12 @@ class AiConversationNotFoundError(AiAssistantError):
     code = "ai_conversation_not_found"
 
 
+class AiConversationConflictError(AiAssistantError):
+    """The conversation was saved from another place since this copy was loaded (AT2-09)."""
+
+    code = "ai_conversation_conflict"
+
+
 class AiConversationLimitError(AiAssistantError):
     """The user already holds the maximum number of saved conversations."""
 

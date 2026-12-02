@@ -70,10 +70,15 @@ class AiConversationCreate(BaseModel):
 
 
 class AiConversationUpdate(BaseModel):
-    """Replace the messages (a later save of the same chat) and/or rename it."""
+    """Replace the messages (a later save of the same chat) and/or rename it.
+
+    ``expected_updated_at`` is the ``updated_at`` of the copy the client holds; the save is refused
+    (409) when the row has moved on since, so a second tab cannot silently replace the first.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
+    expected_updated_at: datetime
     title: str | None = Field(default=None, min_length=1, max_length=200)
     messages: list[StoredMessage] | None = Field(
         default=None, min_length=1, max_length=MAX_STORED_MESSAGES

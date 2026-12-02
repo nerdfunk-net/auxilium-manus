@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from core.models.ai_conversations import AiConversation
-from repositories.updates import apply_updates
 
 _UPDATABLE_FIELDS = frozenset({"title", "messages"})
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
 
 
 class AiConversationRepository:
@@ -60,17 +63,33 @@ class AiConversationRepository:
             subject_key=subject_key,
             title=title,
             messages=messages,
+            updated_at=_now(),
         )
         self.db.add(row)
         self.db.commit()
         self.db.refresh(row)
         return row
 
-    def update(self, row: AiConversation, values: Mapping[str, Any]) -> AiConversation:
-        apply_updates(row, values, _UPDATABLE_FIELDS)
-        # onupdate only fires when a column value changes; a re-save of identical messages
-        # should still move the conversation to the top of the list.
-        row.updated_at = func.now()
+    def update_if_unchanged(
+        self, row: AiConversation, values: Mapping[str, Any], expected_updated_at: datetime
+    ) -> AiConversation | None:
+        """Write ``values`` only while the row still has ``expected_updated_at``; else ``None``.
+
+        One compare-and-set statement, so two saves racing from two tabs cannot both pass a check
+        made beforehand. ``updated_at`` is set explicitly: ``onupdate`` only fires when a column
+        value changes, and a re-save of identical messages should still move the conversation to
+        the top of the list. It is the version the client sends back, so it is written from Python
+        (microseconds on every dialect; a database ``CURRENT_TIMESTAMP`` can lose them and then
+        never compare equal).
+        """
+        changes = {k: v for k, v in values.items() if k in _UPDATABLE_FIELDS}
+        stmt = (
+            update(AiConversation)
+            .where(AiConversation.id == row.id, AiConversation.updated_at == expected_updated_at)
+            .values(**changes, updated_at=_now())
+        )
+        if self.db.execute(stmt).rowcount == 0:
+            return None
         self.db.commit()
         self.db.refresh(row)
         return row

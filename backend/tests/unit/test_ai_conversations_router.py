@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import pytest
 from _auth_helpers import make_auth_db, make_user, token_payload
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -80,11 +82,34 @@ def test_create_list_get_update_delete(client: TestClient) -> None:
     detail = client.get(f"/api/ai/conversations/{conversation_id}").json()
     assert detail["messages"][1]["proposal"] == {"kind": "template", "summary": "shorter"}
 
-    renamed = client.put(f"/api/ai/conversations/{conversation_id}", json={"title": "Shorter"})
+    renamed = client.put(
+        f"/api/ai/conversations/{conversation_id}",
+        json={"title": "Shorter", "expected_updated_at": detail["updated_at"]},
+    )
     assert renamed.status_code == 200 and renamed.json()["title"] == "Shorter"
 
     assert client.delete(f"/api/ai/conversations/{conversation_id}").status_code == 204
     assert client.get(f"/api/ai/conversations/{conversation_id}").status_code == 404
+
+
+def test_a_stale_update_is_a_409_and_a_missing_version_a_422(client: TestClient) -> None:
+    session = client.app.dependency_overrides[get_conversation_service]().repo.db
+    created = client.post("/api/ai/conversations", json=BODY).json()
+    url = f"/api/ai/conversations/{created['id']}"
+    session.execute(
+        update(AiConversation)
+        .where(AiConversation.id == created["id"])
+        .values(updated_at=datetime.fromisoformat(created["updated_at"]) + timedelta(seconds=5))
+    )
+    session.commit()
+
+    stale = client.put(url, json={"title": "Mine", "expected_updated_at": created["updated_at"]})
+    missing = client.put(url, json={"title": "Mine"})
+
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["detail"]["code"] == "ai_conversation_conflict"
+    assert missing.status_code == 422
+    assert client.get(url).json()["title"] == created["title"]
 
 
 def test_other_user_gets_404(client: TestClient, current: dict[str, User]) -> None:

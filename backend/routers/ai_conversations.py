@@ -25,6 +25,7 @@ from routers.ai_assistant.deps import USE, raise_http, require_operator_enabled
 from services.ai_assistant.conversation_service import AiConversationService
 from services.ai_assistant.exceptions import (
     AiAssistantError,
+    AiConversationConflictError,
     AiConversationLimitError,
     AiConversationNotFoundError,
     AiConversationTooLargeError,
@@ -40,6 +41,7 @@ _WRITE_BUDGET = rate_limited("ai-conversations", attempts=30, window_seconds=60)
 
 _STATUS_FOR_ERROR: dict[type[AiAssistantError], int] = {
     AiConversationNotFoundError: status.HTTP_404_NOT_FOUND,
+    AiConversationConflictError: status.HTTP_409_CONFLICT,
     AiConversationLimitError: status.HTTP_409_CONFLICT,
     AiConversationTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
 }
