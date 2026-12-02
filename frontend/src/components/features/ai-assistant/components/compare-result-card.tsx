@@ -188,6 +188,17 @@ function Lists({
  * The result of comparing a file with Nautobot. The assistant only knows the counts; the lists are
  * fetched here as the signed-in user. Everything shown is plain text (never markup).
  */
+/**
+ * "In both" as the lists count it: one row per match pair, so a key that matches several devices
+ * (or a duplicate file key) gives more rows than distinct values.
+ */
+function inBothLabel(counts: Record<string, number>): string {
+  const values = counts.matched_keys ?? 0;
+  return counts.matched_pairs === undefined
+    ? `In both: ${values} values`
+    : `In both: ${counts.matched_pairs} rows (${values} values)`;
+}
+
 export function CompareResultCard({ proposal }: CompareResultCardProps) {
   const query = useCompareResultQuery(proposal.handle);
   const { counts } = proposal;
@@ -209,7 +220,7 @@ export function CompareResultCard({ proposal }: CompareResultCardProps) {
       <div className="flex flex-wrap gap-1.5" data-testid="compare-counts">
         <Badge variant="outline">In file only: {counts.only_in_file ?? 0}</Badge>
         <Badge variant="outline">In Nautobot only: {counts.only_in_nautobot ?? 0}</Badge>
-        <Badge variant="outline">In both: {counts.matched_keys ?? 0}</Badge>
+        <Badge variant="outline">{inBothLabel(counts)}</Badge>
         {(counts.devices_without_value ?? 0) > 0 && (
           <Badge variant="outline">Without a value: {counts.devices_without_value}</Badge>
         )}

@@ -37,7 +37,13 @@ function proposal(overrides: Partial<CompareResultProposal> = {}): CompareResult
     nautobotField: "serial",
     matchMode: "match",
     caseInsensitive: false,
-    counts: { only_in_file: 2, only_in_nautobot: 1, matched_keys: 5, devices_without_value: 1 },
+    counts: {
+      only_in_file: 2,
+      only_in_nautobot: 1,
+      matched_keys: 5,
+      matched_pairs: 7,
+      devices_without_value: 1,
+    },
     partial: false,
     inlineLimit: 50,
     state: "pending",
@@ -94,9 +100,22 @@ describe("CompareResultCard", () => {
     const counts = within(screen.getByTestId("compare-counts"));
     expect(counts.getByText("In file only: 2")).toBeTruthy();
     expect(counts.getByText("In Nautobot only: 1")).toBeTruthy();
-    expect(counts.getByText("In both: 5")).toBeTruthy();
+    // the list under it counts match pairs (rows), the keys are the distinct file values
+    expect(counts.getByText("In both: 7 rows (5 values)")).toBeTruthy();
     expect(counts.getByText("Without a value: 1")).toBeTruthy();
     expect(screen.getByText(/counts only, never the values/)).toBeTruthy();
+  });
+
+  it("falls back to the number of values when the server sent no pair count", () => {
+    render(
+      <CompareResultCard
+        proposal={proposal({
+          counts: { only_in_file: 0, only_in_nautobot: 0, matched_keys: 5 },
+        })}
+      />,
+    );
+    const counts = within(screen.getByTestId("compare-counts"));
+    expect(counts.getByText("In both: 5 values")).toBeTruthy();
   });
 
   it("shows a short result completely, with no download needed for the rest", () => {
