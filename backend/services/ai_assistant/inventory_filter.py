@@ -14,7 +14,7 @@ import ipaddress
 import re
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -81,6 +81,28 @@ def field_data_class(field: str) -> DataClass:
 
 def conditions_of(filter_: FilterInput) -> list[FilterCondition]:
     return [*filter_.conditions, *(c for g in filter_.groups for c in g.conditions)]
+
+
+def value_list_fields(filter_: FilterInput) -> list[str]:
+    """The fields of ``filter_`` whose values Nautobot spells, each once, sorted."""
+    return sorted({c.field for c in conditions_of(filter_) if c.field in VALUE_LIST_FIELDS})
+
+
+async def load_value_lists(
+    load: Callable[[str], Awaitable[list[dict[str, str]]]],
+    fields: Iterable[str],
+    known: dict[str, list[dict[str, str]]] | None = None,
+) -> dict[str, list[dict[str, str]]]:
+    """Nautobot's value rows for each of ``fields``, one read per field.
+
+    ``known`` is a cache the caller may keep across calls: a field already in it is not read again,
+    and the dict is filled in place. What an empty list or an exception means is left to the caller.
+    """
+    rows = {} if known is None else known
+    for field in fields:
+        if field not in rows:
+            rows[field] = await load(field)
+    return rows
 
 
 def _bad_prefix(value: str) -> bool:

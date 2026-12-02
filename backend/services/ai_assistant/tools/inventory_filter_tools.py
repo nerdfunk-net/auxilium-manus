@@ -17,13 +17,14 @@ from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryQueryError
 from services.ai_assistant.inventory_filter import (
-    VALUE_LIST_FIELDS,
     FilterInput,
     build_condition_tree,
     canonicalize_values,
     conditions_of,
     field_data_class,
+    load_value_lists,
     structure_errors,
+    value_list_fields,
 )
 from services.ai_assistant.knowledge_loader import load_knowledge
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -103,14 +104,8 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
     if errors:
         return _invalid(errors)
     reader = inventory_state(ctx).reader
-    fields = sorted(
-        {c.field for c in [*args.conditions, *(c for g in args.groups for c in g.conditions)]}
-    )
-    known: dict[str, list[dict[str, str]]] = {}
     try:
-        for field in fields:
-            if field in VALUE_LIST_FIELDS:
-                known[field] = await reader.field_values(field)
+        known = await load_value_lists(reader.field_values, value_list_fields(args))
     except InventoryAccessError:
         return NO_ACCESS
     except BudgetExceededError:

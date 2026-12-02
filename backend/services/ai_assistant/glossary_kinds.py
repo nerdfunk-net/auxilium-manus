@@ -19,11 +19,11 @@ from models.ai_glossary import InventoryTermBody, StepAliasBody
 from models.plugins import PluginDefinition
 from services.ai_assistant.inventory_contract import InventoryAccessError
 from services.ai_assistant.inventory_filter import (
-    VALUE_LIST_FIELDS,
     FilterInput,
     canonicalize_values,
     conditions_of,
     structure_errors,
+    value_list_fields,
 )
 
 logger = logging.getLogger(__name__)
@@ -114,7 +114,7 @@ async def _prepare_filter(filter_: FilterInput, reader: FieldValueReader) -> Fil
     )
     if errors:
         raise ValidationFailedError("The filter is invalid: " + " ".join(errors))
-    fields = sorted({c.field for c in conditions_of(filter_) if c.field in VALUE_LIST_FIELDS})
+    fields = value_list_fields(filter_)
     known: dict[str, list[dict[str, str]]] = {}
     for field in fields:
         try:

@@ -18,11 +18,12 @@ from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.glossary_kinds import fold
 from services.ai_assistant.inventory_contract import InventoryAccessError
 from services.ai_assistant.inventory_filter import (
-    VALUE_LIST_FIELDS,
     FilterInput,
     canonicalize_values,
     conditions_of,
     field_data_class,
+    load_value_lists,
+    value_list_fields,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inventory_common import NO_ACCESS, inventory_state, json_text
@@ -96,15 +97,14 @@ async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
         if blocked is not None:
             withheld.append({"term": entry["term"], **not_shared_marker(blocked)})
             continue
+        fields = value_list_fields(filter_)
         try:
-            for field in {c.field for c in conditions_of(filter_)} & set(VALUE_LIST_FIELDS):
-                if field not in known:
-                    known[field] = await reader.field_values(field)
+            await load_value_lists(reader.field_values, fields, known)
         except InventoryAccessError:
             return NO_ACCESS
         problems = [
             f"The {field} values could not be checked (Nautobot returned no names)."
-            for field in sorted({c.field for c in conditions_of(filter_)} & set(VALUE_LIST_FIELDS))
+            for field in fields
             if not known.get(field)
         ]
         fixed, mismatches = canonicalize_values(filter_, known, show_names=False)

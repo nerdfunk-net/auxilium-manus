@@ -172,6 +172,14 @@ def test_preview_counts_all_devices_and_samples_a_few() -> None:
     assert values["role"] == "Network" and values["status"] == "Active"  # normalised spelling
 
 
+def test_preview_reads_the_value_lists_only_of_fields_that_have_one() -> None:
+    session, reader = _session()
+
+    _call(session, "preview_filter", **GOOD)
+
+    assert reader.value_calls == ["location", "role", "status"]  # not has_primary
+
+
 def test_preview_without_the_opt_in_runs_nothing_and_gives_no_count() -> None:
     session, reader = _session(inventory=False)
 
