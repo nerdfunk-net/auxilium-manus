@@ -356,6 +356,10 @@ async def _get_config_backup(ctx: ToolContext, args: GetConfigBackupInput) -> To
 # What one answer may carry of the section text (the tool output cap is 20,000 characters).
 SECTION_TEXT_BUDGET = 14_000
 OUTLINE_MAX_ENTRIES = 150
+# The whole section answer stays below the cap (``MAX_TOOL_OUTPUT_CHARS``, 20,000) with room to
+# spare, so the choke point never cuts into its JSON. ``_NOT_SHOWN_RESERVE`` is the note's addition.
+SECTION_ANSWER_BUDGET = 19_000
+_NOT_SHOWN_RESERVE = 200
 
 
 _INTERFACE_HEADER = re.compile(r"^(?P<keyword>interface)\s+(?P<name>\S.*)$", re.IGNORECASE)
@@ -400,6 +404,61 @@ async def _select(sections: list[Section], args: GetConfigSectionInput) -> list[
     return await asyncio.to_thread(_select_plain, sections, args)
 
 
+def _section_entry(section: Section) -> dict[str, str]:
+    return {
+        "header": section.header[:200],
+        "lines": f"{section.start_line}-{section.end_line}",
+        "text": section.text,
+    }
+
+
+def _entry_size(section: Section) -> int:
+    """The characters one section takes in the answer (JSON escapes make it more than its text)."""
+    return len(json.dumps(_section_entry(section)))
+
+
+def _cut_section(section: Section) -> Section:
+    """One section larger than an answer: cut it on a line until its entry fits, and say so."""
+    cut = section.text[:SECTION_TEXT_BUDGET].rsplit("\n", 1)[0]
+    while True:
+        candidate = Section(section.header, section.start_line, section.end_line, cut + "\n…[cut]")
+        if _entry_size(candidate) <= SECTION_TEXT_BUDGET or not cut:
+            return candidate
+        cut = cut[: int(len(cut) * 0.8)]
+        if "\n" in cut:
+            cut = cut.rsplit("\n", 1)[0]
+
+
+def _choose_shown(selected: list[Section]) -> list[Section]:
+    """The sections that fit one answer, counted as the JSON they take, so many small sections
+    cannot push the answer past the output cap."""
+    shown: list[Section] = []
+    used = 0
+    for section in selected:
+        size = _entry_size(section)
+        if shown and used + size > SECTION_TEXT_BUDGET:
+            break
+        if not shown and size > SECTION_TEXT_BUDGET:
+            section = _cut_section(section)
+            size = _entry_size(section)
+        shown.append(section)
+        used += size
+    return shown
+
+
+def _fit_outline(answer: dict[str, object], entries: list[dict[str, object]]) -> list[object]:
+    """The not-shown outline entries that still fit the answer under the output budget."""
+    room = SECTION_ANSWER_BUDGET - len(json.dumps(answer)) - _NOT_SHOWN_RESERVE
+    kept: list[object] = []
+    used = 0
+    for entry in entries:
+        used += len(json.dumps(entry)) + 2
+        if used > room:
+            break
+        kept.append(entry)
+    return kept
+
+
 def _section_answer(
     backup: ConfigBackup,
     selected: list[Section],
@@ -408,29 +467,87 @@ def _section_answer(
     *,
     file_cut: bool,
 ) -> dict[str, object]:
+    """The answer, counts, notes and the download handle first and the long lists last, so a cut
+    can never take the handle; the lists are fitted to the output cap (AT9b-03)."""
     answer: dict[str, object] = {
         "repository": backup.repository,
         "committed_at": backup.committed_at,
         "age": _age(backup.committed_at),
         "source": "git backup, not the live device",
         "sections_found": len(selected),
-        "sections": [
-            {"header": s.header[:200], "lines": f"{s.start_line}-{s.end_line}", "text": s.text}
-            for s in shown
-        ],
     }
     answer.update(_file_cut(file_cut))
-    if len(shown) < len(selected):
-        answer["sections_truncated"] = True
-        omitted = [outline([s])[0] for s in selected[len(shown) :][:OUTLINE_MAX_ENTRIES]]
-        answer["not_shown"] = omitted
-        answer["note"] = (
-            f"{len(selected) - len(shown)} more section(s) did not fit; they are listed in "
-            "not_shown. Ask for one of them with starts_with, or offer a download of the part."
-        )
     if handle is not None:
         answer["handle"] = handle
+    omitted = len(selected) - len(shown)
+    if omitted > 0:
+        answer["sections_truncated"] = True
+        answer["note"] = (
+            f"{omitted} more section(s) did not fit; they are listed in "
+            "not_shown. Ask for one of them with starts_with, or offer a download of the part."
+        )
+    answer["sections"] = [_section_entry(s) for s in shown]
+    if omitted > 0:
+        rest = [outline([s])[0] for s in selected[len(shown) :][:OUTLINE_MAX_ENTRIES]]
+        listed = _fit_outline(answer, rest)
+        answer["not_shown"] = listed
+        if len(listed) < omitted:
+            answer["note"] = (
+                f"{answer['note']} Only the first {len(listed)} are listed; the download "
+                "has all of them."
+            )
     return answer
+
+
+def _outline_answer(
+    backup: ConfigBackup, sections: list[Section], *, file_cut: bool
+) -> dict[str, object]:
+    # No selector: the outline of the whole config, so the model can pick a header.
+    entries = outline(sections)
+    return {
+        "repository": backup.repository,
+        "age": _age(backup.committed_at),
+        "source": "git backup, not the live device",
+        "section_count": len(sections),
+        "outline": entries[:OUTLINE_MAX_ENTRIES],
+        "outline_cut": len(entries) > OUTLINE_MAX_ENTRIES,
+        "note": "Call again with topic, starts_with or header_regex to read sections.",
+        **_file_cut(file_cut),
+    }
+
+
+def _no_match_answer(*, file_cut: bool) -> dict[str, object]:
+    return {
+        "sections_found": 0,
+        "source": "git backup, not the live device",
+        "note": "No section matches. Call without a selector to see the outline."
+        + (" The file was cut, so a section after the cut may be missing." if file_cut else ""),
+        **_file_cut(file_cut),
+    }
+
+
+async def _store_part(
+    ctx: ToolContext,
+    args: GetConfigSectionInput,
+    backup: ConfigBackup,
+    selected: list[Section],
+    shown: list[Section],
+    *,
+    file_cut: bool,
+) -> str | None:
+    """A download handle for the part the user asked for, when it is bigger than the answer."""
+    if len(shown) == len(selected) and not any(s.text.endswith("…[cut]") for s in shown):
+        return None
+    part, part_cut = fit_to_store("\n!\n".join(s.text for s in selected))
+    meta = {
+        "device": args.device,
+        "kind": args.kind,
+        "repository": backup.repository,
+        "committed_at": backup.committed_at,
+        "no_paging": True,
+        "part": args.topic or args.starts_with or args.header_regex,
+    }
+    return await _store(ctx, part, meta, partial=part_cut or file_cut)
 
 
 async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> ToolOutput:
@@ -447,64 +564,11 @@ async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> 
     except ValueError as exc:
         return ToolOutput(str(exc), is_error=True)
     if selected is None:
-        # No selector: the outline of the whole config, so the model can pick a header.
-        entries = outline(sections)
-        return ToolOutput(
-            json.dumps(
-                {
-                    "repository": backup.repository,
-                    "age": _age(backup.committed_at),
-                    "source": "git backup, not the live device",
-                    "section_count": len(sections),
-                    "outline": entries[:OUTLINE_MAX_ENTRIES],
-                    "outline_cut": len(entries) > OUTLINE_MAX_ENTRIES,
-                    "note": "Call again with topic, starts_with or header_regex to read sections.",
-                    **_file_cut(file_cut),
-                }
-            )
-        )
+        return ToolOutput(json.dumps(_outline_answer(backup, sections, file_cut=file_cut)))
     if not selected:
-        return ToolOutput(
-            json.dumps(
-                {
-                    "sections_found": 0,
-                    "source": "git backup, not the live device",
-                    "note": "No section matches. Call without a selector to see the outline."
-                    + (
-                        " The file was cut, so a section after the cut may be missing."
-                        if file_cut
-                        else ""
-                    ),
-                    **_file_cut(file_cut),
-                }
-            )
-        )
-    shown: list[Section] = []
-    used = 0
-    for section in selected:
-        if shown and used + len(section.text) > SECTION_TEXT_BUDGET:
-            break
-        if not shown and len(section.text) > SECTION_TEXT_BUDGET:
-            # One section alone is larger than an answer: cut it on a line and say so.
-            cut = section.text[:SECTION_TEXT_BUDGET].rsplit("\n", 1)[0]
-            section = Section(
-                section.header, section.start_line, section.end_line, cut + "\n…[cut]"
-            )
-        shown.append(section)
-        used += len(section.text)
-    handle = None
-    if len(shown) < len(selected) or any(s.text.endswith("…[cut]") for s in shown):
-        # The part the user asked for is bigger than the chat answer: keep it for a download.
-        part, part_cut = fit_to_store("\n!\n".join(s.text for s in selected))
-        meta = {
-            "device": args.device,
-            "kind": args.kind,
-            "repository": backup.repository,
-            "committed_at": backup.committed_at,
-            "no_paging": True,
-            "part": args.topic or args.starts_with or args.header_regex,
-        }
-        handle = await _store(ctx, part, meta, partial=part_cut or file_cut)
+        return ToolOutput(json.dumps(_no_match_answer(file_cut=file_cut)))
+    shown = _choose_shown(selected)
+    handle = await _store_part(ctx, args, backup, selected, shown, file_cut=file_cut)
     return ToolOutput(
         json.dumps(_section_answer(backup, selected, handle, shown, file_cut=file_cut))
     )

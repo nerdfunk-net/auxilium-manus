@@ -18,11 +18,12 @@ from services.ai_assistant.config_sections import (
     split_sections,
 )
 from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools import config_backup_tools as tools
-from services.ai_assistant.tools.base import ToolContext
+from services.ai_assistant.tools.base import MAX_TOOL_OUTPUT_CHARS, Toolbox, ToolContext
 
 CONFIG = """\
 hostname LAB
@@ -311,6 +312,111 @@ def test_an_answer_too_big_for_the_chat_lists_the_rest_and_keeps_a_download() ->
     stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, data["handle"]))
     assert stored.kind == tools.HANDLE_KIND and stored.meta["no_paging"] is True
     assert "Loopback1999" in (stored.text or "")
+
+
+# -- the answer is fitted to the output cap (AT9b-03) -------------------------------------------
+
+
+def _through_the_choke_point(config: str, **kwargs):
+    ctx = _ctx(config)
+    box = Toolbox(tools.build_config_backup_tools(), ctx)
+    call = ToolCall("1", "get_config_section", {"device": "LAB", **kwargs})
+    return asyncio.run(box.execute(call)), ctx
+
+
+def _interfaces(count: int, body: str) -> str:
+    return CONFIG + "".join(
+        f"interface GigabitEthernet1/0/{n}\n description {body}{n}\n switchport mode access\n!\n"
+        for n in range(count)
+    )
+
+
+def test_a_chassis_sized_answer_is_valid_json_under_the_cap_with_its_handle() -> None:
+    out, _ = _through_the_choke_point(
+        _interfaces(400, "uplink to the access layer "), topic="interfaces"
+    )
+
+    data = json.loads(out.content)  # the choke point did not cut into it
+    assert len(out.content) <= MAX_TOOL_OUTPUT_CHARS
+    assert data["sections_truncated"] is True
+    assert data["handle"].startswith("res_")
+    assert 0 < len(data["not_shown"]) <= tools.OUTLINE_MAX_ENTRIES
+    assert data["sections_found"] >= 400
+
+
+def test_the_not_shown_list_says_when_it_is_cut_too() -> None:
+    out, _ = _through_the_choke_point(
+        _interfaces(400, "uplink to the access layer "), topic="interfaces"
+    )
+
+    data = json.loads(out.content)
+    omitted = data["sections_found"] - len(data["sections"])
+    assert len(data["not_shown"]) < omitted
+    assert f"Only the first {len(data['not_shown'])} are listed" in data["note"]
+    assert "the download has all of them" in data["note"]
+
+
+def test_many_tiny_sections_do_not_overflow_the_answer() -> None:
+    config = CONFIG + "".join(f"interface Loopback{n}\n!\n" for n in range(3000))
+
+    out, _ = _through_the_choke_point(config, starts_with="interface Loopback")
+
+    data = json.loads(out.content)
+    assert len(out.content) <= MAX_TOOL_OUTPUT_CHARS
+    assert data["handle"].startswith("res_") and data["sections_truncated"] is True
+    assert 5 < len(data["not_shown"]) <= tools.OUTLINE_MAX_ENTRIES
+
+
+def test_the_handle_and_the_note_come_before_the_long_lists() -> None:
+    out, _ = _through_the_choke_point(_interfaces(400, "uplink "), topic="interfaces")
+
+    keys = list(json.loads(out.content))
+    assert keys.index("handle") < keys.index("sections") < keys.index("not_shown")
+    assert keys.index("note") < keys.index("sections")
+
+
+def test_one_section_full_of_escapes_is_cut_until_it_fits() -> None:
+    quoted = "ip access-list extended BIG\n" + "".join(
+        ' remark "\\' + '"\\' * 40 + '"\n' for _ in range(200)
+    )  # every character doubles as JSON
+    out, _ = _through_the_choke_point(
+        CONFIG + quoted + "!\n", starts_with="ip access-list extended BIG"
+    )
+
+    data = json.loads(out.content)
+    assert len(out.content) <= MAX_TOOL_OUTPUT_CHARS
+    assert data["sections"][0]["text"].endswith("…[cut]")
+    assert data["handle"].startswith("res_")
+
+
+def test_the_stored_part_remembers_what_was_asked_for() -> None:
+    out, ctx = _through_the_choke_point(
+        _interfaces(400, "uplink "), starts_with="interface Gigabit"
+    )
+
+    handle = json.loads(out.content)["handle"]
+    stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, handle))
+    assert stored.meta["part"] == "interface Gigabit"
+    assert stored.meta["device"] == "LAB"
+
+
+def test_the_outline_says_when_it_lists_only_the_first_sections() -> None:
+    many = CONFIG + "".join(f"interface Loopback{n}\n!\n" for n in range(400))
+
+    long = json.loads(_through_the_choke_point(many)[0].content)
+    short = json.loads(_through_the_choke_point(CONFIG)[0].content)
+
+    assert long["outline_cut"] is True
+    assert len(long["outline"]) == tools.OUTLINE_MAX_ENTRIES
+    assert short["outline_cut"] is False
+
+
+def test_an_answer_that_fits_is_not_marked_as_cut() -> None:
+    out, _ = _through_the_choke_point(CONFIG, starts_with="router ospf 100")
+
+    data = json.loads(out.content)
+    assert "sections_truncated" not in data and "handle" not in data
+    assert "not_shown" not in data and "note" not in data
 
 
 # -- a file the reader cut (WP-8, AT9b-04) ------------------------------------------------------
