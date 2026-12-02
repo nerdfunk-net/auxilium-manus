@@ -94,6 +94,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const NOUNS = {
+  template: "a template",
+  workflow_notes: "workflow notes",
+  device_command: "a device command",
+  config_download: "a config download",
+  compare_result: "a file comparison",
+  workflow_run: "a workflow run",
+  report_run: "a report",
+  inventory: "an inventory filter",
+  query: "a report query",
+  report_outline: "a report outline",
+  section_text: "report section text",
+  workflow: "a workflow change",
+};
+
 describe("useAssistantChat", () => {
   it("streams text into the assistant message and posts the history", async () => {
     fetchMock.mockResolvedValue(
@@ -245,7 +260,7 @@ describe("useAssistantChat", () => {
     });
   });
 
-  it("ignores a workflow_notes proposal without notes or workflow id", async () => {
+  it("shows an error line for a workflow_notes proposal without notes or workflow id", async () => {
     fetchMock.mockResolvedValue(
       sseResponse([
         frame("proposal", { kind: "workflow_notes", summary: "x" }),
@@ -257,6 +272,9 @@ describe("useAssistantChat", () => {
     await send(result, "document it");
 
     expect(result.current.messages[1].proposal).toBeUndefined();
+    expect(result.current.messages[1].error).toMatch(
+      /workflow notes that could not be read/,
+    );
   });
 
   it("fingerprints the canvas as it was when a workflow proposal was requested", async () => {
@@ -508,6 +526,74 @@ describe("useAssistantChat", () => {
     });
   });
 
+  it("marks a confirmed workflow run as applied with its run id", async () => {
+    fetchMock.mockResolvedValue(
+      sseResponse([
+        frame("proposal", {
+          kind: "workflow_run",
+          token: "signed.token",
+          expires_at: 1_800_000_600,
+          workflow: { id: 5, name: "Backup" },
+          inputs: {},
+          devices: [],
+          credential_inputs: [],
+          driver_choices: [],
+        }),
+        frame("done", {}),
+      ]),
+    );
+    const { result } = renderHook(() => useAssistantChat({ sessionKey: KEY }));
+    await send(result, "back up");
+
+    act(() =>
+      result.current.completeWorkflowRun(result.current.messages[1].id, {
+        runId: 7,
+        workflowId: 5,
+      }),
+    );
+
+    expect(result.current.messages[1].proposal).toMatchObject({
+      kind: "workflow_run",
+      state: "applied",
+      result: { runId: 7, workflowId: 5 },
+    });
+  });
+
+  it("records a result only on a proposal of the kind that was confirmed", async () => {
+    fetchMock.mockResolvedValue(
+      sseResponse([
+        frame("proposal", {
+          kind: "workflow_run",
+          token: "signed.token",
+          expires_at: 1_800_000_600,
+          workflow: { id: 5, name: "Backup" },
+          inputs: {},
+          devices: [],
+          credential_inputs: [],
+          driver_choices: [],
+        }),
+        frame("done", {}),
+      ]),
+    );
+    const { result } = renderHook(() => useAssistantChat({ sessionKey: KEY }));
+    await send(result, "back up");
+
+    act(() =>
+      result.current.completeReportRun(result.current.messages[1].id, {
+        snapshotId: 9,
+        name: "R",
+        status: "complete",
+        sectionsFailed: 0,
+      }),
+    );
+
+    expect(result.current.messages[1].proposal).toMatchObject({
+      kind: "workflow_run",
+      state: "pending",
+    });
+    expect(result.current.messages[1].proposal).not.toHaveProperty("result");
+  });
+
   it("keeps a query proposal with its query, pending", async () => {
     const query = {
       source: "report_data",
@@ -637,7 +723,7 @@ describe("useAssistantChat", () => {
       });
     });
 
-    it("ignores a payload with a malformed handle", async () => {
+    it("shows an error line for a payload with a malformed handle", async () => {
       fetchMock.mockResolvedValue(
         sseResponse([
           frame("proposal", { ...payload, handle: "../res_0123456789ab" }),
@@ -651,6 +737,9 @@ describe("useAssistantChat", () => {
       await send(result, "Download the config of LAB");
 
       expect(result.current.messages[1].proposal).toBeUndefined();
+      expect(result.current.messages[1].error).toMatch(
+        /config download that could not be read/,
+      );
     });
   });
 
@@ -697,7 +786,7 @@ describe("useAssistantChat", () => {
       });
     });
 
-    it("ignores a payload with a malformed handle", async () => {
+    it("shows an error line for a payload with a malformed handle", async () => {
       fetchMock.mockResolvedValue(
         sseResponse([
           frame("proposal", { ...payload, handle: "../res_0123456789ab" }),
@@ -711,6 +800,9 @@ describe("useAssistantChat", () => {
       await send(result, "Compare compare.csv with Nautobot");
 
       expect(result.current.messages[1].proposal).toBeUndefined();
+      expect(result.current.messages[1].error).toMatch(
+        /file comparison that could not be read/,
+      );
     });
   });
 
@@ -859,7 +951,7 @@ describe("useAssistantChat", () => {
       ["no commands", { ...payload, commands: [] }],
       ["commands that are not text", { ...payload, commands: [1] }],
       ["no expiry", { ...payload, expires_at: undefined }],
-    ])("ignores a proposal with %s", async (_label, bad) => {
+    ])("shows an error line for a proposal with %s", async (_label, bad) => {
       fetchMock.mockResolvedValue(
         sseResponse([frame("proposal", bad), frame("done", {})]),
       );
@@ -870,7 +962,9 @@ describe("useAssistantChat", () => {
       await send(result, "go");
 
       expect(result.current.messages[1].proposal).toBeUndefined();
-      expect(result.current.messages[1].error).toBeUndefined(); // ignored, not a failed turn
+      expect(result.current.messages[1].error).toMatch(
+        /device command that could not be read/,
+      );
     });
 
     it("records the result on the proposal and marks it done", async () => {
@@ -1017,7 +1111,7 @@ describe("useAssistantChat", () => {
     });
   });
 
-  it("drops a malformed proposal instead of showing a broken card", async () => {
+  it("reports every malformed proposal of one turn instead of showing a broken card", async () => {
     fetchMock.mockResolvedValue(
       sseResponse([
         frame("proposal", { kind: "template" }),
@@ -1032,6 +1126,87 @@ describe("useAssistantChat", () => {
     await send(result, "go");
 
     expect(result.current.messages[1].proposal).toBeUndefined();
+  });
+
+  it("reports every malformed proposal of one turn instead of showing a broken card", async () => {
+    fetchMock.mockResolvedValue(
+      sseResponse([
+        frame("proposal", { kind: "template" }),
+        frame("proposal", { kind: "workflow", canvas_nodes: [] }),
+        frame("proposal", { kind: "unknown", content: "x" }),
+        frame("proposal", { kind: "query", summary: "no query" }),
+        frame("done", {}),
+      ]),
+    );
+    const { result } = renderHook(() => useAssistantChat({ sessionKey: KEY }));
+
+    await send(result, "go");
+
+    expect(result.current.messages[1].proposal).toBeUndefined();
+  });
+
+  // D8-g: the model has already said a card was shown, so a card that cannot be read is an error
+  // line, never a silent drop (and never a payload that crashes the panel while rendering).
+  it.each([
+    ["a template without content", { kind: "template", summary: "s" }],
+    [
+      "a template whose warnings are not text",
+      { kind: "template", content: "x", warnings: [{ a: 1 }] },
+    ],
+    ["workflow notes without notes", { kind: "workflow_notes", summary: "x" }],
+    [
+      "workflow notes whose warnings are not a list",
+      { kind: "workflow_notes", notes: "n", workflow_id: 1, warnings: "w" },
+    ],
+    ["a device command without a token", { kind: "device_command" }],
+    [
+      "a config download with a bad handle",
+      {
+        kind: "config_download",
+        handle: "../res_0123456789ab",
+        device: "LAB",
+        size_chars: 1,
+        line_count: 1,
+      },
+    ],
+    [
+      "a comparison with a bad handle",
+      { kind: "compare_result", handle: "../res_0123456789ab" },
+    ],
+    ["a workflow run without a token", { kind: "workflow_run" }],
+    ["a report run without a token", { kind: "report_run" }],
+    ["an inventory filter with a bad tree", { kind: "inventory", tree: 5 }],
+    ["a query without a query", { kind: "query", summary: "no query" }],
+    ["a query that is not an object", { kind: "query", query: "x" }],
+    ["an outline without sections", { kind: "report_outline", name: "n" }],
+    [
+      "an outline whose sections are not a list",
+      { kind: "report_outline", name: "n", sections: "x" },
+    ],
+    ["section text without text", { kind: "section_text", report_id: 1 }],
+    ["a workflow without changes", { kind: "workflow", canvas_nodes: [] }],
+    [
+      "a workflow whose changes lack their lists",
+      { kind: "workflow", canvas_nodes: [], changes: {} },
+    ],
+    ["a card of an unknown kind", { kind: "mystery", content: "x" }],
+  ])("shows an error line for %s, never a card", async (_label, bad) => {
+    fetchMock.mockResolvedValue(
+      sseResponse([frame("proposal", bad), frame("done", {})]),
+    );
+    const { result } = renderHook(() => useAssistantChat({ sessionKey: KEY }));
+
+    await send(result, "go");
+
+    const noun = (NOUNS as Record<string, string>)[
+      (bad as { kind: string }).kind
+    ];
+    expect(result.current.messages[1].proposal).toBeUndefined();
+    expect(result.current.messages[1].error).toBe(
+      noun
+        ? `The assistant sent ${noun} that could not be read.`
+        : "The assistant sent a card this page does not know.",
+    );
   });
 
   it("marks the reply failed on an error event and leaves it out of the next history", async () => {

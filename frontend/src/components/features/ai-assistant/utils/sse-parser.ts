@@ -42,3 +42,23 @@ export function parseSseBuffer(buffer: string): SseParseResult {
 
   return { events, rest };
 }
+
+/**
+ * The events of a chat response body as they arrive. A frame split across chunks is reassembled;
+ * text left over when the body ends (an incomplete frame) is dropped, like a cut connection.
+ */
+export async function* readSseEvents(
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
+): AsyncGenerator<SseEvent> {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) {
+      return;
+    }
+    const parsed = parseSseBuffer(buffer + value);
+    buffer = parsed.rest;
+    yield* parsed.events;
+  }
+}

@@ -485,6 +485,13 @@ export type AssistantProposal =
   | WorkflowRunProposal
   | ReportRunProposal;
 
+/** The result a confirmed proposal records, by kind (the kinds the user runs, not applies). */
+export interface ProposalResults {
+  device_command: DeviceCommandResult;
+  workflow_run: WorkflowRunResult;
+  report_run: ReportRunResult;
+}
+
 /** A message in the panel; `error` is set on an assistant turn that failed. */
 export interface DisplayMessage extends ChatMessage {
   id: string;
