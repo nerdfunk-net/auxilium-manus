@@ -50,7 +50,7 @@ class RunViewerState:
     # One labeler per run, seeded from that run's devices only: ``device-N`` then names the same
     # device on every turn, whatever other runs were loaded first (Ask the Net loads several).
     labelers: dict[int, DeviceLabeler] = field(default_factory=dict)
-    # Runs already loaded this request (labels are seeded from them; see _load_run).
+    # Runs already loaded this request (labels are seeded from them; see load_run).
     loaded: dict[int, dict[str, Any]] = field(default_factory=dict)
 
 
@@ -163,7 +163,7 @@ def _device_names(run: dict[str, Any]) -> set[str]:
     return names
 
 
-async def _load_run(ctx: ToolContext, run_id: int) -> dict[str, Any]:
+async def load_run(ctx: ToolContext, run_id: int) -> dict[str, Any]:
     """Load a run once per request and seed the device labels from all of its devices in sorted
     order, so ``device-N`` does not depend on which tool the model happened to call first."""
     state = _state(ctx)
@@ -374,7 +374,7 @@ async def _get_run(ctx: ToolContext, args: RunRef) -> ToolOutput:
     if run_id is None:
         return _no_run(ctx)
     try:
-        run = await _load_run(ctx, run_id)
+        run = await load_run(ctx, run_id)
     except RunAccessError:
         return _NO_ACCESS
     summary: dict[str, Any] = {
@@ -405,7 +405,7 @@ async def _get_step_result(ctx: ToolContext, args: StepResultInput) -> ToolOutpu
     if run_id is None:
         return _no_run(ctx)
     try:
-        run = await _load_run(ctx, run_id)
+        run = await load_run(ctx, run_id)
     except RunAccessError:
         return _NO_ACCESS
     labeler = _state(ctx).labelers[run_id]
@@ -488,7 +488,7 @@ async def _list_events(ctx: ToolContext, args: EventsInput) -> ToolOutput:
         return _no_run(ctx)
     state = _state(ctx)
     try:
-        await _load_run(ctx, run_id)  # seeds this run's device labels
+        await load_run(ctx, run_id)  # seeds this run's device labels
         events = await state.reader.list_events(run_id, args.limit, args.node_id)
     except RunAccessError:
         return _NO_ACCESS

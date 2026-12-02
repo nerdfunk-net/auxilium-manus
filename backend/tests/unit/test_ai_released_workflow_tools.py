@@ -100,8 +100,10 @@ class FakeRuns:
         node: str | None = "cmp",
     ) -> None:
         self.status, self.denied, self.trigger, self.node = status, denied, trigger, node
+        self.reads = 0
 
     async def get_run(self, run_id):
+        self.reads += 1
         if self.denied:
             raise RunAccessError
         return {
@@ -261,6 +263,20 @@ def test_propose_rejects_too_many_devices_and_unknown_fields() -> None:
 def test_result_reads_only_the_designated_node_with_content_opt_in() -> None:
     out = _call(_box(), "get_run_result", run_id=1)
     assert not out.is_error and "ospf" in out.content and "+ b" in out.content
+
+
+def test_result_loads_the_run_once() -> None:
+    """AT9a-11: the status check and the step read share one run read."""
+    runs = FakeRuns()
+    out = _call(_box(runs=runs), "get_run_result", run_id=1)
+    assert not out.is_error and "ospf" in out.content
+    assert runs.reads == 1
+
+
+@pytest.mark.parametrize("status", ["success", "failed", "cancelled"])
+def test_result_is_read_for_every_finished_status(status: str) -> None:
+    out = _call(_box(runs=FakeRuns(status)), "get_run_result", run_id=1)
+    assert not out.is_error and "ospf" in out.content
 
 
 def test_result_withholds_content_without_opt_in() -> None:

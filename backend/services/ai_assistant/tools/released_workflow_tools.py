@@ -14,6 +14,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from models.runs import TERMINAL_RUN_STATUSES
 from services.ai_assistant.device_access import DEVICE_DRIVERS, DeviceAccessError
 from services.ai_assistant.released_run_builder import MAX_DEVICES
 from services.ai_assistant.released_workflow_reader import (
@@ -25,7 +26,7 @@ from services.ai_assistant.run_reader import RunAccessError
 from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import DeviceName
-from services.ai_assistant.tools.run_tools import RUN_VIEWER_KEY, read_step_result
+from services.ai_assistant.tools.run_tools import load_run, read_step_result
 from services.ai_assistant.workflow_run_token import issue_run_token
 from services.execution.run_input_validation import RunInputValidationError, resolve_run_inputs
 
@@ -278,9 +279,9 @@ async def _propose(ctx: ToolContext, args: ProposeRunInput) -> ToolOutput:
 
 
 async def _run_result(ctx: ToolContext, args: RunResultInput) -> ToolOutput:
-    state = ctx.extras[RUN_VIEWER_KEY]
     try:
-        run = await state.reader.get_run(args.run_id)
+        # The same read ``read_step_result`` below uses: one run read per request.
+        run = await load_run(ctx, args.run_id)
     except RunAccessError:
         return ToolOutput(
             "No released-workflow result is available for that run (not found or no access). "
@@ -295,7 +296,7 @@ async def _run_result(ctx: ToolContext, args: RunResultInput) -> ToolOutput:
             "use get_run for the step statuses.",
             is_error=True,
         )
-    if run.get("status") not in ("success", "failed", "cancelled"):
+    if run.get("status") not in TERMINAL_RUN_STATUSES:
         return ToolOutput(f"The run is {run.get('status')}; ask again when it has finished.")
     ctx.audit_refs.add(f"run:{args.run_id}")
     # "discovery" adds the crawl record of a Discover Network step (visited, seen-not-visited,

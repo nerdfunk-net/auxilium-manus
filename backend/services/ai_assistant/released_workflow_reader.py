@@ -38,7 +38,11 @@ _CHANGED_SINCE_PROPOSED = (
 
 
 class ReleasedWorkflowAccessError(Exception):
-    """Not released, not visible, not allowed or changed since: one error, one HTTP code."""
+    """Not released, not visible, not allowed or changed since: one error, one HTTP code.
+
+    The message is one of a few fixed sentences (never data from the workflow), so the tools
+    return ``str(exc)`` to the model as it is.
+    """
 
     def __init__(self, message: str = "That workflow is not released for you") -> None:
         super().__init__(message)
