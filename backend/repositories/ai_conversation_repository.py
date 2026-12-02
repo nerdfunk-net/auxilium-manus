@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from core.models.ai_conversations import AiConversation
@@ -88,7 +88,8 @@ class AiConversationRepository:
             .where(AiConversation.id == row.id, AiConversation.updated_at == expected_updated_at)
             .values(**changes, updated_at=_now())
         )
-        if self.db.execute(stmt).rowcount == 0:
+        result = self.db.execute(stmt)
+        if (cast(CursorResult, result).rowcount or 0) == 0:
             return None
         self.db.commit()
         self.db.refresh(row)
