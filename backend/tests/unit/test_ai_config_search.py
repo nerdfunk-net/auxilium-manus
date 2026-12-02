@@ -7,6 +7,7 @@ import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from _ai_helpers import InMemoryResultBackend, call_handler
@@ -52,7 +53,7 @@ def tree(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _reader(root: Path, repos=None) -> cb.DbConfigBackupReader:
+def _reader(root: Path, repos=None, slots: cb.SearchSlots | None = None) -> cb.DbConfigBackupReader:
     @asynccontextmanager
     async def checkout(_repo):
         yield root
@@ -65,6 +66,7 @@ def _reader(root: Path, repos=None) -> cb.DbConfigBackupReader:
         check_permission=lambda: None,
         check_rate=lambda: None,
         check_search_rate=lambda: None,
+        search_slots=slots,
     )
 
 
@@ -364,19 +366,71 @@ def test_deadline_marks_the_result_partial(tree: Path, monkeypatch) -> None:  # 
     assert result.partial and result.files_scanned == 0
 
 
+def test_the_deadline_also_covers_the_redaction_of_the_hits(tree: Path, monkeypatch) -> None:
+    """AT9b-11: the scan fits the budget, the hit phase must not run on after it."""
+    clock = [0.0]
+    monkeypatch.setattr(cb, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    redacted: list[str] = []
+
+    def slow_redact(text: str) -> str:
+        redacted.append(text)
+        clock[0] += cb.SEARCH_DEADLINE_SECONDS + 1  # one big file used up the whole budget
+        return text
+
+    result = asyncio.run(
+        _reader(tree).search("logging host", "text", "running", False, None, 50, slow_redact)
+    )
+
+    assert len(redacted) == 1
+    assert len(result.hits) == 1
+    assert result.partial
+    assert result.total_files == 3  # what matched is still counted
+
+
+def test_a_search_within_budget_redacts_every_hit(tree: Path) -> None:
+    redacted: list[str] = []
+
+    def redact(text: str) -> str:
+        redacted.append(text)
+        return text
+
+    result = asyncio.run(
+        _reader(tree).search("logging host", "text", "running", False, None, 50, redact)
+    )
+
+    assert len(result.hits) == 3 and len(redacted) == 3
+    assert not result.partial
+
+
 def test_concurrent_searches_are_capped(tree: Path, monkeypatch) -> None:  # finding 3
-    monkeypatch.setattr(cb, "_active_searches", cb.MAX_CONCURRENT_SEARCHES)
+    slots = cb.SearchSlots(2)
+    assert slots.try_take() and slots.try_take()  # two searches already running
 
     with pytest.raises(cb.ConfigBackupError, match="running"):
-        asyncio.run(_reader(tree).search("x", "text", "running", False, None, 5, _ID))
+        asyncio.run(_reader(tree, slots=slots).search("x", "text", "running", False, None, 5, _ID))
+    assert slots.active == 2  # the refused search took nothing
 
 
 def test_counter_is_released_after_an_error(tree: Path) -> None:
-    before = cb._active_searches
+    slots = cb.SearchSlots(2)
     with pytest.raises(cb.ConfigBackupError):
-        asyncio.run(_reader(tree).search("(", "regex", "running", False, None, 5, _ID))
+        asyncio.run(_reader(tree, slots=slots).search("(", "regex", "running", False, None, 5, _ID))
 
-    assert cb._active_searches == before
+    assert slots.active == 0
+
+
+def test_a_finished_search_gives_its_slot_back(tree: Path) -> None:
+    slots = cb.SearchSlots(1)
+    for _ in range(2):  # a second search fits only if the first released
+        asyncio.run(
+            _reader(tree, slots=slots).search("hostname", "text", "running", False, None, 5, _ID)
+        )
+    assert slots.active == 0
+
+
+def test_the_shared_slots_have_the_documented_size() -> None:
+    assert cb.SHARED_SEARCH_SLOTS.size == cb.MAX_CONCURRENT_SEARCHES == 2
+    assert cb.SearchSlots().size == cb.MAX_CONCURRENT_SEARCHES
 
 
 def test_output_is_shrunk_to_valid_json_under_the_cap() -> None:  # finding 6

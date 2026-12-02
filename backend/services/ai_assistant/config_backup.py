@@ -64,8 +64,32 @@ MAX_LINE_CHARS = 200
 # not keep a change-request checkout or a backup read of the same repository waiting longer.
 SEARCH_DEADLINE_SECONDS = 30.0
 MAX_CONCURRENT_SEARCHES = 2
-_active_searches = 0
 _KEY_IN_MESSAGE = re.compile(r"\{([a-zA-Z0-9_.]+)\}")
+
+
+class SearchSlots:
+    """How many config searches run at once. A reader takes a slot for the whole search.
+
+    A plain counter, not an ``asyncio.Semaphore``: nothing awaits between the check and the take,
+    and a semaphore binds to one event loop. One instance (``SHARED_SEARCH_SLOTS``) is shared by
+    the readers of a process, so the cap is per process; tests pass their own.
+    """
+
+    def __init__(self, size: int = MAX_CONCURRENT_SEARCHES) -> None:
+        self.size = size
+        self.active = 0
+
+    def try_take(self) -> bool:
+        if self.active >= self.size:
+            return False
+        self.active += 1
+        return True
+
+    def release(self) -> None:
+        self.active -= 1
+
+
+SHARED_SEARCH_SLOTS = SearchSlots()
 
 
 class ConfigBackupError(Exception):
@@ -415,8 +439,10 @@ class DbConfigBackupReader:
         check_permission: Callable[[], None] | None = None,
         check_rate: Callable[[], None] | None = None,
         check_search_rate: Callable[[], None] | None = None,
+        search_slots: SearchSlots | None = None,
     ) -> None:
         self._user_id = user_id
+        self._slots = search_slots or SHARED_SEARCH_SLOTS
         self._resolver = resolver
         self._fetch_attributes = fetch_attributes or self._nautobot_attributes
         self._checkout = checkout or (lambda repo: agit_checkout(repo))
@@ -524,7 +550,6 @@ class DbConfigBackupReader:
         limit: int,
         redact: Callable[[str], str],
     ) -> ConfigSearchResult:
-        global _active_searches
         await asyncio.to_thread(self._check_permission)
         await asyncio.to_thread(self._check_search_rate)
         repositories = await asyncio.to_thread(self._load_repositories)
@@ -533,9 +558,8 @@ class DbConfigBackupReader:
         if template is None:  # select_repository only returns repositories with one
             raise ConfigBackupError(f"No {kind} config path is configured")
         pattern = template_to_regex(template)
-        if _active_searches >= MAX_CONCURRENT_SEARCHES:
+        if not self._slots.try_take():
             raise ConfigBackupError("Other config searches are running; try again shortly")
-        _active_searches += 1
         try:
             async with self._checkout(chosen) as root:
                 return await self._scan(
@@ -556,7 +580,7 @@ class DbConfigBackupReader:
                 "The repository could not be updated or read; try again or ask an administrator"
             ) from exc
         finally:
-            _active_searches -= 1
+            self._slots.release()
 
     async def _scan(
         self,
@@ -600,9 +624,12 @@ class DbConfigBackupReader:
                     matched.append((device, relative))
         partial = partial or skipped > passed_over
         matched.sort(key=lambda item: item[1])
-        hits = await self._redacted_hits(
-            root, matched[:limit], (query, mode, case_sensitive), redact
+        # The hit phase answers to the same deadline: a hit not redacted in time is left out (never
+        # shown raw) and the answer says it is partial.
+        hits, out_of_time = await self._redacted_hits(
+            root, matched[:limit], (query, mode, case_sensitive), redact, deadline
         )
+        partial = partial or out_of_time
         return ConfigSearchResult(
             repository=str(chosen["name"]),
             branch=str(chosen.get("branch") or ""),
@@ -622,14 +649,17 @@ class DbConfigBackupReader:
         matched: list[tuple[str, str]],
         what: tuple[str, str, bool],
         redact: Callable[[str], str],
-    ) -> tuple[ConfigSearchHit, ...]:
+        deadline: float,
+    ) -> tuple[tuple[ConfigSearchHit, ...], bool]:
         """The lines to show: the WHOLE file is redacted first and the lines are taken from that
         text, so a secret that straddles a cut, or a private-key block, is already gone (the same
         order ``get_config_backup`` uses). A line the redaction changed so it no longer matches is
-        not shown."""
+        not shown. Returns the hits and whether the deadline cut the list."""
         query, mode, case_sensitive = what
         hits: list[ConfigSearchHit] = []
         for device, relative in matched:
+            if time.monotonic() > deadline:
+                return tuple(hits), True
             text = await asyncio.to_thread(_read_for_search, root, relative)
             lines: list[tuple[int, str]] = []
             if text is not None:
@@ -643,4 +673,4 @@ class DbConfigBackupReader:
                     )
                     lines = [(n, t[:MAX_LINE_CHARS]) for n, t in (answer.get(relative) or [])]
             hits.append(ConfigSearchHit(device, relative, tuple(lines)))
-        return tuple(hits)
+        return tuple(hits), False
