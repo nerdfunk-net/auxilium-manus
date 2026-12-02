@@ -221,123 +221,27 @@ output, config backups) is truncated with an explicit marker and fetchable via a
 
 ### 3.5 Tools (option 3)
 
-All tools take/return JSON, run as the calling user, and have bounded output sizes.
+All tools take and return JSON, run as the calling user, and have bounded output sizes. Each is either
+a pure read or a proposal; a proposal never performs its effect.
 
-**Built (phases 2 and 4)** - see §10 and §11 for the details of each:
+The rules a tool follows (the naming rule, the closing "Needs ..." clause, the gates, the reader
+contracts), the surfaces, the budgets and the **catalogue of every tool** are in
+**`doc/ai_toolchain/REFERENCE.md`**. The catalogue is generated from the code, so it lists every tool
+of every surface (this section used to carry hand-written tables that lagged behind). The guards
+named there pin the rules: `tests/unit/test_ai_tool_naming.py`, `test_ai_switch_clauses.py`,
+`test_ai_tool_catalogue.py`.
 
-| Tool | Surface | Purpose |
-|------|---------|---------|
-| `get_template_reference` | template | Curated Jinja / namespace reference |
-| `list_templates` / `get_template` | template | Saved templates as examples (`templates:read`) |
-| `render_template` | template | Lenient sandboxed render with custom variables + model-supplied samples |
-| `propose_template` | template | Syntax check + trial render; emits a `proposal` |
-| `get_workflow_reference` | workflow | Authoring rules (plan format, outcomes, capability flow, fan-out, run inputs) |
-| `get_workflow_recipes` | workflow | Confirmed phrase -> steps/wiring recipes (§11) |
-| `list_steps` / `get_step_schema` | workflow | Step catalogue and per-step config schema, outcomes, capabilities |
-| `list_references` | workflow | Credentials (id/name/type only), git repositories, sources, saved inventories |
-| `get_glossary` | workflow | Administrator-defined nickname -> one registry step ("Workflow step aliases", §15); offered only when the session has a glossary reader |
-| `validate_workflow` | workflow | The four validation tiers on a plan, without proposing |
-| `propose_workflow` | workflow | Expand + validate; emits a `proposal` only when error-free |
-| `get_workflow_notes` | workflow | The open workflow's wiki, redacted (§24) |
-| `get_wiki_template` / `propose_workflow_notes` | workflow | Wiki structure and a notes proposal; only with `workflows:write` and a saved workflow (§24) |
-
-**Built (phase 5, run explainer, surface `run_viewer`)** - see §14. All read-only; the first class B/C
-tools, so every value of those classes passes the opt-in of §4.2:
-
-| Tool | Purpose |
-|------|---------|
-| `get_run` | Status, timings, error category, every step, fan-out groups |
-| `get_step_result` | One step per outcome and device: status, capabilities, commands + artifact ids, structured `failures` (§19, not gated); `include` = `attributes` (B) / `parsed` (C) / `discovery` (the crawl record of a Discover Network step; needs inventory + addresses + content; `doc/AI_TOOL_CHAIN.md` §52) |
-| `get_artifact` | Stored command output / config text (C), truncated at 8000 chars; `artifact_id` must be a UUID |
-| `list_run_events` | Live run events; message text is C |
-| `get_run_workflow` | The run's workflow as the compact view (A), "as saved now" |
-
-**Built (phase 5, inventory assistant, surface `inventory`)** - see §15. All read-only, class B:
-
-| Tool | Purpose |
-|------|---------|
-| `list_inventories` | Saved inventories visible to the user as one JSON document (`total`, `inventories`: id, name, type, scope; the free-text description only with the content switch). `resolve_inventory.fields` is a closed list (an unknown field is an input error); `get_device_attributes` names the attributes it did not return (`attributes_not_returned`) |
-| `resolve_inventory` | Devices of one inventory resolved now: `total_count` always; counts by role / platform / location / status / type / manufacturer over ALL devices and up to 50 device rows (chosen fields) only with the opt-in |
-| `search_devices` | Devices by name part across Nautobot (opt-in) |
-| `get_device_attributes` | Nautobot attributes of one device (opt-in) |
-| `get_inventory_reference` | Fields, operators, value formats and recipes for writing a filter (`knowledge/inventory_reference.md`) |
-| `list_field_values` | Nautobot's real names for a filter field (opt-in; `contains` narrows it) |
-| `preview_filter` | Runs a filter now: `total_count`, counts and sample rows only with the opt-in (§15: a filter touching unshared data is checked but not run) |
-| `propose_inventory` | Checks a filter and emits an `inventory` proposal (§15); offered only with `sources.nautobot:write` |
-| `get_glossary` | Administrators' definition of a local word. Inventory surface: a filter fragment (§15, "Inventory glossary"; needs `share_inventory_data`). Workflow surface: the one step a nickname means ("Workflow step aliases") |
-
-**Built (reports assistant, surface `reports`)** - see §20:
-
-| Tool | Purpose |
-|------|---------|
-| `list_datasets` / `describe_dataset` | Report catalog: dataset, grain, field names and types (always shown, no values) |
-| `list_reports` | Saved reports: section titles and datasets, recent snapshot ids |
-| `preview_report_query` | Tries a report query; up to 100 rows. `not_shared` without the Report-data opt-in (named `run_query` until 2026-12-01; the same name as on Ask the Net) |
-| `get_report_results` | Stored results of one snapshot, 50 rows per section. `not_shared` without the opt-in |
-| `propose_query` | Validates a query against the catalog (never runs it) and emits a `query` proposal |
-
-**Built (Ask the Net, surface `general`)** - see `doc/AI_TOOL_CHAIN.md` §10a and §27. All read-only
-reads of the Batfish *model* (no device is contacted). They need `sources.batfish:query` (the same
-permission and the same `batfish-query` rate-limit bucket as the `/sources/batfish` query endpoints) and
-the opt-in of the class shown:
-
-| Tool | Data class | Purpose |
-|------|-----------|---------|
-| `list_batfish_networks` / `list_batfish_snapshots` | inventory (B) | Networks on the coordinator; snapshots newest first with creation time |
-| `get_routes` | addresses (B) | Routes; a bare IP as `prefix` means longest-prefix match ("which route does this IP use") |
-| `get_traceroute` | addresses (B) | Simulated hop-by-hop path and disposition; identical paths grouped with a count |
-| `get_bgp_session_status` | addresses (B) | BGP sessions with counts per status; `only_problems` hides ESTABLISHED |
-| `get_interface_properties` | addresses (B); content (C) as well, for the whole table and its handle, when `Description` is included | One flat record per interface, at most 20 shown (the rest behind a handle). Every result carries a `summary` over *all* interfaces (`total`, `active`, `inactive`, `admin_down`, `inactive_but_admin_up`, `by_switchport_mode`; `summary_complete` is false when the 5000-row Batfish cap cut the answer) and the `status` filter (`all`, `active`, `inactive`, `admin_down`, `inactive_but_admin_up`) narrows the rows. `inactive_but_admin_up` = configured up but treated as inactive by Batfish (missing parent interface or port-channel member). `Description` is free text from the config, so it is included only with the content opt-in (and then the handle needs it too) |
-| `get_device_facts` | addresses (B) | Facts from one Batfish `nodeProperties` question restricted to the requested columns (`doc/AI_TOOL_CHAIN.md` §39; it was `extract_facts`, seven questions, and falls back to it with a logged warning if `nodeProperties` is rejected): syslog (`Logging_Servers`), NTP, DNS, TACACS and SNMP trap servers, hostname, domain, config format, VRFs, zones. The keys are a closed list in `batfish_contract.py` (`FactKey`); key material (`IKE_*`, `Authentication_Key_Chains`) and large structures (`Interfaces`, ACLs, routing policies) cannot be requested. The result has a `fact_summary` (nodes with a value / nodes asked) and, when no node reported any requested fact, `keys_seen` so 'not reported' is never read as 'none configured' |
-| `analyze_acl` | addresses (B); content (C) as well, for the whole table and its handle, when `Line_Content` is included | One flow against one named filter on one device (`testFilters`): `Action` PERMIT/DENY and the filter name. The matching line (`Line_Content`, config text) only with the content opt-in. The filter name is validated (no leading `/`, no comma), so a regex specifier cannot be passed |
-| `check_reachability` | addresses (B) | Whether traffic matching a description can get from a device to a destination or to `end_node` (`reachability`): `reachable` plus the paths, condensed like `get_traceroute`. `ignore_filters` tells a filter problem from a routing problem |
-| `list_playbooks` / `get_playbook` | none (A); local playbooks default to inventory (B) | Reviewed step-by-step recipes for troubleshooting (`doc/AI_TOOL_CHAIN.md` §21, §25, §27.2). Built-in files in `knowledge/playbooks/`, operator files in `${DATA_DIRECTORY}/ai/playbooks/` (a local file of the same name overrides, `disabled: true` hides). The model passes a name, never a path. `list_playbooks` lists name, title, when, tools and which of those this user lacks; `get_playbook` returns the text and audits `playbook:<name>`. Class B playbooks need the inventory opt-in (omitted from the list with a `not_shared` marker; a hidden name is answered like an unknown one). The list is paged (`offset`, `next_offset`). Validated at load time (`playbooks.py`), also by `python scripts/check_playbooks.py [--dir PATH]` |
-| `propose_device_command` | content (C) for the output; offered only with the content opt-in | **A proposal, never an execution** (`doc/AI_TOOL_CHAIN.md` §29). `device` (an inventory name, resolved by exact match in the Nautobot sources the user may read, **or an IPv4 address that is the primary address of exactly one inventory device**: every device tool takes either, `doc/AI_TOOL_CHAIN.md` §55; an address not in the inventory is refused) and up to 5 `commands`. Offered only when `AI_DEVICE_COMMANDS_ENABLED=true`, the user holds `netmiko:execute`, and content sharing is on. Commands pass `command_policy.py` (full `show` only, one safe output filter, ASCII, no chaining). The client gets a `device_command` proposal with the device, host, exact commands and a signed token (HMAC over user, source, device, commands and expiry, 10 minutes); the model gets only "shown to the user, NOT run". It never sees the host, the token or a credential |
-| `propose_neighbor_discovery` | content (C) for the output; offered with `propose_device_command` | **A proposal, never an execution** (`doc/AI_TOOL_CHAIN.md` §45). `device`, `layer` (`l2`/`l3`/`both`), `protocol` (`routing_table`/`ospf`/`bgp`/`eigrp`/`isis`/`discover`) and `vrf` (`default` or a name): closed values, the model never writes a command. The commands come from the reviewed catalogue `neighbors/catalogue.py` (IOS/IOS-XE, NX-OS, IOS-XR, EOS, Junos), pass `command_policy` again, and become the same signed `device_command` card as above. `discover` lists the routing protocols and VRFs as raw text. A non-default VRF is catalogued only for some protocols per platform (§45 "VRF support"); the rest is refused with a fixed message |
-| `get_discovery_result` | content (C); offered with `propose_device_command` when a result store exists | Pure read of the output the user ran (the handle of the run: a parsed handle is followed to its raw output; content opt-in checked on every call). Parses with TextFSM, returns neighbour records (CDP/LLDP, routing-protocol adjacencies, or the routing table grouped by next hop), matches L2 neighbours to the inventory (`matched` true / false / null, `how` `name` or `short_name`) and, with `compare_with_nautobot`, reconciles them with the cabling documented in Nautobot for the device the output came from (needs `sources.nautobot:read` and the addresses opt-in). Device text is stripped of control characters and capped |
-| `get_modelled_neighbors` | addresses (B) | Layer 3 and routing-protocol edges from the Batfish model (`edges` question), no device contact; says that Batfish has no CDP/LLDP data and names the snapshot and its age (`doc/AI_TOOL_CHAIN.md` §45) |
-| `get_neighbor_sources` | inventory (B) | Which evidence exists for a device (live discovery, model, Nautobot cabling) and what its platform supports (`doc/AI_TOOL_CHAIN.md` §45) |
-| `propose_feature_learn` | content (C) for the output; offered with `propose_device_command` | **A proposal, never an execution** (`doc/AI_TOOL_CHAIN.md` §49). `device`, `feature` (`ospf`/`bgp`) and, for BGP, `vrf` (`default` or a name): closed values, the model never writes a command. The commands come from the reviewed catalogue `learn/catalogue.py` (IOS/IOS-XE only), pass `command_policy` again and become the signed `device_command` card; a reviewed plan may carry up to 16 commands (free-form proposals keep 5) |
-| `get_bgp_learn_result` | content (C); offered when a result store and Genie exist | Pure read of a confirmed BGP learn (RAW handle, content opt-in checked on every call): parses only the summary and neighbors commands with Genie and returns one record per neighbour and address family plus the local AS and router ids (`learn/bgp_records.py`) |
-| `propose_bgp_neighbor_detail` | content (C) for the output; offered with `propose_device_command` | **A proposal, never an execution.** One neighbour address (parsed as an IPv4/IPv6 literal, the command is rebuilt from it) and an optional `vrf`: the neighbour's policy and the total prefixes advertised and received (`| include Total number of prefixes`, read locally, not by Genie) |
-| `summarize_interface_errors` | content (C); offered with `propose_device_command` when a result store exists | Pure read of the parsed rows (TextFSM) of a confirmed `show interfaces` run, content opt-in checked on every call (`doc/AI_TOOL_CHAIN.md` §54). The server counts an allow-list of error and drop counters (IOS, IOS-XR and NX-OS columns) and returns only the interfaces with a non-zero counter, worst first (one 20-row preview, the rest behind a handle), with packet counts, error rates and a `summary` (`clean` only when `complete`: output not cut, every command parsed). Optional `interface` (name or abbreviation, subinterfaces included). The model never reads the parsed rows; playbook `interface-errors-of-a-device` |
-| `summarize_interface_utilization` | content (C); offered with `propose_device_command` when a result store exists | Pure read of the parsed rows (TextFSM) of a confirmed `show interfaces` run, content opt-in checked on every call (`doc/AI_TOOL_CHAIN.md` §56). The server computes rate in/out over the interface's BW as a percentage and returns every interface busiest first (one 20-row preview, the rest behind a handle). `only='neighbor_facing'` keeps the ports with a CDP/LLDP neighbour from `show cdp neighbors` / `show lldp neighbors` in the same handle (uplinks and downlinks); without that table it is an error, never "no uplinks". Rates are the device's 5-minute average. Playbook `interface-utilization-of-a-device` |
-| `compare_bgp_learns` | content (C); offered when a result store and Genie exist | Pure read of two confirmed BGP learns of the same device (inventory source and device id) and scope: neighbours added or removed and one row per changed field, counters and uptimes ignored (`learn/bgp_compare.py`). A reading is the stored raw output (kept for hours). `detail=true` also replays both outputs through Genie's Ops class in the pyATS shim (`POST /v1/learn-replay`) and diffs the learned models |
-| `list_config_backups` / `get_config_backup` | content (C), both; offered only with the content opt-in and `git.files:read` | Pure reads of a device's config backup in a `device_configs` git repository (`doc/AI_TOOL_CHAIN.md` §30). The path comes from the repository's `config_path_running` / `config_path_startup` template, never from the model; the text is redacted with the user's exact secrets and stored behind a handle; the answer carries the commit time and age |
-| `search_config_backups` | content (C); offered with the other config backup tools (content opt-in and `git.files:read`) | Pure read: which backed-up configs contain a text or regular expression (`doc/AI_TOOL_CHAIN.md` §41). Files are found through the same path templates, the device is the `{device.name}` part of the path; the regex runs only in the killable child; matching lines are redacted from the whole file first; results say when they are partial or cut |
-| `list_interfaces` | addresses (B) | The interfaces of one Nautobot device with their IP addresses, paged (`limit` at most 50, `offset`, `name_contains`): the way past the 100 interfaces `get_device` includes (`interfaces_truncated`) (`doc/AI_TOOL_CHAIN.md` §34). `applied_filters.device` is the device actually queried. Interface descriptions are free text: they need the content opt-in here and in `get_device` (`withheld_fields.interface_descriptions`) |
-| `list_devices` / `get_device` / `list_locations` / `get_location` / `list_roles` / `list_statuses` / `list_tags` / `list_location_types` / `list_device_types` / `list_platforms` / `list_ip_addresses` / `list_prefixes` / `list_namespaces` / `get_next_free_ip` / `list_virtual_chassis` / `get_virtual_chassis` | none for names (roles, statuses, tags, types, platforms, namespaces, the location tree); inventory (B) for devices, virtual chassis (stacks) and location details; addresses (B) for device IPs and serials (also a stack's master and member addresses and serials) and for the whole of `list_ip_addresses`, `list_prefixes` and `get_next_free_ip`; content (C) for free text (interface, IP-address and prefix descriptions, cable labels) | Reads of the *documented* inventory in Nautobot as the calling user (`sources.nautobot:read`, first usable source), independent of the Batfish permission (`doc/AI_TOOL_CHAIN.md` §31). The queries are the shared library `libs/nautobot_read`. Fields the opt-ins do not release are left out and listed in `withheld_fields`; a field no rule names is never sent. Every list result carries `total` (rows matching in all; `total_exact` false = lower bound, `total_error` = count failed), so "how many" is one call with `limit=1` (`doc/AI_TOOL_CHAIN.md` §31). `get_next_free_ip` only reads: nothing is reserved |
-| `query_result` | class of the stored result | Filter / project / page (`offset`) a stored table by handle; at most 20 rows |
-| `fetch_slice` | class of the stored result | Page a stored table (rows) or text (characters, `next_offset`) by handle |
-| `diff_results` | every class of both stored results (a handle needs all of them) | Compare two stored tables by handle. With `key` columns (dot paths) rows are matched and a changed row lists the differing fields; without a key whole rows are compared as a multiset. `ignore_fields` drops noisy top-level columns. Counts plus the differing rows (preview and a handle of its own). A key that is not unique is refused. Stored copies are redacted, so a value the redactor hid cannot be compared. A stored table that was cut (Batfish preview cap or store size limit) is marked `partial`; a diff that involves one says so, sets `complete: false` and `total_rows_exact: false` |
-| `compare_filters` | addresses (B); content (C) as well, for the whole table and its handle, when the line text is included | Batfish's differential `compareFilters`: same-named filters of `snapshot` (newer, default newest) and `reference_snapshot` (older, required, must exist and differ) whose lines treat a common flow differently. Line numbers always, `Line_Action` for the newer line, and a derived `Reference_Line_Action` (Batfish returns no such column; only lines with differing actions are listed, so it is the opposite). `Reference_Line_Index` = `End of ACL` means the reference snapshot's implicit deny applied. `Line_Content` / `Reference_Line_Content` only with the content opt-in. An empty answer does not prove the ACLs match (an unknown filter name also returns nothing) |
-| `differential_reachability` | addresses (B) | Batfish's differential `differentialReachability`: example flows that succeed in one snapshot but not the other, condensed to dispositions and paths for both sides (`in_snapshot`, `in_reference`). `dst_ip` is optional (omit it to look at every destination from the start node). No rows = no flow succeeds in only one snapshot; this includes flows that fail in both, so it does not show the traffic works (confirm with `check_reachability`) |
-| `get_device_name_matches` | inventory (B); offered only when the user can read both Batfish and Nautobot | One device under both names: the Batfish node (config hostname, e.g. `lab`) and the Nautobot name (`LAB.local.zz`) (`doc/AI_TOOL_CHAIN.md` §33). Statuses per side: found / not_found (a miss, with close matches or the message) / ambiguous (with candidates) / no_access / unavailable (the system could not be asked: an outage or a bad answer, never "the device does not exist"); Batfish side also network_required / source_required / no_source / problem (the input was refused, with the message); Nautobot side also rate_limited. The Batfish tools and `get_device` already accept either spelling; this is the explicit lookup. Nautobot is asked only with the name given, so a device in another domain never stands in |
-| `list_snapshot_devices` | inventory (B) for the devices; addresses (B) for the IP columns, then the whole table is addresses-class | One record per device of a snapshot (`doc/AI_TOOL_CHAIN.md` §37): `Node`, `Configuration_Format`, `Domain_Name` and, with the addresses opt-in, `IP_Count`, `IP_Count_Inactive` (distinct addresses), `Interfaces_With_IP` and a sample `IPs` (first 10). Named `nodes` that return no device are an error, not an empty list. A `summary` covers every device (`devices`, `by_configuration_format`, `devices_with_ips`, `ips`; `summary_complete` is false when a question was cut at the 5000-row cap). Without the addresses opt-in the `ipOwners` question is not asked. One permission check and one charge for the two questions; a failing IP question is named in `unavailable_sections` |
-| `get_ip_owners` | addresses (B) | Flat `ipOwners` table: `Node`, `VRF`, `Interface`, `IP`, `Mask`, `Active`. `ip` (an address or prefix, parsed before it is sent) answers "who owns 10.1.2.3", `nodes` limits it (applied to the rows before the response cap: `ipOwners` has no node parameter; reads up to 50,000 rows), `duplicates_only` finds conflicts (with `nodes`, every owner of an address one of them owns). An empty table says what it does and does not mean. Large results use a handle |
-| `get_snapshot_parse_issues` | addresses (B); content (C) as well, for the whole table and its handle, when config lines are included | What Batfish reported while reading a snapshot (`doc/AI_TOOL_CHAIN.md` §32): `fileParseStatus` (files that did not parse cleanly), `parseWarning` (unrecognised lines, grouped per file and message with line numbers and a count) and `initIssues` (problems building the model). One permission check and one rate-limit charge for the three questions; a question that fails is named in `unavailable_sections`, the others still answer. The offending config line (`Text`) and the issue `Details` only with the content opt-in. `summary_complete` is false (and `summary_cut_sections` names them) when an answer was cut at the preview row cap, so the counts are lower bounds. An empty answer says no problems were reported and does not claim to explain inactive interfaces |
+Per-feature notes (what a tool does exactly, how it was verified, what is open) stay with the feature:
+the surface sections of this document (§14 run explainer, §15 inventory assistant, §20 reports
+assistant, §23 Ask the Net, §24 wiki notes) and `doc/AI_TOOL_CHAIN.md`.
 
 Results above the preview size (20 rows) are stored in Redis behind a handle (4 hours, per user, 2 MB;
-`results/store.py`). The class is checked again on every read, and values are redacted as data before they
-are JSON-encoded (JSON turns newlines into `\n`, which hides line-anchored secrets from the patterns).
+`results/store.py`). The class is checked again on every read, and values are redacted as data before
+they are JSON-encoded (JSON turns newlines into `\n`, which hides line-anchored secrets from the
+patterns).
 
-**Planned (not started):** a way to read a saved workflow other than the open one.
-
-Rule for new tools: it is either a pure read or a proposal. A proposal never performs its
-effect; execution proposals (device commands, workflow runs) are only carried out by the
-confirmed-execution endpoint. A tool that cannot be classified as one of these two does not ship
-in this feature. Names are `<verb>_<object>` (guard `tests/unit/test_ai_tool_naming.py`, over the tools of every
-surface): reads use `get_`, `list_`, `find_`, `search_`, `summarize_`, `compare_`, `diff_`,
-`differential_`, `check_`, `analyze_`, `describe_`, `preview_`, `query_`, `fetch_`, `resolve_`,
-`parse_`, `render_` or `validate_`; every tool that proposes something starts with `propose_`, and
-the one card that is not a proposal (`offer_config_download`) with `offer_`; no tool name starts
-with `run`, `trigger`, `execute`, `start` or `delete`.
-
-A description names the user's data switches in **one closing sentence** that starts "Needs ..." and names every
-switch the answer needs ("Needs no switch; ..." when part of the answer is always shown); no other sentence names a
-data switch and no description says "opt-in". A tool that needs no switch is on the reviewed `EXEMPT` list with its
-reason (guard `tests/unit/test_ai_switch_clauses.py`, over the tools of every surface; the result tools leave their
-rule to `RESULT_HANDLES_PROMPT`).
+**Planned (not started):** a way to read a saved workflow other than the open one; per-device run
+history (`get_device_history`).
 
 ### 3.6 Proposals and the diff UI
 
@@ -926,7 +830,7 @@ have a primary IP and status Active" produces a filter the user reviews and save
 saves.
 
 - **Tools** (`tools/inventory_filter_tools.py`, model in `inventory_filter.py`): `get_inventory_reference`,
-  `list_field_values`, `preview_filter`, `propose_inventory` (table in §3.5). The model writes a small
+  `list_field_values`, `preview_filter`, `propose_inventory` (catalogue in `doc/ai_toolchain/REFERENCE.md`). The model writes a small
   non-recursive filter: root `logic`, `conditions`, and one level of `groups` (`logic`, `negate`).
   Tool schemas cannot be recursive and small local models cope better with a flat shape.
 - **Checks before anything is shown:** operators must be ones the builder offers for the field
@@ -1343,7 +1247,7 @@ events keep their `kind` but carry no record; the runs-page UI does not show the
 
 **Surface.** `context = {surface: "reports", source_id}` (`ReportsContext`; `source_id` defaults to
 `report_data`). Read-only; `AiSurface` and the saved-conversation `StoredProposal.kind` gained `reports` /
-`query`. Tools: see §3.5. `report_reader.py::DbReportReader` runs as the calling user (`reports:read` is
+`query`. Tools: see the catalogue in `doc/ai_toolchain/REFERENCE.md`. `report_reader.py::DbReportReader` runs as the calling user (`reports:read` is
 checked on every call) and opens a short-lived session per call in a worker thread.
 
 **Opt-in.** New data class `DataClass.REPORT_DATA` (`SharingPolicy.report_data`, column

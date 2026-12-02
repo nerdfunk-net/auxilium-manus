@@ -2,7 +2,7 @@
 
 ``preview_filter`` is a pure read. ``propose_inventory`` is a proposal: it checks the filter and
 shows it to the user, who applies it to the inventory builder as unsaved state and saves it
-themselves. Nothing here persists an inventory (doc/ai_integration/AI_ASSISTANT.md §3.5).
+themselves. Nothing here persists an inventory (doc/ai_toolchain/REFERENCE.md §1).
 """
 
 from __future__ import annotations

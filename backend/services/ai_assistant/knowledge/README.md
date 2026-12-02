@@ -147,10 +147,12 @@ Work from the cheapest cause to the most expensive:
    path yourself), add an async function returning `ToolOutput(text)`, and register a `Tool("name", "description", NoInput,
    fn)` in the surface's tool tuple (for example `WORKFLOW_EDITOR_TOOLS`).
 3. Mention it in the surface prompt in `prompts.py` if the model should read it proactively.
-4. Add the friendly label to the tool-name map in
-   `frontend/src/components/features/ai-assistant/components/assistant-panel.tsx`.
+4. Add its activity label to `TOOL_LABELS` in `services/ai_assistant/tool_labels.py` (the panel shows
+   what the backend sends; guard `tests/unit/test_ai_tool_labels.py`).
 5. Add the tool to the expected set in `tests/unit/test_ai_workflow_tools.py` (or the matching test
-   module) and document it in `doc/ai_integration/AI_ASSISTANT.md` (tool tables in §3.5 and §11).
+   module), run `backend/scripts/gen_ai_tool_catalogue.py` (it rewrites the catalogue in
+   `doc/ai_toolchain/REFERENCE.md`) and, for an Ask the Net tool, name it in the help
+   (`frontend/src/components/features/ask-the-net/constants/help-content.ts`; guard G10).
 
 A tool must be a pure read or a proposal; anything else does not ship in this feature.
 

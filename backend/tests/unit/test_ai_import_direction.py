@@ -19,6 +19,7 @@ TOOLS_PREFIX = "services.ai_assistant.tools"
 COMPOSITION_ROOTS: dict[str, str] = {
     "surfaces.py": "builds the tool sets and their context keys",
     "general_capabilities.py": "the capability table names every tool builder",
+    "tool_catalogue.py": "lists the tools of every surface for the generated reference",
     "chat_service.py": "types the toolbox it hands to the loop (tools.base.Toolbox)",
     "agent_loop.py": "runs a tools.base.Toolbox",
     "results/access.py": "answers a tool call: tools.base.ToolContext / ToolOutput, nothing else",

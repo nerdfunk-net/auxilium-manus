@@ -4,7 +4,7 @@ A name is ``<verb>_<object>``; the verb tells the model, and a reviewer, a read 
 Reads use the read verbs, every proposal starts with ``propose_`` and the one card that is not a
 proposal starts with ``offer_``. No name starts with a verb that sounds like an effect the tool
 does not have (``run_``, ``trigger_``, ``execute_``, ``start_``, ``delete_``). The same list is
-in ``doc/ai_integration/AI_ASSISTANT.md`` §3.5.
+in ``doc/ai_toolchain/REFERENCE.md`` §1.
 """
 
 from __future__ import annotations
@@ -127,34 +127,9 @@ _VERBS = READ_VERBS | EFFECT_VERBS | FORBIDDEN_VERBS
 
 
 def _every_tool_object() -> list[Tool]:
-    from services.ai_assistant.data_sharing import SharingPolicy
-    from services.ai_assistant.general_capabilities import (
-        _ARGUMENT_OF,
-        _BY_NAME,
-        CAPABILITIES,
-        Offer,
-    )
+    from services.ai_assistant.tool_catalogue import every_tool
 
-    full = Offer(
-        readers={name: True for name in _ARGUMENT_OF.values()},
-        has_store=True,
-        sharing=SharingPolicy(),
-        offered=frozenset(_BY_NAME),
-    )
-    return [
-        *(tool for entry in CAPABILITIES for tool in entry.tools(full)),
-        *TEMPLATE_EDITOR_TOOLS,
-        *WORKFLOW_EDITOR_TOOLS,
-        *STEP_ALIAS_TOOLS,
-        GET_NOTES_TOOL,
-        GET_TEMPLATE_TOOL,
-        PROPOSE_NOTES_TOOL,
-        *RUN_VIEWER_TOOLS,
-        *INVENTORY_TOOLS,
-        *INVENTORY_FILTER_TOOLS,
-        *GLOSSARY_TOOLS,
-        *REPORT_TOOLS,
-    ]
+    return every_tool()
 
 
 def _property_names(node: Any) -> set[str]:

@@ -1,7 +1,7 @@
 """Tool plumbing: a registry the agent loop calls, with one choke point for input validation,
 error containment, output redaction and size capping.
 
-Rule for every tool (doc/ai_integration/AI_ASSISTANT.md §3.5): it is either a pure read or a
+Rule for every tool (doc/ai_toolchain/REFERENCE.md §1): it is either a pure read or a
 proposal. No tool performs a write, opens a device session or starts a workflow itself; those are
 proposals carried out by the confirmed-execution endpoint after the user's click.
 """
