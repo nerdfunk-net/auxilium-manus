@@ -14,6 +14,8 @@ const msg = (id: string, content = "hi") => ({
 
 beforeEach(() => state().resetAll());
 
+const VERSION = "2026-12-02T10:00:00.123456Z";
+
 describe("assistant session store", () => {
   it("keeps sessions isolated per key", () => {
     state().updateMessages("a", (m) => [...m, msg("1")]);
@@ -40,6 +42,7 @@ describe("assistant session store", () => {
       messages: [],
       draft: "",
       savedId: null,
+      savedUpdatedAt: null,
     });
   });
 
@@ -77,24 +80,27 @@ describe("assistant session store", () => {
   it("loadSaved replaces the chat, clears the draft and remembers the saved id", () => {
     state().setDraft("a", "typing");
     state().updateMessages("a", () => [msg("old")]);
-    state().loadSaved("a", [msg("new1"), msg("new2")], 42);
+    state().loadSaved("a", [msg("new1"), msg("new2")], 42, VERSION);
     expect(state().sessions.a.messages.map((m) => m.id)).toEqual([
       "new1",
       "new2",
     ]);
     expect(state().sessions.a.draft).toBe("");
     expect(state().sessions.a.savedId).toBe(42);
+    expect(state().sessions.a.savedUpdatedAt).toBe(VERSION);
   });
 
   it("clearSession forgets the saved id so the next save creates a new row", () => {
-    state().loadSaved("a", [msg("1")], 7);
+    state().loadSaved("a", [msg("1")], 7, VERSION);
     state().clearSession("a");
     expect(state().sessions.a.savedId).toBeNull();
+    expect(state().sessions.a.savedUpdatedAt).toBeNull();
   });
 
   it("setSavedId only touches its own session", () => {
-    state().setSavedId("a", 3);
+    state().setSavedId("a", 3, VERSION);
     expect(state().sessions.a.savedId).toBe(3);
+    expect(state().sessions.a.savedUpdatedAt).toBe(VERSION);
     expect(state().sessions.b).toBeUndefined();
   });
 });

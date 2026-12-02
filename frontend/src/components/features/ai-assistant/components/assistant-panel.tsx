@@ -276,6 +276,9 @@ export function AssistantPanel({
   const savedId = useAssistantSessionStore(
     (state) => (state.sessions[sessionKey] ?? EMPTY_SESSION).savedId,
   );
+  const savedUpdatedAt = useAssistantSessionStore(
+    (state) => (state.sessions[sessionKey] ?? EMPTY_SESSION).savedUpdatedAt,
+  );
   const [savedOpen, setSavedOpen] = useState(false);
   const isStreamingRef = useRef(false);
   // Follow-ups that finished while an answer was streaming; all are sent as one turn afterwards.
@@ -409,13 +412,16 @@ export function AssistantPanel({
         scope: conversationScope,
         messages: toSavedMessages(messages),
         savedId,
+        savedUpdatedAt,
       },
       {
         onSuccess: (saved) =>
-          useAssistantSessionStore.getState().setSavedId(sessionKey, saved.id),
+          useAssistantSessionStore
+            .getState()
+            .setSavedId(sessionKey, saved.id, saved.updated_at),
       },
     );
-  }, [conversationScope, messages, save, savedId, sessionKey]);
+  }, [conversationScope, messages, save, savedId, savedUpdatedAt, sessionKey]);
 
   const handleResume = useCallback(
     (conversation: SavedConversation) => {
@@ -426,6 +432,7 @@ export function AssistantPanel({
           sessionKey,
           fromSavedMessages(conversation.messages),
           conversation.id,
+          conversation.updated_at,
         );
     },
     [sessionKey, stop],
@@ -434,7 +441,7 @@ export function AssistantPanel({
   const handleDeleted = useCallback(
     (id: number) => {
       if (id === savedId) {
-        useAssistantSessionStore.getState().setSavedId(sessionKey, null);
+        useAssistantSessionStore.getState().setSavedId(sessionKey, null, null);
       }
     },
     [savedId, sessionKey],

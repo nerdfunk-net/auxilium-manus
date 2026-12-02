@@ -17,6 +17,8 @@ export interface SaveConversationInput {
   messages: SavedMessage[];
   /** Set when the chat was saved or resumed before: the save then updates that row. */
   savedId: number | null;
+  /** `updated_at` the server returned for `savedId`; sent back so a stale save is refused (409). */
+  savedUpdatedAt: string | null;
 }
 
 export function useAiConversationsMutations() {
@@ -34,7 +36,12 @@ export function useAiConversationsMutations() {
     });
 
   const save = useMutation({
-    mutationFn: ({ scope, messages, savedId }: SaveConversationInput) =>
+    mutationFn: ({
+      scope,
+      messages,
+      savedId,
+      savedUpdatedAt,
+    }: SaveConversationInput) =>
       savedId === null
         ? apiCall<SavedConversation>("ai/conversations", {
             method: "POST",
@@ -46,7 +53,10 @@ export function useAiConversationsMutations() {
           })
         : apiCall<SavedConversation>(`ai/conversations/${savedId}`, {
             method: "PUT",
-            body: JSON.stringify({ messages }),
+            body: JSON.stringify({
+              messages,
+              expected_updated_at: savedUpdatedAt,
+            }),
           }),
     onSuccess: (saved) => {
       invalidate();

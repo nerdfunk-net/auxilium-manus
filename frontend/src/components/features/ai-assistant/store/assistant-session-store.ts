@@ -16,6 +16,11 @@ export interface AssistantSession {
   draft: string;
   /** Id of the saved conversation this chat was saved as or resumed from; Save then updates it. */
   savedId: number | null;
+  /**
+   * `updated_at` of that saved conversation as the server last returned it. The next save sends it
+   * back; the server answers 409 when another tab saved the chat in the meantime.
+   */
+  savedUpdatedAt: string | null;
 }
 
 interface AssistantSessionState {
@@ -28,9 +33,18 @@ interface AssistantSessionState {
     key: string,
     update: (messages: DisplayMessage[]) => DisplayMessage[],
   ) => void;
-  setSavedId: (key: string, savedId: number | null) => void;
+  setSavedId: (
+    key: string,
+    savedId: number | null,
+    savedUpdatedAt: string | null,
+  ) => void;
   /** Replaces the chat with a resumed conversation. */
-  loadSaved: (key: string, messages: DisplayMessage[], savedId: number) => void;
+  loadSaved: (
+    key: string,
+    messages: DisplayMessage[],
+    savedId: number,
+    savedUpdatedAt: string,
+  ) => void;
   clearSession: (key: string) => void;
   resetAll: () => void;
 }
@@ -40,6 +54,7 @@ export const EMPTY_SESSION: AssistantSession = Object.freeze({
   messages: [],
   draft: "",
   savedId: null,
+  savedUpdatedAt: null,
 }) as AssistantSession;
 
 /** Writes `next` for `key`, marks it most recently used and evicts the oldest overflow. */
@@ -83,20 +98,22 @@ export const useAssistantSessionStore = create<AssistantSessionState>(
           messages: update(current.messages),
         });
       }),
-    setSavedId: (key, savedId) =>
+    setSavedId: (key, savedId, savedUpdatedAt) =>
       set((state) =>
         withSession(state, key, {
           ...(state.sessions[key] ?? EMPTY_SESSION),
           savedId,
+          savedUpdatedAt,
         }),
       ),
-    loadSaved: (key, messages, savedId) =>
+    loadSaved: (key, messages, savedId, savedUpdatedAt) =>
       set((state) =>
         withSession(state, key, {
           ...(state.sessions[key] ?? EMPTY_SESSION),
           messages,
           draft: "",
           savedId,
+          savedUpdatedAt,
         }),
       ),
     clearSession: (key) =>
@@ -107,6 +124,7 @@ export const useAssistantSessionStore = create<AssistantSessionState>(
               messages: [],
               draft: "",
               savedId: null,
+              savedUpdatedAt: null,
             })
           : state,
       ),

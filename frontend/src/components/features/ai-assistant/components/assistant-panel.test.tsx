@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAssistantSessionStore } from "../store/assistant-session-store";
@@ -152,14 +158,24 @@ describe("AssistantPanel saved conversations", () => {
     fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
     const [input, options] = saveMutate.mock.calls[0];
     expect(input.savedId).toBeNull();
+    expect(input.savedUpdatedAt).toBeNull();
     expect(input.scope).toEqual(SCOPE);
     expect(input.messages.map((m: { content: string }) => m.content)).toEqual([
       "add a step",
       "ok",
     ]);
 
-    options.onSuccess({ id: 9 });
+    act(() =>
+      options.onSuccess({ id: 9, updated_at: "2026-12-02T10:00:00.5Z" }),
+    );
     expect(state().sessions[KEY].savedId).toBe(9);
+    expect(state().sessions[KEY].savedUpdatedAt).toBe("2026-12-02T10:00:00.5Z");
+
+    // the next save sends the version the server returned (409 if another tab moved it on)
+    fireEvent.click(screen.getByRole("button", { name: /update saved/i }));
+    const [next] = saveMutate.mock.calls[1];
+    expect(next.savedId).toBe(9);
+    expect(next.savedUpdatedAt).toBe("2026-12-02T10:00:00.5Z");
   });
 
   it("resumes a saved conversation into the session", () => {
@@ -196,6 +212,7 @@ describe("AssistantPanel saved conversations", () => {
     options.onSuccess(conversation);
 
     expect(state().sessions[KEY].savedId).toBe(5);
+    expect(state().sessions[KEY].savedUpdatedAt).toBe("2026-10-10T10:00:00Z");
     expect(state().sessions[KEY].messages.map((m) => m.content)).toEqual([
       "earlier question",
       "earlier answer",
@@ -203,7 +220,12 @@ describe("AssistantPanel saved conversations", () => {
   });
 
   it("forgets the saved id when the open conversation is deleted", () => {
-    state().loadSaved(KEY, [{ id: "1", role: "user", content: "x" }], 5);
+    state().loadSaved(
+      KEY,
+      [{ id: "1", role: "user", content: "x" }],
+      5,
+      "2026-10-10T10:00:00Z",
+    );
     listData = [
       {
         id: 5,
@@ -224,6 +246,7 @@ describe("AssistantPanel saved conversations", () => {
     removeMutate.mock.calls[0][1].onSuccess();
 
     expect(state().sessions[KEY].savedId).toBeNull();
+    expect(state().sessions[KEY].savedUpdatedAt).toBeNull();
   });
 });
 
