@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from services.ai_assistant.command_policy import CommandNotAllowedError
+from services.ai_assistant.command_policy import CommandNotAllowedError, check_probe_target
 from services.ai_assistant.device_access import (
     DEVICE_REF_DESCRIPTION,
     DeviceAccessError,
@@ -61,6 +61,13 @@ class ProposePingTracerouteInput(BaseModel):
 
 
 async def _propose(ctx: ToolContext, args: ProposePingTracerouteInput) -> ToolOutput:
+    # The addresses are checked before the device lookup: a bad one costs no Nautobot search.
+    try:
+        check_probe_target(args.target)
+        if args.source:
+            check_probe_target(args.source)
+    except CommandNotAllowedError as exc:
+        return ToolOutput(f"Not possible: {exc}", is_error=True)
     resolver: DeviceResolver = ctx.extras[DEVICE_RESOLVER_KEY]
     try:
         device = await resolve_device_ref(resolver, args.device)

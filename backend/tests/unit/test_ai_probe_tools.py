@@ -115,3 +115,30 @@ def test_an_address_outside_the_inventory_is_refused_for_a_probe() -> None:
 
     assert out.is_error
     assert out.proposal is None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"target": "example.com"},
+        {"target": "127.0.0.1"},
+        {"target": TARGET, "source": "lo0"},
+        {"target": TARGET, "source": "224.0.0.1"},
+    ],
+)
+def test_a_bad_address_is_refused_before_any_inventory_lookup(bad) -> None:
+    resolver = FakeDeviceResolver(IOS)
+
+    out = _run(_ctx(resolver), **bad)
+
+    assert out.is_error and out.content.startswith("Not possible: ")
+    assert resolver.calls == []
+
+
+def test_a_bad_target_is_reported_before_an_unknown_device() -> None:
+    resolver = FakeDeviceResolver(IOS, error=DeviceNotFoundError())
+
+    out = _run(_ctx(resolver), target="example.com")
+
+    assert out.content.startswith("Not possible: ")
+    assert resolver.calls == []
