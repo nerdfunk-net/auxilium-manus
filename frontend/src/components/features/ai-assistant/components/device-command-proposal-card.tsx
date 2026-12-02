@@ -26,6 +26,7 @@ import {
   type DeviceCommandResult,
 } from "../types/ai-assistant";
 import { parseParsedTables, parsedTextWasCut } from "../utils/parsed-tables";
+import { isExpired, PROPOSAL_EXPIRED_TEXT } from "../utils/proposal-expiry";
 import { ParsedOutputTables } from "./parsed-output-tables";
 
 interface DeviceCommandProposalCardProps {
@@ -37,10 +38,6 @@ interface DeviceCommandProposalCardProps {
 }
 
 const GENERIC_ERROR = "The command could not be run";
-
-function isExpired(expiresAt: number): boolean {
-  return Date.now() / 1000 >= expiresAt;
-}
 
 /**
  * Read-only commands the assistant wants run on one device. The device and the exact commands are
@@ -85,7 +82,7 @@ export function DeviceCommandProposalCard({
       (needsDriver && !networkDriver) ||
       isExpired(proposal.expiresAt)
     ) {
-      setError("This proposal expired. Ask the assistant again.");
+      setError(PROPOSAL_EXPIRED_TEXT);
       return;
     }
     setError(null);

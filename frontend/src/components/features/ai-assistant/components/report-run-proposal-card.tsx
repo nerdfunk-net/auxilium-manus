@@ -17,6 +17,7 @@ import { useReportSnapshotDownload } from "@/hooks/queries/use-report-snapshot-d
 
 import { useReportGenerateConfirmMutation } from "../hooks/use-report-generate-confirm";
 import type { ReportRunProposal, ReportRunResult } from "../types/ai-assistant";
+import { isExpired, PROPOSAL_EXPIRED_TEXT } from "../utils/proposal-expiry";
 
 // The viewer pulls in the charts; load it only when a generated report is opened.
 const SnapshotViewer = dynamic(
@@ -36,10 +37,6 @@ interface ReportRunProposalCardProps {
 }
 
 const GENERIC_ERROR = "The report could not be generated";
-
-function isExpired(expiresAt: number): boolean {
-  return Date.now() / 1000 >= expiresAt;
-}
 
 /**
  * A report the assistant wants generated. Its parts are shown as plain text (never interpreted as
@@ -65,7 +62,7 @@ export function ReportRunProposalCard({
 
   const handleGenerate = async () => {
     if (isExpired(proposal.expiresAt)) {
-      setError("This proposal expired. Ask the assistant again.");
+      setError(PROPOSAL_EXPIRED_TEXT);
       return;
     }
     setError(null);

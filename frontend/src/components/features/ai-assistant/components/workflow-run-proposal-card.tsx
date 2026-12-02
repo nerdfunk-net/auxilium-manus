@@ -19,6 +19,7 @@ import type {
   WorkflowRunProposal,
   WorkflowRunResult,
 } from "../types/ai-assistant";
+import { isExpired, PROPOSAL_EXPIRED_TEXT } from "../utils/proposal-expiry";
 
 interface WorkflowRunProposalCardProps {
   proposal: WorkflowRunProposal;
@@ -31,10 +32,6 @@ interface WorkflowRunProposalCardProps {
 }
 
 const GENERIC_ERROR = "The workflow could not be started";
-
-function isExpired(expiresAt: number): boolean {
-  return Date.now() / 1000 >= expiresAt;
-}
 
 /**
  * A released workflow the assistant wants run. Workflow, inputs and devices are shown as plain
@@ -76,7 +73,7 @@ export function WorkflowRunProposalCard({
 
   const handleRun = async () => {
     if (isExpired(proposal.expiresAt)) {
-      setError("This proposal expired. Ask the assistant again.");
+      setError(PROPOSAL_EXPIRED_TEXT);
       return;
     }
     if (!credentialsChosen) {
