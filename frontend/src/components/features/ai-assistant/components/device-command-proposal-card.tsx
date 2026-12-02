@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Loader2, Play, X } from "lucide-react";
+import { Download } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useCredentialsQuery } from "@/components/features/settings/credentials/hooks/use-credentials-query";
@@ -28,6 +28,7 @@ import {
 import { parseParsedTables, parsedTextWasCut } from "../utils/parsed-tables";
 import { isExpired, PROPOSAL_EXPIRED_TEXT } from "../utils/proposal-expiry";
 import { ParsedOutputTables } from "./parsed-output-tables";
+import { ConfirmFooter, ExpiredAlert } from "./proposal-card-parts";
 
 interface DeviceCommandProposalCardProps {
   proposal: DeviceCommandProposal;
@@ -150,13 +151,7 @@ export function DeviceCommandProposalCard({
             the SSH login you choose. After it runs, the assistant reads the
             output (secrets are hidden).
           </p>
-          {expired && (
-            <Alert>
-              <AlertDescription>
-                This proposal expired. Ask the assistant again.
-              </AlertDescription>
-            </Alert>
-          )}
+          {expired && <ExpiredAlert />}
           <Select
             value={credentialId}
             onValueChange={setCredentialId}
@@ -207,47 +202,18 @@ export function DeviceCommandProposalCard({
               </Select>
             </>
           )}
-          {busy && !isPending && (
-            <p className="text-xs text-muted-foreground">
-              Wait until the assistant has finished answering, then run it.
-            </p>
-          )}
-          {error && !expired && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleRun}
-              disabled={
-                !credentialId ||
-                (needsDriver && !networkDriver) ||
-                expired ||
-                busy ||
-                isPending
-              }
-            >
-              {isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Play className="size-4" />
-              )}
-              {isPending ? "Running…" : "Run"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onReject}
-              disabled={isPending}
-            >
-              <X className="size-4" />
-              Reject
-            </Button>
-          </div>
+          <ConfirmFooter
+            runLabel="Run"
+            pendingLabel="Running…"
+            busyAction="run it"
+            expired={expired}
+            busy={busy}
+            isPending={isPending}
+            blocked={!credentialId || (needsDriver && !networkDriver)}
+            error={error}
+            onRun={handleRun}
+            onReject={onReject}
+          />
         </>
       )}
 

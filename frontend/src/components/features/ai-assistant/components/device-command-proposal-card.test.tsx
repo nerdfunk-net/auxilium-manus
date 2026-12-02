@@ -296,7 +296,11 @@ describe("DeviceCommandProposalCard", () => {
       (screen.getByRole("button", { name: /run/i }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    expect(screen.getByText(/finished answering/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Wait until the assistant has finished answering, then run it.",
+      ),
+    ).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: /reject/i }) as HTMLButtonElement)
         .disabled,

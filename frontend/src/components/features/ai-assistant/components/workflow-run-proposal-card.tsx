@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Play, TriangleAlert, X } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useCredentialsQuery } from "@/components/features/settings/credentials/hooks/use-credentials-query";
@@ -20,6 +20,7 @@ import type {
   WorkflowRunResult,
 } from "../types/ai-assistant";
 import { isExpired, PROPOSAL_EXPIRED_TEXT } from "../utils/proposal-expiry";
+import { ConfirmFooter, ExpiredAlert } from "./proposal-card-parts";
 
 interface WorkflowRunProposalCardProps {
   proposal: WorkflowRunProposal;
@@ -215,48 +216,19 @@ export function WorkflowRunProposalCard({
               </Select>
             </div>
           )}
-          {expired && (
-            <Alert>
-              <AlertDescription>
-                This proposal expired. Ask the assistant again.
-              </AlertDescription>
-            </Alert>
-          )}
-          {busy && !isPending && (
-            <p className="text-xs text-muted-foreground">
-              Wait until the assistant has finished answering, then run it.
-            </p>
-          )}
-          {error && !expired && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleRun}
-              disabled={expired || busy || isPending || !credentialsChosen}
-            >
-              {isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Play className="size-4" />
-              )}
-              {isPending ? "Starting…" : "Run"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onReject}
-              disabled={isPending}
-            >
-              <X className="size-4" />
-              Reject
-            </Button>
-          </div>
+          {expired && <ExpiredAlert />}
+          <ConfirmFooter
+            runLabel="Run"
+            pendingLabel="Starting…"
+            busyAction="run it"
+            expired={expired}
+            busy={busy}
+            isPending={isPending}
+            blocked={!credentialsChosen}
+            error={error}
+            onRun={handleRun}
+            onReject={onReject}
+          />
         </>
       )}
 

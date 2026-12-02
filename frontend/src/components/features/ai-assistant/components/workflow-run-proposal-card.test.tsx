@@ -234,10 +234,22 @@ describe("WorkflowRunProposalCard", () => {
     expect(runButton().disabled).toBe(true);
   });
 
-  it("waits while the assistant is still answering", () => {
+  it("waits while the assistant is still answering, and says why", () => {
     renderCard(proposal(), true);
 
     expect(runButton().disabled).toBe(true);
+    expect(
+      screen.getByText(
+        "Wait until the assistant has finished answering, then run it.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says Starting… while the run is being started", () => {
+    mutationState.isPending = true;
+    renderCard(proposal());
+
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeTruthy();
   });
 
   it("rejecting reports it and a rejected card offers nothing to run", () => {

@@ -1,14 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import {
-  Download,
-  FileText,
-  Loader2,
-  Play,
-  TriangleAlert,
-  X,
-} from "lucide-react";
+import { Download, FileText, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -18,6 +11,7 @@ import { useReportSnapshotDownload } from "@/hooks/queries/use-report-snapshot-d
 import { useReportGenerateConfirmMutation } from "../hooks/use-report-generate-confirm";
 import type { ReportRunProposal, ReportRunResult } from "../types/ai-assistant";
 import { isExpired, PROPOSAL_EXPIRED_TEXT } from "../utils/proposal-expiry";
+import { ConfirmFooter, ExpiredAlert } from "./proposal-card-parts";
 
 // The viewer pulls in the charts; load it only when a generated report is opened.
 const SnapshotViewer = dynamic(
@@ -105,48 +99,18 @@ export function ReportRunProposalCard({
             is when you click. You can then open it and download it as PDF or
             CSV.
           </p>
-          {expired && (
-            <Alert>
-              <AlertDescription>
-                This proposal expired. Ask the assistant again.
-              </AlertDescription>
-            </Alert>
-          )}
-          {busy && !isPending && (
-            <p className="text-xs text-muted-foreground">
-              Wait until the assistant has finished answering, then generate it.
-            </p>
-          )}
-          {error && !expired && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleGenerate}
-              disabled={expired || busy || isPending}
-            >
-              {isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Play className="size-4" />
-              )}
-              {isPending ? "Generating…" : "Generate"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onReject}
-              disabled={isPending}
-            >
-              <X className="size-4" />
-              Reject
-            </Button>
-          </div>
+          {expired && <ExpiredAlert />}
+          <ConfirmFooter
+            runLabel="Generate"
+            pendingLabel="Generating…"
+            busyAction="generate it"
+            expired={expired}
+            busy={busy}
+            isPending={isPending}
+            error={error}
+            onRun={handleGenerate}
+            onReject={onReject}
+          />
         </>
       )}
 

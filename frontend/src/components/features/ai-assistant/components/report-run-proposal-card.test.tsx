@@ -176,6 +176,24 @@ describe("ReportRunProposalCard", () => {
       (screen.getByRole("button", { name: /Generate/ }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+    expect(
+      screen.getByText(
+        "Wait until the assistant has finished answering, then generate it.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says Generating… while the report is being generated", () => {
+    mutationState.isPending = true;
+    render(
+      <ReportRunProposalCard
+        proposal={proposal()}
+        onResult={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Generating…" })).toBeTruthy();
   });
 
   it("rejecting generates nothing", () => {
