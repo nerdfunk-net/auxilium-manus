@@ -316,14 +316,8 @@ async def _get_history(ctx: ToolContext, args: GetClientHistoryInput) -> ToolOut
     return envelope_output(envelope)
 
 
-async def _coverage(ctx: ToolContext, args: CoverageInput) -> ToolOutput:
-    if (gate := _gate(ctx, addresses=False)) is not None:
-        return gate
-    try:
-        collections = await _reader(ctx).coverage()
-    except ClientDataAccessError:
-        return _NO_PERMISSION
-    summary = {
+def _coverage_summary(collections: list[dict[str, Any]]) -> dict[str, int]:
+    return {
         "devices": len(collections),
         "arp_not_collected": sum(c["arp_status"] == "skipped" for c in collections),
         "mac_not_supported": sum(c["mac_status"] == "not_supported" for c in collections),
@@ -332,6 +326,9 @@ async def _coverage(ctx: ToolContext, args: CoverageInput) -> ToolOutput:
             c.get("neighbor_status", "skipped") == "skipped" for c in collections
         ),
     }
+
+
+def _coverage_note(collections: list[dict[str, Any]]) -> str:
     if not collections:
         note = (
             "No client data has been collected yet. The Collect Client Data workflow step fills "
@@ -352,28 +349,41 @@ async def _coverage(ctx: ToolContext, args: CoverageInput) -> ToolOutput:
             "A device that is not listed was never collected, so "
             "addresses behind it are unknown. " + _COLLECTED_NOTE
         )
-    devices = [
-        {
-            "device": c["device_name"],
-            "collected_at": c["collected_at"],
-            "age_seconds": _age_seconds(c["collected_at"]),
-            "arp_collected_at": c["arp_collected_at"],
-            "arp_age_seconds": _age_seconds(c["arp_collected_at"]),
-            "mac_collected_at": c["mac_collected_at"],
-            "mac_age_seconds": _age_seconds(c["mac_collected_at"]),
-            "arp_status": c["arp_status"],
-            "mac_status": c["mac_status"],
-            "neighbor_status": c.get("neighbor_status", "skipped"),
-            "neighbor_age_seconds": _age_seconds(c.get("neighbor_collected_at")),
-            "neighbor_entries": c.get("neighbor_rows", 0),
-            "vrf_status": c["vrf_status"],
-            "arp_entries": c["arp_rows"],
-            "mac_entries": c["mac_rows"],
-            "vrfs": c["vrf_count"],
-            "vrf_results": c.get("vrfs"),
-        }
-        for c in collections
-    ]
+    return note
+
+
+def _coverage_row(c: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "device": c["device_name"],
+        "collected_at": c["collected_at"],
+        "age_seconds": _age_seconds(c["collected_at"]),
+        "arp_collected_at": c["arp_collected_at"],
+        "arp_age_seconds": _age_seconds(c["arp_collected_at"]),
+        "mac_collected_at": c["mac_collected_at"],
+        "mac_age_seconds": _age_seconds(c["mac_collected_at"]),
+        "arp_status": c["arp_status"],
+        "mac_status": c["mac_status"],
+        "neighbor_status": c.get("neighbor_status", "skipped"),
+        "neighbor_age_seconds": _age_seconds(c.get("neighbor_collected_at")),
+        "neighbor_entries": c.get("neighbor_rows", 0),
+        "vrf_status": c["vrf_status"],
+        "arp_entries": c["arp_rows"],
+        "mac_entries": c["mac_rows"],
+        "vrfs": c["vrf_count"],
+        "vrf_results": c.get("vrfs"),
+    }
+
+
+async def _coverage(ctx: ToolContext, args: CoverageInput) -> ToolOutput:
+    if (gate := _gate(ctx, addresses=False)) is not None:
+        return gate
+    try:
+        collections = await _reader(ctx).coverage()
+    except ClientDataAccessError:
+        return _NO_PERMISSION
+    summary = _coverage_summary(collections)
+    note = _coverage_note(collections)
+    devices = [_coverage_row(c) for c in collections]
     # An envelope drops whole rows to fit the output limit and says where to continue; a plain
     # JSON dump would be cut mid-array past a few dozen devices.
     envelope = ResultEnvelope(

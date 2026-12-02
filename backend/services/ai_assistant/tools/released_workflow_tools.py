@@ -214,6 +214,29 @@ def _devices_problem(workflow: ReleasedWorkflow, refs: list[str]) -> str | None:
     return None
 
 
+def _run_proposal(
+    workflow: ReleasedWorkflow,
+    shown: dict[str, Any],
+    devices: list[Any],
+    token: str,
+    expires_at: float,
+) -> dict[str, Any]:
+    """The card payload of a proposed run."""
+    return {
+        "kind": "workflow_run",
+        "token": token,
+        "expires_at": expires_at,
+        "workflow": {"id": workflow.id, "name": workflow.name},
+        "inputs": shown,
+        "devices": [{"name": d.label, "ip": d.ip, "in_inventory": d.in_inventory} for d in devices],
+        # What the user fills in on the card: never the model.
+        "credential_inputs": list(workflow.credential_inputs),
+        # For addresses outside the inventory the card asks the user for the device type, from this
+        # closed list; the model has no say in it.
+        "driver_choices": list(DEVICE_DRIVERS) if any(not d.in_inventory for d in devices) else [],
+    }
+
+
 async def _propose(ctx: ToolContext, args: ProposeRunInput) -> ToolOutput:
     reader = _reader(ctx)
     try:
@@ -256,19 +279,7 @@ async def _propose(ctx: ToolContext, args: ProposeRunInput) -> ToolOutput:
             "The proposal is too large to confirm: shorten the input values.", is_error=True
         )
     ctx.audit_refs.add(f"workflow:{workflow.id}")
-    proposal = {
-        "kind": "workflow_run",
-        "token": token,
-        "expires_at": expires_at,
-        "workflow": {"id": workflow.id, "name": workflow.name},
-        "inputs": shown,
-        "devices": [{"name": d.label, "ip": d.ip, "in_inventory": d.in_inventory} for d in devices],
-        # What the user fills in on the card: never the model.
-        "credential_inputs": list(workflow.credential_inputs),
-        # For addresses outside the inventory the card asks the user for the device type, from this
-        # closed list; the model has no say in it.
-        "driver_choices": list(DEVICE_DRIVERS) if any(not d.in_inventory for d in devices) else [],
-    }
+    proposal = _run_proposal(workflow, shown, devices, token, expires_at)
     message = (
         f"A card to run '{workflow.name}' was shown to the user with Run/Reject. It is NOT "
         "started yet; do not say it was. The user chooses their own credential on the card. "

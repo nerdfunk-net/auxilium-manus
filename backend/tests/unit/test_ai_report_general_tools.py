@@ -247,6 +247,13 @@ def test_an_invalid_query_is_sent_back_to_the_model() -> None:
     assert out.is_error and "missing" in out.content and out.proposal is None
 
 
+def test_a_report_the_model_cannot_build_says_why() -> None:
+    box, _, _ = toolbox()
+    out = call(box, "propose_report", name="   ", summary="s", sections=[SECTION])
+    assert out.is_error and out.proposal is None
+    assert out.content == "The report is not valid: Value error, name must not be blank."
+
+
 def test_a_template_needs_its_section_ids() -> None:
     box, _, _ = toolbox()
     out = call(box, "propose_report", name="R", summary="s", template_id=4, sections=[SECTION])

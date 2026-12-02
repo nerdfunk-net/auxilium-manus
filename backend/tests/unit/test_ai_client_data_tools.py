@@ -354,6 +354,31 @@ def test_coverage_shows_what_each_device_could_and_could_not_provide() -> None:
     assert "skipped" in data["note"]
 
 
+def test_coverage_summary_counts_what_was_not_collected() -> None:
+    _, data = _call(FakeReader(), "get_client_data_coverage")
+    assert data["summary"] == {
+        "devices": 2,
+        "arp_not_collected": 0,
+        "mac_not_supported": 1,
+        "mac_not_collected": 0,
+        "neighbours_not_collected": 1,
+    }
+    core1, swb = data["rows"]
+    assert (core1["vrfs"], swb["vrfs"]) == (1, 0)
+
+    skipped = {**COVERAGE[1], "arp_status": "skipped", "mac_status": "skipped"}
+    skipped.pop("neighbor_status")  # an older collection has no neighbour columns at all
+    _, data = _call(FakeReader(coverage=[skipped]), "get_client_data_coverage")
+    assert data["summary"] == {
+        "devices": 1,
+        "arp_not_collected": 1,
+        "mac_not_supported": 0,
+        "mac_not_collected": 1,
+        "neighbours_not_collected": 1,
+    }
+    assert data["rows"][0]["neighbor_status"] == "skipped"
+
+
 def test_coverage_lists_each_vrf_and_tells_an_empty_vrf_from_a_missing_one() -> None:
     _, data = _call(FakeReader(), "get_client_data_coverage")
 

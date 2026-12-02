@@ -593,7 +593,6 @@ class DbConfigBackupReader:
         limit: int,
         redact: Callable[[str], str],
     ) -> ConfigSearchResult:
-        query, mode, case_sensitive = what
         deadline = time.monotonic() + SEARCH_DEADLINE_SECONDS
         files, capped, passed_over = await asyncio.to_thread(
             list_backup_files, root, pattern, template.count("/") + 1
@@ -606,29 +605,15 @@ class DbConfigBackupReader:
             if time.monotonic() > deadline:
                 partial = True  # out of time: say so rather than hold the repository lease on
                 break
-            texts = await asyncio.to_thread(
-                lambda chunk=chunk: [(d, r, _read_for_search(root, r)) for d, r, _size in chunk]
-            )
-            readable = [(d, r, t) for d, r, t in texts if t is not None]
-            skipped += len(texts) - len(readable)
-            answers = await _match_lines(
-                [(r, t) for _d, r, t in readable], query, mode, case_sensitive, 1
-            )
-            for device, relative, _text in readable:
-                lines = answers.get(relative)
-                if lines is None:
-                    skipped += 1
-                    continue
-                scanned += 1
-                if lines:
-                    matched.append((device, relative))
+            found, read, unread = await self._scan_chunk(root, chunk, what)
+            matched.extend(found)
+            scanned += read
+            skipped += unread
         partial = partial or skipped > passed_over
         matched.sort(key=lambda item: item[1])
         # The hit phase answers to the same deadline: a hit not redacted in time is left out (never
         # shown raw) and the answer says it is partial.
-        hits, out_of_time = await self._redacted_hits(
-            root, matched[:limit], (query, mode, case_sensitive), redact, deadline
-        )
+        hits, out_of_time = await self._redacted_hits(root, matched[:limit], what, redact, deadline)
         partial = partial or out_of_time
         return ConfigSearchResult(
             repository=str(chosen["name"]),
@@ -642,6 +627,33 @@ class DbConfigBackupReader:
             partial=partial,
             truncated=len(matched) > limit,
         )
+
+    @staticmethod
+    async def _scan_chunk(
+        root: Path, chunk: list[Candidate], what: tuple[str, str, bool]
+    ) -> tuple[list[tuple[str, str]], int, int]:
+        """Read and search one batch of files: (device, path) of the matches, files searched,
+        files that could not be read or searched."""
+        query, mode, case_sensitive = what
+        texts = await asyncio.to_thread(
+            lambda: [(d, r, _read_for_search(root, r)) for d, r, _size in chunk]
+        )
+        readable = [(d, r, t) for d, r, t in texts if t is not None]
+        skipped = len(texts) - len(readable)
+        answers = await _match_lines(
+            [(r, t) for _d, r, t in readable], query, mode, case_sensitive, 1
+        )
+        matched: list[tuple[str, str]] = []
+        scanned = 0
+        for device, relative, _text in readable:
+            lines = answers.get(relative)
+            if lines is None:
+                skipped += 1
+                continue
+            scanned += 1
+            if lines:
+                matched.append((device, relative))
+        return matched, scanned, skipped
 
     @staticmethod
     async def _redacted_hits(

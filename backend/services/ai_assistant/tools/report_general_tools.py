@@ -13,6 +13,7 @@ generated report go from the server to the user, not through the model
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -145,25 +146,11 @@ def _section_ids(sections: list[ProposedSection]) -> list[str]:
     return [s.id or f"s{index}" for index, s in enumerate(sections, start=1)]
 
 
-async def _propose_report(ctx: ToolContext, args: ProposeReportInput) -> ToolOutput:
-    reader = _state(ctx).reader
-    ids = _section_ids(args.sections)
-    if len(set(ids)) != len(ids):
-        return ToolOutput("Section ids must be unique. Fix them and propose again.", is_error=True)
-    try:
-        for section in args.sections:
-            await reader.validate_query(section.query)
-        template = await reader.get_template(args.template_id) if args.template_id else None
-    except ReportAccessError:
-        return _NO_ACCESS
-    except ReportQueryError as exc:
-        return ToolOutput(f"A query is invalid: {exc}. Fix it and propose again.", is_error=True)
-    except ReportNotFoundError:
-        return ToolOutput(
-            "That report template does not exist or is not active. Use list_report_templates.",
-            is_error=True,
-        )
-    if template is not None and template["dynamic_lookup"] and not template["section_ids"]:
+def _template_problem(template: dict[str, Any] | None, ids: list[str]) -> ToolOutput | None:
+    """Why the chosen template cannot be used with these section ids, or ``None``."""
+    if template is None:
+        return None
+    if template["dynamic_lookup"] and not template["section_ids"]:
         if not template["uses_section_list"]:
             return ToolOutput(
                 f"The template {template['name']!r} looks its sections up by a variable, so the "
@@ -171,16 +158,19 @@ async def _propose_report(ctx: ToolContext, args: ProposeReportInput) -> ToolOut
                 "and tell the user it has to be used from the Reports app.",
                 is_error=True,
             )
-    if template is not None:
-        missing = [i for i in template["section_ids"] if i not in ids]
-        if missing:
-            return ToolOutput(
-                f"The template {template['name']!r} reads the sections {template['section_ids']}; "
-                f"missing: {missing}. Give the sections these ids, or pick another template.",
-                is_error=True,
-            )
+    missing = [i for i in template["section_ids"] if i not in ids]
+    if missing:
+        return ToolOutput(
+            f"The template {template['name']!r} reads the sections {template['section_ids']}; "
+            f"missing: {missing}. Give the sections these ids, or pick another template.",
+            is_error=True,
+        )
+    return None
+
+
+def _build_report(args: ProposeReportInput, ids: list[str]) -> ReportDefinitionCreate | ToolOutput:
     try:
-        report = ReportDefinitionCreate(
+        return ReportDefinitionCreate(
             name=args.name,
             description=args.description,
             template_id=args.template_id,
@@ -198,17 +188,16 @@ async def _propose_report(ctx: ToolContext, args: ProposeReportInput) -> ToolOut
     except ValidationError as exc:
         reason = exc.errors()[0]["msg"] if exc.errors() else "invalid"
         return ToolOutput(f"The report is not valid: {reason}.", is_error=True)
-    try:
-        token, expires_at = issue_report_token(user_id=ctx.user_id, report=report)
-    except TokenTooLargeError:
-        return ToolOutput(
-            "The report is too large to confirm: shorten the section texts and the description, "
-            "or propose fewer sections.",
-            is_error=True,
-        )
-    for section in report.sections:
-        ctx.audit_refs.add(f"report_source:{section.query.source}")
-    proposal = {
+
+
+def _report_proposal(
+    report: ReportDefinitionCreate,
+    args: ProposeReportInput,
+    template: dict[str, Any] | None,
+    token: str,
+    expires_at: float,
+) -> dict[str, Any]:
+    return {
         "kind": "report_run",
         "token": token,
         "expires_at": expires_at,
@@ -227,6 +216,43 @@ async def _propose_report(ctx: ToolContext, args: ProposeReportInput) -> ToolOut
             for s in report.sections
         ],
     }
+
+
+async def _propose_report(ctx: ToolContext, args: ProposeReportInput) -> ToolOutput:
+    reader = _state(ctx).reader
+    ids = _section_ids(args.sections)
+    if len(set(ids)) != len(ids):
+        return ToolOutput("Section ids must be unique. Fix them and propose again.", is_error=True)
+    try:
+        for section in args.sections:
+            await reader.validate_query(section.query)
+        template = await reader.get_template(args.template_id) if args.template_id else None
+    except ReportAccessError:
+        return _NO_ACCESS
+    except ReportQueryError as exc:
+        return ToolOutput(f"A query is invalid: {exc}. Fix it and propose again.", is_error=True)
+    except ReportNotFoundError:
+        return ToolOutput(
+            "That report template does not exist or is not active. Use list_report_templates.",
+            is_error=True,
+        )
+    problem = _template_problem(template, ids)
+    if problem is not None:
+        return problem
+    report = _build_report(args, ids)
+    if isinstance(report, ToolOutput):
+        return report
+    try:
+        token, expires_at = issue_report_token(user_id=ctx.user_id, report=report)
+    except TokenTooLargeError:
+        return ToolOutput(
+            "The report is too large to confirm: shorten the section texts and the description, "
+            "or propose fewer sections.",
+            is_error=True,
+        )
+    for section in report.sections:
+        ctx.audit_refs.add(f"report_source:{section.query.source}")
+    proposal = _report_proposal(report, args, template, token, expires_at)
     message = (
         f"A card for the report '{report.name}' was shown to the user with Generate/Reject. "
         "The report is NOT generated yet; do not say it was. When they click Generate it is "

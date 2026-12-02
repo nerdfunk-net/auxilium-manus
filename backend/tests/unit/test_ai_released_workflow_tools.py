@@ -158,6 +158,7 @@ def test_propose_builds_a_verifiable_proposal() -> None:
     )
     assert not out.is_error and out.proposal is not None
     assert out.proposal["kind"] == "workflow_run"
+    assert out.proposal["workflow"] == {"id": 5, "name": "PyATS Compare"}
     assert out.proposal["devices"] == [{"name": "sw1", "ip": "10.0.0.1", "in_inventory": True}]
     assert out.proposal["credential_inputs"] == ["cred"]
     assert out.proposal["driver_choices"] == []  # only asked for addresses outside the inventory
