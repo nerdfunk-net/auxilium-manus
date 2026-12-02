@@ -157,6 +157,39 @@ describe("useAssistantChat", () => {
     expect(result.current.messages).toEqual([]);
   });
 
+  it("keeps the label the backend sent with a tool event", async () => {
+    fetchMock.mockResolvedValue(
+      sseResponse([
+        frame("tool", {
+          id: "t1",
+          name: "list_devices",
+          label: "Looking through Nautobot devices",
+          status: "running",
+        }),
+        frame("tool", {
+          id: "t1",
+          name: "list_devices",
+          label: "Looking through Nautobot devices",
+          status: "done",
+        }),
+        frame("tool", { id: "t2", name: "get_run", label: 5, status: "done" }),
+        frame("done", {}),
+      ]),
+    );
+    const { result } = renderHook(() => useAssistantChat({ sessionKey: KEY }));
+
+    await send(result, "go");
+
+    expect(result.current.messages[1].tools).toEqual([
+      expect.objectContaining({
+        id: "t1",
+        label: "Looking through Nautobot devices",
+        status: "done",
+      }),
+      expect.not.objectContaining({ label: expect.anything() }),
+    ]);
+  });
+
   it("updates a tool chip in place by id", async () => {
     fetchMock.mockResolvedValue(
       sseResponse([

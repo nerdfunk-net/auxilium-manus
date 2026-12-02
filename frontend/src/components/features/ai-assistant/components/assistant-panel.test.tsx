@@ -250,61 +250,35 @@ describe("AssistantPanel saved conversations", () => {
   });
 });
 
-describe("AssistantPanel tool activity labels (Ask the Net)", () => {
+describe("AssistantPanel tool activity labels", () => {
   const KEY_GENERAL = "general";
 
-  it.each([
-    ["propose_device_command", /device command/i],
-    ["list_config_backups", /config backups/i],
-    ["get_config_backup", /config backup/i],
-    ["search_config_backups", /searching config backups/i],
-    ["get_config_section", /reading config sections/i],
-    ["find_catalyst_center_device", /catalyst center/i],
-    ["get_catalyst_center_device_details", /catalyst center/i],
-    ["find_aci_device", /aci/i],
-    ["list_aci_devices", /aci/i],
-    ["get_aci_device_details", /aci/i],
-    ["find_aci_endpoint", /aci/i],
-    ["list_aci_subnets", /aci/i],
-    ["search_aci_epgs", /aci/i],
-    ["get_aci_epg", /aci/i],
-    ["search_aci_contracts", /aci/i],
-    ["get_aci_contract", /aci/i],
-    ["find_aci_contracts_between", /aci/i],
-    ["list_aci_l3outs", /aci/i],
-    ["list_aci_endpoints", /aci/i],
-    ["get_aci_endpoint_history", /aci/i],
-    ["check_aci_connectivity", /aci/i],
-    ["list_playbooks", /playbook/i],
-    ["get_playbook", /playbook/i],
-    ["list_batfish_networks", /networks/i],
-    ["list_batfish_snapshots", /snapshots/i],
-    ["get_routes", /routes/i],
-    ["get_traceroute", /path/i],
-    ["get_bgp_session_status", /bgp/i],
-    ["get_interface_properties", /interface/i],
-    ["get_device_facts", /facts/i],
-    ["analyze_acl", /acl/i],
-    ["check_reachability", /reachab/i],
-    ["diff_results", /compar/i],
-    ["compare_filters", /acl/i],
-    ["differential_reachability", /between snapshots/i],
-    ["query_result", /stored result/i],
-    ["fetch_slice", /stored result/i],
-  ])("shows a readable label for %s", (name, label) => {
+  const seedTool = (tool: Record<string, unknown>) =>
     state().updateMessages(KEY_GENERAL, () => [
       {
         id: "1",
         role: "assistant",
         content: "",
-        tools: [{ id: "t1", name, status: "done" }],
+        tools: [{ id: "t1", status: "done", ...tool }] as never,
       },
     ]);
+
+  it("shows the label the backend sent, never the tool name", () => {
+    seedTool({ name: "list_devices", label: "Backend chose this wording" });
     render(<AssistantPanel sessionKey={KEY_GENERAL} />);
 
     const activity = screen.getByLabelText("Assistant activity");
-    expect(activity.textContent).toMatch(label);
-    expect(activity.textContent).not.toContain(name);
+    expect(activity.textContent).toContain("Backend chose this wording");
+    expect(activity.textContent).not.toContain("list_devices");
+  });
+
+  it("falls back to the name for a chip saved before labels existed", () => {
+    seedTool({ name: "list_devices" });
+    render(<AssistantPanel sessionKey={KEY_GENERAL} />);
+
+    expect(screen.getByLabelText("Assistant activity").textContent).toContain(
+      "list_devices",
+    );
   });
 });
 

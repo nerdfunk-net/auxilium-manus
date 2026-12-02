@@ -151,6 +151,8 @@ export type ToolStatus = "running" | "done" | "error";
 export interface ToolActivity {
   id: string;
   name: string;
+  /** What the panel shows for the tool, chosen by the backend; missing on a chip saved before labels. */
+  label?: string;
   status: ToolStatus;
   /** The result was cut; the answer may rest on partial data. */
   truncated?: boolean;
@@ -530,6 +532,7 @@ export interface SavedProposal {
 export interface SavedToolChip {
   id: string;
   name: string;
+  label: string;
   status: ToolStatus;
   truncated: boolean;
   withheld: string[];

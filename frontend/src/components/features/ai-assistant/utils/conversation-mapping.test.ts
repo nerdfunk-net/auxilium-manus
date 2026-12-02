@@ -37,13 +37,19 @@ describe("toSavedMessages", () => {
         proposal: {
           kind: "query",
           summary: "devices per site",
-          query: { source: "report_data", dataset: "SECRET-DATASET-NAME" } as never,
+          query: {
+            source: "report_data",
+            dataset: "SECRET-DATASET-NAME",
+          } as never,
           state: "pending",
         },
       },
     ]);
 
-    expect(saved[0].proposal).toEqual({ kind: "query", summary: "devices per site" });
+    expect(saved[0].proposal).toEqual({
+      kind: "query",
+      summary: "devices per site",
+    });
     expect(JSON.stringify(saved)).not.toContain("SECRET-DATASET-NAME");
   });
 
@@ -64,6 +70,30 @@ describe("toSavedMessages", () => {
     expect(saved[0].tools[0]).toMatchObject({
       name: "get_run",
       status: "done",
+    });
+  });
+
+  it("keeps a tool chip's label through a save and a resume", () => {
+    const messages: DisplayMessage[] = [
+      {
+        id: "1",
+        role: "assistant",
+        content: "x",
+        tools: [
+          {
+            id: "t",
+            name: "get_run",
+            label: "Reading the run",
+            status: "done",
+          },
+        ],
+      },
+    ];
+
+    const saved = toSavedMessages(messages);
+    expect(saved[0].tools[0]).toMatchObject({ label: "Reading the run" });
+    expect(fromSavedMessages(saved)[0].tools?.[0]).toMatchObject({
+      label: "Reading the run",
     });
   });
 
@@ -95,6 +125,7 @@ describe("fromSavedMessages", () => {
           {
             id: "t",
             name: "list_steps",
+            label: "Looking through workflow steps",
             status: "done",
             truncated: false,
             withheld: [],

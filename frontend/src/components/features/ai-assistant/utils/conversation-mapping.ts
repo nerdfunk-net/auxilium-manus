@@ -28,6 +28,7 @@ export function toSavedMessages(messages: DisplayMessage[]): SavedMessage[] {
         tools: (m.tools ?? []).map((tool) => ({
           id: tool.id,
           name: tool.name,
+          label: tool.label ?? "",
           status: tool.status === "running" ? "done" : tool.status,
           truncated: tool.truncated === true,
           withheld: tool.withheld ?? [],

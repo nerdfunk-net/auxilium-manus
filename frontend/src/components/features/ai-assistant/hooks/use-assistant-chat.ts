@@ -43,6 +43,7 @@ interface ErrorPayload {
 interface ToolPayload {
   id?: string;
   name?: string;
+  label?: unknown;
   status?: ToolStatus;
   truncated?: boolean;
   withheld?: string[];
@@ -190,6 +191,9 @@ export function useAssistantChat({
               const activity: ToolActivity = {
                 id: tool.id,
                 name: tool.name,
+                ...(typeof tool.label === "string" && tool.label
+                  ? { label: tool.label }
+                  : {}),
                 status: tool.status,
                 truncated: tool.truncated === true,
                 withheld: Array.isArray(tool.withheld) ? tool.withheld : [],
