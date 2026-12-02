@@ -145,8 +145,8 @@ Review: `doc/analysis/REVIEW.md`; findings 1, 2, 4, 5 fixed, 3 not applicable (e
   discovered names, a parsed VRF list, VRFs from the model or Nautobot, `get_modelled_neighbors` per VRF
   (`doc/AI_TOOL_CHAIN.md` §45 "VRF support").
 - **Other platforms.** Comware, ASA and anything not in the catalogue are refused; the Junos RIB has no template.
-- **Matching by address.** Neighbours are matched to the inventory by name only (full name, then the host part, flagged
-  `short_name`); a lookup by management address (CDP gives it) would catch naming differences.
+- **Matching by address.** Built 2026-12-02 (`doc/AI_TOOL_CHAIN.md` §55 "Device identity"): a neighbour no name matches is looked up by
+  the management address CDP / LLDP reported. Open: a run against a real Nautobot, and the same for `get_modelled_neighbors`.
 - **Reconciliation with the model.** The Batfish model is a separate tool, not a source in the comparison; `single_source`
   is not worked out.
 

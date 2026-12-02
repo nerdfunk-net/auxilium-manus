@@ -27,6 +27,7 @@ from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.device_access import (
     DEVICE_REF_DESCRIPTION,
     DeviceAccessError,
+    DeviceAddressAmbiguousError,
     DeviceAmbiguousError,
     DeviceNoAddressError,
     DeviceNotFoundError,
@@ -170,12 +171,11 @@ async def _propose(ctx: ToolContext, args: ProposeNeighborDiscoveryInput) -> Too
 async def _lookup(resolver: DeviceResolver, name: str) -> Lookup:
     """Whether ``name`` is one inventory device, none, several, or could not be checked.
 
-    A device without a management address is still a device: the lookup that does not need an
-    address is used when the resolver has one.
+    A device without a management address is still a device, so the lookup that does not need an
+    address is used. The name rule is the strict one (``device_access.select_device``).
     """
-    find = getattr(resolver, "resolve_without_address", resolver.resolve)
     try:
-        return Lookup("match", (await find(name)).name)
+        return Lookup("match", (await resolver.resolve_without_address(name)).name)
     except DeviceNotFoundError:
         return Lookup("none")
     except DeviceAmbiguousError:
@@ -184,6 +184,17 @@ async def _lookup(resolver: DeviceResolver, name: str) -> Lookup:
         return Lookup("match", name)  # one device has the name; it only cannot be logged into
     except DeviceAccessError:
         return Lookup("unknown")
+
+
+async def _lookup_address(resolver: DeviceResolver, address: str) -> Lookup:
+    """Whether ``address`` is the management address of one inventory device, none or several."""
+    try:
+        device = await resolver.resolve_by_ip(address)
+    except DeviceAddressAmbiguousError:
+        return Lookup("ambiguous")
+    except DeviceAccessError:
+        return Lookup("unknown")
+    return Lookup("none") if device is None else Lookup("match", device.name)
 
 
 async def _documented_pages(query_ctx: Any, device: str) -> tuple[list[dict[str, str]], bool]:
@@ -291,7 +302,11 @@ async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOu
     )
     resolver: DeviceResolver | None = ctx.extras.get(DEVICE_RESOLVER_KEY)
     if resolver is not None:
-        records = await match_inventory(records, lambda name: _lookup(resolver, name))
+        records = await match_inventory(
+            records,
+            lambda name: _lookup(resolver, name),
+            lambda address: _lookup_address(resolver, address),
+        )
     extra: dict[str, Any] = {"source": "live", "summary": summary_counts(records), "errors": errors}
     if routing:
         extra["routing"] = routing

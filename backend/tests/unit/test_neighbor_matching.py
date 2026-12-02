@@ -47,10 +47,147 @@ def test_a_neighbour_is_matched_by_the_full_name_first() -> None:
     result = asyncio.run(m.match_inventory(records, resolve))
 
     assert result[0]["inventory"] == {"matched": True, "device": "sw2.example.com", "how": "name"}
-    assert result[1]["inventory"] == {"matched": False}
+    # no inventory device has exactly this name, and the neighbour reported no address to try:
+    # that is not "not in the inventory" (a bare CDP name can be an inventory FQDN)
+    assert result[1]["inventory"] == {
+        "matched": None,
+        "note": "no inventory device has exactly this name",
+    }
     assert "inventory" not in result[2]
     assert asked == ["sw2.example.com", "ghost"]
     assert "inventory" not in records[0]  # the input is not changed
+
+
+# -- by the management address the neighbour reported (WP-7, AT11-01) --------------------------
+
+
+def _by_address(outcomes: dict[str, m.Lookup]):
+    asked: list[str] = []
+
+    async def resolve_ip(ip: str) -> m.Lookup:
+        asked.append(ip)
+        return outcomes.get(ip, m.Lookup("none"))
+
+    return resolve_ip, asked
+
+
+def _match(records, resolve, resolve_ip):
+    return asyncio.run(m.match_inventory(records, resolve, resolve_ip))
+
+
+def test_a_bare_name_is_matched_by_the_address_the_neighbour_reported() -> None:
+    resolve, asked = _lookups({})
+    resolve_ip, asked_ip = _by_address({"192.0.2.2": m.Lookup("match", "sw2.example.com")})
+
+    [result] = _match(
+        [{"layer": "l2", "neighbor_name": "sw2", "neighbor_ip": "192.0.2.2"}], resolve, resolve_ip
+    )
+
+    assert result["inventory"] == {
+        "matched": True,
+        "device": "sw2.example.com",
+        "how": "address",
+        "note": "matched by the management address the neighbour reported; no inventory device "
+        "has exactly its name",
+    }
+    assert asked == ["sw2"] and asked_ip == ["192.0.2.2"]
+
+
+def test_the_address_is_not_asked_when_the_name_matched() -> None:
+    resolve, _ = _lookups({"sw2": m.Lookup("match", "SW2")})
+    resolve_ip, asked_ip = _by_address({})
+
+    _match(
+        [{"layer": "l2", "neighbor_name": "sw2", "neighbor_ip": "192.0.2.2"}], resolve, resolve_ip
+    )
+
+    assert asked_ip == []
+
+
+def test_no_device_by_name_and_none_by_address_is_not_in_the_inventory() -> None:
+    resolve, _ = _lookups({})
+    resolve_ip, asked_ip = _by_address({})
+
+    [result] = _match(
+        [{"layer": "l2", "neighbor_name": "ghost", "neighbor_ip": "10.9.9.2"}], resolve, resolve_ip
+    )
+
+    assert result["inventory"] == {"matched": False}
+    assert asked_ip == ["10.9.9.2"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "note"),
+    [
+        (m.Lookup("ambiguous"), "more than one inventory device has this address"),
+        (m.Lookup("unknown"), "the inventory could not be searched"),
+    ],
+)
+def test_an_unclear_address_lookup_is_never_a_match(answer, note) -> None:
+    resolve, _ = _lookups({})
+    resolve_ip, _ = _by_address({"192.0.2.2": answer})
+
+    [result] = _match(
+        [{"layer": "l2", "neighbor_name": "sw2", "neighbor_ip": "192.0.2.2"}], resolve, resolve_ip
+    )
+
+    assert result["inventory"] == {"matched": None, "note": note}
+
+
+@pytest.mark.parametrize(
+    "ip",
+    ["", None, "2001:db8::1", "not an address", "192.0.2.256", "0.0.0.0", "127.0.0.1", "224.0.0.1"],
+)
+def test_only_a_usable_ipv4_address_is_tried(ip) -> None:
+    resolve, _ = _lookups({})
+    resolve_ip, asked_ip = _by_address({})
+    record: dict = {"layer": "l2", "neighbor_name": "sw2"}
+    if ip is not None:
+        record["neighbor_ip"] = ip
+
+    [result] = _match([record], resolve, resolve_ip)
+
+    assert asked_ip == []
+    assert result["inventory"]["matched"] is None
+
+
+def test_a_neighbour_reported_by_cdp_and_lldp_is_looked_up_once_with_the_first_address() -> None:
+    resolve, asked = _lookups({})
+    resolve_ip, asked_ip = _by_address({})
+    records = [
+        {"layer": "l2", "neighbor_name": "sw2", "neighbor_ip": ""},
+        {"layer": "l2", "neighbor_name": "sw2", "neighbor_ip": "192.0.2.2"},
+    ]
+
+    _match(records, resolve, resolve_ip)
+
+    assert asked == ["sw2"] and asked_ip == ["192.0.2.2"]
+
+
+def test_the_first_address_a_neighbour_reported_is_the_one_tried() -> None:
+    resolve, _ = _lookups({})
+    resolve_ip, asked_ip = _by_address({})
+    records = [
+        {"layer": "l2", "neighbor_name": "sw2", "neighbor_ip": "192.0.2.2"},
+        {"layer": "l2", "neighbor_name": "sw2", "neighbor_ip": ""},
+    ]
+
+    _match(records, resolve, resolve_ip)
+
+    assert asked_ip == ["192.0.2.2"]
+
+
+def test_a_failing_address_lookup_is_unmatched_not_an_error() -> None:
+    resolve, _ = _lookups({})
+
+    async def resolve_ip(ip: str) -> m.Lookup:
+        raise RuntimeError("boom")
+
+    [result] = _match(
+        [{"layer": "l2", "neighbor_name": "x", "neighbor_ip": "192.0.2.2"}], resolve, resolve_ip
+    )
+
+    assert result["inventory"] == {"matched": None, "note": "lookup failed"}
 
 
 def test_a_match_on_the_host_part_only_says_so() -> None:

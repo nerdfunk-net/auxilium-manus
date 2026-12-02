@@ -28,7 +28,7 @@ from core.database import SessionLocal
 from core.regex_isolated import run_regex
 from dependencies import nautobot_credentials_from_source_id
 from models.workflow_context import DeviceContext
-from services.ai_assistant.device_access import DeviceAccessError, ResolvedDevice
+from services.ai_assistant.device_access import DeviceAccessError, DeviceResolver, ResolvedDevice
 from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.git import safe_read
@@ -115,12 +115,6 @@ class ConfigSearchResult:
     skipped: int  # files not searched (too large, not text, a link, or a stopped regex)
     partial: bool  # the list may be incomplete (skips, a cap, the time budget)
     truncated: bool  # more matching files than ``limit``
-
-
-class BackupDeviceResolver(Protocol):
-    """Finds a device by name; a missing management address is fine (nothing connects)."""
-
-    async def resolve_without_address(self, name: str) -> ResolvedDevice: ...
 
 
 class ConfigBackupReader(Protocol):
@@ -413,7 +407,7 @@ class DbConfigBackupReader:
     def __init__(
         self,
         user_id: int,
-        resolver: BackupDeviceResolver,
+        resolver: DeviceResolver,
         *,
         fetch_attributes: AttributeFetcher | None = None,
         checkout: Checkout | None = None,

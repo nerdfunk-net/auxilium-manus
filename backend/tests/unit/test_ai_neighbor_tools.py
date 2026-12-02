@@ -24,6 +24,7 @@ from services.ai_assistant.batfish_contract import BatfishAnswer
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import (
     DeviceAccessDeniedError,
+    DeviceAddressAmbiguousError,
     DeviceAmbiguousError,
     DeviceNoAddressError,
     ResolvedDevice,
@@ -510,6 +511,83 @@ def test_an_ambiguous_or_denied_lookup_is_never_a_match(store) -> None:
     assert verdicts["ghost"]["matched"] is None
     assert payload["summary"]["inventory_unclear"] == 2
     assert payload["summary"]["not_in_inventory"] == 0
+
+
+def test_a_bare_cdp_name_is_found_by_its_management_address(store) -> None:
+    """AT11-01: CDP prints ``sw2``, the inventory has ``sw2.example.com`` (red before WP-7)."""
+    fqdn = ResolvedDevice("nb1", "dev-9", "sw2.example.com", "192.0.2.2", "cisco_ios", "cisco_ios")
+    resolver = FakeDeviceResolver(fqdn, known={"nothing-else": None})
+    handle = _store_run(
+        store,
+        [
+            ("show cdp neighbors detail", CDP.replace("sw2.example.com(FOC1234)", "sw2")),
+            ("show lldp neighbors detail", ""),
+        ],
+    )
+
+    out = _call("get_discovery_result", _ctx(resolver, **{RESULT_STORE_KEY: store}), handle=handle)
+
+    payload = json.loads(out.content)
+    by_name = {r["neighbor_name"]: r["inventory"] for r in payload["rows"]}
+    assert by_name["sw2"]["matched"] is True
+    assert by_name["sw2"]["device"] == "sw2.example.com"
+    assert by_name["sw2"]["how"] == "address"
+    # a neighbour whose name and address are both unknown is a finding
+    assert by_name["ghost"] == {"matched": False}
+    assert payload["summary"]["not_in_inventory"] == 1
+    assert ("resolve_by_ip", "192.0.2.2") in resolver.calls
+
+
+class _AddressFails(FakeDeviceResolver):
+    """A resolver whose lookup by address raises ``error`` (names are never found)."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__(known={"nothing-else": None})
+        self.address_error = error
+
+    async def resolve_by_ip(self, ip):
+        self.calls.append(("resolve_by_ip", ip))
+        raise self.address_error
+
+
+@pytest.mark.parametrize(
+    ("error", "note"),
+    [
+        (DeviceAddressAmbiguousError(), "more than one inventory device has this address"),
+        (DeviceAccessDeniedError(), "the inventory could not be searched"),
+    ],
+)
+def test_an_address_the_inventory_cannot_settle_is_never_a_match(store, error, note) -> None:
+    handle = _store_run(store, [("show cdp neighbors detail", CDP)])
+
+    out = _call(
+        "get_discovery_result",
+        _ctx(_AddressFails(error), **{RESULT_STORE_KEY: store}),
+        handle=handle,
+    )
+
+    verdicts = {r["neighbor_name"]: r["inventory"] for r in json.loads(out.content)["rows"]}
+    assert verdicts["ghost"] == {"matched": None, "note": note}
+    assert json.loads(out.content)["summary"]["not_in_inventory"] == 0
+
+
+def test_a_neighbour_without_an_address_and_without_an_exact_name_is_unclear(store) -> None:
+    lldp = (
+        "Local Intf: Gi1/0/1\nChassis id: 0011.2233.4455\nPort id: Gi0/24\n"
+        "System Name: sw2\n\nTotal entries displayed: 1\n"
+    )
+    resolver = FakeDeviceResolver(known={"nothing-else": None})
+    handle = _store_run(store, [("show lldp neighbors detail", lldp)])
+
+    out = _call("get_discovery_result", _ctx(resolver, **{RESULT_STORE_KEY: store}), handle=handle)
+
+    rows = json.loads(out.content)["rows"]
+    assert [r["neighbor_name"] for r in rows] == ["sw2"]
+    assert rows[0]["inventory"] == {
+        "matched": None,
+        "note": "no inventory device has exactly this name",
+    }
+    assert resolver.ips == []
 
 
 def test_a_device_without_an_address_is_still_found_by_name(store) -> None:

@@ -193,7 +193,15 @@ def netmiko_device_type(network_driver: str | None, platform: str | None) -> str
 
 
 class DeviceResolver(Protocol):
+    """Finds inventory devices as the calling user. Every lookup by name is **strict** (see
+    ``select_device``): exact, or one case-insensitive match, never a substring or a domain."""
+
     async def resolve(self, name: str) -> ResolvedDevice: ...
+
+    async def resolve_without_address(self, name: str) -> ResolvedDevice:
+        """``resolve`` for a read that never connects: a device without an address is accepted
+        (``host=""``). The config backup and the neighbour matching use it."""
+        ...
 
     async def resolve_by_ip(self, ip: str) -> ResolvedDevice | None: ...
 
@@ -261,8 +269,14 @@ def select_device(
 ) -> ResolvedDevice:
     """The one device called exactly ``name`` among ``(source_id, device)`` search results.
 
-    An exact (case-sensitive) name wins; otherwise a single case-insensitive match is accepted.
-    Substring matches never count. Anything else is not found or ambiguous. With
+    This is the **strict name rule** of every tool that picks a device from a typed name (device
+    commands, ping and traceroute, feature learn, config backups, released-workflow devices): an
+    exact (case-sensitive) name wins; otherwise a single case-insensitive match is accepted.
+    Substring matches never count, and neither does a domain: ``r1`` is not ``r1.example.com``.
+    Anything else is not found or ambiguous. The rule is deliberately not shared with the places
+    that bridge two naming schemes (``node_names``, the ``discover-network`` crawler, the Nautobot
+    read tools' name filters); a neighbour read that must tolerate a bare name tries the neighbour's
+    management address instead (``resolve_by_ip``, ``neighbors/matching.py``). With
     ``require_address=False`` a device without a usable address is returned with ``host=""``
     (for reads that never open a session, such as the config backup).
     """

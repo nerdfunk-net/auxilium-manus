@@ -3607,8 +3607,9 @@ checked yet whether a command form with a template exists, which is the first st
   templates (only the IOS and the NX-OS routing-table ones were run, on hand-written output).
 * Batfish `edges`: whether `Interface` / `Remote_Interface` come back as `node[interface]` text or a mapping
   (both are read), and that `edgeType` is accepted through the generic question.
-* A neighbour whose CDP name differs from its inventory name (suffixes, serials, fqdn vs short) is only matched by the
-  full name, then the host part.
+* A neighbour whose CDP name differs from its inventory name (suffixes, serials, fqdn vs short) is matched by the full name,
+  then the host part, then (since 2026-12-02, §55 "Device identity") by the management address CDP reports; not run against a
+  real Nautobot.
 * `list_interfaces(cabled_only=True)`: read in pages of 200 (the library maximum `MAX_LIMIT`, checked in code) up to 1000
   interfaces; the paging (`offset`, `has_more`) against a real Nautobot was not run.
 * The live path through the card (one click for L2; the result shows as a table, §43 "Table view") and the model's use of the playbook.
@@ -4170,6 +4171,25 @@ Network engineers usually have only the address. Every tool that reaches a devic
   `list_config_backups` / `get_config_backup` (they take the device name of the git backup path).
 * **Tests:** `test_ai_device_access.py` (`resolve_device_ref`: found, not found, name path, non-literals, permission) and one found / not
   found pair per tool (`test_ai_device_tools.py`, `test_ai_probe_tools.py`, `test_ai_neighbor_tools.py`, `test_ai_learn_tools.py`).
+
+### Device identity: the name rule and the neighbour read (2026-12-02)
+
+* **One strict name rule for every tool that picks a device from a typed name** (`device_access.select_device`): an exact name, else one
+  case-insensitive match; never a substring and never a domain (`r1` is not `r1.example.com`). It is deliberate for a session target
+  (§29: "ambiguous or substring matches never count") and stays. Three places bridge naming schemes on purpose and keep their own rule:
+  `node_names.py` (Batfish and Nautobot names, §33), the `discover-network` crawler (it follows a crawl and never picks a session target)
+  and the Nautobot read tools' name filters (`name`, `name__ie`, `name__isw`).
+* **The neighbour read does not need a looser name rule: it tries the neighbour's management address.** `get_discovery_result` matches a
+  neighbour by its full name, then the host part (`how: name` / `short_name`), and when no device has either name by the IPv4
+  management address the neighbour reported (`how: address`, an exact match through `resolve_by_ip`; loopback, multicast, unspecified and
+  IPv6 addresses are not tried). A bare CDP name (`sw2`) against an inventory FQDN (`sw2.example.com`) is found this way.
+* **`matched: false` now means neither the name nor the address names a device.** A neighbour that reported **no usable address** and
+  whose name matched no device is `matched: null` with the note "no inventory device has exactly this name": the inventory may hold it
+  under a longer name, and the exact rule cannot say it is missing. The summary counts it in `inventory_unclear`, not `not_in_inventory`.
+  An ambiguous address or an inventory that cannot be searched is `matched: null` too.
+* **`resolve_without_address` is part of the `DeviceResolver` Protocol** (the neighbour matching and the config backup use it; the
+  `getattr` and the second Protocol in `config_backup.py` are gone). Cost: up to one more Nautobot search per distinct neighbour (still at
+  most `MAX_LOOKUPS` = 25 neighbours); the device resolver is not on the `ai-nautobot-read` bucket (§62 "Not metered").
 
 ## 56. Interface utilization: `summarize_interface_utilization` and the playbook `interface-utilization-of-a-device` (2026-11-17)
 

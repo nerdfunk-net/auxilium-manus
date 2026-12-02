@@ -47,7 +47,10 @@ Only read-only commands from a reviewed list are ever run, and only after the us
   difference), not an error. Say which ones. `matched` = null means the inventory answer was not
   clear (several devices with that name, or the lookup was not possible): say that, never call it
   a match. `how` = `short_name` matched the host part of the name only: say it may be another
-  device.
+  device. `how` = `address` matched the management address the neighbour reported, because its name
+  differs from the inventory name: say so. `matched` = null with the note "no inventory device has
+  exactly this name" means the neighbour reported no address to check: say the inventory may know it
+  under a longer name, never that it is missing.
 - `comparison_with_nautobot`: `confirmed` agrees; `undocumented` is seen live but missing in
   Nautobot (a documentation gap); `not_seen_live` is documented but not reported by the device (link
   down, CDP/LLDP off, or wrong documentation); `conflict` names different remote ends for one port.
