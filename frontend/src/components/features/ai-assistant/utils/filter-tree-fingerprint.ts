@@ -4,6 +4,8 @@ import type {
   ConditionTree,
 } from "@/components/features/inventory/types/device-selector";
 
+import { hashText } from "./fingerprint-hash";
+
 type TreeItem = ConditionItem | ConditionGroup;
 
 const MAX_FINGERPRINT_DEPTH = 12;
@@ -26,9 +28,5 @@ function shape(items: readonly TreeItem[], depth = 0): unknown[] {
  */
 export function filterTreeFingerprint(tree: ConditionTree): string {
   const parts = JSON.stringify([tree.internalLogic, shape(tree.items)]);
-  let hash = 5381;
-  for (let index = 0; index < parts.length; index += 1) {
-    hash = ((hash << 5) + hash + parts.charCodeAt(index)) | 0;
-  }
-  return `${parts.length}:${hash >>> 0}`;
+  return hashText(parts);
 }

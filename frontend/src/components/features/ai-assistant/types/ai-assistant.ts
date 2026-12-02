@@ -516,19 +516,7 @@ export interface ConversationScope {
 }
 
 export interface SavedProposal {
-  kind:
-    | "template"
-    | "workflow"
-    | "query"
-    | "report_outline"
-    | "section_text"
-    | "inventory"
-    | "device_command"
-    | "config_download"
-    | "compare_result"
-    | "workflow_run"
-    | "report_run"
-    | "workflow_notes";
+  kind: AssistantProposal["kind"];
   summary: string;
 }
 

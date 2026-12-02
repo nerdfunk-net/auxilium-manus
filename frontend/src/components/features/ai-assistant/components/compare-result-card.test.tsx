@@ -19,8 +19,8 @@ vi.mock("../hooks/use-compare-result-query", async (importOriginal) => ({
   useCompareResultQuery: () => state,
 }));
 const saveTextFile = vi.fn();
-vi.mock("../utils/parsed-rows-export", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../utils/parsed-rows-export")>()),
+vi.mock("../utils/download", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/download")>()),
   saveTextFile: (...args: unknown[]) => saveTextFile(...args),
 }));
 

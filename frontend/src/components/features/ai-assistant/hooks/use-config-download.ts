@@ -6,7 +6,7 @@ import { useApi } from "@/hooks/use-api";
 
 import { configFileName } from "../utils/config-download";
 import { RESULT_HANDLE } from "../utils/result-handle";
-import { saveTextFile } from "../utils/parsed-rows-export";
+import { saveTextFile } from "../utils/download";
 
 interface ConfigTextResponse {
   device: string;

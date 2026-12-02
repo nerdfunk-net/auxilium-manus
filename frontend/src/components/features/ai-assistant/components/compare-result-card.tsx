@@ -29,7 +29,7 @@ import {
   type CompareResultData,
   type CompareRow,
 } from "../utils/compare-result";
-import { saveTextFile } from "../utils/parsed-rows-export";
+import { saveTextFile } from "../utils/download";
 
 const MAX_FILE_TABLE_COLUMNS = 3;
 

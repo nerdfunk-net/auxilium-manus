@@ -4,11 +4,11 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useApi } from "@/hooks/use-api";
 
+import { saveTextFile } from "../utils/download";
 import {
   parsedRowsFileName,
   rowsToCsv,
   rowsToJson,
-  saveTextFile,
   type ParsedRow,
 } from "../utils/parsed-rows-export";
 import { RESULT_HANDLE } from "../utils/result-handle";
