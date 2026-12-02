@@ -142,7 +142,7 @@ class _Service:
         self.requests += 1
         return {}
 
-    async def preview_inventory(self, operations: Any) -> Any:
+    async def preview_inventory(self, operations: Any, *, strict: bool = False) -> Any:
         self.requests += 1
         return [], 0
 

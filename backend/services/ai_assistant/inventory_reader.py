@@ -126,12 +126,13 @@ class DbInventoryReader:
     async def preview_operations(self, operations: list[LogicalOperation]) -> list[dict[str, Any]]:
         credentials = await asyncio.to_thread(self._only_credentials)
         await self._charge()
-        service = self._service(credentials)
-        service.evaluator.failures.clear()
-        devices, _operations_run = await service.preview_inventory(operations)
-        if service.evaluator.failures:
-            # The evaluator turns a failed condition into "no devices"; that is not an answer.
-            raise InventoryQueryError
+        try:
+            # Strict: the evaluator would turn a failed condition into "no devices", not an answer.
+            devices, _operations_run = await self._service(credentials).preview_inventory(
+                operations, strict=True
+            )
+        except InventoryEvaluationError as exc:
+            raise InventoryQueryError from exc
         return [d.model_dump(mode="json") for d in devices]
 
     async def lookup(self, term: str) -> list[dict[str, Any]]:

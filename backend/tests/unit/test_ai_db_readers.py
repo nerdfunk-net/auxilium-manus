@@ -299,9 +299,12 @@ def test_inventory_reader_refuses_a_preview_where_a_condition_failed(
     class Service:
         evaluator = Evaluator()
 
-        async def preview_inventory(self, operations: list[Any]) -> tuple[list[Any], int]:
-            self.evaluator.failures.append("ip_prefix within")  # swallowed into "no devices"
-            return [], 0
+        async def preview_inventory(
+            self, operations: list[Any], *, strict: bool = False
+        ) -> tuple[list[Any], int]:
+            if strict:
+                raise InventoryEvaluationError("a condition failed")
+            return [], 0  # without strict a failed condition is swallowed into "no devices"
 
     monkeypatch.setattr(
         inventory_reader.service_factory, "build_nautobot_source_service", lambda _c: Service()
@@ -362,8 +365,10 @@ def test_inventory_reader_lists_field_values_and_previews_a_filter(
             seen["field"] = field
             return [{"value": "Network", "label": "Network"}]
 
-        async def preview_inventory(self, operations: list[Any]) -> tuple[list[Device], int]:
-            seen["operations"] = operations
+        async def preview_inventory(
+            self, operations: list[Any], *, strict: bool = False
+        ) -> tuple[list[Device], int]:
+            seen["operations"], seen["strict"] = operations, strict
             return [Device()], 1
 
     monkeypatch.setattr(
@@ -376,6 +381,7 @@ def test_inventory_reader_lists_field_values_and_previews_a_filter(
 
     assert values == [{"value": "Network", "label": "Network"}] and seen["field"] == "role"
     assert devices == [{"id": "d1", "name": "sw-1"}] and seen["operations"] == ["op"]
+    assert seen["strict"] is True
 
 
 # -- provider registry -----------------------------------------------------------------------
