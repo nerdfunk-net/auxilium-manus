@@ -1,14 +1,13 @@
 "use client";
 
-import { Check, X } from "lucide-react";
 import { useMemo } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 
 import type { TemplateProposal } from "../types/ai-assistant";
 import { buildLineDiff } from "../utils/line-diff";
+import { ProposalDecision } from "./proposal-card-parts";
 
 interface TemplateProposalCardProps {
   proposal: TemplateProposal;
@@ -92,27 +91,14 @@ export function TemplateProposalCard({
         ))}
       </pre>
 
-      {pending ? (
-        <div className="flex items-center gap-2">
-          <Button type="button" size="sm" onClick={onApply}>
-            <Check className="size-4" />
-            Apply to editor
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onReject}>
-            <X className="size-4" />
-            Reject
-          </Button>
-          <span className="text-xs text-muted-foreground">
-            Not saved until you save.
-          </span>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {proposal.state === "applied"
-            ? "Applied to the editor. Review it, then save the template."
-            : "Rejected."}
-        </p>
-      )}
+      <ProposalDecision
+        state={proposal.state}
+        applyLabel="Apply to editor"
+        appliedText="Applied to the editor. Review it, then save the template."
+        hint="Not saved until you save."
+        onApply={onApply}
+        onReject={onReject}
+      />
     </div>
   );
 }

@@ -1,50 +1,12 @@
 "use client";
 
-import { Check, X } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-
 import type { ReportOutlineProposal, SectionTextProposal } from "../types/ai-assistant";
 import { describeQuery } from "../utils/describe-query";
+import { ProposalDecision } from "./proposal-card-parts";
 
 interface CardActions {
   onApply: () => void;
   onReject: () => void;
-}
-
-function Decision({
-  pending,
-  state,
-  applyLabel,
-  appliedText,
-  actions,
-}: {
-  pending: boolean;
-  state: string;
-  applyLabel: string;
-  appliedText: string;
-  actions: CardActions;
-}) {
-  if (!pending) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        {state === "applied" ? appliedText : "Rejected."}
-      </p>
-    );
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <Button type="button" size="sm" onClick={actions.onApply}>
-        <Check className="size-4" />
-        {applyLabel}
-      </Button>
-      <Button type="button" size="sm" variant="outline" onClick={actions.onReject}>
-        <X className="size-4" />
-        Reject
-      </Button>
-      <span className="text-xs text-muted-foreground">You review and save it yourself.</span>
-    </div>
-  );
 }
 
 /** A drafted report: its sections and their queries in words. Applying opens the report editor. */
@@ -74,12 +36,13 @@ export function ReportOutlineCard({
           </li>
         ))}
       </ol>
-      <Decision
-        pending={proposal.state === "pending"}
+      <ProposalDecision
         state={proposal.state}
         applyLabel="Open in report editor"
         appliedText="Opened in the report editor on the Reports tab."
-        actions={{ onApply, onReject }}
+        hint="You review and save it yourself."
+        onApply={onApply}
+        onReject={onReject}
       />
     </div>
   );
@@ -96,12 +59,13 @@ export function SectionTextCard({
       <p className="text-sm font-medium">{proposal.summary || "Proposed section text"}</p>
       <p className="text-xs text-muted-foreground">Section: {proposal.sectionTitle}</p>
       <p className="whitespace-pre-wrap rounded border bg-muted/30 p-2 text-xs">{proposal.text}</p>
-      <Decision
-        pending={proposal.state === "pending"}
+      <ProposalDecision
         state={proposal.state}
         applyLabel="Open in report editor"
         appliedText="Opened in the report editor on the Reports tab."
-        actions={{ onApply, onReject }}
+        hint="You review and save it yourself."
+        onApply={onApply}
+        onReject={onReject}
       />
     </div>
   );

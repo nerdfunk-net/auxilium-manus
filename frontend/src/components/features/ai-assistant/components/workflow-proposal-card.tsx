@@ -1,11 +1,10 @@
 "use client";
 
-import { Check, Minus, Pencil, Plus, X } from "lucide-react";
+import { Minus, Pencil, Plus } from "lucide-react";
 import { useMemo } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 
 import type {
   StaticAttributeBrief,
@@ -14,6 +13,7 @@ import type {
   WorkflowProposal,
 } from "../types/ai-assistant";
 import { buildLineDiff } from "../utils/line-diff";
+import { ProposalDecision } from "./proposal-card-parts";
 
 interface WorkflowProposalCardProps {
   proposal: WorkflowProposal;
@@ -191,27 +191,14 @@ export function WorkflowProposalCard({
         )}
       </ul>
 
-      {pending ? (
-        <div className="flex items-center gap-2">
-          <Button type="button" size="sm" onClick={onApply}>
-            <Check className="size-4" />
-            Apply to canvas
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onReject}>
-            <X className="size-4" />
-            Reject
-          </Button>
-          <span className="text-xs text-muted-foreground">
-            Not saved until you save.
-          </span>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {proposal.state === "applied"
-            ? "Applied to the canvas. Review it, then save the workflow."
-            : "Rejected."}
-        </p>
-      )}
+      <ProposalDecision
+        state={proposal.state}
+        applyLabel="Apply to canvas"
+        appliedText="Applied to the canvas. Review it, then save the workflow."
+        hint="Not saved until you save."
+        onApply={onApply}
+        onReject={onReject}
+      />
     </div>
   );
 }

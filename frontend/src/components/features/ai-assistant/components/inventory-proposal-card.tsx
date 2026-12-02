@@ -1,13 +1,12 @@
 "use client";
 
-import { Check, X } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 
 import type { InventoryProposal } from "../types/ai-assistant";
 import { describeConditionTree } from "../utils/describe-condition-tree";
+import { ProposalDecision } from "./proposal-card-parts";
 
 interface InventoryProposalCardProps {
   proposal: InventoryProposal;
@@ -56,25 +55,15 @@ export function InventoryProposalCard({
           </AlertDescription>
         </Alert>
       )}
-      {pending ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" onClick={onApply}>
-            <Check className="size-4" />
-            Apply to builder
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onReject}>
-            <X className="size-4" />
-            Reject
-          </Button>
-          <span className="text-xs text-muted-foreground">
-            Nothing is saved: review it, then use Save.
-          </span>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {proposal.state === "applied" ? "Applied to the inventory builder." : "Rejected."}
-        </p>
-      )}
+      <ProposalDecision
+        wrap
+        state={proposal.state}
+        applyLabel="Apply to builder"
+        appliedText="Applied to the inventory builder."
+        hint="Nothing is saved: review it, then use Save."
+        onApply={onApply}
+        onReject={onReject}
+      />
     </div>
   );
 }
