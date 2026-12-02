@@ -506,7 +506,7 @@ ML/entropy-based detection.
   dedicated hook (`use-assistant-chat.ts`; the SSE read loop is `readSseEvents`, every `proposal` event goes through
   `utils/proposal-parsers.ts::parseProposal`, and a card that cannot be read, or of an unknown kind, is an **error line** on the
   reply, never a silent drop or a card that crashes the panel) since it is not request/response. The panel draws a proposal with
-  `components/proposal-card.tsx` (one switch over the kind; the shared Apply/Reject footer is `proposal-card-parts.tsx`). The chat state itself
+  `components/proposal-card.tsx` (one switch over the kind; the shared footers are in `proposal-card-parts.tsx`: `ProposalDecision` (Apply/Reject, editor cards) and `ConfirmFooter` / `ExpiredAlert` (Run/Generate, the three signed-token cards: device command, workflow run, report run); `line-diff-view.tsx` draws the diff of the template and workflow-notes cards; `utils/proposal-expiry.ts` is the one `isExpired`). The chat state itself
   (messages, draft, open state) lives in an in-memory session store, and the panel header offers Save
   and a Saved-conversations dialog (§18).
 - Shadcn UI components only. **Diff view (agreed: simple, library-based):** use a small
