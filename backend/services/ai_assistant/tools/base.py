@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.proposal_kinds import PROPOSAL_KINDS
 from services.ai_assistant.providers.base import ToolCall, ToolSpec
 from services.ai_assistant.redaction import Redactor
 
@@ -116,6 +117,11 @@ class ToolOutput:
     truncated: bool = False
     # Data classes the user has not opted in to that this result had to leave out.
     withheld: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # The panel reads only the kinds in ``proposal_kinds``; any other is dropped (G12).
+        if self.proposal is not None and self.proposal.get("kind") not in PROPOSAL_KINDS:
+            raise ValueError("a proposal kind must be one of proposal_kinds.PROPOSAL_KINDS")
 
 
 @dataclass(frozen=True)
