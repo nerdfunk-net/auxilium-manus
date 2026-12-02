@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from services.ai_assistant.data_sharing import (
     DataClass,
@@ -38,6 +39,22 @@ DEVICE_FIELDS = (
     "tags",
     "custom_fields",
 )
+# The same names as a type, so a tool schema lists them and an unknown name is refused (a test pins
+# that the two agree).
+DeviceField = Literal[
+    "id",
+    "name",
+    "location",
+    "role",
+    "platform",
+    "status",
+    "device_type",
+    "manufacturer",
+    "primary_ip4",
+    "serial",
+    "tags",
+    "custom_fields",
+]
 
 
 @dataclass(frozen=True)
@@ -73,7 +90,7 @@ _FIELD_CLASS: dict[str, DataClass] = {
 }
 
 
-def allowed_fields(policy: SharingPolicy, fields: list[str]) -> tuple[list[str], Withheld]:
+def allowed_fields(policy: SharingPolicy, fields: Sequence[str]) -> tuple[list[str], Withheld]:
     """Requested fields the user's opt-ins allow, plus the ones withheld with the marker of the
     class that releases them."""
     allowed = ["id"]

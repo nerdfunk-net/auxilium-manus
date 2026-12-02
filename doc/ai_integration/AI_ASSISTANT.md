@@ -256,7 +256,7 @@ tools, so every value of those classes passes the opt-in of §4.2:
 
 | Tool | Purpose |
 |------|---------|
-| `list_inventories` | Saved inventories visible to the user (id, name, type, scope; the free-text description only with the content switch) |
+| `list_inventories` | Saved inventories visible to the user as one JSON document (`total`, `inventories`: id, name, type, scope; the free-text description only with the content switch). `resolve_inventory.fields` is a closed list (an unknown field is an input error); `get_device_attributes` names the attributes it did not return (`attributes_not_returned`) |
 | `resolve_inventory` | Devices of one inventory resolved now: `total_count` always; counts by role / platform / location / status / type / manufacturer over ALL devices and up to 50 device rows (chosen fields) only with the opt-in |
 | `search_devices` | Devices by name part across Nautobot (opt-in) |
 | `get_device_attributes` | Nautobot attributes of one device (opt-in) |

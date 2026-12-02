@@ -9,9 +9,9 @@ their free-text description needs the content switch.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import (
@@ -30,6 +30,7 @@ from services.ai_assistant.tools.inventory_common import (
     DEVICE_FIELDS,
     NO_ACCESS,
     RATE_LIMITED,
+    DeviceField,
     allowed_fields,
     group_counts,
     inventory_state,
@@ -53,7 +54,7 @@ class ResolveInput(BaseModel):
 
     inventory_id: int = Field(ge=1)
     limit: int = Field(default=20, ge=1, le=MAX_DEVICES_LISTED)
-    fields: list[str] = Field(
+    fields: list[DeviceField] = Field(
         default_factory=lambda: ["name", "role", "platform", "location"],
         max_length=len(DEVICE_FIELDS),
         description=f"Device fields to return, from: {', '.join(DEVICE_FIELDS)}",
@@ -71,8 +72,10 @@ class AttributesInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     device_id: str = Field(min_length=1, max_length=100, description="Device id from a result")
-    attributes: list[str] | None = Field(
-        default=None, max_length=50, description="Only these Nautobot attributes; omit for all"
+    attributes: list[Annotated[str, StringConstraints(min_length=1, max_length=100)]] | None = (
+        Field(
+            default=None, max_length=50, description="Only these Nautobot attributes; omit for all"
+        )
     )
 
 
@@ -98,7 +101,8 @@ async def _list_inventories(ctx: ToolContext, args: NoInput) -> ToolOutput:
         return ToolOutput("No saved inventories are available to you.")
     if not ctx.sharing.allows(DataClass.CONTENT):
         rows = [_without_description(r) for r in rows]
-    return ToolOutput("\n".join(json.dumps(r, default=str) for r in rows))
+    listing = {"total": len(rows), "inventories": rows}
+    return ToolOutput(json.dumps(listing, default=str))
 
 
 def _without_description(row: dict[str, Any]) -> dict[str, Any]:
@@ -179,7 +183,14 @@ async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> Too
     except BudgetExceededError:
         return RATE_LIMITED
     kept, withheld = filter_nautobot_attributes(ctx.sharing, attributes)
-    result: dict[str, Any] = {"attributes": kept}
+    result: dict[str, Any] = {}
+    if args.attributes:
+        # Named but neither shown nor withheld: not on the device (or in no category). Said before
+        # the attributes, so the model can tell "not there" from "empty".
+        missing = [n for n in args.attributes if n not in kept and n not in withheld]
+        if missing:
+            result["attributes_not_returned"] = missing
+    result["attributes"] = kept
     if withheld:
         # attribute -> {"not_shared": <class>}; an attribute in no category is not listed
         result["withheld_attributes"] = withheld

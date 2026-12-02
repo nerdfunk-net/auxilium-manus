@@ -127,17 +127,67 @@ def test_shared_resolve_counts_cover_all_devices_but_rows_are_limited() -> None:
     assert "5 of 100" in data["note"]
 
 
-def test_requested_fields_are_projected_and_unknown_ones_ignored() -> None:
+def test_requested_fields_are_projected() -> None:
     out = _call(
         _session(inventory=True, addresses=True),
         "resolve_inventory",
         inventory_id=1,
         limit=1,
-        fields=["name", "primary_ip4", "bogus"],
+        fields=["name", "primary_ip4"],
     )
 
     device = json.loads(out.content)["devices"][0]
     assert set(device) == {"id", "name", "primary_ip4"}
+
+
+def test_an_unknown_field_is_an_input_error_not_a_silent_drop() -> None:
+    """AT5-05: the model could not tell 'not a field' from 'empty'."""
+    out = _call(
+        _session(inventory=True, addresses=True),
+        "resolve_inventory",
+        inventory_id=1,
+        limit=1,
+        fields=["name", "bogus"],
+    )
+
+    # The error names the position and lists the accepted fields, so the model can fix the call.
+    assert out.is_error and "fields.1" in out.content and "'custom_fields'" in out.content
+
+
+def test_the_field_names_in_the_schema_are_the_device_fields() -> None:
+    from typing import get_args
+
+    from services.ai_assistant.tools.inventory_common import DEVICE_FIELDS, DeviceField
+
+    assert get_args(DeviceField) == DEVICE_FIELDS
+
+
+def test_an_attribute_name_is_bounded() -> None:
+    out = _call(
+        _session(inventory=True), "get_device_attributes", device_id="id-1", attributes=["x" * 101]
+    )
+
+    assert out.is_error
+
+
+def test_attributes_that_were_not_returned_are_named() -> None:
+    s = _session(inventory=True)
+
+    out = _call(s, "get_device_attributes", device_id="id-1", attributes=["role", "no_such_thing"])
+
+    data = json.loads(out.content)
+    assert data["attributes_not_returned"] == ["no_such_thing"]
+    assert list(data)[0] == "attributes_not_returned"  # before the attributes themselves
+
+
+def test_a_withheld_attribute_is_not_reported_as_missing() -> None:
+    s = _session(inventory=True, addresses=False)
+
+    out = _call(s, "get_device_attributes", device_id="id-1", attributes=["primary_ip4"])
+
+    data = json.loads(out.content)
+    assert "primary_ip4" in data["withheld_attributes"]
+    assert "attributes_not_returned" not in data
 
 
 def test_secret_named_custom_fields_are_redacted() -> None:
@@ -300,12 +350,19 @@ def _described_session(*, content: bool):
     )
 
 
+def test_the_inventory_list_is_one_document_with_its_count() -> None:
+    data = json.loads(_call(_described_session(content=True), "list_inventories").content)
+
+    assert list(data) == ["total", "inventories"]
+    assert data["total"] == len(data["inventories"]) >= 1
+
+
 def test_inventory_descriptions_need_the_content_switch() -> None:
     out = _call(_described_session(content=False), "list_inventories")
 
     assert not out.is_error
     assert INVENTORY_NOTE not in out.content
-    rows = [json.loads(line) for line in out.content.splitlines()]
+    rows = json.loads(out.content)["inventories"]
     assert rows[0]["name"] == "LAB"
     assert rows[0]["description"]["not_shared"] == "content_data"
     assert out.withheld == ("content_data",)
@@ -314,7 +371,7 @@ def test_inventory_descriptions_need_the_content_switch() -> None:
 def test_inventory_descriptions_are_listed_with_the_content_switch() -> None:
     out = _call(_described_session(content=True), "list_inventories")
 
-    rows = [json.loads(line) for line in out.content.splitlines()]
+    rows = json.loads(out.content)["inventories"]
     assert rows[0]["description"] == INVENTORY_NOTE
     assert out.withheld == ()
 
