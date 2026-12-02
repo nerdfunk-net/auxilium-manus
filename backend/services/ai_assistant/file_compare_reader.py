@@ -30,6 +30,7 @@ import service_factory
 from core.database import SessionLocal
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
+from services.ai_assistant.vocab import DEVICE_FILTER_FIELDS
 from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.csv_lookup import (
@@ -60,7 +61,6 @@ RATE_ATTEMPTS = 6
 RATE_WINDOW_SECONDS = 60
 # Normalisers applied to both sides before comparing, by Nautobot field.
 _NORMALIZERS: dict[str, Callable[[str], str]] = {"primary_ip4": normalize_ip_host}
-_FILTER_NAMES = ("location", "role", "status", "tag", "device_type", "platform")
 
 _FILE_MESSAGES = {
     "outside": "The file path points outside the repository",
@@ -298,7 +298,7 @@ class DbFileCompareReader:
             ) from exc
         except CsvLookupError as exc:
             raise FileCompareError(str(exc)) from exc
-        filters = {k: v for k, v in request.filters.items() if k in _FILTER_NAMES and v}
+        filters = {k: v for k, v in request.filters.items() if k in DEVICE_FILTER_FIELDS and v}
         try:
             fetched = await self._fetch_values(request.field, filters)
         except NautobotAccessError as exc:

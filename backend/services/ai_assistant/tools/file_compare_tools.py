@@ -36,6 +36,7 @@ from services.ai_assistant.results.store import (
     StoredResult,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.inputs import Name
 from services.csv_lookup import MAX_MATCH_PAIRS, CsvRow, MatchedPair, Reconciliation, ValueItem
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,6 @@ _NOTE = (
     "numbers or other values, and say that the values are in the card."
 )
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 NautobotField = Literal["serial", "name", "primary_ip4", "location", "software_version"]
 MatchMode = Literal["match", "contains"]
 

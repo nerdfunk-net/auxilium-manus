@@ -31,7 +31,7 @@ from nautobot_read.context import QueryContext
 from nautobot_read.errors import EXPECTED_ERRORS
 from nautobot_read.queries import dcim, free_ip, ipam, organization, virtual_chassis
 from nautobot_read.queries.common import MAX_LIMIT, ContentType
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import (
@@ -47,6 +47,7 @@ from services.ai_assistant.data_sharing import (
 )
 from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.inputs import Name
 from services.ai_assistant.tools.output import json_output, no_access
 from services.network.interface_names import (
     interface_name_variants,
@@ -82,7 +83,6 @@ class NautobotQueryReader(Protocol):
 DEFAULT_INTERFACE_PAGE = 50
 MAX_INTERFACE_PAGE = 50
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Page = Annotated[int, Field(ge=1, le=MAX_PAGE)]
 InterfacePage = Annotated[int, Field(ge=1, le=MAX_INTERFACE_PAGE)]
 Skip = Annotated[int, Field(ge=0, le=100_000)]

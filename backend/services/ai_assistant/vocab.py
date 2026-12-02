@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import re
 
+# The device filters list_devices and compare_file_with_nautobot both take (inputs and reader).
+DEVICE_FILTER_FIELDS = ("location", "role", "status", "tag", "device_type", "platform")
+
 # An inventory device name as the device tools accept it.
 DEVICE_NAME_PATTERN = r"[A-Za-z0-9._-]{1,100}"
 # A VRF name the catalogues may put into a command.

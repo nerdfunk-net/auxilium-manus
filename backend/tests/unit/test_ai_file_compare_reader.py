@@ -12,6 +12,7 @@ from nautobot_read.client import NautobotError
 
 from services.ai_assistant import file_compare_reader as fc
 from services.ai_assistant.nautobot_query_reader import NautobotAccessError
+from services.ai_assistant.vocab import DEVICE_FILTER_FIELDS
 
 pytestmark = pytest.mark.asyncio
 
@@ -113,6 +114,13 @@ async def test_filters_are_passed_to_nautobot(repo: Path) -> None:
     reader, calls = _reader(repo)
     await reader.compare(_request(filters={"location": "Berlin", "role": None}))
     assert calls.fetches == [("serial", {"location": "Berlin"})]
+
+
+async def test_every_device_filter_is_passed_and_nothing_else(repo: Path) -> None:
+    reader, calls = _reader(repo)
+    every = {name: f"{name}-x" for name in DEVICE_FILTER_FIELDS}
+    await reader.compare(_request(filters={**every, "name": "n", "limit": "5"}))
+    assert calls.fetches == [("serial", every)]
 
 
 async def test_a_path_with_a_directory_is_used_as_given(repo: Path) -> None:
