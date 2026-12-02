@@ -624,6 +624,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "Which devices have no ntp server line in their running config?",
         ],
       },
+      {
+        name: "offer_config_download",
+        description:
+          "Shows a download button for a backed-up configuration the assistant has already read. It sends nothing to the assistant and runs nothing; it is for saving the file.",
+        questions: [
+          "Let me download the running config of r1.",
+          "Can I save that config as a file?",
+        ],
+      },
     ],
   },
   {
@@ -775,6 +784,69 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "Compare the two BGP learns of r1 I ran, the earlier one against the later one.",
           "What changed in BGP on r1 between my two learns?",
           "Compare the two BGP learns of r1 and show every difference, including the complete learned model.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "client-data",
+    title: "Client data (where a host is connected)",
+    summary:
+      "Finds where a MAC address, IP address or hostname was last seen: device, port, VLAN and VRF. It reads what the Collect Client Data workflow step stored from the MAC address and ARP tables, so every answer says when it was collected. An empty answer means no collected device saw the host, not that it does not exist.",
+    requirement:
+      "Needs the permission to read client data and the opt-ins to share inventory and addresses.",
+    tools: [
+      {
+        name: "find_client",
+        description:
+          "Shows every collected device that saw one MAC address, IP address or hostname, with the most likely access port first and the uplinks behind which the host sits.",
+        questions: [
+          "Where is the MAC address aabb.cc00.0100 connected?",
+          "On which port is 10.1.2.3?",
+          "Where is pc1?",
+        ],
+      },
+      {
+        name: "list_clients",
+        description:
+          "Lists the collected hosts, filtered by device, port, VLAN, VRF, the start of an IP address or part of a MAC, IP or hostname. Uplink ports are left out unless you ask for them.",
+        questions: [
+          "What is on VLAN 100 of switch1?",
+          "Which hosts are in 10.1.x.x?",
+        ],
+      },
+      {
+        name: "get_client_history",
+        description:
+          "Shows earlier sightings of one MAC address, IP address or hostname across the collections that are kept (a device keeps only its last few runs).",
+        questions: ["Was this MAC address seen on another port before?"],
+      },
+      {
+        name: "get_client_data_coverage",
+        description:
+          "Shows which devices the client data covers, when each was collected and whether each table could be read. Use it to judge how far an empty answer can be trusted.",
+        questions: [
+          "Which devices does the client data cover and how old is it?",
+          "Why did you not find that host?",
+        ],
+      },
+    ],
+  },
+  {
+    id: "dns",
+    title: "DNS",
+    summary:
+      "Asks DNS: the name that belongs to an IP address, or the addresses a fully qualified name resolves to. A name is only looked up under the domains the operator allows, and the answer says so when it refuses one.",
+    requirement:
+      "Switched on by the operator. Needs the opt-ins to share inventory and addresses.",
+    tools: [
+      {
+        name: "get_dns_lookup",
+        description:
+          "Looks up the name of an IP address (reverse lookup) or the IP addresses of a fully qualified name.",
+        questions: [
+          "Which name has the IP 10.1.2.3 in DNS?",
+          "What IP does LAB.local.zz have in DNS?",
         ],
       },
     ],

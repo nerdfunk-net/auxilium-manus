@@ -240,3 +240,40 @@ describe("Ask the Net help: comparing a file with Nautobot", () => {
     expect(questions.filter((q) => q === FILE_COMPARE_PROMPT)).toHaveLength(1);
   });
 });
+
+describe("Ask the Net help: client data, DNS and the config download (AT10-06)", () => {
+  it("lists the four client data tools in their own section", () => {
+    const section = HELP_SECTIONS.find((s) => s.id === "client-data");
+
+    expect(section?.tools.map((tool) => tool.name)).toEqual([
+      "find_client",
+      "list_clients",
+      "get_client_history",
+      "get_client_data_coverage",
+    ]);
+  });
+
+  it("says client data is what the workflow step collected, and what it needs", () => {
+    const section = HELP_SECTIONS.find((s) => s.id === "client-data");
+
+    expect(section?.summary).toMatch(/Collect Client Data/);
+    expect(section?.summary).toMatch(/does not exist/);
+    expect(section?.requirement).toMatch(/client data/);
+    expect(section?.requirement).toMatch(/inventory and addresses/);
+  });
+
+  it("lists get_dns_lookup and says the operator switches it on and limits names", () => {
+    const section = HELP_SECTIONS.find((s) => s.id === "dns");
+
+    expect(section?.tools.map((tool) => tool.name)).toEqual(["get_dns_lookup"]);
+    expect(section?.summary).toMatch(/operator allows/);
+    expect(section?.requirement).toMatch(/operator/);
+  });
+
+  it("lists offer_config_download with the config backups, as a button that sends nothing", () => {
+    const tool = byName("offer_config_download");
+
+    expect(tool?.section).toBe("config-backups");
+    expect(tool?.description).toMatch(/sends nothing/);
+  });
+});
