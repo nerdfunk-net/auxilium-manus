@@ -58,11 +58,11 @@ Original status line and purpose, as written when the file was a log of one desi
 | 32 | Snapshot parse diagnostics: `get_snapshot_parse_issues` (2026-11-02) | `ai_toolchain/batfish.md` |
 | 33 | Device names: Batfish hostname vs Nautobot full name (2026-11-02) | `ai_toolchain/batfish.md` |
 | 34 | Devices with hundreds of interfaces (2026-11-02) | `ai_toolchain/batfish.md` |
-| 35 | Review fixes, 2026-11-02 (`doc/analysis/REVIEW.md`) | `ai_toolchain/LOG.md` |
+| 35 | Review fixes, 2026-11-02 | `ai_toolchain/LOG.md` |
 | 35a | Token budget per user and token diagnostics (2026-11-09) | `ai_toolchain/platform.md` |
 | 36 | Time budget and the timing log (2026-11-02) | `ai_toolchain/platform.md` |
 | 37 | Listing the devices and IPs of a snapshot (2026-11-02) | `ai_toolchain/batfish.md` |
-| 38 | Review fixes for §37, 2026-11-02 (`doc/analysis/REVIEW.md`) | `ai_toolchain/LOG.md` |
+| 38 | Review fixes for §37, 2026-11-02 | `ai_toolchain/LOG.md` |
 | 39 | `get_device_facts` on one `nodeProperties` question (2026-11-02) | `ai_toolchain/batfish.md` |
 | 40 | Run explanations in Ask the Net (2026-11-02) | `ai_toolchain/runs-and-workflows.md` |
 | 41 | Searching the config backups: `search_config_backups` (2026-11-03) | `ai_toolchain/config-and-files.md` |

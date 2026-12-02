@@ -595,6 +595,8 @@ reaper rules fit short-lived runs; the conversation links to the run ids (`audit
 
 ## 15. Reference study: the Batfish MCP server
 
+> **History (D12-d, 2026-12-02):** a study of another project, kept for the record. It is not a plan; the tools it inspired are in the catalogue of `REFERENCE.md`.
+
 Source: `batfish/pybatfish`, `pybatfish/mcp/server.py` (~1770 lines, Apache-2.0, marked **beta**;
 FastMCP, stdio transport, entry point `batfish-mcp`). It is not in `batfish/batfish`. Read at the
 default branch on 2026-10-28. We use it for ideas on tool design only; we do not adopt its code, its
@@ -993,6 +995,8 @@ The cloud session could not run tests (no venv); the docstring change in `tools/
 > execute or write by itself; names follow the rule in `AI_ASSISTANT.md` §3.5.
 
 ## 22. Baseline comparison tools (Git-based)
+
+> **On hold (D12-d, 2026-12-02):** the baseline tools of §22 and §23 are not built and are designed from the pyATS side (see the correction below). Kept here as history; no part is a plan.
 
 Status: proposal, discussed 2026-10-30. No code. Replaces the earlier idea of storing baselines in the
 database: **everything lives in Git, nothing in PostgreSQL.**
@@ -1741,7 +1745,7 @@ the guard scripts, `ruff`, `pyright`, `tsc` and `eslint` were clean.
 - Working rules that paid off: failing test first; mutation-check new tests with a small Python script (macOS
   `sed -i` fails); `ruff format` only files you touched; verify every review finding in the code before fixing.
 
-## 35. Review fixes, 2026-11-02 (`doc/analysis/REVIEW.md`)
+## 35. Review fixes, 2026-11-02
 
 * **`get_device_name_matches`**: a Nautobot name that matches several devices is `status: "ambiguous"` (message lists
   the candidates with ids), no longer `not_found`.
@@ -1759,7 +1763,7 @@ the guard scripts, `ruff`, `pyright`, `tsc` and `eslint` were clean.
 * **Playbooks** accept `get_device_name_matches` (`known_general_tool_names`).
 * **Interface summary** adds `active_unknown` / `admin_up_unknown`, so `active + inactive + active_unknown == total`.
 
-## 38. Review fixes for §37, 2026-11-02 (`doc/analysis/REVIEW.md`)
+## 38. Review fixes for §37, 2026-11-02
 
 * **Row cap.** `ipOwners` has no node parameter, so a node filter was applied after the 5000-row preview cap
   (`frame.head(limit + 1)` in `_answer`, then the response validator): a device whose rows sit late in the
