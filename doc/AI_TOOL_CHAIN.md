@@ -3941,6 +3941,8 @@ model. The per-platform command syntax below is written from vendor documentatio
   no IPv6). `check_probe_target` refuses
   loopback, multicast, `0.0.0.0/8`, link-local (the metadata address), reserved addresses (so the limited broadcast too) and
   `100.100.100.200` (Alibaba Cloud metadata, not link-local); private ranges are allowed, and a directed broadcast is not seen.
+  The tool checks `target` and `source` with it **before** the device lookup (a bad address costs no Nautobot search; the answer is
+  still "Not possible: ...", and a bad target is reported before an unknown device); `plan_probes` keeps its own check.
   `source` is left unset unless the user names an address of the device (tool description and `PROBE_PROMPT`); the card shows it. `check_commands(..., allow_probes=True)` is passed only by the confirm step (`device_exec_service.py`), so a
   token the proposer signed runs, and a probe the model typed into `propose_device_command` never does.
 * **Timeouts** (`device_access.py::_LONG_COMMANDS`): `ping ` and `traceroute ` get the 120 s long read timeout; the 300 s run cap
@@ -4505,3 +4507,8 @@ tool), `tools/inventory_common.py` (state, refusal answers, device-field helpers
 `tools/base.py::AVAILABLE_TOOLS_KEY`, and in `output_parser.py` `GenieParser` (parse), `GenieLearner` (learn, diff) and `GenieSession`
 (both, what a surface hands to its tools and `DbGenieParser` implements). A reader method that reaches a budgeted backend may raise
 `controller_reader.BudgetExceededError`; the contract's docstring says which (§62).
+
+Small shared pieces of the inventory and glossary family (AT5-04): `inventory_filter.value_list_fields` / `load_value_lists` (which
+fields of a filter have a Nautobot value list, and the one read per field; the empty-list policy stays with each caller),
+`tools/inputs.Name`, `vocab.DEVICE_FILTER_FIELDS` (the device filters of `list_devices` and `compare_file_with_nautobot`), and one glossary
+reader shape, `lookup` / `suggest`, on `InventoryReader` and `DbGlossaryReader` alike.
