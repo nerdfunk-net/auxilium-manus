@@ -26,7 +26,7 @@ the **Nautobot MCP server** (`mcp/nautobot/`) and the Nautobot reads of Ask the 
 `mcp/nautobot/doc/DESIGN.md` (MCP server) and `doc/AI_TOOL_CHAIN.md` §31 (Ask the Net tools) before changing either;
 **Cisco ACI** (APIC source and six steps: devices, details, policy, endpoints, subnet comparison, config backup) — read
 `doc/CISCO_ACI_INTEGRATION.md` and `doc/plans/ACI_CONTINUE.md` (status, what is not yet verified live) before changing
-`backend/services/aci/` or any `*aci*` step; the Ask the Net tools (14 tools built, §47 of `doc/AI_TOOL_CHAIN.md`) are in `doc/plans/ACI_TOOL_CHAIN.md`;
+`backend/services/aci/` or any `*aci*` step; the Ask the Net tools (14 tools built): §47 of `doc/AI_TOOL_CHAIN.md`;
 **feature learn** (Ask the Net `propose_feature_learn`, `compare_bgp_learns`, the shim's `POST /v1/learn-replay`, playbooks `learn-ospf-of-a-device` and `learn-bgp-of-a-device`) — read `doc/AI_TOOL_CHAIN.md` §49 before changing `services/ai_assistant/learn/` or `pyats-shim/app/replay*.py`;
 **Contact the AI** (`contact-the-ai` step: a workflow prompt sent to the AI as the `WORKFLOW_AI_USER` service user, answer stored in `output_attribute`) — read
 `doc/WORKFLOW-STEPS.md` "Asking the AI" and `doc/ai_integration/AI_ASSISTANT.md` §21 before changing `workflow_steps/contact_the_ai/` or its sharing rules;
