@@ -22,7 +22,6 @@ MAX_LINES = 50
 MAX_MODULE_LINES = 800
 
 LEGACY_LONG_FUNCTIONS: dict[str, int] = {
-    "ai_assistant/providers/anthropic_provider.py": 1,
     "ai_assistant/surfaces.py": 1,
 }
 

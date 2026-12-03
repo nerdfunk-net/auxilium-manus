@@ -142,6 +142,19 @@ def test_without_tools_only_the_system_prompt_is_marked() -> None:
     assert captured["system"][0]["cache_control"] == {"type": "ephemeral"}
 
 
+def test_the_request_carries_the_model_the_token_limit_and_the_conversation() -> None:
+    captured: dict[str, Any] = {}
+    provider = _provider_with(
+        _message("end_turn", [TextBlock(type="text", text="hi")]), ["hi"], captured
+    )
+
+    _collect(provider, messages=[ChatMessage(role="user", content="hello")])
+
+    assert captured["model"] == "claude-haiku-5-5"
+    assert captured["max_tokens"] == 100
+    assert captured["messages"] == [{"role": "user", "content": "hello"}]
+
+
 def test_an_empty_system_prompt_is_sent_unmarked() -> None:
     captured: dict[str, Any] = {}
     provider = _provider_with(
