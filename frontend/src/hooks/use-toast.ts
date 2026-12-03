@@ -6,7 +6,18 @@ interface ToastMessage {
   title?: string;
   description: string;
   variant?: "default" | "destructive";
+  /** One button under the text; running it also dismisses the toast. */
+  action?: ToastAction;
 }
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+// A toast with a button stays long enough to be read and clicked.
+const TOAST_MS = 5000;
+const ACTION_TOAST_MS = 15000;
 
 interface ToastStore {
   toasts: ToastMessage[];
@@ -37,14 +48,16 @@ export function useToast() {
       title,
       description,
       variant = "default",
+      action,
     }: {
       title?: string;
       description: string;
       variant?: "default" | "destructive";
+      action?: ToastAction;
     }) => {
       const id = createToastId();
-      addToast({ id, title, description, variant });
-      setTimeout(() => removeToast(id), 5000);
+      addToast({ id, title, description, variant, action });
+      setTimeout(() => removeToast(id), action ? ACTION_TOAST_MS : TOAST_MS);
     },
     [addToast, removeToast],
   );

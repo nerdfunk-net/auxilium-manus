@@ -44,4 +44,21 @@ describe("useToast", () => {
     });
     expect(useToastStore.getState().toasts).toHaveLength(0);
   });
+
+  it("keeps a toast with a button for 15 seconds and passes the button on", () => {
+    const { result } = renderHook(() => useToast());
+    const action = { label: "Do it", onClick: vi.fn() };
+    act(() => {
+      result.current.toast({ description: "pick", action });
+    });
+    expect(useToastStore.getState().toasts[0].action).toBe(action);
+    act(() => {
+      vi.advanceTimersByTime(14999);
+    });
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+  });
 });

@@ -159,7 +159,6 @@ export function AssistantPanel({
       el.scrollTop = el.scrollHeight;
     }
   }, [messages]);
-  const { save } = useAiConversationsMutations();
 
   // After a confirmed device command the assistant is told which stored result holds the output
   // (its handle). The output itself never goes into the chat text: the assistant reads it with
@@ -260,6 +259,23 @@ export function AssistantPanel({
     }
   }, [messages]);
 
+  const handleResume = useCallback(
+    (conversation: SavedConversation) => {
+      stop();
+      useAssistantSessionStore
+        .getState()
+        .loadSaved(
+          sessionKey,
+          fromSavedMessages(conversation.messages),
+          conversation.id,
+          conversation.updated_at,
+        );
+    },
+    [sessionKey, stop],
+  );
+
+  const { save } = useAiConversationsMutations(handleResume);
+
   const handleSave = useCallback(() => {
     if (!conversationScope) {
       return;
@@ -279,21 +295,6 @@ export function AssistantPanel({
       },
     );
   }, [conversationScope, messages, save, savedId, savedUpdatedAt, sessionKey]);
-
-  const handleResume = useCallback(
-    (conversation: SavedConversation) => {
-      stop();
-      useAssistantSessionStore
-        .getState()
-        .loadSaved(
-          sessionKey,
-          fromSavedMessages(conversation.messages),
-          conversation.id,
-          conversation.updated_at,
-        );
-    },
-    [sessionKey, stop],
-  );
 
   const handleDeleted = useCallback(
     (id: number) => {

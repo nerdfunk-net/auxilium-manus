@@ -2,6 +2,7 @@
 
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { useToastStore } from "@/hooks/use-toast";
 
 export function Toaster() {
@@ -36,6 +37,20 @@ export function Toaster() {
             >
               {t.description}
             </p>
+            {t.action ? (
+              <Button
+                className="mt-2 h-7 text-xs text-foreground"
+                onClick={() => {
+                  t.action?.onClick();
+                  removeToast(t.id);
+                }}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {t.action.label}
+              </Button>
+            ) : null}
           </div>
           <button
             aria-label="Dismiss"

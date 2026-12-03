@@ -8,7 +8,7 @@ import type {
   SavedConversation,
   SavedMessage,
 } from "@/components/features/ai-assistant/types/ai-assistant";
-import { useApi } from "@/hooks/use-api";
+import { isConflictError, useApi } from "@/hooks/use-api";
 import { useToast } from "@/hooks/use-toast";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -21,7 +21,13 @@ export interface SaveConversationInput {
   savedUpdatedAt: string | null;
 }
 
-export function useAiConversationsMutations() {
+/**
+ * `onReload` receives the stored version of a chat when the user picks "Reload the newer version"
+ * on the conflict toast of a refused save; it must be stable (a `useCallback`).
+ */
+export function useAiConversationsMutations(
+  onReload?: (conversation: SavedConversation) => void,
+) {
   const { apiCall } = useApi();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -34,6 +40,12 @@ export function useAiConversationsMutations() {
       description: error.message,
       variant: "destructive",
     });
+
+  const load = useMutation({
+    mutationFn: (id: number) =>
+      apiCall<SavedConversation>(`ai/conversations/${id}`, { method: "GET" }),
+    onError,
+  });
 
   const save = useMutation({
     mutationFn: ({
@@ -65,13 +77,22 @@ export function useAiConversationsMutations() {
         description: saved.title,
       });
     },
-    onError,
-  });
-
-  const load = useMutation({
-    mutationFn: (id: number) =>
-      apiCall<SavedConversation>(`ai/conversations/${id}`, { method: "GET" }),
-    onError,
+    // Another tab saved this chat first (409): offer to take that version, never overwrite it.
+    onError: (error: Error, { savedId }: SaveConversationInput) => {
+      if (!isConflictError(error) || savedId === null || !onReload) {
+        onError(error);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+        action: {
+          label: "Reload the newer version",
+          onClick: () => load.mutate(savedId, { onSuccess: onReload }),
+        },
+      });
+    },
   });
 
   const remove = useMutation({
