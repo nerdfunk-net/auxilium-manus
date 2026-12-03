@@ -16,6 +16,7 @@ import hashlib
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from services.ai_assistant.audit import log_device_command
 from services.ai_assistant.command_policy import (
@@ -31,6 +32,7 @@ from services.ai_assistant.device_access import (
     DeviceCommandOutput,
     DeviceCommandRunner,
     DeviceResolver,
+    ResolvedDevice,
     driver_known,
     long_command_count,
 )
@@ -174,6 +176,102 @@ def _shape_blocks(
     return text, truncated, spans
 
 
+async def _redacted_capture(
+    raw: DeviceCommandOutput, secrets: Any
+) -> tuple[str, bool, list[list[int]], str | None]:
+    """The output as stored text (redacted, then cut), whether it was cut, the offsets of each
+    command's output in it, and the redacted, shortened error text."""
+    redactor = Redactor(max_chars=MAX_RAW_CHARS + _REDACT_SLACK)
+    redactor.add_known_secrets(secrets)
+    output, truncated, spans = await asyncio.to_thread(
+        _shape_blocks, list(raw.outputs), redactor.redact
+    )
+    # Redact a generous prefix, then show the first MAX_ERROR_CHARS of it: a cut at the prefix
+    # boundary is far beyond the part that is shown.
+    error = (
+        redactor.redact(raw.error[:MAX_ERROR_RAW_CHARS])[:MAX_ERROR_CHARS] if raw.error else None
+    )
+    return output, truncated, spans, error
+
+
+def _parsed_fields(parsed: ParseOutcome | None) -> dict[str, Any]:
+    """The parse part of a ``DeviceCommandResult`` (empty when nothing was parsed)."""
+    if not parsed:
+        return {"parsed_handle": None, "parsed_text": "", "parse_errors": ()}
+    return {
+        "parsed_handle": parsed.handle,
+        "parsed_text": parsed.text,
+        "parse_errors": tuple((e.command, e.error) for e in parsed.entries if e.error),
+    }
+
+
+def _log_run(
+    user_id: int,
+    device: ResolvedDevice,
+    commands: list[str],
+    raw: DeviceCommandOutput,
+    handle: str | None,
+) -> None:
+    """The audit line of a run: ids and a hash of the commands, never their text."""
+    log_device_command(
+        user_id=user_id,
+        device_id=device.device_id,
+        command_hash=hashlib.sha256("\n".join(commands).encode()).hexdigest()[:12],
+        outcome="ok" if raw.success else "failed",
+        handle=handle,
+    )
+
+
+def _checked_commands(grant: DeviceCommandGrant, network_driver: str | None) -> list[str]:
+    """The signed commands, checked again; a token the policy would not sign now is refused."""
+    # The signed commands are already normalised; running the policy again also refuses a token
+    # that an older or buggy proposer signed, and anything that is not in normalised form.
+    if network_driver is not None and network_driver not in DEVICE_DRIVERS:
+        raise InvalidConfirmationError
+    # More than the free-form limit is allowed only for a reviewed catalogue plan.
+    limit = MAX_SIGNED_COMMANDS if learn_catalogue.is_plan(grant.commands) else MAX_COMMANDS
+    commands = check_commands(list(grant.commands), limit=limit, allow_probes=True)
+    if tuple(commands) != grant.commands:
+        raise InvalidConfirmationError
+    return commands
+
+
+def _require_the_approved_device(device: ResolvedDevice, grant: DeviceCommandGrant) -> None:
+    """The address is part of what the user approved: if the inventory moved the device since
+    the card was shown, the run is refused and the user asks again."""
+    if (
+        device.device_id != grant.device_id
+        or device.source_id != grant.source_id
+        or device.host != grant.host
+    ):
+        raise DeviceChangedError
+
+
+def _capture_meta(
+    raw: DeviceCommandOutput,
+    grant: DeviceCommandGrant,
+    device: ResolvedDevice,
+    chosen_driver: str | None,
+    spans: list[list[int]],
+) -> dict[str, Any]:
+    """What is stored next to a captured output."""
+    return {
+        # What a later parse needs, from the capture itself (not from the device's text).
+        "commands": [command for command, _ in raw.outputs],
+        "spans": spans,
+        "parser": grant.parser,
+        "network_driver": chosen_driver or device.network_driver,
+        "platform": device.platform,
+        # Which device the output came from, so a later tool compares it with that device's
+        # documentation and not with one the model names (doc/AI_TOOL_CHAIN.md §45).
+        "device_name": device.name,
+        # The stable identity of the device (the name is only a label): two readings are of
+        # one router only when these match (``compare_bgp_learns``).
+        "device_id": device.device_id,
+        "source_id": device.source_id,
+    }
+
+
 class DeviceCommandExecutor:
     def __init__(
         self,
@@ -221,74 +319,19 @@ class DeviceCommandExecutor:
         credential_id: int,
         network_driver: str | None,
     ) -> DeviceCommandResult:
-        # The signed commands are already normalised; running the policy again also refuses a token
-        # that an older or buggy proposer signed, and anything that is not in normalised form.
-        if network_driver is not None and network_driver not in DEVICE_DRIVERS:
-            raise InvalidConfirmationError
-        # More than the free-form limit is allowed only for a reviewed catalogue plan.
-        limit = MAX_SIGNED_COMMANDS if learn_catalogue.is_plan(grant.commands) else MAX_COMMANDS
-        commands = check_commands(list(grant.commands), limit=limit, allow_probes=True)
-        if tuple(commands) != grant.commands:
-            raise InvalidConfirmationError
+        commands = _checked_commands(grant, network_driver)
         secrets = await asyncio.to_thread(self._secret_loader, user_id)
         if secrets is None:
             raise SecretsUnavailableError
         device = await self._resolver.resolve(grant.device_name)
-        # The address is part of what the user approved: if the inventory moved the device since
-        # the card was shown, the run is refused and the user asks again.
-        if (
-            device.device_id != grant.device_id
-            or device.source_id != grant.source_id
-            or device.host != grant.host
-        ):
-            raise DeviceChangedError
+        _require_the_approved_device(device, grant)
         # The user's device type choice is only for a device whose platform the inventory does not
         # map (the card asks only then); a known driver is never replaced.
         chosen_driver = None if driver_known(device) else network_driver
-        budget = run_budget_seconds(len(commands), long_command_count(commands))
-        try:
-            raw = await asyncio.wait_for(
-                self._runner.run(
-                    device,
-                    commands,
-                    credential_id=credential_id,
-                    user_id=user_id,
-                    network_driver=chosen_driver,
-                ),
-                timeout=budget,
-            )
-        except TimeoutError:
-            raw = DeviceCommandOutput(
-                False, f"The device did not finish within {budget:g} seconds", ()
-            )
-        redactor = Redactor(max_chars=MAX_RAW_CHARS + _REDACT_SLACK)
-        redactor.add_known_secrets(secrets)
-        output, truncated, spans = await asyncio.to_thread(
-            _shape_blocks, list(raw.outputs), redactor.redact
-        )
-        # Redact a generous prefix, then show the first MAX_ERROR_CHARS of it: a cut at the prefix
-        # boundary is far beyond the part that is shown.
-        error = (
-            redactor.redact(raw.error[:MAX_ERROR_RAW_CHARS])[:MAX_ERROR_CHARS]
-            if raw.error
-            else None
-        )
+        raw = await self._run_within_budget(device, commands, credential_id, user_id, chosen_driver)
+        output, truncated, spans, error = await _redacted_capture(raw, secrets)
         handle = None
-        meta = {
-            # What a later parse needs, from the capture itself (not from the device's text).
-            "commands": [command for command, _ in raw.outputs],
-            "spans": spans,
-            "parser": grant.parser,
-            "network_driver": chosen_driver or device.network_driver,
-            "platform": device.platform,
-            # Which device the output came from, so a later tool compares it with that device's
-            # documentation and not with one the model names (doc/AI_TOOL_CHAIN.md §45).
-            "device_name": device.name,
-            # The stable identity of the device (the name is only a label): two readings are of
-            # one router only when these match (``compare_bgp_learns``).
-            "device_id": device.device_id,
-            "source_id": device.source_id,
-        }
+        meta = _capture_meta(raw, grant, device, chosen_driver, spans)
         # A probe run that failed (a traceroute hit the read timeout after the ping finished) still
         # keeps what finished, so the assistant can report the ping; a failed show run keeps none
         # because half a config would read as a whole one.
@@ -305,13 +348,7 @@ class DeviceCommandExecutor:
             handle,
             truncated,
         )
-        log_device_command(
-            user_id=user_id,
-            device_id=device.device_id,
-            command_hash=hashlib.sha256("\n".join(commands).encode()).hexdigest()[:12],
-            outcome="ok" if raw.success else "failed",
-            handle=handle,
-        )
+        _log_run(user_id, device, commands, raw, handle)
         return DeviceCommandResult(
             success=raw.success,
             error=error,
@@ -321,12 +358,34 @@ class DeviceCommandExecutor:
             truncated=truncated,
             handle=handle,
             parser=grant.parser,
-            parsed_handle=parsed.handle if parsed else None,
-            parsed_text=parsed.text if parsed else "",
-            parse_errors=tuple((e.command, e.error) for e in parsed.entries if e.error)
-            if parsed
-            else (),
+            **_parsed_fields(parsed),
         )
+
+    async def _run_within_budget(
+        self,
+        device: ResolvedDevice,
+        commands: list[str],
+        credential_id: int,
+        user_id: int,
+        chosen_driver: str | None,
+    ) -> DeviceCommandOutput:
+        """Run the commands; a device that does not finish in time is a failed run, not a hang."""
+        budget = run_budget_seconds(len(commands), long_command_count(commands))
+        try:
+            return await asyncio.wait_for(
+                self._runner.run(
+                    device,
+                    commands,
+                    credential_id=credential_id,
+                    user_id=user_id,
+                    network_driver=chosen_driver,
+                ),
+                timeout=budget,
+            )
+        except TimeoutError:
+            return DeviceCommandOutput(
+                False, f"The device did not finish within {budget:g} seconds", ()
+            )
 
     async def _parse(
         self,

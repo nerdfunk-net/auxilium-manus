@@ -23,7 +23,6 @@ MAX_MODULE_LINES = 800
 
 LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/agent_loop.py": 1,
-    "ai_assistant/device_exec_service.py": 1,
     "ai_assistant/file_compare_reader.py": 1,
     "ai_assistant/interface_utilization.py": 1,
     "ai_assistant/neighbors/matching.py": 1,
