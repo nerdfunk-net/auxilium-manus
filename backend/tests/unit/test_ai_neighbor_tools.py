@@ -794,3 +794,19 @@ def test_the_comparison_with_nautobot_records_the_source_it_read(store, monkeypa
     _call("get_discovery_result", ctx, handle=handle, compare_with_nautobot=True)
 
     assert "nautobot:nb-3" in ctx.audit_refs
+
+
+def test_the_neighbour_playbook_does_not_demand_the_raw_handle() -> None:
+    """Either handle of a discovery works (WP-8); the playbook must not say otherwise."""
+    from pathlib import Path
+
+    text = (
+        Path(nt.__file__).resolve().parents[1]
+        / "knowledge"
+        / "playbooks"
+        / "neighbors-of-a-device.md"
+    ).read_text()
+
+    assert "RAW handle" not in text
+    assert text.count("`get_discovery_result` with the output handle") == 1
+    assert "pass the output handle to" in text

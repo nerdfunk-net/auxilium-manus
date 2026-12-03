@@ -23,7 +23,7 @@ Only read-only commands from a reviewed list are ever run, and only after the us
    Batfish model, Nautobot cabling) and which layers and protocols the device's platform supports.
    If the platform is not supported, say so; do not fall back to guessing commands.
 2. Layer 2: call `propose_neighbor_discovery` with `layer` = `l2`. No question is needed. Wait for
-   the user to confirm. They send you the handles of the run: pass the RAW handle to
+   the user to confirm. They send you the handles of the run: pass the output handle to
    `get_discovery_result`. Turn on its Nautobot comparison to compare with the cabling documented in
    Nautobot for the device the output came from.
 3. Layer 3: a router can run several protocols at once, so do not choose for the user.
@@ -36,7 +36,7 @@ Only read-only commands from a reviewed list are ever run, and only after the us
    - Tell the user what you found ("OSPF and BGP are configured on r1; there are VRFs BLUE and RED")
      and ask which to look at. The default is the routing table in the default VRF.
    - Call `propose_neighbor_discovery` with `layer` = `l3`, the chosen `protocol` (`routing_table`
-     for next hops) and the `vrf`. Then `get_discovery_result` with the RAW handle.
+     for next hops) and the `vrf`. Then `get_discovery_result` with the output handle.
 4. Optional, without any device contact: `get_modelled_neighbors` gives the layer 3 edges the
    configuration implies. It has no layer 2. Say how old the snapshot is
    (`list_batfish_snapshots`).
@@ -64,7 +64,7 @@ Only read-only commands from a reviewed list are ever run, and only after the us
   were not usable (for example for another VRF): say which, do not invent rows and do not say
   there are no neighbours. An empty CDP table with a filled LLDP table is normal on some platforms.
 - A routing-table result is grouped by next hop with counts and example prefixes; the per-prefix
-  routes are only in the raw output (`fetch_slice` on the RAW handle, unparsed text). Always mention
+  routes are only in the raw output (`fetch_slice` on the raw output, unparsed text). Always mention
   the default route when present.
 
 ## Stop conditions
