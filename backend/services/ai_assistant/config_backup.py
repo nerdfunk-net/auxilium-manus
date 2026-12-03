@@ -19,7 +19,7 @@ import stat
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -115,6 +115,7 @@ class ConfigBackup:
     repository: str
     committed_at: str | None  # ISO 8601 UTC of the last commit that touched the file
     truncated: bool = False  # the file is longer than MAX_CONFIG_CHARS; ``text`` is a prefix
+    device_id: str = field(kw_only=True)  # the inventory id of the device the file belongs to
 
 
 @dataclass(frozen=True)
@@ -538,6 +539,7 @@ class DbConfigBackupReader:
             repository=str(chosen["name"]),
             committed_at=committed,
             truncated=truncated,
+            device_id=device.device_id,
         )
 
     async def search(

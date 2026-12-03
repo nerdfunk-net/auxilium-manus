@@ -85,9 +85,9 @@ choke point adds nothing. The rule for a tool:
 2. A read of a **stored object** records that object's id: `run:`, `artifact:`, `inventory:`,
    `report_source:`, `workflow:`, `workflow_notes:`, `template:`, `result:`, `device:`, `config:`, `playbook:`.
 3. A **proposal** records the object it proposes against.
-4. Ids only: never a value or content, and no device name where an id exists. Two refs carry a name that is
-   configured, not read: the Batfish network and the backup repository (`config-search:`); one carries what the
-   user typed: `config:<device>` (the backup reader has no device id; open).
+4. Ids only: never a value or content, and no device name where an id exists (`config:<device_id>` carries the
+   inventory id of the device the backup belongs to). One ref carries a name that is configured, not read: the
+   Batfish network and the backup repository (`config-search:`).
 
 A ref is added only after the permission and the budget passed, so a refused call leaves none (pinned for the
 Nautobot and inventory tools by `tests/unit/test_ai_audit_refs.py`).

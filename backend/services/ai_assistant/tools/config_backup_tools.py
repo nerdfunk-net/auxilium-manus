@@ -316,7 +316,7 @@ async def _read_redacted(
         backup = await _reader(ctx).read(device, kind, repository)
     except ConfigBackupError as exc:
         return ToolOutput(str(exc), is_error=True)
-    ctx.audit_refs.add(f"config:{device}")
+    ctx.audit_refs.add(f"config:{backup.device_id}")
     try:
         redacted = await asyncio.to_thread(
             ctx.redactor.fork(max_chars=STORED_REDACT_CHARS).redact, backup.text

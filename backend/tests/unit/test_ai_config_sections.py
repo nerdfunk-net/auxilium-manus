@@ -240,7 +240,11 @@ def test_xr_style_blocks_end_at_the_bang() -> None:
 class FakeReader:
     def __init__(self, text: str, *, truncated: bool = False) -> None:
         self.backup = cb.ConfigBackup(
-            text, "backups", "2026-10-30T10:00:00+00:00", truncated=truncated
+            text,
+            "backups",
+            "2026-10-30T10:00:00+00:00",
+            truncated=truncated,
+            device_id="dev-1",
         )
 
     async def read(self, device, kind, repository):
@@ -512,3 +516,11 @@ def test_a_part_of_an_interface_name_keeps_the_prefix_match() -> None:
     found = tools._select_by_prefix_any_spelling(sections, "interface Loopback")
 
     assert [s.header for s in found] == ["interface Loopback0", "interface Loopback10"]
+
+
+def test_a_section_read_records_the_device_id_not_the_typed_name() -> None:
+    ctx = _ctx(CONFIG)
+
+    _call(ctx, topic="bgp")
+
+    assert ctx.audit_refs == {"config:dev-1"}
