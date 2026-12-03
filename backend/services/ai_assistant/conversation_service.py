@@ -32,6 +32,7 @@ from services.ai_assistant.exceptions import (
     AiConversationTooLargeError,
 )
 from services.ai_assistant.redaction import RedactionBudgetExceeded, Redactor
+from services.ai_assistant.tool_labels import TOOL_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -73,10 +74,28 @@ def _summary(row: AiConversation) -> AiConversationSummary:
     )
 
 
+def _labelled(message: StoredMessage) -> StoredMessage:
+    """The message with the activity label of each chip saved before labels existed.
+
+    Only a tool the table knows gets one; a name no tool has stays as it is, because the panel
+    then shows that name (``tool_label`` would answer with the fixed fallback).
+    """
+    return message.model_copy(
+        update={
+            "tools": [
+                chip.model_copy(update={"label": TOOL_LABELS[chip.name]})
+                if not chip.label and chip.name in TOOL_LABELS
+                else chip
+                for chip in message.tools
+            ]
+        }
+    )
+
+
 def _detail(row: AiConversation) -> AiConversationDetail:
     return AiConversationDetail(
         **_summary(row).model_dump(),
-        messages=[StoredMessage.model_validate(m) for m in row.messages],
+        messages=[_labelled(StoredMessage.model_validate(m)) for m in row.messages],
     )
 
 

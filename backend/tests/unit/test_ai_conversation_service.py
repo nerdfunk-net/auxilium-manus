@@ -26,6 +26,7 @@ from services.ai_assistant.exceptions import (
     AiConversationNotFoundError,
     AiConversationTooLargeError,
 )
+from services.ai_assistant.tool_labels import TOOL_LABELS
 
 CISCO_SECRET = "enable secret 5 $1$abcd$HASHEDVALUE123"
 
@@ -288,6 +289,35 @@ def test_a_saved_tool_chip_keeps_its_label(service: AiConversationService) -> No
     (loaded,) = [m for m in service.get(1, created.id).messages if m.tools]
 
     assert loaded.tools[0].label == "Looking through Nautobot devices"
+
+
+def test_a_chip_saved_before_labels_gets_its_label_when_the_chat_is_read(
+    service: AiConversationService,
+) -> None:
+    """Item 4: an old chat shows the activity label, not the raw tool name; an unknown name stays
+    as it is (the panel shows the name), and a stored label is never replaced."""
+    chips = [
+        StoredToolChip(id="t1", name="list_devices"),
+        StoredToolChip(id="t2", name="a_tool_that_was_removed"),
+        StoredToolChip(id="t3", name="list_devices", label="kept as saved"),
+    ]
+    created = service.create(
+        1,
+        _create(
+            "workflow_editor",
+            "12",
+            StoredMessage(role="user", content="q"),
+            StoredMessage(role="assistant", content="a", tools=chips),
+        ),
+    )
+
+    (loaded,) = [m for m in service.get(1, created.id).messages if m.tools]
+
+    assert [c.label for c in loaded.tools] == [
+        TOOL_LABELS["list_devices"],
+        "",
+        "kept as saved",
+    ]
 
 
 def test_a_chip_without_a_label_is_still_valid() -> None:
