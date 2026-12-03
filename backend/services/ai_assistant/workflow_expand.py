@@ -419,6 +419,22 @@ def _merge_edges(
     return edges
 
 
+def _plan_order(plan: WorkflowPlanIn, errors: list[str]) -> list[str] | None:
+    """The plan's nodes in dependency order; None on a cycle (reported unless errors exist)."""
+    plan_ids = {n.id for n in plan.nodes}
+    order = _topological_order(
+        [n.id for n in plan.nodes if n.id in plan_ids],
+        [
+            (e.source, e.target)
+            for e in plan.edges
+            if e.source in plan_ids and e.target in plan_ids and e.source != e.target
+        ],
+    )
+    if order is None and not errors:
+        errors.append("The edges contain a cycle; a workflow must be acyclic")
+    return order
+
+
 def expand_plan(
     plan: WorkflowPlanIn,
     *,
@@ -433,17 +449,7 @@ def expand_plan(
     plugins = _check_plan_nodes(plan, current_by_id, registry, errors)
     _check_plan_edges(plan, plugins, errors)
 
-    plan_ids = {n.id for n in plan.nodes}
-    order = _topological_order(
-        [n.id for n in plan.nodes if n.id in plan_ids],
-        [
-            (e.source, e.target)
-            for e in plan.edges
-            if e.source in plan_ids and e.target in plan_ids and e.source != e.target
-        ],
-    )
-    if order is None and not errors:
-        errors.append("The edges contain a cycle; a workflow must be acyclic")
+    order = _plan_order(plan, errors)
 
     static_attributes = current_static_attributes
     if plan.static_attributes is not None:
