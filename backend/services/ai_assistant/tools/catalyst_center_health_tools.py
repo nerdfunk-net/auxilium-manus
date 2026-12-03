@@ -115,7 +115,7 @@ async def _device_health(ctx: ToolContext, args: FindDeviceInput) -> ToolOutput:
         payload["health"] = {"error": CATALYST.failure_sentence(exc)}
         return json_output(ctx, payload)
     # An explicit projection: a field added to the model later is not offered by default.
-    data = health.model_dump(include=_HEALTH_FIELDS, exclude_none=True)
+    data = health.model_dump(include=set(_HEALTH_FIELDS), exclude_none=True)
     data["collected_at"] = _iso(health.timestamp)
     data["last_boot"] = _iso(health.last_boot_time)
     payload["health"] = {"data": {k: v for k, v in data.items() if v is not None}}
