@@ -146,17 +146,17 @@ async def _run_query(ctx: ToolContext, args: RunQueryInput) -> ToolOutput:
 
 async def _list_reports(ctx: ToolContext, args: NoInput) -> ToolOutput:
     try:
-        reports = await _state(ctx).reader.list_reports()
+        found = await _state(ctx).reader.list_reports(MAX_REPORTS_LISTED)
     except ReportAccessError:
         return _NO_ACCESS
-    if not reports:
+    if not found.total:
         return ToolOutput("No saved reports.")
-    listing: dict[str, Any] = {"total": len(reports)}
-    if len(reports) > MAX_REPORTS_LISTED:
+    listing: dict[str, Any] = {"total": found.total}
+    if found.total > MAX_REPORTS_LISTED:
         listing["note"] = (
-            f"{len(reports) - MAX_REPORTS_LISTED} more report(s) not shown; ask about one by name."
+            f"{found.total - MAX_REPORTS_LISTED} more report(s) not shown; ask about one by name."
         )
-    listing["reports"] = reports[:MAX_REPORTS_LISTED]
+    listing["reports"] = found.reports
     return ToolOutput(json_text(listing))
 
 

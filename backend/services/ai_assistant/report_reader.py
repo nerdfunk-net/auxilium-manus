@@ -10,6 +10,7 @@ session in a worker thread (the tools are async; the report queries are blocking
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import service_factory
@@ -37,6 +38,14 @@ class ReportNotFoundError(Exception):
     """No such snapshot."""
 
 
+@dataclass(frozen=True)
+class ReportListing:
+    """``list_reports``: ``total`` saved reports, of which ``reports`` are described."""
+
+    total: int
+    reports: list[dict[str, Any]]
+
+
 class ReportReader(Protocol):
     async def catalog(self, source_id: str) -> list[DatasetInfo]: ...
 
@@ -47,7 +56,9 @@ class ReportReader(Protocol):
 
     async def validate_query(self, query: ReportQuery) -> None: ...
 
-    async def list_reports(self) -> list[dict[str, Any]]: ...
+    async def list_reports(self, limit: int) -> ReportListing:
+        """The saved reports: how many there are, and the first ``limit`` of them in name order."""
+        ...
 
     async def get_report(self, report_id: int) -> dict[str, Any]:
         """A saved report as ``{id, name, sections: [{id, title}]}``; may raise ReportNotFound."""
@@ -156,33 +167,38 @@ class DbReportReader:
             except UnknownSourceError as exc:
                 raise ReportAccessError from exc
 
-    async def list_reports(self) -> list[dict[str, Any]]:
-        return await asyncio.to_thread(self._list_reports)
+    async def list_reports(self, limit: int) -> ReportListing:
+        return await asyncio.to_thread(self._list_reports, limit)
 
-    def _list_reports(self) -> list[dict[str, Any]]:
+    def _list_reports(self, limit: int) -> ReportListing:
         with SessionLocal() as db:
             self._check(db)
             service = ReportService(db)
-            out: list[dict[str, Any]] = []
-            for summary in service.list_definitions():
-                definition = service.get_definition(summary.id)
-                sections = [ReportSection.model_validate(raw) for raw in definition.sections]
-                snapshots = service.list_snapshots(definition_id=summary.id)[:RECENT_SNAPSHOTS]
-                out.append(
-                    {
-                        "id": summary.id,
-                        "name": summary.name,
-                        "sections": [
-                            {"id": s.id, "title": s.title, "dataset": s.query.dataset}
-                            for s in sections
-                        ],
-                        "snapshots": [
-                            {"id": s.id, "status": s.status, "generated_at": s.generated_at}
-                            for s in snapshots
-                        ],
-                    }
-                )
-            return out
+            summaries = service.list_definitions()
+            # Only the listed reports cost a snapshot query; the rest is counted.
+            return ReportListing(
+                total=len(summaries),
+                reports=[
+                    self._describe(service, summary.id, summary.name)
+                    for summary in summaries[:limit]
+                ],
+            )
+
+    @staticmethod
+    def _describe(service: ReportService, report_id: int, name: str) -> dict[str, Any]:
+        definition = service.get_definition(report_id)
+        sections = [ReportSection.model_validate(raw) for raw in definition.sections]
+        snapshots = service.list_snapshots(definition_id=report_id)[:RECENT_SNAPSHOTS]
+        return {
+            "id": report_id,
+            "name": name,
+            "sections": [
+                {"id": s.id, "title": s.title, "dataset": s.query.dataset} for s in sections
+            ],
+            "snapshots": [
+                {"id": s.id, "status": s.status, "generated_at": s.generated_at} for s in snapshots
+            ],
+        }
 
     async def get_report(self, report_id: int) -> dict[str, Any]:
         return await asyncio.to_thread(self._get_report, report_id)

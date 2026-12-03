@@ -12,7 +12,11 @@ from models.ai_assistant import ReportsContext
 from models.reports import DatasetInfo, FieldInfo, QueryResult, ReportQuery, ResultColumn
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
-from services.ai_assistant.report_reader import ReportAccessError, ReportNotFoundError
+from services.ai_assistant.report_reader import (
+    ReportAccessError,
+    ReportListing,
+    ReportNotFoundError,
+)
 from services.ai_assistant.surfaces import build_reports_session
 from services.ai_assistant.tools import report_tools as tools
 from services.reports.errors import ReportQueryError
@@ -95,9 +99,9 @@ class FakeReportReader:
         if query.dataset != "inventory":
             raise ReportQueryError(f"unknown dataset {query.dataset!r}")
 
-    async def list_reports(self):
+    async def list_reports(self, limit):
         self._check()
-        return [
+        reports = [
             {
                 "id": 1,
                 "name": "Fleet",
@@ -107,6 +111,7 @@ class FakeReportReader:
                 ],
             }
         ]
+        return ReportListing(total=len(reports), reports=reports[:limit])
 
     async def get_report(self, report_id):
         self._check()
@@ -244,11 +249,14 @@ def test_list_reports_shows_structure_without_opt_in() -> None:
 
 
 def _many_reports(count: int):
-    async def list_reports(self):
-        return [
-            {"id": n, "name": f"Report {n}", "sections": [], "snapshots": []}
-            for n in range(1, count + 1)
-        ]
+    async def list_reports(self, limit):
+        return ReportListing(
+            total=count,
+            reports=[
+                {"id": n, "name": f"Report {n}", "sections": [], "snapshots": []}
+                for n in range(1, min(count, limit) + 1)
+            ],
+        )
 
     return list_reports
 
@@ -542,7 +550,7 @@ def test_db_reader_checks_reports_read(monkeypatch) -> None:
 
     for call in (
         reader.catalog("report_data"),
-        reader.list_reports(),
+        reader.list_reports(50),
         reader.get_snapshot(1),
         reader.validate_query(ReportQuery(dataset="x")),
         reader.run_query(ReportQuery(dataset="x")),
