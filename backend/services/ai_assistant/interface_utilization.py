@@ -202,6 +202,36 @@ def _sorted(findings: list[dict[str, Any]], sort_by: SortBy) -> list[dict[str, A
     return sorted(findings, key=key)
 
 
+def _summary_of(
+    ordered: list[dict[str, Any]],
+    *,
+    field: str,
+    interfaces_in_output: int,
+    neighbor_data: NeighborData,
+    unparsed: int,
+    ambiguous: tuple[str, ...],
+) -> UtilizationSummary:
+    """The figures of the findings, busiest first (``field`` is the sort field)."""
+    measured = next((f for f in ordered if f[field] is not None), None)
+    return UtilizationSummary(
+        findings=tuple(ordered),
+        interfaces_in_output=interfaces_in_output,
+        interfaces_checked=len(ordered),
+        interfaces_without_rates=sum(
+            1 for f in ordered if f["rate_in"] is None and f["rate_out"] is None
+        ),
+        interfaces_without_capacity=sum(1 for f in ordered if f["capacity"] is None),
+        busiest=(
+            {"interface": measured["interface"], "percent": measured[field], "by": field}
+            if measured
+            else None
+        ),
+        neighbor_data=neighbor_data,
+        unparsed=unparsed,
+        ambiguous=ambiguous,
+    )
+
+
 def summarize_utilization(
     rows: Sequence[Mapping[str, Any]],
     *,
@@ -237,22 +267,10 @@ def summarize_utilization(
     findings = [_finding(r, neighbors) for r in candidates]
     if only == "neighbor_facing":
         findings = [f for f in findings if "neighbors" in f]
-    ordered = _sorted(findings, sort_by)
-    field = _SORT_FIELDS[sort_by]
-    measured = next((f for f in ordered if f[field] is not None), None)
-    return UtilizationSummary(
-        findings=tuple(ordered),
+    return _summary_of(
+        _sorted(findings, sort_by),
+        field=_SORT_FIELDS[sort_by],
         interfaces_in_output=len(interface_rows),
-        interfaces_checked=len(ordered),
-        interfaces_without_rates=sum(
-            1 for f in ordered if f["rate_in"] is None and f["rate_out"] is None
-        ),
-        interfaces_without_capacity=sum(1 for f in ordered if f["capacity"] is None),
-        busiest=(
-            {"interface": measured["interface"], "percent": measured[field], "by": field}
-            if measured
-            else None
-        ),
         neighbor_data=neighbor_data,
         unparsed=unparsed,
         ambiguous=clash,

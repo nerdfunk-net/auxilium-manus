@@ -359,20 +359,9 @@ class Redactor:
         finally:
             self._issuing = previous
 
-    def redact_addresses(self, text: str, *, inside_jinja: bool = False) -> str:
-        """Replace IPv4 / IPv6 / MAC addresses by restorable ``__ADDR_n__`` tokens.
-
-        For text whose addresses the user has not agreed to share. False positives (a version
-        number such as ``1.2.3.4``) are accepted. Jinja expressions (``{{ }}``) are left alone
-        unless ``inside_jinja`` is set: wiki notes keep their template syntax, but text that is
-        merely forwarded (a prompt) must not let an address hide inside ``{{ }}``.
-        """
-        self._spent += len(text)
-        if self._spent > self._max_chars:
-            raise RedactionBudgetExceeded("too much text to redact in one request")
-        masked, saved = (text, []) if inside_jinja else _mask(text)
-        if self._address_masker is not None:
-            self._address_masker.observe(_addresses_in(masked))
+    def _tokenise_addresses(self, masked: str, saved: list[str]) -> str:
+        """Run the address patterns over ``masked`` (fake addresses go to ``saved`` behind a
+        sentinel, so no later pattern can mask them again)."""
 
         def replace(match: re.Match[str]) -> str:
             return self._address_token(match.group(0))
@@ -411,6 +400,24 @@ class Redactor:
         for pattern in _ADDRESS_PATTERNS[1:-1]:  # MAC addresses always stay tokens
             masked = pattern.sub(replace, masked)
         masked = _ADDRESS_PATTERNS[-1].sub(replace_ipv6, masked)
+        return masked
+
+    def redact_addresses(self, text: str, *, inside_jinja: bool = False) -> str:
+        """Replace IPv4 / IPv6 / MAC addresses by restorable ``__ADDR_n__`` tokens.
+
+        For text whose addresses the user has not agreed to share. False positives (a version
+        number such as ``1.2.3.4``) are accepted. Jinja expressions (``{{ }}``) are left alone
+        unless ``inside_jinja`` is set: wiki notes keep their template syntax, but text that is
+        merely forwarded (a prompt) must not let an address hide inside ``{{ }}``.
+        """
+        self._spent += len(text)
+        if self._spent > self._max_chars:
+            raise RedactionBudgetExceeded("too much text to redact in one request")
+        masked, saved = (text, []) if inside_jinja else _mask(text)
+        if self._address_masker is not None:
+            self._address_masker.observe(_addresses_in(masked))
+
+        masked = self._tokenise_addresses(masked, saved)
         return _unmask(masked, saved)
 
     def restore_addresses(self, text: str) -> str:
