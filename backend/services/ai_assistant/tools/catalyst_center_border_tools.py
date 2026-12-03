@@ -163,6 +163,20 @@ def _failed_entry(border: Any, record: Any, error: BaseException) -> dict[str, A
     }
 
 
+def _kept_borders(
+    borders: list[Any], inventory: dict[str, Any], name_contains: str | None
+) -> list[Any]:
+    """The border nodes whose hostname contains the text, sorted by hostname then device id."""
+    needle = name_contains.lower() if name_contains else None
+
+    def hostname(b: Any) -> str:
+        return (getattr(inventory.get(b.device_id), "hostname", "") or "").lower()
+
+    kept = [b for b in borders if needle is None or needle in hostname(b)]
+    kept.sort(key=lambda b: (hostname(b), b.device_id))
+    return kept
+
+
 async def _source_result(
     source: CatalystSource,
     border_service: Any,
@@ -177,19 +191,7 @@ async def _source_result(
     inventory = {
         d.id: d for d in await source.devices.get_devices_by_ids([b.device_id for b in borders])
     }
-    needle = args.name_contains.lower() if args.name_contains else None
-    kept = [
-        b
-        for b in borders
-        if needle is None
-        or needle in (getattr(inventory.get(b.device_id), "hostname", "") or "").lower()
-    ]
-    kept.sort(
-        key=lambda b: (
-            (getattr(inventory.get(b.device_id), "hostname", "") or "").lower(),
-            b.device_id,
-        )
-    )
+    kept = _kept_borders(borders, inventory, args.name_contains)
     page = kept[args.offset : args.offset + args.limit]
     transits = await border_service.list_transits() if page else {}
     # One failing border must not discard the others: a failure is that border's own entry.

@@ -30,8 +30,6 @@ LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/redaction.py": 1,
     "ai_assistant/surfaces.py": 1,
     "ai_assistant/tools/bgp_learn_tools.py": 1,
-    "ai_assistant/tools/catalyst_center_border_tools.py": 1,
-    "ai_assistant/tools/catalyst_center_vn_tools.py": 1,
 }
 
 

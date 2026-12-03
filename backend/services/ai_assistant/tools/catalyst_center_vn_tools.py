@@ -70,6 +70,41 @@ def _vlan(v: Any, policy: SharingPolicy) -> dict[str, Any]:
     return row
 
 
+def _network_row(
+    n: Any,
+    found: CatalystCenterVirtualNetworks,
+    by_network: dict[str, list[Any]],
+    args: VirtualNetworksInput,
+    policy: SharingPolicy,
+) -> dict[str, Any]:
+    """One virtual network with, when asked, its layer 2 networks."""
+    row: dict[str, Any] = {
+        "name": n.name,
+        "deployed": bool(n.fabric_sites),
+        "fabric_sites": list(n.fabric_sites),
+    }
+    if args.include_layer2 and found.layer2_available:
+        vlans = [
+            v
+            for v in by_network.get(n.name.lower(), [])
+            if args.fabric_site is None or v.fabric_site == args.fabric_site
+        ]
+        row["layer2_count"] = len(vlans)
+        row["layer2_networks"] = [_vlan(v, policy) for v in vlans[:MAX_VLANS_PER_NETWORK]]
+    return row
+
+
+def _orphan_vlans(found: CatalystCenterVirtualNetworks, args: VirtualNetworksInput) -> list[Any]:
+    """Layer 2 networks whose layer 3 virtual network the controller does not list."""
+    known = {n.name.lower() for n in found.networks}
+    return [
+        v
+        for v in found.layer2
+        if (v.layer3_virtual_network or "").lower() not in known
+        and (args.fabric_site is None or v.fabric_site == args.fabric_site)
+    ]
+
+
 def _source_result(
     source_id: str,
     found: CatalystCenterVirtualNetworks,
@@ -87,22 +122,10 @@ def _source_result(
     by_network: dict[str, list[Any]] = {}
     for vlan in found.layer2:
         by_network.setdefault((vlan.layer3_virtual_network or "").lower(), []).append(vlan)
-    rows: list[dict[str, Any]] = []
-    for n in networks[args.offset : args.offset + args.limit]:
-        row: dict[str, Any] = {
-            "name": n.name,
-            "deployed": bool(n.fabric_sites),
-            "fabric_sites": list(n.fabric_sites),
-        }
-        if args.include_layer2 and found.layer2_available:
-            vlans = [
-                v
-                for v in by_network.get(n.name.lower(), [])
-                if args.fabric_site is None or v.fabric_site == args.fabric_site
-            ]
-            row["layer2_count"] = len(vlans)
-            row["layer2_networks"] = [_vlan(v, policy) for v in vlans[:MAX_VLANS_PER_NETWORK]]
-        rows.append(row)
+    rows = [
+        _network_row(n, found, by_network, args, policy)
+        for n in networks[args.offset : args.offset + args.limit]
+    ]
     result: dict[str, Any] = {
         "source_id": source_id,
         "total": len(networks),
@@ -111,13 +134,7 @@ def _source_result(
     }
     if args.include_layer2 and not found.layer2_available:
         result["layer2_note"] = "This controller does not offer the layer 2 virtual network API."
-    known = {n.name.lower() for n in found.networks}
-    orphans = [
-        v
-        for v in found.layer2
-        if (v.layer3_virtual_network or "").lower() not in known
-        and (args.fabric_site is None or v.fabric_site == args.fabric_site)
-    ]
+    orphans = _orphan_vlans(found, args)
     if args.include_layer2 and args.name_contains is None and orphans:
         result["layer2_without_virtual_network_count"] = len(orphans)
         result["layer2_without_virtual_network"] = [
