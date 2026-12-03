@@ -331,13 +331,8 @@ async def _model_diff(
     }
 
 
-async def _compare(ctx: ToolContext, args: CompareBgpLearnsInput) -> ToolOutput:
-    before = await _load_reading(ctx, args.before)
-    if isinstance(before, ToolOutput):
-        return before
-    after = await _load_reading(ctx, args.after)
-    if isinstance(after, ToolOutput):
-        return after
+def _not_comparable(before: _Reading, after: _Reading) -> ToolOutput | None:
+    """The answer that refuses two readings that cannot be compared, else ``None``."""
     if before.handle == after.handle:
         return ToolOutput(
             "Both handles are the same reading; give two different runs.", is_error=True
@@ -347,6 +342,37 @@ async def _compare(ctx: ToolContext, args: CompareBgpLearnsInput) -> ToolOutput:
         return ToolOutput(reason, is_error=True)
     if _cut_reaches_the_neighbors(before) or _cut_reaches_the_neighbors(after):
         return ToolOutput(_CUT, is_error=True)
+    return None
+
+
+def _changes_between(old: Any, new: Any) -> tuple[list[Any], dict[str, Any]]:
+    """The changes (capped) between two parsed readings and the facts about the comparison."""
+    changes = [
+        *bgp_compare.compare_facts(old[0], new[0]),
+        *bgp_compare.compare_records(old[1], new[1]),
+    ]
+    extra: dict[str, Any] = {
+        "identical": not changes,
+        "summary": bgp_compare.summarize_changes(changes),
+        "neighbors_before": len(old[1]),
+        "neighbors_after": len(new[1]),
+        "compared_fields": list(bgp_compare.COMPARED_FIELDS),
+    }
+    if len(changes) > bgp_compare.MAX_CHANGES:
+        changes = changes[: bgp_compare.MAX_CHANGES]
+        extra["changes_truncated"] = True
+    return changes, extra
+
+
+async def _compare(ctx: ToolContext, args: CompareBgpLearnsInput) -> ToolOutput:
+    before = await _load_reading(ctx, args.before)
+    if isinstance(before, ToolOutput):
+        return before
+    after = await _load_reading(ctx, args.after)
+    if isinstance(after, ToolOutput):
+        return after
+    if (refusal := _not_comparable(before, after)) is not None:
+        return refusal
     genie = _genie_of(ctx, before)
     if isinstance(genie, ToolOutput):
         return genie
@@ -362,20 +388,7 @@ async def _compare(ctx: ToolContext, args: CompareBgpLearnsInput) -> ToolOutput:
             f"changes: {errors}. Compare the raw outputs with fetch_slice instead.",
             is_error=True,
         )
-    changes = [
-        *bgp_compare.compare_facts(old[0], new[0]),
-        *bgp_compare.compare_records(old[1], new[1]),
-    ]
-    extra: dict[str, Any] = {
-        "identical": not changes,
-        "summary": bgp_compare.summarize_changes(changes),
-        "neighbors_before": len(old[1]),
-        "neighbors_after": len(new[1]),
-        "compared_fields": list(bgp_compare.COMPARED_FIELDS),
-    }
-    if len(changes) > bgp_compare.MAX_CHANGES:
-        changes = changes[: bgp_compare.MAX_CHANGES]
-        extra["changes_truncated"] = True
+    changes, extra = _changes_between(old, new)
     if args.detail:
         extra["model_diff"] = await _model_diff(genie, ctx.redactor, ctx.user_id, before, after)
     note = _COMPARE_NOTE

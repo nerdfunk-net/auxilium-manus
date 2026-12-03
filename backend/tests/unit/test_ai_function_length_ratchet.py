@@ -29,7 +29,6 @@ LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/providers/openai_compat_provider.py": 1,
     "ai_assistant/redaction.py": 1,
     "ai_assistant/surfaces.py": 1,
-    "ai_assistant/tools/bgp_learn_tools.py": 1,
 }
 
 
