@@ -56,7 +56,7 @@ from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.run_reader import RunReader
 from services.ai_assistant.template_reader import TemplateReader
-from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Toolbox, ToolContext
+from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, Toolbox, ToolContext
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.glossary_tools import (
     GLOSSARY_TOOLS,
@@ -186,18 +186,7 @@ def build_workflow_editor_session(
 ) -> AssistantSession:
     # The canvas may be up to MAX_CANVAS_JSON_CHARS of JSON; its strings are redacted one by one.
     redactor = Redactor(max_chars=max(MAX_REDACT_CHARS_PER_REQUEST, MAX_CANVAS_JSON_CHARS))
-    state = WorkflowEditorState(
-        nodes=context.canvas_nodes,
-        edges=context.canvas_edges,
-        groups=context.canvas_groups,
-        static_attributes=context.static_attributes,
-        registry=registry,
-        references=references,
-        validator=validator,
-    )
-    extras: dict[str, Any] = {"workflow_editor": state}
-    if glossary is not None:
-        extras["glossary"] = glossary
+    extras = _workflow_editor_extras(context, registry, references, validator, glossary)
     # Wiki notes: sent only when the exact credential values could be loaded (``None`` = could
     # not), and addresses stay masked unless the user shares them.
     notes_available = known_secrets is not None
@@ -213,28 +202,69 @@ def build_workflow_editor_session(
         )
     tool_context = ToolContext(user_id=user_id, redactor=redactor, extras=extras)
     # Built first so secrets in step configs get their tokens before any tool runs.
+    canvas_block = _canvas_block(context, redactor)
+    notes_block = _wiki_notes_block(
+        context.workflow_id, saved_notes, notes_available, mask_addresses, redactor
+    )
+    system = "\n\n".join([BASE_SYSTEM_PROMPT, WORKFLOW_EDITOR_PROMPT, canvas_block, notes_block])
+    tools = _workflow_editor_tools(
+        may_propose=may_propose,
+        glossary=glossary is not None,
+        notes_reader=notes_reader is not None,
+        notes_writable=notes_available and context.workflow_id is not None,
+    )
+    return AssistantSession(system=system, toolbox=Toolbox(tools, tool_context))
+
+
+def _workflow_editor_extras(
+    context: WorkflowCanvasContext,
+    registry: PluginCatalogue,
+    references: ReferenceReader,
+    validator: WorkflowValidator,
+    glossary: StepAliasLookup | None,
+) -> dict[str, Any]:
+    """The editor state (the canvas as the user has it) and, when wired, the glossary."""
+    state = WorkflowEditorState(
+        nodes=context.canvas_nodes,
+        edges=context.canvas_edges,
+        groups=context.canvas_groups,
+        static_attributes=context.static_attributes,
+        registry=registry,
+        references=references,
+        validator=validator,
+    )
+    extras: dict[str, Any] = {"workflow_editor": state}
+    if glossary is not None:
+        extras["glossary"] = glossary
+    return extras
+
+
+def _canvas_block(context: WorkflowCanvasContext, redactor: Redactor) -> str:
+    """The canvas as data for the system prompt; its secrets get their tokens here."""
     view = build_compact_view(
         context.canvas_nodes, context.canvas_edges, context.static_attributes, redactor
     )
-    canvas_block = (
+    return (
         "<canvas_state>\n"
         f"workflow name: {redactor.redact(context.name) or '(unsaved)'}\n"
         f"{json.dumps(view, default=str)}\n"
         "</canvas_state>"
     )
-    notes_block = _wiki_notes_block(
-        context.workflow_id, saved_notes, notes_available, mask_addresses, redactor
-    )
-    system = "\n\n".join([BASE_SYSTEM_PROMPT, WORKFLOW_EDITOR_PROMPT, canvas_block, notes_block])
+
+
+def _workflow_editor_tools(
+    *, may_propose: bool, glossary: bool, notes_reader: bool, notes_writable: bool
+) -> tuple[Tool, ...]:
+    """The tools of the workflow editor for what the user may do and what is wired."""
     # A user without ``workflows:write`` can still be advised, but gets no proposal tool (S5-08).
     tools = tuple(t for t in WORKFLOW_EDITOR_TOOLS if may_propose or t.name != "propose_workflow")
-    if glossary is not None:
+    if glossary:
         tools = (*tools, *STEP_ALIAS_TOOLS)
-    if notes_reader is not None:
+    if notes_reader:
         tools = (*tools, GET_NOTES_TOOL)
-        if may_propose and notes_available and context.workflow_id is not None:
+        if may_propose and notes_writable:
             tools = (*tools, GET_TEMPLATE_TOOL, PROPOSE_NOTES_TOOL)
-    return AssistantSession(system=system, toolbox=Toolbox(tools, tool_context))
+    return tools
 
 
 def _wiki_notes_block(
