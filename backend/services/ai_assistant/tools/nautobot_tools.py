@@ -561,8 +561,8 @@ async def _list_interfaces_any_spelling(ctx: Any, **kwargs: Any) -> dict[str, An
     return result
 
 
-def build_nautobot_tools() -> tuple[Tool, ...]:
-    """The Nautobot read tools; the surface offers them only with a ``NautobotQueryReader``."""
+def _organization_tools() -> tuple[Tool, ...]:
+    """Locations, roles, statuses and tags."""
     return (
         _tool(
             "list_locations",
@@ -608,6 +608,12 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             ContentTypeInput,
             organization.list_tags,
         ),
+    )
+
+
+def _device_tools() -> tuple[Tool, ...]:
+    """Devices: a list and one."""
+    return (
         _tool(
             "list_devices",
             "Nautobot devices (the documented inventory, not live state), filtered. Filters "
@@ -636,6 +642,12 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             gate=DataClass.INVENTORY,
             shape=_device_with_private_interfaces(_DEVICE_RULES),
         ),
+    )
+
+
+def _interface_tools() -> tuple[Tool, ...]:
+    """Interfaces of a device and by MAC address."""
+    return (
         _tool(
             "list_interfaces",
             "The interfaces of one Nautobot device with their IP addresses, paged: the way to "
@@ -669,6 +681,12 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             dcim.list_interfaces_by_mac,
             gate=DataClass.ADDRESSES,
         ),
+    )
+
+
+def _catalogue_and_stack_tools() -> tuple[Tool, ...]:
+    """Device types, platforms and virtual chassis."""
+    return (
         _tool(
             "list_device_types",
             "Nautobot device type models with their manufacturer (valid values for the "
@@ -705,6 +723,12 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             gate=DataClass.INVENTORY,
             shape=_shape_stack,
         ),
+    )
+
+
+def _ipam_tools() -> tuple[Tool, ...]:
+    """IP addresses, prefixes, free addresses and namespaces."""
+    return (
         _tool(
             "list_ip_addresses",
             "Nautobot IP addresses (documented, not live), filtered; each shows its prefix, "
@@ -745,4 +769,15 @@ def build_nautobot_tools() -> tuple[Tool, ...]:
             NoInput,
             ipam.list_namespaces,
         ),
+    )
+
+
+def build_nautobot_tools() -> tuple[Tool, ...]:
+    """The Nautobot read tools; the surface offers them only with a ``NautobotQueryReader``."""
+    return (
+        *_organization_tools(),
+        *_device_tools(),
+        *_interface_tools(),
+        *_catalogue_and_stack_tools(),
+        *_ipam_tools(),
     )

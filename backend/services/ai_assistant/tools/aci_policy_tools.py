@@ -469,7 +469,8 @@ async def _l3outs(ctx: ToolContext, args: ListL3OutsInput) -> ToolOutput:
     return json_output(ctx, _envelope(snaps, payload))
 
 
-def build_aci_policy_tools() -> tuple[Tool, ...]:
+def _epg_and_contract_search_tools() -> tuple[Tool, ...]:
+    """EPG and contract search and read."""
     return (
         Tool(
             "search_aci_epgs",
@@ -500,6 +501,12 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             SearchContractsInput,
             _search_contracts,
         ),
+    )
+
+
+def _policy_relation_tools() -> tuple[Tool, ...]:
+    """Contract reads, contracts between EPGs and L3Outs."""
+    return (
         Tool(
             "get_aci_contract",
             "One ACI contract by tenant and name: scope, subjects, filters and entries "
@@ -529,4 +536,11 @@ def build_aci_policy_tools() -> tuple[Tool, ...]:
             ListL3OutsInput,
             _l3outs,
         ),
+    )
+
+
+def build_aci_policy_tools() -> tuple[Tool, ...]:
+    return (
+        *_epg_and_contract_search_tools(),
+        *_policy_relation_tools(),
     )

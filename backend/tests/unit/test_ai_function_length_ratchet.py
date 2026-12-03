@@ -32,7 +32,6 @@ LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/providers/openai_compat_provider.py": 1,
     "ai_assistant/redaction.py": 1,
     "ai_assistant/surfaces.py": 2,
-    "ai_assistant/tools/aci_policy_tools.py": 1,
     "ai_assistant/tools/bgp_learn_tools.py": 1,
     "ai_assistant/tools/catalyst_center_border_tools.py": 1,
     "ai_assistant/tools/catalyst_center_fabric_tools.py": 1,
@@ -40,7 +39,6 @@ LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/tools/catalyst_center_vn_tools.py": 1,
     "ai_assistant/tools/device_tools.py": 1,
     "ai_assistant/tools/glossary_tools.py": 1,
-    "ai_assistant/tools/nautobot_tools.py": 1,
     "ai_assistant/tools/output_parse_tools.py": 1,
     "ai_assistant/tools/template_tools.py": 1,
 }
