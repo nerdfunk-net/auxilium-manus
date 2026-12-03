@@ -285,19 +285,14 @@ def _repair_groups(groups: list[dict[str, Any]], node_ids: set[str]) -> list[dic
     return repaired
 
 
-def expand_plan(
+def _check_plan_nodes(
     plan: WorkflowPlanIn,
-    *,
-    current_nodes: list[dict[str, Any]],
-    current_edges: list[dict[str, Any]],
-    current_groups: list[dict[str, Any]],
-    current_static_attributes: list[dict[str, Any]],
+    current_by_id: dict[str, dict[str, Any]],
     registry: PluginLookup,
-) -> ExpandedWorkflow:
-    errors: list[str] = []
-    current_by_id = {n["id"]: n for n in current_nodes if "id" in n}
+    errors: list[str],
+) -> dict[str, PluginDefinition]:
+    """Resolve every plan node to its plugin; append one message per node that cannot be."""
     plugins: dict[str, PluginDefinition] = {}
-
     seen: set[str] = set()
     for plan_node in plan.nodes:
         if plan_node.id in seen:
@@ -323,7 +318,13 @@ def expand_plan(
             )
             continue
         plugins[plan_node.id] = plugin
+    return plugins
 
+
+def _check_plan_edges(
+    plan: WorkflowPlanIn, plugins: dict[str, PluginDefinition], errors: list[str]
+) -> None:
+    """Append one message per edge that names an unknown node or outcome, loops or repeats."""
     plan_ids = {n.id for n in plan.nodes}
     edge_keys: set[tuple[str, str, str]] = set()
     for edge in plan.edges:
@@ -348,28 +349,15 @@ def expand_plan(
             errors.append(f"Duplicate edge {edge.source} --{edge.outcome}--> {edge.target}")
         edge_keys.add(key)
 
-    order = _topological_order(
-        [n.id for n in plan.nodes if n.id in plan_ids],
-        [
-            (e.source, e.target)
-            for e in plan.edges
-            if e.source in plan_ids and e.target in plan_ids and e.source != e.target
-        ],
-    )
-    if order is None and not errors:
-        errors.append("The edges contain a cycle; a workflow must be acyclic")
 
-    static_attributes = current_static_attributes
-    if plan.static_attributes is not None:
-        validated = _validated_static_attributes(plan.static_attributes, errors)
-        static_attributes = validated
-
-    if errors:
-        raise PlanError(errors)
-    if order is None:  # unreachable: a cycle already produced an error above
-        raise PlanError(["The edges contain a cycle; a workflow must be acyclic"])
-
-    # -- nodes -----------------------------------------------------------------------------
+def _merge_nodes(
+    plan: WorkflowPlanIn,
+    plugins: dict[str, PluginDefinition],
+    order: list[str],
+    current_nodes: list[dict[str, Any]],
+    current_by_id: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Keep what the plan does not manage, update managed nodes, create and place new ones."""
     plan_by_id = {n.id: n for n in plan.nodes}
     kept: list[dict[str, Any]] = []
     for node in current_nodes:
@@ -393,9 +381,13 @@ def expand_plan(
     created = [
         _new_node(plan_by_id[node_id], plugins[node_id], positions[node_id]) for node_id in new_ids
     ]
-    nodes = [*kept, *created]
+    return [*kept, *created]
 
-    # -- edges -----------------------------------------------------------------------------
+
+def _merge_edges(
+    plan: WorkflowPlanIn, current_nodes: list[dict[str, Any]], current_edges: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Keep edges that touch no managed node, then add the plan's (reusing an existing edge)."""
     existing_edges = {
         _edge_key(e["source"], e.get("sourceHandle") or "success", e["target"]): e
         for e in current_edges
@@ -424,14 +416,54 @@ def expand_plan(
                 "selected": False,
             }
         )
+    return edges
 
+
+def expand_plan(
+    plan: WorkflowPlanIn,
+    *,
+    current_nodes: list[dict[str, Any]],
+    current_edges: list[dict[str, Any]],
+    current_groups: list[dict[str, Any]],
+    current_static_attributes: list[dict[str, Any]],
+    registry: PluginLookup,
+) -> ExpandedWorkflow:
+    errors: list[str] = []
+    current_by_id = {n["id"]: n for n in current_nodes if "id" in n}
+    plugins = _check_plan_nodes(plan, current_by_id, registry, errors)
+    _check_plan_edges(plan, plugins, errors)
+
+    plan_ids = {n.id for n in plan.nodes}
+    order = _topological_order(
+        [n.id for n in plan.nodes if n.id in plan_ids],
+        [
+            (e.source, e.target)
+            for e in plan.edges
+            if e.source in plan_ids and e.target in plan_ids and e.source != e.target
+        ],
+    )
+    if order is None and not errors:
+        errors.append("The edges contain a cycle; a workflow must be acyclic")
+
+    static_attributes = current_static_attributes
+    if plan.static_attributes is not None:
+        validated = _validated_static_attributes(plan.static_attributes, errors)
+        static_attributes = validated
+
+    if errors:
+        raise PlanError(errors)
+    if order is None:  # unreachable: a cycle already produced an error above
+        raise PlanError(["The edges contain a cycle; a workflow must be acyclic"])
+
+    nodes = _merge_nodes(plan, plugins, order, current_nodes, current_by_id)
+    edges = _merge_edges(plan, current_nodes, current_edges)
     groups = _repair_groups(current_groups, {n["id"] for n in nodes if "id" in n})
     changes = _summarize(
         current_nodes,
         current_edges,
         nodes,
         plan,
-        plan_by_id,
+        {n.id: n for n in plan.nodes},
         _static_attribute_changes(current_static_attributes, static_attributes),
     )
     return ExpandedWorkflow(
@@ -476,18 +508,10 @@ def _title(node: dict[str, Any]) -> str:
     return str(data.get("title") or data.get("kind") or node.get("id"))
 
 
-def _summarize(
-    before_nodes: list[dict[str, Any]],
-    before_edges: list[dict[str, Any]],
-    after_nodes: list[dict[str, Any]],
-    plan: WorkflowPlanIn,
-    plan_by_id: dict[str, PlanNodeIn],
-    static_rows: list[dict[str, Any]],
-) -> dict[str, Any]:
-    before_managed = {n["id"]: n for n in before_nodes if is_plan_managed(n) and "id" in n}
-    after_by_id = {n["id"]: n for n in after_nodes if "id" in n}
-
-    added = [
+def _added_nodes(
+    plan: WorkflowPlanIn, before_managed: dict[str, Any], after_by_id: dict[str, Any]
+) -> list[dict[str, Any]]:
+    return [
         {
             "id": n.id,
             "kind": n.kind,
@@ -500,11 +524,11 @@ def _summarize(
         for n in plan.nodes
         if n.id not in before_managed
     ]
-    removed = [
-        {"id": node_id, "kind": _kind(node), "title": _title(node)}
-        for node_id, node in before_managed.items()
-        if node_id not in plan_by_id
-    ]
+
+
+def _changed_nodes(
+    before_managed: dict[str, Any], after_by_id: dict[str, Any], plan_by_id: dict[str, PlanNodeIn]
+) -> list[dict[str, Any]]:
     changed: list[dict[str, Any]] = []
     for node_id, node in before_managed.items():
         if node_id not in plan_by_id or _kind(node) == FUNNEL_KIND:
@@ -529,7 +553,13 @@ def _summarize(
                     "after": _config_text(redact_secrets_in_data(new_config)),
                 }
             )
+    return changed
 
+
+def _edge_changes(
+    before_edges: list[dict[str, Any]], before_managed: dict[str, Any], plan: WorkflowPlanIn
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """The edges added and removed between the managed part of the canvas and the plan."""
     old_keys = {
         _edge_key(e["source"], e.get("sourceHandle") or "success", e["target"])
         for e in before_edges
@@ -540,12 +570,31 @@ def _summarize(
     def as_dicts(keys: set[tuple[str, str, str]]) -> list[dict[str, str]]:
         return [{"from": s, "outcome": o, "to": t} for s, o, t in sorted(keys)]
 
+    return as_dicts(new_keys - old_keys), as_dicts(old_keys - new_keys)
+
+
+def _summarize(
+    before_nodes: list[dict[str, Any]],
+    before_edges: list[dict[str, Any]],
+    after_nodes: list[dict[str, Any]],
+    plan: WorkflowPlanIn,
+    plan_by_id: dict[str, PlanNodeIn],
+    static_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    before_managed = {n["id"]: n for n in before_nodes if is_plan_managed(n) and "id" in n}
+    after_by_id = {n["id"]: n for n in after_nodes if "id" in n}
+    removed = [
+        {"id": node_id, "kind": _kind(node), "title": _title(node)}
+        for node_id, node in before_managed.items()
+        if node_id not in plan_by_id
+    ]
+    edges_added, edges_removed = _edge_changes(before_edges, before_managed, plan)
     return {
-        "nodes_added": added,
+        "nodes_added": _added_nodes(plan, before_managed, after_by_id),
         "nodes_removed": removed,
-        "nodes_changed": changed,
-        "edges_added": as_dicts(new_keys - old_keys),
-        "edges_removed": as_dicts(old_keys - new_keys),
+        "nodes_changed": _changed_nodes(before_managed, after_by_id, plan_by_id),
+        "edges_added": edges_added,
+        "edges_removed": edges_removed,
         "static_attributes_changed": bool(static_rows),
         "static_attributes": static_rows,
     }

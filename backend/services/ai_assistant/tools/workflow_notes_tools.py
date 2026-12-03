@@ -166,22 +166,12 @@ def _warnings(
     return warnings
 
 
-async def _propose_notes(ctx: ToolContext, args: ProposeNotesInput) -> ToolOutput:
-    state = notes_state(ctx)
-    if state.workflow_id is None:
-        return ToolOutput(
-            "Save the workflow first; an unsaved workflow has no wiki.", is_error=True
-        )
-    if not state.available:
-        return ToolOutput(_withheld_message(), is_error=True)
-    current = await state.reader.read_notes(state.workflow_id)
-    if current is None:
-        # No notes the user may read, or the workflow is gone.
-        return ToolOutput(UNREADABLE_MESSAGE, is_error=True)
+def _restore_notes(ctx: ToolContext, notes: str, current: str) -> str | ToolOutput:
+    """The proposed notes with their own tokens resolved, or the error to hand back."""
     try:
         # Only the notes' own tokens: a token of a step field, the chat or a tool result stays
         # out of the wiki (AT3-01).
-        restored = ctx.redactor.restore_issued(args.notes, NOTES_TOKEN_SCOPE)
+        restored = ctx.redactor.restore_issued(notes, NOTES_TOKEN_SCOPE)
     except SecretRelocationError:
         return ToolOutput(
             "The notes contain a __SECRET_n__ / __ADDR_n__ token that does not come from the "
@@ -202,6 +192,24 @@ async def _propose_notes(ctx: ToolContext, args: ProposeNotesInput) -> ToolOutpu
         )
     if restored == current:
         return ToolOutput("The proposed notes are identical to the current notes.", is_error=True)
+    return restored
+
+
+async def _propose_notes(ctx: ToolContext, args: ProposeNotesInput) -> ToolOutput:
+    state = notes_state(ctx)
+    if state.workflow_id is None:
+        return ToolOutput(
+            "Save the workflow first; an unsaved workflow has no wiki.", is_error=True
+        )
+    if not state.available:
+        return ToolOutput(_withheld_message(), is_error=True)
+    current = await state.reader.read_notes(state.workflow_id)
+    if current is None:
+        # No notes the user may read, or the workflow is gone.
+        return ToolOutput(UNREADABLE_MESSAGE, is_error=True)
+    restored = _restore_notes(ctx, args.notes, current)
+    if isinstance(restored, ToolOutput):
+        return restored
     ctx.audit_refs.add(f"workflow_notes:{state.workflow_id}")
 
     warnings = _warnings(ctx, state, current, restored)

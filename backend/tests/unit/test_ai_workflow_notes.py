@@ -465,3 +465,17 @@ def test_a_secret_that_is_also_in_the_notes_restores_from_the_notes(registry):
     out = call(sess, "propose_workflow_notes", {"notes": shown + "More.\n", "summary": "s"})
 
     assert not out.is_error and out.proposal["notes"] == notes + "More.\n"
+
+
+def test_notes_that_grow_past_the_limit_when_tokens_are_restored_are_refused():
+    from types import SimpleNamespace
+
+    from models.workflows import MAX_NOTES_CHARS
+    from services.ai_assistant.tools.workflow_notes_tools import _restore_notes
+
+    redactor = SimpleNamespace(restore_issued=lambda text, scope: "a" * (MAX_NOTES_CHARS + 1))
+    ctx = SimpleNamespace(redactor=redactor)
+
+    out = _restore_notes(ctx, "short __SECRET_1__", "old")  # type: ignore[arg-type]
+
+    assert out.is_error and str(MAX_NOTES_CHARS) in out.content  # type: ignore[union-attr]

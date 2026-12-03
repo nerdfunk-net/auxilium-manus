@@ -283,3 +283,59 @@ def test_compact_view_hides_layout_noise_and_tokenises_secrets(registry) -> None
     ]
     assert "hunter2" not in str(view)
     assert "position" not in str(view) and "measured" not in str(view)
+
+
+def test_a_repeated_edge_is_reported_once_as_a_duplicate(registry) -> None:
+    repeated = [*CHAIN, *CHAIN]
+
+    with pytest.raises(PlanError) as info:
+        _expand(registry, _plan(TWO_STEPS, repeated))
+
+    assert info.value.messages == ["Duplicate edge inv --success--> attrs"]
+
+
+def test_a_cycle_is_not_reported_on_top_of_another_error(registry) -> None:
+    nodes = [*TWO_STEPS, {"id": "x", "kind": "no-such-step"}]
+    cycle = [*CHAIN, {"from": "attrs", "outcome": "success", "to": "inv"}]
+
+    with pytest.raises(PlanError) as info:
+        _expand(registry, _plan(nodes, cycle))
+
+    assert len(info.value.messages) == 1 and "Unknown step kind" in info.value.messages[0]
+
+
+def test_disabling_a_step_is_listed_as_a_changed_field(registry) -> None:
+    first = _expand(registry, _plan(TWO_STEPS, CHAIN))
+    plan = _plan([{**TWO_STEPS[0], "disabled": True}, TWO_STEPS[1]], CHAIN)
+
+    result = _expand(registry, plan, {"nodes": first.nodes, "edges": first.edges})
+
+    changed = result.changes["nodes_changed"]
+    assert [(c["id"], c["fields"]) for c in changed] == [("inv", ["disabled"])]
+
+
+def test_an_existing_funnel_is_kept_as_it_is_and_never_listed_as_changed(registry) -> None:
+    funnel = {
+        "id": "f1",
+        "type": "funnelNode",
+        "position": {"x": 5, "y": 6},
+        "data": {"kind": "funnel", "title": "Join", "pluginConfig": {"keep": "me"}},
+    }
+    plan = _plan([{"id": "f1", "kind": "funnel", "title": "Renamed"}])
+
+    result = _expand(registry, plan, {"nodes": [funnel]})
+
+    assert result.nodes == [funnel]
+    assert result.changes["nodes_changed"] == []
+
+
+def test_edges_to_an_unmanaged_node_are_replaced_and_not_reported_as_removed(registry) -> None:
+    first = _expand(registry, _plan(TWO_STEPS, CHAIN))
+    label = {"id": "label-1", "type": "labelNode", "data": {"kind": "label"}}
+    stray = {"id": "stray", "source": "inv", "target": "label-1"}
+    current = {"nodes": [*first.nodes, label], "edges": [*first.edges, stray]}
+
+    result = _expand(registry, _plan(TWO_STEPS, CHAIN), current)
+
+    assert stray not in result.edges
+    assert result.changes["edges_removed"] == []
