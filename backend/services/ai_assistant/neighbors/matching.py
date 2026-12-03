@@ -95,6 +95,44 @@ async def _address_verdict(resolve_address: ResolveAddress, address: str) -> dic
     return None
 
 
+def _l2_neighbour_addresses(records: Sequence[Record]) -> dict[str, str | None]:
+    """Each distinct L2 neighbour name with the first usable IPv4 address any record gave it."""
+    names: dict[str, str | None] = {}
+    for record in records:
+        name = str(record.get("neighbor_name") or "")
+        if record.get("layer") != "l2" or not name:
+            continue
+        names[name] = names.get(name) or _usable_ipv4(record.get("neighbor_ip"))
+    return names
+
+
+async def _look_up(
+    name: str, address: str | None, resolve: Resolve, resolve_address: ResolveAddress | None
+) -> dict[str, Any]:
+    """The verdict for one neighbour name (and the address it reported, if usable)."""
+    for index, candidate in enumerate(candidate_names(name)):
+        found = await resolve(candidate)
+        if found.status == "match" and found.device:
+            verdict: dict[str, Any] = {
+                "matched": True,
+                "device": found.device,
+                "how": "name" if index == 0 else "short_name",
+            }
+            if index > 0:
+                verdict["note"] = (
+                    "matched by the host part of the name only; another device with a "
+                    "different domain could be meant"
+                )
+            return verdict
+        if found.status == "ambiguous":
+            return {"matched": None, "note": "more than one inventory device has this name"}
+        if found.status == "unknown":
+            return {"matched": None, "note": "the inventory could not be searched"}
+    if address is None or resolve_address is None:
+        return {"matched": None, "note": _NO_EXACT_NAME}
+    return await _address_verdict(resolve_address, address) or {"matched": False}
+
+
 async def match_inventory(
     records: Sequence[Record], resolve: Resolve, resolve_address: ResolveAddress | None = None
 ) -> list[dict[str, Any]]:
@@ -109,41 +147,13 @@ async def match_inventory(
     inventory may hold it under a longer name, and the rule that picks a device by name is exact.
     An unmatched neighbour is a finding, not a fault.
     """
-    names: dict[str, str | None] = {}
-    for record in records:
-        name = str(record.get("neighbor_name") or "")
-        if record.get("layer") != "l2" or not name:
-            continue
-        names[name] = names.get(name) or _usable_ipv4(record.get("neighbor_ip"))
+    names = _l2_neighbour_addresses(records)
     verdicts: dict[str, dict[str, Any]] = {}
-
-    async def look_up(name: str, address: str | None) -> dict[str, Any]:
-        for index, candidate in enumerate(candidate_names(name)):
-            found = await resolve(candidate)
-            if found.status == "match" and found.device:
-                verdict: dict[str, Any] = {
-                    "matched": True,
-                    "device": found.device,
-                    "how": "name" if index == 0 else "short_name",
-                }
-                if index > 0:
-                    verdict["note"] = (
-                        "matched by the host part of the name only; another device with a "
-                        "different domain could be meant"
-                    )
-                return verdict
-            if found.status == "ambiguous":
-                return {"matched": None, "note": "more than one inventory device has this name"}
-            if found.status == "unknown":
-                return {"matched": None, "note": "the inventory could not be searched"}
-        if address is None or resolve_address is None:
-            return {"matched": None, "note": _NO_EXACT_NAME}
-        return await _address_verdict(resolve_address, address) or {"matched": False}
 
     # Sequential: each lookup is a Nautobot request made as the user, and the cap keeps it short.
     for name, address in list(names.items())[:MAX_LOOKUPS]:
         try:
-            verdicts[name] = await look_up(name, address)
+            verdicts[name] = await _look_up(name, address, resolve, resolve_address)
         except Exception:  # an inventory problem must not hide the neighbours that were found
             logger.warning("Inventory lookup for a neighbour failed", exc_info=True)
             verdicts[name] = {"matched": None, "note": "lookup failed"}

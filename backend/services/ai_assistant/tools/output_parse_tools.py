@@ -70,6 +70,27 @@ RATE_LIMITED_TEXT = (
 )
 
 
+def _parser_refusal(
+    ctx: ToolContext, args: ParseCommandOutputInput, meta: dict[str, Any], names: list[str]
+) -> ToolOutput | None:
+    """The answer for a request the stored output or the parser cannot serve, else ``None``."""
+    if args.command is not None and args.command not in names:
+        return ToolOutput(
+            f"That command is not in this output. The commands are: {', '.join(names)}.",
+            is_error=True,
+        )
+    if args.parser == "genie" and ctx.extras.get(GENIE_PARSER_KEY) is None:
+        return ToolOutput(
+            "Genie is not available (no single pyATS source the user may use). Use 'textfsm'.",
+            is_error=True,
+        )
+    if args.parser == "genie" and meta.get("parser") != "genie":
+        # Genie sends the stored text to the pyATS service. The user saw that on the card only for
+        # a command proposed with Genie, so any other output needs a new proposal (finding 6).
+        return ToolOutput(_GENIE_NOT_APPROVED, is_error=True)
+    return None
+
+
 async def _parse_command_output(ctx: ToolContext, args: ParseCommandOutputInput) -> ToolOutput:
     loaded = await load_stored_result(ctx, args.handle)
     if isinstance(loaded, ToolOutput):
@@ -84,21 +105,10 @@ async def _parse_command_output(ctx: ToolContext, args: ParseCommandOutputInput)
     ):
         return ToolOutput(_NOT_A_DEVICE_OUTPUT, is_error=True)
     names = [str(c) for c in commands]
-    if args.command is not None and args.command not in names:
-        return ToolOutput(
-            f"That command is not in this output. The commands are: {', '.join(names)}.",
-            is_error=True,
-        )
+    refusal = _parser_refusal(ctx, args, meta, names)
+    if refusal is not None:
+        return refusal
     genie: GenieParser | None = ctx.extras.get(GENIE_PARSER_KEY)
-    if args.parser == "genie" and genie is None:
-        return ToolOutput(
-            "Genie is not available (no single pyATS source the user may use). Use 'textfsm'.",
-            is_error=True,
-        )
-    if args.parser == "genie" and meta.get("parser") != "genie":
-        # Genie sends the stored text to the pyATS service. The user saw that on the card only for
-        # a command proposed with Genie, so any other output needs a new proposal (finding 6).
-        return ToolOutput(_GENIE_NOT_APPROVED, is_error=True)
     # After every gate above (a refused call costs nothing), before anything is parsed (AT6-04).
     if not await PARSE_BUDGET.charge(ctx.user_id, 1):
         return ToolOutput(RATE_LIMITED_TEXT, is_error=True)

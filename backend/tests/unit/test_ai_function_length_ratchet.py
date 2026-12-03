@@ -24,7 +24,6 @@ MAX_MODULE_LINES = 800
 LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/agent_loop.py": 1,
     "ai_assistant/interface_utilization.py": 1,
-    "ai_assistant/neighbors/matching.py": 1,
     "ai_assistant/providers/anthropic_provider.py": 1,
     "ai_assistant/providers/gemini_provider.py": 1,
     "ai_assistant/providers/openai_compat_provider.py": 1,
@@ -36,7 +35,6 @@ LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/tools/catalyst_center_tools.py": 1,
     "ai_assistant/tools/catalyst_center_vn_tools.py": 1,
     "ai_assistant/tools/glossary_tools.py": 1,
-    "ai_assistant/tools/output_parse_tools.py": 1,
     "ai_assistant/tools/template_tools.py": 1,
 }
 
