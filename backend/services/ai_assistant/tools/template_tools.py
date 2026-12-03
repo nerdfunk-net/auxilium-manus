@@ -161,12 +161,12 @@ async def _render_template(ctx: ToolContext, args: RenderTemplateInput) -> ToolO
     return ToolOutput(f"Rendered output:\n{output}" + (f"\n\n{notes}" if notes else ""))
 
 
-async def _propose_template(ctx: ToolContext, args: ProposeTemplateInput) -> ToolOutput:
-    state = _state(ctx)
+def _checked_content(ctx: ToolContext, proposed: str, current: str) -> str | ToolOutput:
+    """The proposed content with its own tokens resolved, or the answer that refuses it."""
     try:
         # Only tokens of the editor state: a secret of another template read with get_template
         # (or of any tool result) stays a token and is refused (AT3-01).
-        content = ctx.redactor.restore_issued(args.content, EDITOR_TOKEN_SCOPE)
+        content = ctx.redactor.restore_issued(proposed, EDITOR_TOKEN_SCOPE)
     except SecretRelocationError:
         return ToolOutput(
             "The content contains a __SECRET_n__ token that does not come from the template "
@@ -180,7 +180,7 @@ async def _propose_template(ctx: ToolContext, args: ProposeTemplateInput) -> Too
             "value. Use a Jinja variable or remove that line.",
             is_error=True,
         )
-    if content == state.context.content:
+    if content == current:
         return ToolOutput(
             "The proposed content is identical to the current template.", is_error=True
         )
@@ -191,6 +191,14 @@ async def _propose_template(ctx: ToolContext, args: ProposeTemplateInput) -> Too
             f"Jinja syntax error{where}: {problem.message}. Fix it and propose again.",
             is_error=True,
         )
+    return content
+
+
+async def _propose_template(ctx: ToolContext, args: ProposeTemplateInput) -> ToolOutput:
+    state = _state(ctx)
+    content = _checked_content(ctx, args.content, state.context.content)
+    if isinstance(content, ToolOutput):
+        return content
 
     warnings: list[str] = []
     try:

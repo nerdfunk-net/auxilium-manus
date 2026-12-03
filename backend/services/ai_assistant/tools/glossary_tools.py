@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.glossary_kinds import fold
-from services.ai_assistant.inventory_contract import InventoryAccessError
+from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryReader
 from services.ai_assistant.inventory_filter import (
     FilterInput,
     canonicalize_values,
@@ -75,6 +75,43 @@ _DID_YOU_MEAN = (
 )
 
 
+async def _entry_view(
+    ctx: ToolContext,
+    reader: InventoryReader,
+    entry: dict[str, Any],
+    known: dict[str, list[dict[str, str]]],
+) -> tuple[bool, dict[str, Any]] | None:
+    """One glossary entry as the model sees it: ``(withheld, item)``, or ``None`` when Nautobot
+    may not be read. A stale filter is named, never given; a withheld one says which switch."""
+    try:
+        filter_ = FilterInput.model_validate(entry["payload"])
+    except ValidationError:
+        return False, {"term": entry["term"], "stale": True, "problems": ["invalid filter"]}
+    blocked = _unshared_class(ctx, filter_)
+    if blocked is not None:
+        return True, {"term": entry["term"], **not_shared_marker(blocked)}
+    fields = value_list_fields(filter_)
+    try:
+        await load_value_lists(reader.field_values, fields, known)
+    except InventoryAccessError:
+        return None
+    if fields:
+        record_inventory_source(ctx)
+    problems = [
+        f"The {field} values could not be checked (Nautobot returned no names)."
+        for field in fields
+        if not known.get(field)
+    ]
+    fixed, mismatches = canonicalize_values(filter_, known, show_names=False)
+    problems.extend(mismatches)
+    item: dict[str, Any] = {"term": entry["term"], "aliases": entry["aliases"]}
+    if problems:
+        item.update(stale=True, problems=problems)  # no filter: nothing to copy
+    else:
+        item["filter"] = _one_line(fixed.model_dump(mode="json"))
+    return False, item
+
+
 async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
@@ -87,35 +124,11 @@ async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
     found: list[dict[str, Any]] = []
     withheld: list[dict[str, Any]] = []
     for entry in entries:
-        try:
-            filter_ = FilterInput.model_validate(entry["payload"])
-        except ValidationError:
-            found.append({"term": entry["term"], "stale": True, "problems": ["invalid filter"]})
-            continue
-        blocked = _unshared_class(ctx, filter_)
-        if blocked is not None:
-            withheld.append({"term": entry["term"], **not_shared_marker(blocked)})
-            continue
-        fields = value_list_fields(filter_)
-        try:
-            await load_value_lists(reader.field_values, fields, known)
-        except InventoryAccessError:
+        view = await _entry_view(ctx, reader, entry, known)
+        if view is None:
             return NO_ACCESS
-        if fields:
-            record_inventory_source(ctx)
-        problems = [
-            f"The {field} values could not be checked (Nautobot returned no names)."
-            for field in fields
-            if not known.get(field)
-        ]
-        fixed, mismatches = canonicalize_values(filter_, known, show_names=False)
-        problems.extend(mismatches)
-        item: dict[str, Any] = {"term": entry["term"], "aliases": entry["aliases"]}
-        if problems:
-            item.update(stale=True, problems=problems)  # no filter: nothing to copy
-        else:
-            item["filter"] = _one_line(fixed.model_dump(mode="json"))
-        found.append(item)
+        withheld_entry, item = view
+        (withheld if withheld_entry else found).append(item)
     result: dict[str, Any] = {"term": args.term, "entries": found}
     if withheld:
         result["withheld"] = withheld

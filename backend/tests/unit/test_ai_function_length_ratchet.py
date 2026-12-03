@@ -34,8 +34,6 @@ LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "ai_assistant/tools/catalyst_center_fabric_tools.py": 1,
     "ai_assistant/tools/catalyst_center_tools.py": 1,
     "ai_assistant/tools/catalyst_center_vn_tools.py": 1,
-    "ai_assistant/tools/glossary_tools.py": 1,
-    "ai_assistant/tools/template_tools.py": 1,
 }
 
 
