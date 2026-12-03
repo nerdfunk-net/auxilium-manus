@@ -24,7 +24,12 @@ from services.ai_assistant.data_sharing import (
     mask_run_attributes,
     not_shared_marker,
 )
-from services.ai_assistant.run_reader import RunAccessError, RunReader
+from services.ai_assistant.run_reader import (
+    ARTIFACT_MAX_CHARS,
+    ARTIFACT_WINDOW_CHARS,
+    RunAccessError,
+    RunReader,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import cap_strings, no_access
 from services.ai_assistant.workflow_expand import build_compact_view
@@ -36,7 +41,7 @@ DEFAULT_RUNS_LISTED = 10
 MAX_DEVICES_LISTED = 20
 MAX_GROUPS_LISTED = 50
 MAX_EVENTS_LISTED = 100
-MAX_ARTIFACT_CHARS = 8000
+MAX_ARTIFACT_CHARS = ARTIFACT_MAX_CHARS
 MAX_FIELD_CHARS = 2000
 MAX_DISCOVERY_ROWS = 50
 TRUNCATION_NOTE = "…[truncated; the output is longer than shown]"
@@ -475,7 +480,7 @@ async def _get_artifact(ctx: ToolContext, args: ArtifactInput) -> ToolOutput:
     # only the shown window plus a margin (cut on a line boundary): a multi-megabyte artifact
     # must not cost multi-megabyte regex work, and the work runs off the event loop (S5-13.6).
     raw = str(artifact.get("content") or "")
-    window = raw[: MAX_ARTIFACT_CHARS + 4096]
+    window = raw[:ARTIFACT_WINDOW_CHARS]
     if len(raw) > len(window) and "\n" in window:
         window = window[: window.rfind("\n")]
     content = await asyncio.to_thread(ctx.redactor.redact, window)

@@ -492,6 +492,29 @@ def test_get_artifact_redacts_bounded_window_of_a_huge_artifact() -> None:
     assert "truncated" in out["result"].content
 
 
+@pytest.mark.parametrize("length", [100, 8000, 12_095, 12_096, 12_097, 12_288, 12_289, 50_000])
+def test_a_prefix_of_the_reader_size_gives_the_same_answer_as_the_whole_artifact(length) -> None:
+    """The reader hands over only ``ARTIFACT_READ_CHARS``; the answer must not depend on that."""
+    from services.ai_assistant.run_reader import ARTIFACT_READ_CHARS
+
+    content = "".join(f"line {i} of the output\n" for i in range(5000))[:length]
+
+    def answer(served: str) -> str:
+        class Reader(FakeRunReader):
+            async def get_artifact(self, run_id, artifact_id):
+                return {"artifact_id": "a", "kind": "k", "size_bytes": 1, "content": served}
+
+        session = build_run_viewer_session(
+            user_id=1,
+            context=RunViewerContext(surface="run_viewer", run_id=7),
+            reader=Reader(),
+            sharing=SharingPolicy(content=True),
+        )
+        return _call(session, "get_artifact", artifact_id=ART).content
+
+    assert answer(content[:ARTIFACT_READ_CHARS]) == answer(content)
+
+
 # AT9a-01: the artifact id is model text that reaches a filesystem path. It is parsed as a UUID
 # (as the REST route does), and only a found artifact is recorded for the audit line.
 class _RecordingRunReader(FakeRunReader):

@@ -705,8 +705,9 @@ class RunService:
         )
 
     def get_run_artifact(
-        self, run_id: int, artifact_id: str, user_id: int
+        self, run_id: int, artifact_id: str, user_id: int, max_chars: int | None = None
     ) -> ArtifactContentResponse:
+        """The artifact with its content; ``max_chars`` reads only that prefix (the assistant)."""
         result = self.run_repo.get_run_by_id(run_id)
         if result is None:
             raise NotFoundError("Run not found")
@@ -715,7 +716,7 @@ class RunService:
 
         try:
             ref, content = self.artifact_service.get_for_run(
-                run_uuid=run.uuid, artifact_id=artifact_id
+                run_uuid=run.uuid, artifact_id=artifact_id, max_chars=max_chars
             )
         except ArtifactNotFoundError as exc:
             raise NotFoundError("Artifact not found") from exc

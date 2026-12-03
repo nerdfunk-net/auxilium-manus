@@ -211,6 +211,10 @@ opt-in; failure records and statuses are metadata. `get_artifact` takes `artifac
 does (anything else is an input error and never reaches the reader), and records `artifact:<id>` for the audit line only
 after the artifact was found, with the parsed id; `FilesystemArtifactService` also refuses an id that resolves outside its
 `artifacts/` directory (AT9a-01, D11-a).
+The assistant reads only the first `ARTIFACT_READ_CHARS` (12 289) characters of an artifact (`DbRunReader` passes
+`max_chars` to `RunService.get_run_artifact`, which hands it to `FilesystemArtifactService`); the REST download still reads the
+whole file (AT9a-08). The extra character tells an artifact of exactly the window from a longer one, so the answer is the same
+as with a whole read.
 
 **What is new.** No run is open in Ask the Net, so the model needs a way to find one: `list_runs` (`workflow_id?`,
 `status?`, `limit` 1..20, default 10). It returns metadata only (run id, workflow id and name, status, trigger, error

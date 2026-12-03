@@ -16,6 +16,12 @@ from repositories.workflow_repository import WorkflowRepository
 from services.auth.rbac_service import RBACService
 from services.execution.run_service import RunService
 
+# What the assistant shows of an artifact, and what the reader fetches for it: the window plus a
+# margin to cut at a line boundary, plus one character to tell "exactly the window" from "longer".
+ARTIFACT_MAX_CHARS = 8000
+ARTIFACT_WINDOW_CHARS = ARTIFACT_MAX_CHARS + 4096
+ARTIFACT_READ_CHARS = ARTIFACT_WINDOW_CHARS + 1
+
 
 class RunAccessError(Exception):
     """Run missing, or the calling user may not read it (deliberately indistinguishable)."""
@@ -90,9 +96,9 @@ class DbRunReader:
             except (NotFoundError, AccessDeniedError) as exc:
                 raise RunAccessError from exc
             try:
-                return service.get_run_artifact(run_id, artifact_id, self._user_id).model_dump(
-                    mode="json"
-                )
+                return service.get_run_artifact(
+                    run_id, artifact_id, self._user_id, max_chars=ARTIFACT_READ_CHARS
+                ).model_dump(mode="json")
             except NotFoundError:
                 return None
 

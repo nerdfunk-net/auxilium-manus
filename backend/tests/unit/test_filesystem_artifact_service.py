@@ -30,6 +30,24 @@ class FilesystemArtifactServiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(content, "interface Gi0/0\n shutdown")
             self.assertEqual(loaded_ref.kind, "running_config")
 
+    async def test_a_bounded_read_returns_only_the_prefix(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            service = FilesystemArtifactService(Path(tmp))
+            ref = await service.store(
+                content="é" * 10 + "tail", kind="running_config", device_id="d1", run_id="run-a"
+            )
+
+            self.assertEqual(service.read_content(ref.artifact_id, max_chars=4), "éééé")
+            _, content = service.get_for_run(
+                run_uuid="run-a", artifact_id=ref.artifact_id, max_chars=11
+            )
+            self.assertEqual(content, "é" * 10 + "t")
+            # no bound: the whole file, as the REST download reads it
+            self.assertEqual(service.read_content(ref.artifact_id), "é" * 10 + "tail")
+            self.assertEqual(
+                service.read_content(ref.artifact_id, max_chars=1000), "é" * 10 + "tail"
+            )
+
     async def test_get_for_run_rejects_wrong_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             service = FilesystemArtifactService(Path(tmp))

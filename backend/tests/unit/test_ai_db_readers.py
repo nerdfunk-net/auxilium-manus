@@ -86,7 +86,12 @@ class _RunServiceStub:
         type(self).last_events_call = (limit, node_id)
         return SimpleNamespace(events=[])
 
-    def get_run_artifact(self, run_id: int, artifact_id: str, user_id: int) -> Any:
+    last_artifact_bound: int | None = None
+
+    def get_run_artifact(
+        self, run_id: int, artifact_id: str, user_id: int, max_chars: int | None = None
+    ) -> Any:
+        type(self).last_artifact_bound = max_chars
         raise NotFoundError("artifact")
 
 
@@ -149,6 +154,17 @@ def test_an_unknown_artifact_is_none_and_the_workflow_needs_workflows_read(
 
     assert run(reader.get_artifact(1, "missing")) is None
     assert run(reader.get_workflow(1)) is None  # no workflows:read
+
+
+def test_the_assistant_reads_only_a_window_of_an_artifact(
+    permissions: set, run_service: type[_RunServiceStub]
+) -> None:
+    permissions.add(("workflow_runs", "read"))
+
+    run(run_reader.DbRunReader(5).get_artifact(1, "a"))
+
+    assert run_service.last_artifact_bound == run_reader.ARTIFACT_READ_CHARS
+    assert run_reader.ARTIFACT_READ_CHARS == run_reader.ARTIFACT_MAX_CHARS + 4096 + 1
 
 
 # -- templates -------------------------------------------------------------------------------

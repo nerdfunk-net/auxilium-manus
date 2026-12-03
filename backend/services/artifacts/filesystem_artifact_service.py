@@ -112,11 +112,15 @@ class FilesystemArtifactService(ArtifactService):
     async def resolve(self, ref: ArtifactRef) -> str:
         return await asyncio.to_thread(self.read_content, ref.artifact_id)
 
-    def read_content(self, artifact_id: str) -> str:
+    def read_content(self, artifact_id: str, max_chars: int | None = None) -> str:
+        """The whole text, or its first ``max_chars`` characters (the file is not read further)."""
         content_path = self._content_path(artifact_id)
         if not content_path.is_file():
             raise ArtifactNotFoundError(f"Artifact not found: {artifact_id}")
-        return content_path.read_text(encoding="utf-8")
+        if max_chars is None:
+            return content_path.read_text(encoding="utf-8")
+        with content_path.open(encoding="utf-8") as handle:
+            return handle.read(max_chars)
 
     def read_meta(self, artifact_id: str) -> dict | None:
         try:
@@ -131,7 +135,9 @@ class FilesystemArtifactService(ArtifactService):
             logger.warning("Corrupt artifact meta file, treating as unreadable: %s", meta_path)
             return None
 
-    def get_for_run(self, *, run_uuid: str, artifact_id: str) -> tuple[ArtifactRef, str]:
+    def get_for_run(
+        self, *, run_uuid: str, artifact_id: str, max_chars: int | None = None
+    ) -> tuple[ArtifactRef, str]:
         meta = self.read_meta(artifact_id)
         if meta is None or meta.get("run_id") != run_uuid:
             raise ArtifactNotFoundError(f"Artifact {artifact_id!r} not found for run {run_uuid!r}")
@@ -143,7 +149,7 @@ class FilesystemArtifactService(ArtifactService):
             sha256=meta.get("sha256"),
             created_at=str(meta.get("created_at", now_iso())),
         )
-        return ref, self.read_content(artifact_id)
+        return ref, self.read_content(artifact_id, max_chars)
 
     def delete_artifact(self, artifact_id: str) -> None:
         try:
