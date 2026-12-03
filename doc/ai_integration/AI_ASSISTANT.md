@@ -1109,7 +1109,8 @@ and subject with Resume and Delete. Only panels given a `conversationScope` show
   list or delete what they saved). Rows are private to the owner; another user's id answers 404. Writes
   are rate limited (`ai-conversations`, 30 / 60 s).
 - **What is stored** (`services/ai_assistant/conversation_service.py`): message text, error text, tool
-  chips (name and status) and, for a proposal, only its kind and summary. All text goes through
+  chips (name, activity label and status; a chip saved before labels existed gets its label from
+  `tool_labels.TOOL_LABELS` when the chat is read, a name no tool has stays as it is) and, for a proposal, only its kind and summary. All text goes through
   `Redactor.redact` first, so a stored conversation holds no more than the model was shown; the tokens
   are not restorable. A full proposal payload is rejected by the request model (`extra="forbid"`).
 - **Resume** loads the stored messages into the current session as history; the server needs no change
