@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:20.813Z",
+  "exported_at": "2026-12-03T08:49:46.043Z",
   "name": "Check VTY",
   "description": "Check if line vty 0 4 is secured",
   "folder": "Gallery",
@@ -106,7 +106,7 @@
         "height": 128
       },
       "dragging": false,
-      "selected": true
+      "selected": false
     },
     {
       "id": "update-attribute-4",
@@ -707,6 +707,51 @@
       },
       "dragging": false,
       "selected": false
+    },
+    {
+      "id": "note-15",
+      "type": "noteNode",
+      "position": {
+        "x": -677.3563720983329,
+        "y": -270.9601969390992
+      },
+      "zIndex": 1,
+      "width": 313,
+      "height": 240,
+      "style": {
+        "width": 313,
+        "height": 240
+      },
+      "data": {
+        "kind": "note",
+        "stepUuid": "11d4e925-7ae4-483c-86f0-45552981ac42",
+        "title": "Add Note",
+        "overview": "Place a multiline Markdown note on the workflow canvas.",
+        "description": "Canvas decoration — a resizable note whose text is written in Markdown (headings, bold, italic, lists, code, links, tables), with configurable font, font size, text and paper color. Not executed at runtime and cannot be connected to other steps.\n",
+        "artifactType": "canvas_decoration",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [],
+        "pluginConfig": {
+          "text": "## Note\n\nThis workflow checks if the VTY line are secured using an access list.",
+          "font_size": 14,
+          "font_family": "sans",
+          "color": "#0f172a",
+          "background_color": "#fef9c3",
+          "width": 313,
+          "height": 240
+        }
+      },
+      "measured": {
+        "width": 313,
+        "height": 240
+      },
+      "dragging": false,
+      "selected": false,
+      "resizing": false
     }
   ],
   "canvas_edges": [
