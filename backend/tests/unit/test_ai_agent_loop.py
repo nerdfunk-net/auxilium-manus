@@ -828,3 +828,49 @@ def test_every_tool_event_carries_the_label_the_backend_chose() -> None:
     assert [e.data["label"] for e in events[:2]] == [tool_label("echo")] * 2
     # A name the model made up is never turned into label text.
     assert [e.data["label"] for e in events[2:]] == [FALLBACK_LABEL] * 2
+
+
+# -- the loop's own bookkeeping (pinned when run_agent was split into helpers) -----------------
+
+
+def test_a_model_call_that_ends_without_a_closing_event_is_unavailable() -> None:
+    provider = ScriptedProvider([[_text("only text, then the stream just ends")]])
+
+    with pytest.raises(ProviderUnavailableError, match="no response"):
+        _run(provider, _toolbox())
+
+
+def test_a_later_call_without_a_closing_event_does_not_reuse_the_earlier_one() -> None:
+    provider = ScriptedProvider(
+        [[_turn(_call("t0"), stop="tool_use")], [_text("then the stream just ends")]]
+    )
+
+    with pytest.raises(ProviderUnavailableError, match="no response"):
+        _run(provider, _toolbox())
+
+    assert len(provider.calls) == 2
+
+
+def test_each_assistant_message_holds_only_the_text_of_its_own_step() -> None:
+    provider = ScriptedProvider(
+        [
+            [_text("A"), _turn(_call("t0"), stop="tool_use")],
+            [_text("B"), _turn(_call("t1"), stop="tool_use")],
+            [_text("C"), _turn()],
+        ]
+    )
+
+    _run(provider, _toolbox())
+
+    assistant = [m.content for m in provider.calls[2]["messages"] if m.role == "assistant"]
+    assert assistant == ["A", "B"]
+
+
+def test_a_turn_that_spends_exactly_the_token_budget_may_continue() -> None:
+    from services.ai_assistant.agent_loop import RunBudget
+
+    provider = ScriptedProvider([[_turn(_call("t0"), stop="tool_use", i=600, o=400)], [_turn()]])
+
+    _run_budget(provider, RunBudget(max_tool_steps=5, max_total_tokens=1000))
+
+    assert len(provider.calls) == 2  # 1000 of 1000 is within the budget; 1001 would not be

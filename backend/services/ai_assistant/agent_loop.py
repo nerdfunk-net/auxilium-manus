@@ -24,6 +24,7 @@ from services.ai_assistant.providers.base import (
     ProviderUnavailableError,
     StreamEvent,
     ToolResult,
+    ToolSpec,
 )
 from services.ai_assistant.tool_labels import tool_label
 from services.ai_assistant.tools.base import Toolbox
@@ -119,6 +120,154 @@ async def _within_budget(
             await close()
 
 
+@dataclass
+class _Run:
+    """The state of one turn: what the loop has spent, and the conversation it is building."""
+
+    budget: RunBudget
+    clock: Callable[[], float]
+    conversation: list[ChatMessage]
+    started: float
+    timings: _Timings = field(default_factory=_Timings)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    wrote_text: bool = False
+    # Set by ``_model_call``: the provider's closing event and the text it streamed.
+    turn: StreamEvent | None = None
+    step_text: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        return self.timings.describe(
+            self.clock() - self.started, self.input_tokens + self.output_tokens
+        )
+
+    def stop(self, reason: str, message: str) -> ProviderRequestError:
+        """The error for a spent budget, after logging which step ate it."""
+        logger.warning("Ask the Net turn stopped, %s: %s", reason, self.summary())
+        return ProviderRequestError(message)
+
+    def time_left(self) -> float | None:
+        """Seconds left in the budget, ``None`` without a time limit; raises once it is used up
+        (at exactly ``max_seconds`` too). Read before every model call and every tool, and the
+        tool itself is cancelled when it outlives what is left."""
+        if self.budget.max_seconds is None:
+            return None
+        left = self.budget.max_seconds - (self.clock() - self.started)
+        if left <= 0:
+            raise self.stop(
+                f"time budget used up (limit={self.budget.max_seconds:.0f}s)", _TOO_LONG
+            )
+        return left
+
+
+async def _model_call(
+    run: _Run, provider: LlmProvider, *, model: str, system: str, specs: list[ToolSpec]
+) -> AsyncGenerator[ChatEvent]:
+    """One model call: yields its ``text`` events; leaves the closing event in ``run.turn``."""
+    run.turn = None
+    run.step_text = []
+    separate = run.wrote_text
+    model_started = run.clock()
+    stream = provider.stream(
+        model=model,
+        system=system,
+        messages=run.conversation,
+        max_tokens=MAX_OUTPUT_TOKENS,
+        tools=specs,
+    )
+    # aclosing: when the consumer stops early the model stream is closed now, not by the
+    # garbage collector (the provider connection would stay open and keep generating).
+    async with aclosing(_within_budget(stream, run.time_left, run.stop)) as events:
+        async for event in events:
+            if event.type == "text":
+                if separate and event.text:
+                    yield ChatEvent("text", {"text": "\n\n"})
+                    separate = False
+                run.step_text.append(event.text)
+                run.wrote_text = run.wrote_text or bool(event.text)
+                yield ChatEvent("text", {"text": event.text})
+            else:
+                run.turn = event
+    run.timings.add("model", run.clock() - model_started)
+
+
+def _count_turn(run: _Run, turn: StreamEvent, step: int) -> None:
+    run.input_tokens += turn.input_tokens
+    run.output_tokens += turn.output_tokens
+    # One line per model call: ``input`` is what THIS request sent (the whole conversation),
+    # ``total`` the running sum the budget counts. Counts only, no content.
+    call_logger.info(
+        "Ask the Net model call: step=%d input=%d output=%d total=%d limit=%s "
+        "messages=%d tools_called=%d",
+        step,
+        turn.input_tokens,
+        turn.output_tokens,
+        run.input_tokens + run.output_tokens,
+        run.budget.max_total_tokens,
+        len(run.conversation),
+        len(turn.tool_calls),
+    )
+
+
+def _enforce_limits(run: _Run, step: int) -> None:
+    """Raise when the tool steps or the tokens of the turn are used up."""
+    if step == run.budget.max_tool_steps:
+        raise run.stop(
+            f"tool step limit reached ({run.budget.max_tool_steps})",
+            "The assistant used too many tool steps; please narrow the request",
+        )
+    spent = run.input_tokens + run.output_tokens
+    limit = run.budget.max_total_tokens
+    if limit is not None and spent > limit:
+        raise run.stop(
+            f"token budget used up (limit={limit})",
+            f"The assistant used too many tokens for one question "
+            f"({spent:,} of {limit:,} allowed; the "
+            f"limit can be changed in the AI assistant settings), please narrow the request",
+        )
+
+
+async def _run_tools(run: _Run, toolbox: Toolbox, turn: StreamEvent) -> AsyncGenerator[ChatEvent]:
+    """Run the tools a turn asked for and append the assistant message and the results."""
+    run.conversation.append(
+        ChatMessage(
+            role="assistant",
+            content="".join(run.step_text),
+            tool_calls=turn.tool_calls,
+            raw=turn.raw,
+        )
+    )
+    results: list[ToolResult] = []
+    for call in turn.tool_calls:
+        remaining = run.time_left()
+        label = tool_label(call.name)
+        yield ChatEvent(
+            "tool", {"id": call.id, "name": call.name, "status": "running", "label": label}
+        )
+        tool_started = run.clock()
+        try:
+            output = await asyncio.wait_for(toolbox.execute(call), timeout=remaining)
+        except TimeoutError as exc:
+            run.timings.add(run.timings.tool_label(call.name), run.clock() - tool_started)
+            raise run.stop("time budget used up inside a tool", _TOO_LONG) from exc
+        run.timings.add(run.timings.tool_label(call.name), run.clock() - tool_started)
+        yield ChatEvent(
+            "tool",
+            {
+                "id": call.id,
+                "name": call.name,
+                "label": label,
+                "status": "error" if output.is_error else "done",
+                "truncated": output.truncated,
+                "withheld": list(output.withheld),
+            },
+        )
+        if output.proposal is not None:
+            yield ChatEvent("proposal", output.proposal)
+        results.append(ToolResult(call.id, output.content, output.is_error))
+    run.conversation.append(ChatMessage(role="user", tool_results=tuple(results)))
+
+
 async def run_agent(
     *,
     provider: LlmProvider,
@@ -131,137 +280,30 @@ async def run_agent(
 ) -> AsyncIterator[ChatEvent]:
     """Yields ``text`` / ``tool`` / ``proposal`` events and a cumulative ``usage`` after every
     provider turn. Provider errors propagate."""
-    conversation = list(messages)
+    run = _Run(budget=budget, clock=clock, conversation=list(messages), started=clock())
     specs = toolbox.specs() if toolbox is not None else []
-    input_tokens = 0
-    output_tokens = 0
-    wrote_text = False
-    started = clock()
-    max_steps = budget.max_tool_steps
-    timings = _Timings()
-
-    def summary() -> str:
-        return timings.describe(clock() - started, input_tokens + output_tokens)
-
-    def stop(reason: str, message: str) -> ProviderRequestError:
-        """The error for a spent budget, after logging which step ate it."""
-        logger.warning("Ask the Net turn stopped, %s: %s", reason, summary())
-        return ProviderRequestError(message)
-
-    def time_left() -> float | None:
-        """Seconds left in the budget, ``None`` without a time limit; raises once it is used up
-        (at exactly ``max_seconds`` too). Read before every model call and every tool, and the
-        tool itself is cancelled when it outlives what is left."""
-        if budget.max_seconds is None:
-            return None
-        left = budget.max_seconds - (clock() - started)
-        if left <= 0:
-            raise stop(f"time budget used up (limit={budget.max_seconds:.0f}s)", _TOO_LONG)
-        return left
-
-    for step in range(max_steps + 1):
-        time_left()
-        turn: StreamEvent | None = None
-        step_text: list[str] = []
-        separate = wrote_text
-        model_started = clock()
-        stream = provider.stream(
-            model=model,
-            system=system,
-            messages=conversation,
-            max_tokens=MAX_OUTPUT_TOKENS,
-            tools=specs,
-        )
-        # aclosing: when the consumer stops early the model stream is closed now, not by the
-        # garbage collector (the provider connection would stay open and keep generating).
-        async with aclosing(_within_budget(stream, time_left, stop)) as events:
+    for step in range(budget.max_tool_steps + 1):
+        run.time_left()
+        async with aclosing(
+            _model_call(run, provider, model=model, system=system, specs=specs)
+        ) as events:
             async for event in events:
-                if event.type == "text":
-                    if separate and event.text:
-                        yield ChatEvent("text", {"text": "\n\n"})
-                        separate = False
-                    step_text.append(event.text)
-                    wrote_text = wrote_text or bool(event.text)
-                    yield ChatEvent("text", {"text": event.text})
-                else:
-                    turn = event
-
-        timings.add("model", clock() - model_started)
+                yield event
+        turn = run.turn
         if turn is None:
             raise ProviderUnavailableError("The provider returned no response")
-        input_tokens += turn.input_tokens
-        output_tokens += turn.output_tokens
-        # One line per model call: ``input`` is what THIS request sent (the whole conversation),
-        # ``total`` the running sum the budget counts. Counts only, no content.
-        call_logger.info(
-            "Ask the Net model call: step=%d input=%d output=%d total=%d limit=%s "
-            "messages=%d tools_called=%d",
-            step,
-            turn.input_tokens,
-            turn.output_tokens,
-            input_tokens + output_tokens,
-            budget.max_total_tokens,
-            len(conversation),
-            len(turn.tool_calls),
-        )
+        _count_turn(run, turn, step)
         # After every provider turn (cumulative), not once at the end: a turn that then fails
         # (cut off, too many steps) has still spent the tokens, and the audit must see them.
-        yield ChatEvent("usage", {"input_tokens": input_tokens, "output_tokens": output_tokens})
-
+        yield ChatEvent(
+            "usage", {"input_tokens": run.input_tokens, "output_tokens": run.output_tokens}
+        )
         if turn.stop_reason == "max_tokens":
             raise ProviderRequestError("The response was cut off; try a shorter request")
         if not turn.tool_calls or toolbox is None:
             break
-        if step == max_steps:
-            raise stop(
-                f"tool step limit reached ({max_steps})",
-                "The assistant used too many tool steps; please narrow the request",
-            )
-        if budget.max_total_tokens is not None and (
-            input_tokens + output_tokens > budget.max_total_tokens
-        ):
-            raise stop(
-                f"token budget used up (limit={budget.max_total_tokens})",
-                f"The assistant used too many tokens for one question "
-                f"({input_tokens + output_tokens:,} of {budget.max_total_tokens:,} allowed; the "
-                f"limit can be changed in the AI assistant settings), please narrow the request",
-            )
-
-        conversation.append(
-            ChatMessage(
-                role="assistant",
-                content="".join(step_text),
-                tool_calls=turn.tool_calls,
-                raw=turn.raw,
-            )
-        )
-        results: list[ToolResult] = []
-        for call in turn.tool_calls:
-            remaining = time_left()
-            label = tool_label(call.name)
-            yield ChatEvent(
-                "tool", {"id": call.id, "name": call.name, "status": "running", "label": label}
-            )
-            tool_started = clock()
-            try:
-                output = await asyncio.wait_for(toolbox.execute(call), timeout=remaining)
-            except TimeoutError as exc:
-                timings.add(timings.tool_label(call.name), clock() - tool_started)
-                raise stop("time budget used up inside a tool", _TOO_LONG) from exc
-            timings.add(timings.tool_label(call.name), clock() - tool_started)
-            yield ChatEvent(
-                "tool",
-                {
-                    "id": call.id,
-                    "name": call.name,
-                    "label": label,
-                    "status": "error" if output.is_error else "done",
-                    "truncated": output.truncated,
-                    "withheld": list(output.withheld),
-                },
-            )
-            if output.proposal is not None:
-                yield ChatEvent("proposal", output.proposal)
-            results.append(ToolResult(call.id, output.content, output.is_error))
-        conversation.append(ChatMessage(role="user", tool_results=tuple(results)))
-    logger.info("Ask the Net turn finished: %s", summary())
+        _enforce_limits(run, step)
+        async with aclosing(_run_tools(run, toolbox, turn)) as events:
+            async for event in events:
+                yield event
+    logger.info("Ask the Net turn finished: %s", run.summary())
