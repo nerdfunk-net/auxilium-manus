@@ -367,7 +367,7 @@ export function outcomeClasses(name: string): string {
   if (lower === "failure" || lower === "fail" || lower === "error" || lower === "mismatch") {
     return "bg-error text-error-foreground border border-error-border";
   }
-  if (lower === "default" || lower === "dirty") {
+  if (lower === "default" || lower === "dirty" || lower === "empty") {
     return "bg-warning text-warning-foreground border border-warning-border";
   }
   return "bg-info text-info-foreground border border-info-border";
@@ -381,7 +381,7 @@ export function outcomeHandleClasses(name: string): string {
   if (lower === "failure" || lower === "fail" || lower === "error" || lower === "mismatch") {
     return "!bg-error-foreground !border-error-foreground";
   }
-  if (lower === "default" || lower === "dirty") {
+  if (lower === "default" || lower === "dirty" || lower === "empty") {
     return "!bg-warning-foreground !border-warning-foreground";
   }
   return "!bg-info-foreground !border-info-foreground";
@@ -393,6 +393,6 @@ export function outcomeDotClasses(name: string): string {
   if (lower === "failure" || lower === "fail" || lower === "error" || lower === "mismatch") {
     return "bg-error-foreground";
   }
-  if (lower === "default" || lower === "dirty") return "bg-warning-foreground";
+  if (lower === "default" || lower === "dirty" || lower === "empty") return "bg-warning-foreground";
   return "bg-info-foreground";
 }

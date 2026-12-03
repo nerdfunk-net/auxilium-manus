@@ -116,6 +116,21 @@ instead of mid-run. It reuses `reference_resolver`'s inventory resolver (whose
 step). Because the pre-run gate and the scheduled trigger both call the validator, a run
 with a deleted inventory is refused before a run row is created.
 
+**Dangling step references — ✅ built 2026-12-03.** A step that declares `source_step_node_id`
+(`deploy-rendered-template`, `batfish-validate-facts`, ...) and whose value names no node on the
+canvas (the step it pointed at was deleted or replaced) gets the Tier 2 **error**
+`dangling_step_reference`; a blank value stays the Tier 1 `missing_required_field`. Existence only,
+not kind: some steps accept other content sources.
+
+**The builder's Run is gated on this validator — ✅ built 2026-12-03.** Run (and Save & Run,
+and Run saved version, which validates the stored workflow) calls
+`POST /workflows/{id}/validate` after the structural canvas check and refuses to start on any
+`error` finding (warnings run); the findings open in the validation dialog. It fails closed: a
+validation request that cannot be answered does not start a run. Save is not gated (drafts may be
+incomplete). **Not gated:** schedules, webhooks, child runs and the public run API; the only
+server-side pre-run check there is `reference_resolver` (run inputs, linked inventories), not this
+validator.
+
 ---
 
 ## Tier 3 — Capability flow (the good news) — ✅ built 2026-09-23

@@ -11,6 +11,7 @@ import { useApi } from "@/hooks/use-api";
 import { queryKeys } from "@/lib/query-keys";
 
 import type { StaticAttributeDef, WorkflowResponse } from "../types/workflow-persistence";
+import type { WorkflowValidationResult } from "../types/workflow-validation";
 import type { CanvasNodeLike } from "../utils/device-param-hints";
 import {
   mergeRunInputAttributes,
@@ -28,11 +29,14 @@ function runActionErrorMessage(error: unknown, fallback: string): string {
 export interface UseWorkflowRunActionsOptions {
   canvas: UseWorkflowCanvasResult;
   persistence: UseWorkflowPersistenceResult;
+  /** Called with the server's findings when a run is blocked by validation errors. */
+  onValidationFailed?: (result: WorkflowValidationResult) => void;
 }
 
 export function useWorkflowRunActions({
   canvas,
   persistence,
+  onValidationFailed,
 }: UseWorkflowRunActionsOptions) {
   const {
     allNodes,
@@ -99,6 +103,39 @@ export function useWorkflowRunActions({
     [triggerRunAsync, setActiveRunId, markRunning, markError, router, generalSettings],
   );
 
+  // The server-side validation (required step settings, references to steps / credentials /
+  // repositories that no longer exist, capability flow): the structural check of the canvas does
+  // not see those, and they would otherwise only fail mid-run. `draft` null validates the stored
+  // workflow. Fails closed: a validation request that cannot be answered does not start a run.
+  const passesServerValidation = useCallback(
+    async (
+      targetId: number,
+      draft: { nodes: unknown; edges: unknown } | null,
+    ): Promise<boolean> => {
+      let result: WorkflowValidationResult;
+      try {
+        result = await apiCall<WorkflowValidationResult>(`workflows/${targetId}/validate`, {
+          method: "POST",
+          body: JSON.stringify(
+            draft ? { canvas_nodes: draft.nodes, canvas_edges: draft.edges } : {},
+          ),
+        });
+      } catch (error) {
+        markError(runActionErrorMessage(error, "Could not validate the workflow before running"));
+        return false;
+      }
+      if (!result.has_errors) return true;
+      const errors = result.findings.filter((finding) => finding.severity === "error");
+      const first = errors[0]?.message ?? "see the validation results";
+      markError(
+        `Cannot run: ${errors.length} validation error${errors.length === 1 ? "" : "s"} - ${first}`,
+      );
+      onValidationFailed?.(result);
+      return false;
+    },
+    [apiCall, markError, onValidationFailed],
+  );
+
   const ensureRunInputSchemaPersisted = useCallback(
     async (targetId: number, effectiveAttrs: typeof runInputAttributes) => {
       try {
@@ -139,6 +176,9 @@ export function useWorkflowRunActions({
           markError(`Cannot run: ${validation.issues[0]}`);
           return;
         }
+        if (!(await passesServerValidation(targetId, { nodes: allNodes, edges: allEdges }))) {
+          return;
+        }
       }
 
       const effectiveAttrs = mergeRunInputAttributes(allNodes, staticAttributes);
@@ -167,6 +207,7 @@ export function useWorkflowRunActions({
       dispatchRun,
       markError,
       ensureRunInputSchemaPersisted,
+      passesServerValidation,
     ],
   );
 
@@ -260,6 +301,9 @@ export function useWorkflowRunActions({
       markError(runActionErrorMessage(error, "Failed to load the saved workflow"));
       return;
     }
+    if (!(await passesServerValidation(workflowId, null))) {
+      return;
+    }
     const attributes = mergeRunInputAttributes(
       (saved.canvas_nodes ?? []) as unknown as CanvasNodeLike[],
       saved.static_attributes ?? [],
@@ -271,7 +315,7 @@ export function useWorkflowRunActions({
     setSavedRunAttributes(attributes);
     setPendingRunTargetId(workflowId);
     setIsRunInputsDialogOpen(true);
-  }, [workflowId, queryClient, apiCall, markError, dispatchRun]);
+  }, [workflowId, queryClient, apiCall, markError, dispatchRun, passesServerValidation]);
 
   return useMemo(
     () => ({

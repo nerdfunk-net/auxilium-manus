@@ -28,8 +28,10 @@ from workflow_steps.config_to_attributes.primary_ipv4 import (
     PRIORITY_STRATEGIES,
     device_primary_ip_present,
     find_interface_for_ip,
+    login_ipv4,
     mark_primary,
     select_primary_ipv4,
+    upgrade_priority,
 )
 
 if TYPE_CHECKING:
@@ -110,7 +112,7 @@ def _parse_primary_ipv4_priority(config: dict[str, Any]) -> list[str]:
     )
     if not isinstance(raw, list):
         raise ValueError(f"{_STEP_ID}: primary_ipv4_priority must be a list")
-    priority = [str(item).strip() for item in raw]
+    priority = upgrade_priority([str(item).strip() for item in raw])
     if set(priority) != PRIORITY_STRATEGIES or len(priority) != len(PRIORITY_STRATEGIES):
         raise ValueError(
             f"{_STEP_ID}: primary_ipv4_priority must contain each of "
@@ -146,13 +148,21 @@ async def _resolve_primary_ipv4(
     the device should be routed to the ``failure`` outcome.
     """
     if update_primary_ipv4:
-        match = await select_primary_ipv4(interfaces, priority, custom_pattern)
+        match = await select_primary_ipv4(
+            interfaces, priority, custom_pattern, login_ip=login_ipv4(device)
+        )
         if match is None:
             return False, (
                 f"No interface matched the configured primary_ipv4_priority {priority!r} "
                 f"for device {device.name!r}"
             )
         mark_primary(interfaces, *match)
+        logger.info(
+            "%s: primary IPv4 device=%s interface=%s address=%s",
+            _STEP_ID,
+            device.name,
+            *match,
+        )
         return True, ""
 
     if not device.primary_ip4:

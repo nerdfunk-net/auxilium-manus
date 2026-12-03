@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-11-23T12:40:16.018Z",
+  "exported_at": "2026-12-03T08:40:36.607Z",
   "name": "Check Backup Age",
   "description": "Check Backup Age",
   "folder": "Gallery",
@@ -267,7 +267,7 @@
       "id": "notify-mattermost-6",
       "type": "workflowNode",
       "position": {
-        "x": 440.0,
+        "x": 440,
         "y": 500.60628630125416
       },
       "zIndex": 1,

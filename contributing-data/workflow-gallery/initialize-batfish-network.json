@@ -1,83 +1,18 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-09-19T20:34:18.708Z",
+  "exported_at": "2026-12-03T08:39:40.180Z",
   "name": "Initialize Batfish Network",
   "description": "Initialize Batfish Network",
-  "folder": "/Batfish",
+  "folder": "Gallery",
   "visibility": "private",
   "notes": null,
   "canvas_nodes": [
     {
-      "id": "get-from-list-2",
-      "type": "workflowNode",
-      "position": {
-        "x": 73.10443350092692,
-        "y": 64.07820321845705
-      },
-      "zIndex": 1,
-      "data": {
-        "kind": "get-from-list",
-        "stepUuid": "2a3feab6-78b3-4967-8de1-923061874f71",
-        "title": "Get from List",
-        "overview": "Configure a static list of devices.",
-        "description": "Enter one or more device names and/or IP addresses to use as workflow targets.\n",
-        "artifactType": "inventory_selector",
-        "requires": [],
-        "requiresParsed": [],
-        "produces": [
-          "identity"
-        ],
-        "producesParsed": [],
-        "consumes": [],
-        "outcomes": [
-          {
-            "name": "success"
-          },
-          {
-            "name": "failure"
-          }
-        ],
-        "pluginConfig": {
-          "devices": [
-            {
-              "name": "LAB",
-              "ip_address": "192.168.178.240/24"
-            },
-            {
-              "name": "lab-2",
-              "ip_address": "192.168.178.241/24"
-            },
-            {
-              "name": "switch",
-              "ip_address": "192.168.178.242/24"
-            }
-          ],
-          "fan_out": {
-            "enabled": false,
-            "mode": "per_device",
-            "chunk_size": 1,
-            "max_concurrency": 0,
-            "approval": {
-              "enabled": false,
-              "batch_size": 1,
-              "first_batch_auto": true
-            }
-          }
-        }
-      },
-      "measured": {
-        "width": 320,
-        "height": 128
-      },
-      "selected": false,
-      "dragging": false
-    },
-    {
       "id": "batfish-init-snapshot-3",
       "type": "workflowNode",
       "position": {
-        "x": 831.7112119665015,
-        "y": 64.07820321845705
+        "x": 728.547874579558,
+        "y": 81.49539005001895
       },
       "zIndex": 1,
       "data": {
@@ -116,8 +51,8 @@
       "id": "get-device-configs-4",
       "type": "workflowNode",
       "position": {
-        "x": 445.3317636394662,
-        "y": 64.07820321845705
+        "x": 341.0920963596817,
+        "y": 81.49539005001895
       },
       "zIndex": 1,
       "data": {
@@ -148,7 +83,9 @@
         "pluginConfig": {
           "credential_reference": "cisco - noc",
           "config_format": "running"
-        }
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "right"
       },
       "measured": {
         "width": 320,
@@ -156,22 +93,101 @@
       },
       "dragging": false,
       "selected": false
+    },
+    {
+      "id": "get-nautobot-devices-3",
+      "type": "workflowNode",
+      "position": {
+        "x": -73.9773666833615,
+        "y": -109.9845021622554
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "2bfcebd5-66a4-4ffb-a113-3700b8e0956c",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 1,
+          "inventory_name": "LAB",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": []
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "get-nautobot-attributes-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 341.0920963596817,
+        "y": -109.9845021622554
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "95fe3f42-f879-4d0f-8c57-ef544a3f9510",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
     }
   ],
   "canvas_edges": [
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-from-list-2",
-      "sourceHandle": "success",
-      "target": "get-device-configs-4",
-      "targetHandle": "input",
-      "id": "xy-edge__get-from-list-2success-get-device-configs-4input",
-      "selected": false
-    },
     {
       "type": "waypoint",
       "zIndex": 0,
@@ -183,6 +199,32 @@
       "target": "batfish-init-snapshot-3",
       "targetHandle": "input",
       "id": "xy-edge__get-device-configs-4success-batfish-init-snapshot-3input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-devices-3",
+      "sourceHandle": "success",
+      "target": "get-nautobot-attributes-4",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-devices-3success-get-nautobot-attributes-4input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-attributes-4",
+      "sourceHandle": "success",
+      "target": "get-device-configs-4",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-attributes-4success-get-device-configs-4input",
       "selected": false
     }
   ],

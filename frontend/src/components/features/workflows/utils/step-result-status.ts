@@ -262,11 +262,13 @@ export function summarizeRenderJinjaTemplate(
     return null;
   }
 
+  const emptyCount = metadata[`${nodePrefix}.rendered_empty_count`];
+  const emptyPart = typeof emptyCount === "number" && emptyCount > 0 ? ` · ${emptyCount} empty` : "";
   const failurePart =
     typeof failureCount === "number" && failureCount > 0 ? ` · ${failureCount} failed` : "";
   const keyPart = typeof outputKey === "string" && outputKey ? ` → ${outputKey}` : "";
 
-  return `${successCount} rendered${failurePart}${keyPart}`;
+  return `${successCount} rendered${emptyPart}${failurePart}${keyPart}`;
 }
 
 /** Short summary for compare-data results in the run list. */

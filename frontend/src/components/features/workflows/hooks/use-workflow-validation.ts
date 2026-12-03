@@ -55,6 +55,15 @@ export function useWorkflowValidation({
     );
   }, [workflowId, allNodes, allEdges, validate]);
 
+  // Shows findings that came from elsewhere (a run the server validation blocked).
+  const showResult = useCallback(
+    (blocked: WorkflowValidationResult) => {
+      setValidationState({ workflowId, result: blocked });
+      setIsDialogOpen(true);
+    },
+    [workflowId],
+  );
+
   const validationByNodeId = useMemo(() => {
     const map: Record<string, NodeValidationSummary> = {};
     if (!result) return map;
@@ -80,7 +89,16 @@ export function useWorkflowValidation({
       isDialogOpen,
       setIsDialogOpen,
       handleValidate,
+      showResult,
     }),
-    [result, validationByNodeId, isValidating, validateError, isDialogOpen, handleValidate],
+    [
+      result,
+      validationByNodeId,
+      isValidating,
+      validateError,
+      isDialogOpen,
+      handleValidate,
+      showResult,
+    ],
   );
 }

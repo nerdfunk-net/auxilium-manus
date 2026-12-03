@@ -12,6 +12,7 @@ def get_config() -> dict:
             "management_interface",
             "loopback_highest",
             "loopback_lowest",
+            "login_ip_interface",
             "custom_interface",
         ],
         "primary_ipv4_custom_pattern": "",

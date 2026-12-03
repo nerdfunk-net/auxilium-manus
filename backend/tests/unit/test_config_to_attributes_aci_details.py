@@ -381,6 +381,7 @@ class AciDetailsExecutorTests(unittest.IsolatedAsyncioTestCase):
                 "management_interface",
                 "loopback_highest",
                 "loopback_lowest",
+                "login_ip_interface",
             ],
             primary_ipv4_custom_pattern="^lo0$",
         )
@@ -433,6 +434,7 @@ class AciDetailsExecutorTests(unittest.IsolatedAsyncioTestCase):
                 "management_interface",
                 "loopback_highest",
                 "loopback_lowest",
+                "login_ip_interface",
             ],
             primary_ipv4_custom_pattern="^lo0$",
         )

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { EMPTY_WORKFLOW_NODES } from "@/components/features/workflows/constants/empty-canvas";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -28,6 +29,7 @@ const FACTS_SOURCE_KEY = "facts_source";
 const DEFAULT_FACTS_SOURCE = "rendered_yaml";
 const BASE_PATH_KEY = "base_path";
 const GLOB_PATTERN_KEY = "glob_pattern";
+const USE_SHORT_HOSTNAME_KEY = "use_short_hostname";
 
 const FACTS_SOURCE_OPTIONS = [
   {
@@ -67,6 +69,7 @@ function BatfishValidateFactsConfigPanel({
   const basePath = stringFromConfig(config, BASE_PATH_KEY);
   const globPattern = stringFromConfig(config, GLOB_PATTERN_KEY);
   const outputKey = stringFromConfig(config, "output_key");
+  const useShortHostname = config[USE_SHORT_HOSTNAME_KEY] !== false;
 
   const sourceSteps = useMemo(
     () => listUpstreamSourceSteps(workflowNodes, "rendered_template", nodeId),
@@ -82,6 +85,11 @@ function BatfishValidateFactsConfigPanel({
 
   const handleFactsSourceChange = useCallback(
     (value: string) => onChange({ ...config, [FACTS_SOURCE_KEY]: value }),
+    [config, onChange],
+  );
+
+  const handleShortHostnameChange = useCallback(
+    (checked: boolean) => onChange({ ...config, [USE_SHORT_HOSTNAME_KEY]: checked }),
     [config, onChange],
   );
 
@@ -323,6 +331,24 @@ function BatfishValidateFactsConfigPanel({
           </div>
         </>
       )}
+
+      <label className="flex items-start gap-1.5 text-xs font-medium">
+        <Checkbox
+          className="mt-0.5"
+          checked={useShortHostname}
+          onCheckedChange={(checked) => handleShortHostnameChange(checked === true)}
+        />
+        <span>
+          <span className="font-mono">{USE_SHORT_HOSTNAME_KEY}</span>
+          <span className="block text-[11px] font-normal leading-4 text-muted-foreground">
+            Validate devices under the part of their name before the first dot (
+            <span className="font-mono">lab.local.zz</span> →{" "}
+            <span className="font-mono">lab</span>). On (default) suits configs with a short{" "}
+            <span className="font-mono">hostname</span> while the inventory stores FQDNs. Turn off
+            when the configs use the FQDN as hostname: the full lowercased name is used.
+          </span>
+        </span>
+      </label>
 
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5">

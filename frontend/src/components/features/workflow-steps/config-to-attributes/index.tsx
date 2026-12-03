@@ -23,14 +23,13 @@ import type {
 
 import { ConfigToAttributesHelpPanel } from "./help-panel";
 import { parsedKeyFromAttributePath } from "./parsed-key";
+import { parsePrimaryIpv4Priority } from "./primary-ipv4-priority";
 import {
   ATTRIBUTE_GROUPS,
-  DEFAULT_PRIMARY_IPV4_PRIORITY,
   FORMAT_RESTRICTED_GROUPS,
   PRIMARY_IPV4_STRATEGIES,
   SOURCE_FORMAT_OPTIONS,
   type AttributeGroupKey,
-  type PrimaryIpv4Strategy,
   type SourceFormat,
 } from "./types";
 
@@ -79,17 +78,6 @@ function parseUpdatePrimaryIpv4(config: Record<string, unknown>): boolean {
   return config.update_primary_ipv4 === true;
 }
 
-function parsePrimaryIpv4Priority(config: Record<string, unknown>): PrimaryIpv4Strategy[] {
-  const raw = config.primary_ipv4_priority;
-  if (!Array.isArray(raw)) return DEFAULT_PRIMARY_IPV4_PRIORITY;
-  const strategies = PRIMARY_IPV4_STRATEGIES.map((strategy) => strategy.key);
-  const valid = raw.filter(
-    (item): item is PrimaryIpv4Strategy =>
-      typeof item === "string" && strategies.includes(item as PrimaryIpv4Strategy),
-  );
-  return valid.length === strategies.length ? valid : DEFAULT_PRIMARY_IPV4_PRIORITY;
-}
-
 function parsePrimaryIpv4CustomPattern(config: Record<string, unknown>): string {
   return typeof config.primary_ipv4_custom_pattern === "string"
     ? config.primary_ipv4_custom_pattern
@@ -108,7 +96,10 @@ function ConfigToAttributesConfigPanel({
   const parsedKey = parseParsedKey(config);
   const selected = useMemo(() => parseAttributes(config), [config]);
   const updatePrimaryIpv4 = parseUpdatePrimaryIpv4(config);
-  const primaryIpv4Priority = useMemo(() => parsePrimaryIpv4Priority(config), [config]);
+  const { priority: primaryIpv4Priority, invalid: primaryIpv4PriorityInvalid } = useMemo(
+    () => parsePrimaryIpv4Priority(config),
+    [config],
+  );
   const primaryIpv4CustomPattern = parsePrimaryIpv4CustomPattern(config);
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -176,6 +167,10 @@ function ConfigToAttributesConfigPanel({
     },
     [config, onChange, primaryIpv4Priority],
   );
+
+  const handleSaveShownPriority = useCallback(() => {
+    onChange({ ...config, primary_ipv4_priority: primaryIpv4Priority });
+  }, [config, onChange, primaryIpv4Priority]);
 
   const handleCustomPatternChange = useCallback(
     (value: string) => {
@@ -333,6 +328,24 @@ function ConfigToAttributesConfigPanel({
                 string_list
               </Badge>
             </div>
+            {primaryIpv4PriorityInvalid ? (
+              <div className="space-y-1.5 rounded-lg border border-destructive/50 p-2">
+                <p className="text-[11px] text-destructive">
+                  The saved order is not a valid list of the five strategies, so the step
+                  fails when it runs. The default order is shown below; save it (or reorder
+                  with the arrows) to fix the step.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={handleSaveShownPriority}
+                >
+                  Save this order
+                </Button>
+              </div>
+            ) : null}
             <div className="space-y-2">
               {primaryIpv4Priority.map((strategyKey, index) => {
                 const strategy = PRIMARY_IPV4_STRATEGIES.find((item) => item.key === strategyKey);
@@ -390,7 +403,7 @@ function ConfigToAttributesConfigPanel({
             <p className="text-[11px] leading-4 text-muted-foreground">
               Tried top to bottom — the first strategy that matches an interface wins.
               Use the arrows to reorder. A secondary IP address on an interface is
-              never selected as the primary.
+              never selected as the primary, except by the login IP strategy.
             </p>
           </div>
         ) : null}

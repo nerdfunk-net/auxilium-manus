@@ -1,9 +1,9 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-09-28T20:27:53.223Z",
+  "exported_at": "2026-12-03T08:40:24.331Z",
   "name": "Start Nautobot Job",
   "description": "test",
-  "folder": "/",
+  "folder": "Gallery",
   "visibility": "private",
   "notes": null,
   "canvas_nodes": [

@@ -293,6 +293,24 @@ describe("summarizeRenderJinjaTemplate", () => {
     expect(summarizeRenderJinjaTemplate(out)).toBe("5 rendered · 2 failed → config");
   });
 
+  it("shows the empty count between rendered and failed", () => {
+    const out = withMetadata({
+      "tpl.rendered_success_count": 5,
+      "tpl.rendered_empty_count": 1,
+      "tpl.rendered_failure_count": 2,
+      "tpl.rendered_template_key": "config",
+    });
+    expect(summarizeRenderJinjaTemplate(out)).toBe("5 rendered · 1 empty · 2 failed → config");
+  });
+
+  it("omits the empty part when no device rendered nothing", () => {
+    const out = withMetadata({
+      "tpl.rendered_success_count": 5,
+      "tpl.rendered_empty_count": 0,
+    });
+    expect(summarizeRenderJinjaTemplate(out)).toBe("5 rendered");
+  });
+
   it("omits the failure part when there are none and the key part when empty", () => {
     const out = withMetadata({
       "tpl.rendered_success_count": 5,

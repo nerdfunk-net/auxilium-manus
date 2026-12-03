@@ -2133,6 +2133,19 @@ plugins:
           data_type: string
           required: false
           default: batfish_validate_facts
+        - name: use_short_hostname
+          description: >
+            Validate each device under the part of its name before the first
+            dot (lab.local.zz -> lab). Batfish names a node after the hostname
+            line of its config, lowercased, and never adds the domain; on by
+            default, since the usual config has only the short hostname while
+            the inventory (Nautobot) stores the FQDN. A facts YAML may key the
+            node by the short name or by the full name. Turn it off when the
+            device configs use the FQDN as hostname: the full lowercased name
+            is then used. IPv4-address names are left alone.
+          data_type: boolean
+          required: false
+          default: true
         - name: batfish_source_id
           description: >
             Configured Batfish source to query directly, bypassing this
@@ -3585,21 +3598,28 @@ plugins:
         - name: primary_ipv4_priority
           description: >
             Only used when update_primary_ipv4 is enabled. Ordered list —
-            tried top to bottom, first match wins — of exactly these four
+            tried top to bottom, first match wins — of exactly these five
             strategies, each exactly once: management_interface (first
             interface whose name starts with "Management" or "Mgmt",
             case-insensitive), loopback_highest (Loopback interface with
             the highest numeric suffix, e.g. Loopback100 over Loopback0),
             loopback_lowest (lowest numeric suffix, e.g. Loopback0 over
-            Loopback100), custom_interface (first interface whose name
-            matches primary_ipv4_custom_pattern). A secondary IP address on
-            an interface is never selected.
+            Loopback100), login_ip_interface (the interface that holds the
+            IPv4 address the workflow logs in with, the same host SSH uses:
+            the device's primary_ip4, e.g. the address typed in Get from User,
+            else its hostname; that address may be a secondary one),
+            custom_interface (first interface whose name matches
+            primary_ipv4_custom_pattern). Apart from login_ip_interface, a
+            secondary IP address on an interface is never selected. A list
+            saved with the four older strategies runs with
+            login_ip_interface appended (its own order is kept).
           data_type: string_list
           required: false
           example:
             - management_interface
             - loopback_highest
             - loopback_lowest
+            - login_ip_interface
             - custom_interface
         - name: primary_ipv4_custom_pattern
           description: >
@@ -6851,7 +6871,11 @@ plugins:
   - id: render-jinja-template
     name: Render Jinja Template
     overview: Render a Jinja2 template per device.
-    description: Render a Jinja2 template per device and store the result for downstream steps.
+    description: >
+      Render a Jinja2 template per device and store the result for downstream steps.
+      A device whose render has no command line (empty or only blank lines) leaves through
+      "empty" instead of "success", so the workflow can react (for example skip the deploy);
+      "empty" is emitted only when at least one device rendered nothing.
     artifact_type: template_rendering
     directory: render_jinja_template
     enabled: true
@@ -6860,6 +6884,7 @@ plugins:
     primary_output: rendered_template
     outcomes:
       - name: success
+      - name: empty
       - name: failure
     metadata:
       configuration_input:
