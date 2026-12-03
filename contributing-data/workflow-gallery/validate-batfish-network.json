@@ -1,0 +1,190 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-03T08:39:38.199Z",
+  "name": "Validate Batfish Network",
+  "description": "Validate Batfish Network",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": null,
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-3",
+      "type": "workflowNode",
+      "position": {
+        "x": -38.37433735326172,
+        "y": -111.75398822688948
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "2bfcebd5-66a4-4ffb-a113-3700b8e0956c",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 1,
+          "inventory_name": "LAB",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": []
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "get-nautobot-attributes-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 341.71916705541156,
+        "y": -111.75398822688948
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "95fe3f42-f879-4d0f-8c57-ef544a3f9510",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "batfish-validate-facts-5",
+      "type": "workflowNode",
+      "position": {
+        "x": 742.880317714764,
+        "y": -111.75398822688948
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "batfish-validate-facts",
+        "stepUuid": "d513ffae-b353-4f7b-94c3-a3eb212e2554",
+        "title": "Validate Facts",
+        "overview": "Check parsed device facts against expected values via Batfish's validate_facts question.",
+        "description": "Compares expected configuration facts (hostname, NTP/TACACS/DNS servers, interfaces, BGP/OSPF settings, etc.) against what Batfish actually parsed from each device's config in an already-initialized snapshot. Expected facts come from an upstream Render Jinja Template step's rendered YAML (facts_source: rendered_yaml), a single fact_key/fact_value pair built inline (facts_source: field), or YAML files read from a Git repository (facts_source: git). Routes each device to match or mismatch; a device whose expected facts couldn't be resolved routes to failure instead.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "match"
+          },
+          {
+            "name": "mismatch"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "source_step_node_id": "render-jinja-template-4",
+          "parsed_output_key": "device_config",
+          "output_key": "batfish_validate_facts",
+          "batfish_source_id": "batfish",
+          "network": "manus-production",
+          "snapshot": "",
+          "facts_source": "git",
+          "git_repository_id": 2,
+          "base_path": "facts/",
+          "glob_pattern": "**/*.yaml"
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    }
+  ],
+  "canvas_edges": [
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-devices-3",
+      "sourceHandle": "success",
+      "target": "get-nautobot-attributes-4",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-devices-3success-get-nautobot-attributes-4input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-attributes-4",
+      "sourceHandle": "success",
+      "target": "batfish-validate-facts-5",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-attributes-4success-batfish-validate-facts-5input",
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": []
+}

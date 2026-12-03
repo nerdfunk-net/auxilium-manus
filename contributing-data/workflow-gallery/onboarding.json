@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-11-28T11:48:38.065Z",
+  "exported_at": "2026-12-03T08:39:43.804Z",
   "name": "Onboarding",
   "description": "Onboarding",
   "folder": "Gallery",
@@ -133,7 +133,14 @@
           ],
           "parsed_key": "batfish-extract-facts-24.parsed",
           "update_primary_ipv4": true,
-          "primary_ipv4_custom_pattern": "(Ethernet|Vlan)"
+          "primary_ipv4_custom_pattern": "(Ethernet|Vlan)",
+          "primary_ipv4_priority": [
+            "login_ip_interface",
+            "management_interface",
+            "loopback_highest",
+            "loopback_lowest",
+            "custom_interface"
+          ]
         },
         "disabled": false,
         "incomeHandleSide": "right",
