@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import OrderedDict
+from dataclasses import dataclass
 
 from nautobot_read.client import GraphQLClient
 from nautobot_read.context import QueryContext
@@ -57,6 +58,13 @@ BUDGET_REFUSAL = (
 )
 
 
+@dataclass(frozen=True)
+class SourcedQueryContext(QueryContext):
+    """A ``QueryContext`` that also says which Nautobot source it reads (for the audit line)."""
+
+    source_id: str | None = None
+
+
 class NautobotAccessError(Exception):
     """The user may not read Nautobot data, or no usable Nautobot source is configured."""
 
@@ -86,6 +94,8 @@ class DbNautobotQueryReader:
 
     def __init__(self, user_id: int) -> None:
         self._user_id = user_id
+        # The source the last ``_credentials()`` call picked; read by ``context()``.
+        self._source_id: str | None = None
 
     def _credentials(self) -> NautobotCredentials:
         with SessionLocal() as db:
@@ -94,7 +104,9 @@ class DbNautobotQueryReader:
             sources = SettingsService(db).list_nautobot_source_summaries().sources
             for source in sources:
                 try:
-                    return nautobot_credentials_from_source_id(source.source_id, db)
+                    credentials = nautobot_credentials_from_source_id(source.source_id, db)
+                    self._source_id = source.source_id
+                    return credentials
                 except Exception as exc:  # an unusable source must not hide a usable one
                     # The type says "bad config" from "database down" or "decryption failed";
                     # the message may carry credential text, so it stays out of this line.
@@ -128,8 +140,12 @@ class DbNautobotQueryReader:
             raise BudgetExceededError
         if isolated:
             client = NautobotServiceClient(NautobotService(), credentials)
-            return QueryContext(client=client, vocabularies=VocabularyCache(client))
+            return SourcedQueryContext(
+                client=client, vocabularies=VocabularyCache(client), source_id=self._source_id
+            )
         client = NautobotServiceClient(service_factory.get_nautobot_app_service(), credentials)
-        return QueryContext(
-            client=client, vocabularies=vocabularies_for(credentials.cache_scope, client)
+        return SourcedQueryContext(
+            client=client,
+            vocabularies=vocabularies_for(credentials.cache_scope, client),
+            source_id=self._source_id,
         )

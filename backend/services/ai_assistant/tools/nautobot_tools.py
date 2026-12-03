@@ -68,6 +68,17 @@ _NO_ACCESS = no_access(
 _RATE_LIMITED = ToolOutput(BUDGET_REFUSAL, is_error=True)
 
 
+def record_nautobot_source(ctx: ToolContext, query_ctx: Any) -> None:
+    """Put the Nautobot source a call reads into the turn's audit line (``nautobot:<source_id>``).
+
+    Only the id, never a name or a value (REFERENCE.md §3, "Audit references"). A context
+    without a source id (a test double) records nothing.
+    """
+    source_id = getattr(query_ctx, "source_id", None)
+    if source_id:
+        ctx.audit_refs.add(f"nautobot:{source_id}")
+
+
 class NautobotQueryReader(Protocol):
     async def context(self) -> QueryContext:
         """The query context for this user (``DbNautobotQueryReader``).
@@ -468,6 +479,7 @@ def _tool(
         reader: NautobotQueryReader = ctx.extras[NAUTOBOT_READER_KEY]
         try:
             query_ctx = await reader.context()
+            record_nautobot_source(ctx, query_ctx)
             result = await query(query_ctx, **args.model_dump())
         except NautobotAccessError:
             return _NO_ACCESS

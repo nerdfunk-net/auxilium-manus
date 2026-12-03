@@ -56,7 +56,11 @@ from services.ai_assistant.tools.batfish_tools import answer_context, run_target
 from services.ai_assistant.tools.device_output import DeviceOutput, load_device_output
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
 from services.ai_assistant.tools.inputs import DeviceName, VrfName
-from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
+from services.ai_assistant.tools.nautobot_tools import (
+    NAUTOBOT_READER_KEY,
+    NautobotQueryReader,
+    record_nautobot_source,
+)
 from services.ai_assistant.tools.result_publish import publish_table
 
 # Nautobot is read in pages of this size, up to MAX_DOCUMENTED_INTERFACES cabled interfaces; a
@@ -227,7 +231,9 @@ async def _documented(
     if not ctx.sharing.allows(DataClass.ADDRESSES):
         return {"unavailable": "the addresses data switch is off"}
     try:
-        documented, complete = await _documented_pages(await reader.context(), device)
+        query_ctx = await reader.context()
+        record_nautobot_source(ctx, query_ctx)
+        documented, complete = await _documented_pages(query_ctx, device)
     except NautobotAccessError:
         return {"unavailable": "no permission to read Nautobot"}
     except BudgetExceededError:

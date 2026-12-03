@@ -19,6 +19,7 @@ from services.ai_assistant.batfish_contract import (
     NodeListing,
 )
 from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.nautobot_query_reader import SourcedQueryContext
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools.base import Toolbox, ToolContext
@@ -309,3 +310,30 @@ def test_finding_the_network_is_not_a_second_charge() -> None:
 
     assert batfish.network_listings == [False]
     assert len(batfish.calls) == 1
+
+
+class _SourcedReader:
+    """``FakeReaderOfContext`` whose context names the Nautobot source it reads."""
+
+    def __init__(self, inner: FakeReaderOfContext) -> None:
+        self._inner = inner
+
+    async def context(self) -> SourcedQueryContext:
+        inner = await self._inner.context()
+        return SourcedQueryContext(inner.client, inner.vocabularies, source_id="nb-3")
+
+
+def test_the_nautobot_side_records_the_source_it_read() -> None:
+    ctx = ToolContext(
+        user_id=1,
+        redactor=Redactor(),
+        extras={
+            BATFISH_READER_KEY: FakeBatfish(),
+            NAUTOBOT_READER_KEY: _SourcedReader(FakeReaderOfContext(FakeNautobot())),
+        },
+        sharing=FULL,
+    )
+
+    _call(Toolbox(build_device_name_tools(), ctx), name="lab")
+
+    assert "nautobot:nb-3" in ctx.audit_refs

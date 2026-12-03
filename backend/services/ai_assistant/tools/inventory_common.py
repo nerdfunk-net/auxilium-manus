@@ -60,10 +60,19 @@ DeviceField = Literal[
 @dataclass(frozen=True)
 class InventoryState:
     reader: InventoryReader
+    # The Nautobot source the page is bound to; recorded in the turn's audit line.
+    source_id: str | None = None
 
 
 def inventory_state(ctx: ToolContext) -> InventoryState:
     return ctx.extras["inventory"]
+
+
+def record_inventory_source(ctx: ToolContext) -> None:
+    """Put the page's Nautobot source into the audit line (``nautobot:<source_id>``), id only."""
+    source_id = inventory_state(ctx).source_id
+    if source_id:
+        ctx.audit_refs.add(f"nautobot:{source_id}")
 
 
 NO_ACCESS = no_access(

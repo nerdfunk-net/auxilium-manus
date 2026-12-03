@@ -36,6 +36,7 @@ from services.ai_assistant.tools.inventory_common import (
     inventory_state,
     json_text,
     project,
+    record_inventory_source,
 )
 from services.ai_assistant.tools.output import json_output
 from utils.inventory_converter import tree_to_operations
@@ -104,12 +105,15 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
     if errors:
         return _invalid(errors)
     reader = inventory_state(ctx).reader
+    fields = value_list_fields(args)
     try:
-        known = await load_value_lists(reader.field_values, value_list_fields(args))
+        known = await load_value_lists(reader.field_values, fields)
     except InventoryAccessError:
         return NO_ACCESS
     except BudgetExceededError:
         return RATE_LIMITED
+    if fields:  # a filter without a spelled field reads nothing here
+        record_inventory_source(ctx)
     fixed, errors = canonicalize_values(
         args, known, show_names=ctx.sharing.allows(DataClass.INVENTORY)
     )
@@ -131,13 +135,15 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
 
 async def _devices(ctx: ToolContext, prepared: _Prepared) -> list[dict[str, Any]] | ToolOutput:
     try:
-        return await inventory_state(ctx).reader.preview_operations(prepared.operations)
+        devices = await inventory_state(ctx).reader.preview_operations(prepared.operations)
     except InventoryAccessError:
         return NO_ACCESS
     except BudgetExceededError:
         return RATE_LIMITED
     except InventoryQueryError:
         return _QUERY_FAILED
+    record_inventory_source(ctx)
+    return devices
 
 
 async def _get_inventory_reference(ctx: ToolContext, args: NoInput) -> ToolOutput:
@@ -153,6 +159,7 @@ async def _list_field_values(ctx: ToolContext, args: FieldValuesInput) -> ToolOu
         return NO_ACCESS
     except BudgetExceededError:
         return RATE_LIMITED
+    record_inventory_source(ctx)
     names = [str(r["value"]) for r in rows]
     if args.contains:
         needle = args.contains.lower()

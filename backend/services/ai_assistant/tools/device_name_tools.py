@@ -37,7 +37,11 @@ from services.ai_assistant.tools.batfish_inputs import (
     SourceId,
 )
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, single_source
-from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY, NautobotQueryReader
+from services.ai_assistant.tools.nautobot_tools import (
+    NAUTOBOT_READER_KEY,
+    NautobotQueryReader,
+    record_nautobot_source,
+)
 
 BatfishNodeName = Annotated[
     str,
@@ -115,6 +119,7 @@ async def _nautobot_side(ctx: ToolContext, args: DeviceNameInput) -> dict[str, A
     reader: NautobotQueryReader = ctx.extras[NAUTOBOT_READER_KEY]
     try:
         query_ctx = await reader.context()
+        record_nautobot_source(ctx, query_ctx)
         # Asked with the name as given only: a device in another domain must not stand in.
         return {"status": "found", "name": await dcim.device_name(query_ctx, args.name)}
     except NautobotAccessError:

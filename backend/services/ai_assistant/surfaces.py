@@ -307,7 +307,7 @@ def build_inventory_session(
     tool_context = ToolContext(
         user_id=user_id,
         redactor=Redactor(),
-        extras={"inventory": InventoryState(reader=reader)},
+        extras={"inventory": InventoryState(reader=reader, source_id=context.source_id)},
         sharing=sharing,
     )
     shared = sharing.describe() if sharing.inventory else "nothing about individual devices"

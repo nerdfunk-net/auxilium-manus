@@ -30,6 +30,7 @@ from services.ai_assistant.device_access import (
     ResolvedDevice,
 )
 from services.ai_assistant.device_exec_service import _shape_blocks
+from services.ai_assistant.nautobot_query_reader import SourcedQueryContext
 from services.ai_assistant.neighbors import records
 from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
@@ -778,3 +779,18 @@ def test_neighbor_sources_need_the_inventory_switch() -> None:
 
     assert json.loads(out.content)["not_shared"] == "inventory_data"
     assert resolver.calls == []
+
+
+class _SourcedNautobotReader:
+    async def context(self) -> object:
+        return SourcedQueryContext(None, None, source_id="nb-3")  # type: ignore[arg-type]
+
+
+def test_the_comparison_with_nautobot_records_the_source_it_read(store, monkeypatch) -> None:
+    handle = _store_run(store, [("show cdp neighbors detail", CDP)])
+    _patch_interfaces(monkeypatch, [_page([_cabled("Gi1/0/1", "SW2", "Gi0/24")])])
+    ctx = _ctx(**{RESULT_STORE_KEY: store, NAUTOBOT_READER_KEY: _SourcedNautobotReader()})
+
+    _call("get_discovery_result", ctx, handle=handle, compare_with_nautobot=True)
+
+    assert "nautobot:nb-3" in ctx.audit_refs

@@ -26,7 +26,12 @@ from services.ai_assistant.inventory_filter import (
     value_list_fields,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.inventory_common import NO_ACCESS, inventory_state, json_text
+from services.ai_assistant.tools.inventory_common import (
+    NO_ACCESS,
+    inventory_state,
+    json_text,
+    record_inventory_source,
+)
 from services.ai_assistant.tools.output import json_output
 
 
@@ -96,6 +101,8 @@ async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
             await load_value_lists(reader.field_values, fields, known)
         except InventoryAccessError:
             return NO_ACCESS
+        if fields:
+            record_inventory_source(ctx)
         problems = [
             f"The {field} values could not be checked (Nautobot returned no names)."
             for field in fields
