@@ -3,6 +3,10 @@
 ``preview_filter`` is a pure read. ``propose_inventory`` is a proposal: it checks the filter and
 shows it to the user, who applies it to the inventory builder as unsaved state and saves it
 themselves. Nothing here persists an inventory (doc/ai_toolchain/REFERENCE.md §1).
+
+The vocabulary names these tools spell (``list_field_values``, the value spelling of the preview and
+the proposal) follow the inventory switch, although the same names are class A on the general
+surface: the inventory surface is stricter on purpose (doc/ai_toolchain/nautobot.md, §31).
 """
 
 from __future__ import annotations

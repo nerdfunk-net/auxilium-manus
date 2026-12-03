@@ -54,6 +54,11 @@ live question.
   | device `comments` | never |
 
   A field no rule names is never sent (fail closed); `withheld_fields` says which setting releases a field.
+  **The inventory surface is stricter on purpose (AT5-06, decided 2026-12-03).** The vocabulary names above are class A
+  on the general surface, where they only describe how the instance is organised. On the inventory page, the tools that
+  spell a name for a filter (`list_field_values`, the value spelling of `preview_filter` / `propose_inventory`, and
+  `get_glossary`) follow the user's inventory switch: with it off they answer `not_shared` or leave the user's own
+  spelling. The two surfaces are therefore not the same gate, and no test or guard should make them equal.
   Values are redacted before JSON encoding (a known secret with a quote or backslash would not match after
   `json.dumps`), long text is cut at 500 characters.
 * **Virtual chassis** (Cisco stacks; `list_virtual_chassis`, `get_virtual_chassis`, `queries/virtual_chassis.py`): "list
