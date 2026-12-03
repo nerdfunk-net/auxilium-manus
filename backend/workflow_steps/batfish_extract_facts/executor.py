@@ -21,7 +21,6 @@ extracted node.
 from __future__ import annotations
 
 import logging
-import re
 from typing import TYPE_CHECKING, Any
 
 import service_factory
@@ -39,6 +38,7 @@ from services.workflow_context.node_result import set_node_result
 from workflow_steps.batfish_extract_facts.config import get_config
 from workflow_steps.batfish_extract_facts.hsrp import mark_hsrp_error, merge_hsrp_into_facts
 from workflow_steps.common.batfish_context import resolve_batfish_snapshot_ref
+from workflow_steps.common.batfish_node_names import batfish_node_name
 from workflow_steps.common.batfish_results import store_batfish_result
 from workflow_steps.common.device_outcomes import fail_device_with_error
 from workflow_steps.common.fact_entries import parse_output_key_config
@@ -51,22 +51,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _STEP_ID = "batfish-extract-facts"
-_IPV4_RE = re.compile(r"\d{1,3}(\.\d{1,3}){3}")
-
-
-def _node_name(device_name: str, *, short_hostname: bool) -> str:
-    """Name Batfish knows this device by: the lowercased device name.
-
-    Batfish takes a node's name from the ``hostname`` line of its config, lowercased, and never
-    appends ``ip domain name``. With ``short_hostname`` (the step default) the name is cut at the
-    first dot, for inventories that store the FQDN (``lab.local.zz``) while the config only says
-    ``hostname LAB``.
-    A bare IPv4 address is left alone: its dots are not a domain.
-    """
-    name = device_name.strip().lower()
-    if short_hostname and not _IPV4_RE.fullmatch(name):
-        return name.split(".", 1)[0] or name
-    return name
 
 
 def _default_nodes_filter(context: WorkflowContext, *, short_hostname: bool = False) -> str:
@@ -85,7 +69,7 @@ def _default_nodes_filter(context: WorkflowContext, *, short_hostname: bool = Fa
     """
     names = sorted(
         {
-            _node_name(device.name, short_hostname=short_hostname)
+            batfish_node_name(device.name, short_hostname=short_hostname)
             for device in context.devices.values()
             if device.name.strip()
         }
@@ -173,7 +157,7 @@ async def execute(
     found: dict[str, DeviceContext] = {}
     missing: dict[str, DeviceContext] = {}
     for device_id, device in context.devices.items():
-        node_name = _node_name(device.name, short_hostname=short_hostname)
+        node_name = batfish_node_name(device.name, short_hostname=short_hostname)
         if node_name in node_facts:
             parsed = set_node_result(
                 device.parsed,

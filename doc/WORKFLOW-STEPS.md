@@ -2698,6 +2698,7 @@ The table is organised by **what the step needs**. Every module has a docstring 
 | read redundancy groups (HSRP, VRRP...) | `common/redundancy_groups.py` | `parse_redundancy_groups`, `redundancy_groups_from_bag` |
 | **Batfish** | | |
 | find the snapshot to query (run's own, or source + network) | `common/batfish_context.py` | `resolve_batfish_snapshot_ref`, `parse_direct_target`, `store_batfish_snapshot` |
+| the name Batfish knows a device by (lowercased, short hostname) | `common/batfish_node_names.py` | `batfish_node_name` |
 | store a Batfish result | `common/batfish_results.py` | `store_batfish_result`, `batfish_node_device` |
 | write a property-lookup or combined-facts step | `common/batfish_properties.py`, `common/batfish_combined_facts.py` | `run_property_step`, `run_combined_facts_step` |
 | **Client data, neighbours, notifications** | | |

@@ -14,9 +14,11 @@ reading the installed ``pybatfish`` source directly rather than assumed:
   same pattern as ``batfish-init-snapshot``'s config upload.
 - Node-name lookup in the diff is a **plain dict key**, not a
   case-insensitive nodeSpec match like the other Batfish query steps use --
-  Batfish canonicalizes hostnames to lowercase, so every node key we write is
-  lowercased first, or a device with any uppercase in its name would
-  silently never get checked.
+  Batfish canonicalizes hostnames to lowercase and never appends the domain, so every node
+  key we write is ``batfish_node_name(device.name)``: lowercased and, with
+  ``use_short_hostname`` (default on, as in ``batfish-extract-facts``), cut at the first dot
+  (inventory ``lab.local.zz`` -> node ``lab``). A node Batfish does not know is not an error
+  there: validate_facts reports every expected key as ``key_present: false``.
 - Batfish's own actual-facts encapsulation always stamps
   ``version: "batfish_v0"`` (``pybatfish.client._facts.BATFISH_FACT_VERSION``).
   If our expected-facts file carried any other literal version string (e.g.
@@ -71,6 +73,7 @@ from services.git.sync import agit_checkout
 from services.workflow_context.node_result import set_node_result
 from workflow_steps.batfish_validate_facts.config import get_config
 from workflow_steps.common.batfish_context import resolve_batfish_snapshot_ref
+from workflow_steps.common.batfish_node_names import batfish_node_name
 from workflow_steps.common.batfish_results import store_batfish_result
 from workflow_steps.common.content_resolver import list_exportable_content
 from workflow_steps.common.device_outcomes import fail_device_with_error
@@ -228,14 +231,17 @@ async def _prepare_contribution(
     context: WorkflowContext,
     artifact_service: ArtifactService,
     git_facts_corpus: dict[str, dict[str, Any]] | None,
+    short_hostname: bool,
 ) -> tuple[str, dict[str, Any]] | DeviceError:
     """Resolve this device's one-node expected-facts fragment.
 
-    Returns (node_name, fact_fields) on success -- node_name is always
-    device.name lowercased, matching Batfish's own hostname canonicalization
-    -- or a DeviceError describing why this device couldn't contribute.
+    Returns (node_name, fact_fields) on success -- node_name is the name Batfish knows
+    the device by (``batfish_node_name``: lowercased, cut at the first dot with
+    ``short_hostname``) -- or a DeviceError describing why this device couldn't contribute.
+    A facts YAML may key the node by that name or by the full lowercased device name.
     """
-    node_name = device.name.strip().lower()
+    node_name = batfish_node_name(device.name, short_hostname=short_hostname)
+    lookup_names = tuple(dict.fromkeys((device.name.strip().lower(), node_name)))
     if not node_name:
         return DeviceError(
             node_id=node_id,
@@ -270,7 +276,8 @@ async def _prepare_contribution(
                 f"{_STEP_ID}: git_facts_corpus was not built before _prepare_contribution "
                 "-- execute() must build it when facts_source is 'git'"
             )
-        if node_name not in git_facts_corpus:
+        found = next((name for name in lookup_names if name in git_facts_corpus), None)
+        if found is None:
             return DeviceError(
                 node_id=node_id,
                 step_id=_STEP_ID,
@@ -282,7 +289,7 @@ async def _prepare_contribution(
                 ),
                 failure=_NO_MATCH,
             )
-        return node_name, git_facts_corpus[node_name]
+        return node_name, git_facts_corpus[found]
 
     # facts_source == "rendered_yaml"
     source_step_node_id = str(merged_config.get("source_step_node_id") or "").strip()
@@ -302,7 +309,8 @@ async def _prepare_contribution(
             failure=_NO_MATCH,
         )
     lowered = {str(key).strip().lower(): value for key, value in nodes_fragment.items()}
-    if node_name not in lowered:
+    found = next((name for name in lookup_names if name in lowered), None)
+    if found is None:
         return DeviceError(
             node_id=node_id,
             step_id=_STEP_ID,
@@ -313,7 +321,7 @@ async def _prepare_contribution(
             ),
             failure=_NO_MATCH,
         )
-    return node_name, lowered[node_name]
+    return node_name, lowered[found]
 
 
 async def execute(
@@ -334,6 +342,7 @@ async def execute(
         default="batfish_validate_facts",
         key_name="output_key",
     )
+    short_hostname = parse_bool_flag(merged_config, "use_short_hostname", default=True)
     facts_source = (
         str(merged_config.get("facts_source") or get_config()["facts_source"]).strip().lower()
     )
@@ -392,6 +401,7 @@ async def execute(
                 context=context,
                 artifact_service=artifact_service,
                 git_facts_corpus=git_facts_corpus,
+                short_hostname=short_hostname,
             )
         except Exception as exc:
             # An artifact that cannot be read or a template that fails fails this device only

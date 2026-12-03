@@ -669,3 +669,119 @@ class BatfishValidateFactsGitModeTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BatfishValidateFactsShortHostnameTests(unittest.IsolatedAsyncioTestCase):
+    """Batfish names a node after the config's ``hostname`` line and never adds the domain, while
+    the inventory (Nautobot) stores the FQDN: the node key must be the short name by default."""
+
+    async def _run(
+        self,
+        *,
+        device_name: str,
+        config: dict,
+        mismatches: dict | None = None,
+        artifact_service: InMemoryArtifactService | None = None,
+        device: DeviceContext | None = None,
+        git_files: list[Path] | None = None,
+    ):
+        run = MagicMock()
+        run.id = 1
+        context = _context_with_snapshot({"device-1": device or _device("device-1", device_name)})
+        captured: dict[str, str] = {}
+
+        async def _capture_and_return(_connection, *, expected_facts_dir, **_kwargs):
+            captured["written_yaml"] = (Path(expected_facts_dir) / "nodes.yaml").read_text()
+            return mismatches or {}
+
+        with (
+            patch(_SERVICE_FACTORY_TARGET) as service_factory_mock,
+            patch(_LOAD_GIT_REPOSITORY_TARGET, return_value={"id": 5, "name": "facts-repo"}),
+            patch(_CLONE_OR_PULL_TARGET, return_value=acheckout_of(Path("/tmp/fake-facts-repo"))),
+            patch(_COLLECT_GIT_SOURCE_FILES_TARGET, return_value=git_files or []),
+        ):
+            batfish = MagicMock()
+            batfish.validate_facts = AsyncMock(side_effect=_capture_and_return)
+            service_factory_mock.get_batfish_app_service.return_value = batfish
+            outcomes = await execute(
+                config=config,
+                context=context,
+                run=run,
+                artifact_service=artifact_service or InMemoryArtifactService(),
+                node_id="node-1",
+                device_sessions=MagicMock(),
+            )
+        written = yaml.safe_load(captured["written_yaml"])["nodes"] if captured else {}
+        return {o.name: o for o in outcomes}, written
+
+    _FIELD = {"facts_source": "field", "fact_key": "Hostname", "fact_value": "lab"}
+
+    async def test_an_fqdn_device_is_validated_under_its_short_node_name(self) -> None:
+        outcomes, written = await self._run(
+            device_name="LAB.local.zz",
+            config=self._FIELD,
+            mismatches={"lab": {"Hostname": {"expected": "lab", "actual": "x"}}},
+        )
+        self.assertEqual(list(written), ["lab"])
+        self.assertEqual(set(outcomes["mismatch"].context.devices), {"device-1"})
+        self.assertEqual(outcomes["failure"].context.devices, {})
+
+    async def test_use_short_hostname_false_keeps_the_full_lowercased_name(self) -> None:
+        outcomes, written = await self._run(
+            device_name="LAB.local.zz",
+            config={**self._FIELD, "use_short_hostname": False},
+            mismatches={"lab.local.zz": {"Hostname": {"expected": "lab", "actual": "x"}}},
+        )
+        self.assertEqual(list(written), ["lab.local.zz"])
+        self.assertEqual(set(outcomes["mismatch"].context.devices), {"device-1"})
+
+    async def test_an_ipv4_device_name_is_not_shortened(self) -> None:
+        _, written = await self._run(device_name="10.0.0.1", config=self._FIELD)
+        self.assertEqual(list(written), ["10.0.0.1"])
+
+    async def _rendered(self, yaml_text: str, config_extra: dict | None = None):
+        artifact_service = InMemoryArtifactService()
+        device = await _device_with_rendered_yaml(
+            artifact_service,
+            device_id="device-1",
+            device_name="LAB.local.zz",
+            yaml_text=yaml_text,
+            source_step_node_id="render-node",
+        )
+        return await self._run(
+            device_name="LAB.local.zz",
+            device=device,
+            artifact_service=artifact_service,
+            config={
+                "facts_source": "rendered_yaml",
+                "source_step_node_id": "render-node",
+                "parsed_output_key": "rendered",
+                **(config_extra or {}),
+            },
+        )
+
+    async def test_rendered_yaml_keyed_by_the_fqdn_is_found_and_written_short(self) -> None:
+        outcomes, written = await self._rendered("nodes:\n  LAB.local.zz:\n    Hostname: lab\n")
+        self.assertEqual(list(written), ["lab"])
+        self.assertEqual(set(outcomes["match"].context.devices), {"device-1"})
+
+    async def test_rendered_yaml_keyed_by_the_short_name_is_found(self) -> None:
+        outcomes, written = await self._rendered("nodes:\n  lab:\n    Hostname: lab\n")
+        self.assertEqual(list(written), ["lab"])
+        self.assertEqual(set(outcomes["match"].context.devices), {"device-1"})
+
+    async def test_rendered_yaml_without_a_matching_key_still_fails(self) -> None:
+        outcomes, _ = await self._rendered("nodes:\n  other:\n    Hostname: x\n")
+        self.assertEqual(set(outcomes["failure"].context.devices), {"device-1"})
+
+    async def test_git_corpus_keyed_by_the_short_name_is_found(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            facts_file = Path(tmpdir) / "lab.yaml"
+            facts_file.write_text("nodes:\n  lab:\n    Hostname: lab\n")
+            outcomes, written = await self._run(
+                device_name="LAB.local.zz",
+                config={"facts_source": "git", "git_repository_id": 5, "glob_pattern": "*.yaml"},
+                git_files=[facts_file],
+            )
+        self.assertEqual(list(written), ["lab"])
+        self.assertEqual(set(outcomes["match"].context.devices), {"device-1"})

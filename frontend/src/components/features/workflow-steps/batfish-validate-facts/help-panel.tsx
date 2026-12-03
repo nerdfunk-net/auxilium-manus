@@ -21,6 +21,20 @@ export function BatfishValidateFactsHelpPanel() {
         </p>
       </HelpSection>
 
+      <HelpSection title="use_short_hostname">
+        <p>
+          Batfish names a node after the <HelpCode>hostname</HelpCode> line of the device&apos;s
+          config, lowercased; it never appends <HelpCode>ip domain name</HelpCode>. If your
+          inventory stores FQDNs (<HelpCode>lab.local.zz</HelpCode>) but the config only says{" "}
+          <HelpCode>hostname LAB</HelpCode>, the node <HelpCode>lab.local.zz</HelpCode> does not
+          exist in the snapshot and Batfish reports every expected key as{" "}
+          <HelpCode>key_present: false</HelpCode>. On by default: the device is validated under the
+          part before the first dot (<HelpCode>lab</HelpCode>), and a facts YAML may key the node
+          by either the short or the full name. Turn it off when the config hostname is the FQDN.
+          Names that are IPv4 addresses are left alone.
+        </p>
+      </HelpSection>
+
       <HelpSection title="facts_source: rendered_yaml">
         <p>
           Reads a YAML fragment produced by an upstream Render Jinja Template step (
