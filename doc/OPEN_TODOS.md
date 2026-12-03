@@ -1223,3 +1223,42 @@ Built 2026-11-19, unit-tested only (backend 41 + helper 4 tests, panels tested w
 
 Built 2026-11-19, unit-tested (backend, library, frontend). **Confirmed live by the product owner the same day:** a real model, a real Gitea repository and Nautobot gave the correct lists in both directions for `serial` / `match` (no details recorded). Open: the CSV download and "Try again" in a browser; fields other than `serial` and the `contains` mode on real data; a real Gitea repository of category "CSV files" (`csv_imports`, set in Settings -> Git Repositories; the dialog option is unit-tested, not browser-checked) with a real file (delimiter, header names, size); the 5000-device cap against the real Nautobot (raise `max_items` for this tool if it bites); `software_version` and the pushed-down device filters on the real Nautobot; how stacks and devices with several serials look (one serial per device in Nautobot, a stack's members are separate devices); the MCP server tests (`mcp/nautobot`, own virtualenv) after the `list_devices` filter refactor in `libs/nautobot_read`. Decided against for now: letting the model read values (needs the data switches and a second tool), other sources than Nautobot, XLSX files.
 
+
+## Ask the Net: open and unverified items, by section (index)
+
+The tool-chain notes in `doc/ai_toolchain/*.md` keep their "open" and "not verified" remarks inside the section they
+belong to, with the reasoning around them. This is the index of those remarks: one line each, so nothing has to be found by
+reading nine files. Where a remark is done, the section is the place to update; this list is then updated with it.
+Almost every item is a **live check** (a real device, controller, Nautobot or model run) that only the maintainer can do.
+
+**Every section: a run with a real model.** Most sections list "a real model following the playbook / answering the
+question" as not done (§29, §40, §42, §45, §47, §48, §50, §52, §54, §56, §57, §58 and the Nautobot and Batfish sections).
+Record the result in the section, as §42 and §47 do.
+
+| Section (file) | Open or not verified |
+|---|---|
+| §24 neighbours (`device-commands.md`) | per-VRF command forms are from general knowledge, not run on a device |
+| §29 device commands (`device-commands.md`) | LAB's `primary_ip4` / network driver values; whether `show startup-config` survives the redaction cap on a very large config |
+| §30 config from git (`config-and-files.md`) | the optional "test with device" admin endpoint; `{nautobot.custom_fields.<name>}` does not work (no attribute groups requested) |
+| §31 Nautobot tools (`nautobot.md`) | `virtual_chassis` root with `name__ic` / `id`; REST filters equal GraphQL filters (compare counts per root); whether `available-ips` lists network and broadcast address; several Nautobot sources (no `source` argument); a live run against the dev Nautobot |
+| §32-§37 Batfish (`batfish.md`) | parse-diagnostic and `ipOwners` columns from the question definitions, not a real answer; `name__ie` / `name__isw` filters; `nodeProperties` calls; `Active` / `Admin_Up` / `Switchport_Mode` columns; stable interface ordering across pages; devices with hundreds of interfaces; the speed gain of §37 (compare timing logs) |
+| §40 run explanations (`runs-and-workflows.md`) | no real model has answered a run question; the panel was not checked in a browser |
+| §41 config search (`config-and-files.md`) | no live check against the lab repository; only the current tree is searched (no history) |
+| §42 Catalyst Center (`controllers.md`) | DevNet sandbox: hostname spelling, `serialNumber` / `managementIpAddress` filters |
+| §43 parsing (`device-commands.md`) | TextFSM on a real `show version`, Genie through a real shim; `ntc_templates` entries for `cisco_xe` and `hp_comware` |
+| §44 cabling (`nautobot.md`) | `has_cable` live; cabling through a patch panel; whether the prompt should steer towards `cabled_only` |
+| §45 neighbour discovery (`device-commands.md`) | the per-VRF forms (see §24) and the review items listed under "Open (not verified)" there |
+| §46 interface by MAC (`nautobot.md`) | a real model picks `list_interfaces_by_mac`; the MCP tool was tested against a fake client only |
+| §47 ACI (`controllers.md`) | a single-subnet Nautobot check; fabric-wide faults |
+| §48 client data (`client-data-and-dns.md`) | larger real networks; `likely_location` with port-channels, VPC, wireless, hypervisors; the playbooks `where-is-this-host` and `where-is-this-network` with a real model |
+| §49 feature learn (`device-commands.md`) | the shim's stored `ops.to_dict()` containing `_exclude` (the test is skipped without genie); the rest is in the BGP section above |
+| §50 DNS (`client-data-and-dns.md`) | a per-user rate bucket; a DNS-vs-Nautobot playbook; a check against the lab DNS |
+| §51 ping / traceroute (`device-commands.md`) | lab check of each family's syntax (IOS `ttl`, EOS / XR); IPv6; a playbook; a rate bucket beyond the two open runs |
+| §52 walk the network (`device-commands.md`) | a released walk workflow end to end; how large a record the model copes with; the 20-devices-per-outcome limit |
+| §53 reports (`runs-and-workflows.md`; also "Reports from Ask the Net" above) | Nautobot older than 2.2; more than 5000 devices; a software version used by very many devices (`device_count` a lower bound) |
+| §54 interface errors (`device-commands.md`) | TextFSM column names on NX-OS, EOS, XR; the "since when" of counters |
+| §56 interface utilization (`device-commands.md`) | the BW string and rate units of the IOS-XR / NX-OS templates; direction from the neighbour's role; port-channel members |
+| §57 SD-Access fabric (`controllers.md`) | field names, paging and `/sda/*` paths on 2.3.7.x and 3.x; fabric-site membership as the underlay set |
+| §58 Catalyst Center health (`controllers.md`) | score scales; underlay subtraction assumes `fabricDevices.networkDeviceId` equals the membership `instanceUuid` |
+| §59-§60 virtual networks, border handoffs, transits (`controllers.md`) | row fields not verified on a live fabric (the sandbox has none) |
+| §61 file comparison (`config-and-files.md`) | the Download CSV button and "Try again" in a browser; the "CSV files" repository option; fields other than `serial` and the `contains` mode on real data; `software_version`; the 5000-device cap |
