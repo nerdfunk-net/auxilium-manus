@@ -571,6 +571,70 @@ def test_a_recorded_gemini_stream_cut_before_its_last_chunk_is_an_error(count: i
         _collect(_gemini(Recorder(body=body)))
 
 
+def _gemini_call(name: str, **args: Any) -> dict[str, Any]:
+    return {"functionCall": {"name": name, "args": args}}
+
+
+def test_gemini_numbers_the_ids_it_makes_up_for_calls_without_one() -> None:
+    body = sse(
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "role": "model",
+                        "parts": [_gemini_call("get_template", template_id=1), _gemini_call("b")],
+                    },
+                    "finishReason": "STOP",
+                }
+            ]
+        }
+    )
+
+    turn = _collect(_gemini(Recorder(body=body)), tools=[TOOL])[-1]
+
+    assert [c.id for c in turn.tool_calls] == ["gemini-call-1", "gemini-call-2"]
+
+
+def test_gemini_a_tool_call_cut_by_the_token_limit_is_max_tokens_not_tool_use() -> None:
+    body = sse(
+        {
+            "candidates": [
+                {
+                    "content": {"role": "model", "parts": [_gemini_call("get_template")]},
+                    "finishReason": "MAX_TOKENS",
+                }
+            ]
+        }
+    )
+
+    turn = _collect(_gemini(Recorder(body=body)), tools=[TOOL])[-1]
+
+    assert turn.stop_reason == "max_tokens"
+
+
+def test_gemini_thinking_tokens_count_as_output_and_a_later_chunk_keeps_the_finish() -> None:
+    body = sse(
+        {
+            "candidates": [
+                {"content": {"role": "model", "parts": [{"text": "Hi"}]}, "finishReason": "STOP"}
+            ]
+        },
+        {
+            "candidates": [{"content": {"role": "model", "parts": []}}],
+            "usageMetadata": {
+                "promptTokenCount": 5,
+                "candidatesTokenCount": 2,
+                "thoughtsTokenCount": 30,
+            },
+        },
+    )
+
+    turn = _collect(_gemini(Recorder(body=body)))[-1]
+
+    assert turn.stop_reason == "end_turn"  # the finish of the earlier chunk still counts
+    assert (turn.input_tokens, turn.output_tokens) == (5, 32)
+
+
 def test_openai_keeps_the_finish_reason_and_usage_of_earlier_chunks() -> None:
     """The finish chunk comes before the usage-only chunk (empty ``choices``), and no ``[DONE]``
     follows: the turn is complete, and the usage is the one the stream reported."""

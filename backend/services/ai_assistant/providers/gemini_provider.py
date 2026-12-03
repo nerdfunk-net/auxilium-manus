@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
 from typing import Any
 
 import httpx
@@ -110,6 +110,75 @@ def _to_tools(tools: Sequence[ToolSpec]) -> list[dict[str, Any]]:
     ]
 
 
+def _request_body(
+    system: str, messages: list[ChatMessage], max_tokens: int, tools: Sequence[ToolSpec]
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "contents": _to_contents(messages),
+        "systemInstruction": {"parts": [{"text": system}]},
+        "generationConfig": {"maxOutputTokens": max_tokens},
+    }
+    if tools:
+        body["tools"] = _to_tools(tools)
+    return body
+
+
+def _tool_call(function_call: dict[str, Any], number: int) -> ToolCall:
+    """A tool call of the model; Gemini may omit the id, so one is made up from its position."""
+    return ToolCall(
+        id=function_call.get("id") or f"{GENERATED_ID_PREFIX}{number}",
+        name=function_call.get("name", ""),
+        input=dict(function_call.get("args") or {}),
+    )
+
+
+def _read_parts(
+    candidate: dict[str, Any], parts: list[dict[str, Any]], calls: list[ToolCall]
+) -> Iterator[str]:
+    """Collect the parts of a candidate (kept whole, for the next request) and its tool calls;
+    yields the text to show. A thought is kept but never shown."""
+    for part in (candidate.get("content") or {}).get("parts") or []:
+        parts.append(part)
+        if part.get("thought"):
+            continue
+        if part.get("text"):
+            yield part["text"]
+        function_call = part.get("functionCall")
+        if function_call:
+            calls.append(_tool_call(function_call, len(calls) + 1))
+
+
+def _closing_event(
+    parts: list[dict[str, Any]],
+    calls: list[ToolCall],
+    finish: str,
+    blocked: bool,
+    usage: dict[str, Any],
+) -> StreamEvent:
+    """The turn that ends a stream, or the error for a refusal, a broken call or a cut stream."""
+    if blocked or finish in _REFUSAL_REASONS:
+        raise ProviderRefusalError("The provider declined to answer this request")
+    if finish in _BROKEN_CALL_REASONS:
+        raise ProviderRequestError("The provider could not complete the tool call")
+    if not finish:
+        # Gemini sends ``usageMetadata`` in every chunk (a recorded stream, AT2-06), so usage
+        # says nothing about completeness: only the ``finishReason`` of the last chunk does.
+        logger.warning("Gemini stream ended without a terminal chunk")
+        raise ProviderUnavailableError("The answer was cut off before it was complete")
+    stop_reason = "max_tokens" if finish == "MAX_TOKENS" else "end_turn"
+    if calls:
+        stop_reason = "tool_use" if finish != "MAX_TOKENS" else "max_tokens"
+    return StreamEvent(
+        type="turn",
+        tool_calls=tuple(calls),
+        stop_reason=stop_reason,
+        raw={"role": "model", "parts": parts},
+        input_tokens=int(usage.get("promptTokenCount") or 0),
+        output_tokens=int(usage.get("candidatesTokenCount") or 0)
+        + int(usage.get("thoughtsTokenCount") or 0),
+    )
+
+
 class GeminiProvider:
     def __init__(
         self,
@@ -138,13 +207,7 @@ class GeminiProvider:
     ) -> AsyncIterator[StreamEvent]:
         if not _MODEL_ID.fullmatch(model):
             raise ProviderRequestError("The model id is not valid")
-        body: dict[str, Any] = {
-            "contents": _to_contents(messages),
-            "systemInstruction": {"parts": [{"text": system}]},
-            "generationConfig": {"maxOutputTokens": max_tokens},
-        }
-        if tools:
-            body["tools"] = _to_tools(tools)
+        body = _request_body(system, messages, max_tokens, tools)
 
         parts: list[dict[str, Any]] = []
         calls: list[ToolCall] = []
@@ -171,46 +234,12 @@ class GeminiProvider:
                     usage = chunk.get("usageMetadata") or usage
                     for candidate in (chunk.get("candidates") or [])[:1]:
                         finish = candidate.get("finishReason") or finish
-                        for part in (candidate.get("content") or {}).get("parts") or []:
-                            parts.append(part)
-                            if part.get("thought"):
-                                continue
-                            if part.get("text"):
-                                yield StreamEvent(type="text", text=part["text"])
-                            function_call = part.get("functionCall")
-                            if function_call:
-                                calls.append(
-                                    ToolCall(
-                                        id=function_call.get("id")
-                                        or f"{GENERATED_ID_PREFIX}{len(calls) + 1}",
-                                        name=function_call.get("name", ""),
-                                        input=dict(function_call.get("args") or {}),
-                                    )
-                                )
+                        for text in _read_parts(candidate, parts, calls):
+                            yield StreamEvent(type="text", text=text)
         except ProviderError:
             raise
         except httpx.HTTPError as exc:
             logger.warning("Gemini request failed: %s", type(exc).__name__)
             raise unavailable() from exc
 
-        if blocked or finish in _REFUSAL_REASONS:
-            raise ProviderRefusalError("The provider declined to answer this request")
-        if finish in _BROKEN_CALL_REASONS:
-            raise ProviderRequestError("The provider could not complete the tool call")
-        if not finish:
-            # Gemini sends ``usageMetadata`` in every chunk (a recorded stream, AT2-06), so usage
-            # says nothing about completeness: only the ``finishReason`` of the last chunk does.
-            logger.warning("Gemini stream ended without a terminal chunk")
-            raise ProviderUnavailableError("The answer was cut off before it was complete")
-        stop_reason = "max_tokens" if finish == "MAX_TOKENS" else "end_turn"
-        if calls:
-            stop_reason = "tool_use" if finish != "MAX_TOKENS" else "max_tokens"
-        yield StreamEvent(
-            type="turn",
-            tool_calls=tuple(calls),
-            stop_reason=stop_reason,
-            raw={"role": "model", "parts": parts},
-            input_tokens=int(usage.get("promptTokenCount") or 0),
-            output_tokens=int(usage.get("candidatesTokenCount") or 0)
-            + int(usage.get("thoughtsTokenCount") or 0),
-        )
+        yield _closing_event(parts, calls, finish, blocked, usage)
