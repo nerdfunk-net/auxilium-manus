@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -533,6 +534,38 @@ def test_cut_off_tool_call_is_an_error() -> None:
 
 def test_gemini_stream_without_terminal_chunk_is_an_error() -> None:
     body = sse({"candidates": [{"content": {"role": "model", "parts": [{"text": "Hel"}]}}]})
+
+    with pytest.raises(ProviderUnavailableError, match="cut off"):
+        _collect(_gemini(Recorder(body=body)))
+
+
+RECORDED_GEMINI = (Path(__file__).parent / "fixtures" / "gemini_plain_text.sse").read_bytes()
+
+
+def _recorded_chunks(count: int) -> bytes:
+    """The first ``count`` SSE events of the recorded stream (a stream cut off after them)."""
+    return b"".join(
+        f"{block}\n\n".encode() for block in RECORDED_GEMINI.decode().strip().split("\n\n")[:count]
+    )
+
+
+def test_a_recorded_real_gemini_stream_is_read_as_a_complete_answer() -> None:
+    events = _collect(_gemini(Recorder(body=RECORDED_GEMINI)))
+
+    text = "".join(e.text for e in events if e.type == "text")
+    turn = events[-1]
+    assert text.startswith("Routers connect multiple devices")
+    assert text.endswith("could not share information.")
+    assert turn.type == "turn" and turn.stop_reason == "end_turn"
+    assert (turn.input_tokens, turn.output_tokens) == (8, 38)
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_a_recorded_gemini_stream_cut_before_its_last_chunk_is_an_error(count: int) -> None:
+    """AT2-06: Gemini sends ``usageMetadata`` in every chunk, so usage proves nothing; only the
+    ``finishReason`` of the last chunk says the answer is complete."""
+    body = _recorded_chunks(count)
+    assert b"usageMetadata" in body and b"finishReason" not in body  # the recording says so
 
     with pytest.raises(ProviderUnavailableError, match="cut off"):
         _collect(_gemini(Recorder(body=body)))

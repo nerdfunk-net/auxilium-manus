@@ -197,8 +197,9 @@ class GeminiProvider:
             raise ProviderRefusalError("The provider declined to answer this request")
         if finish in _BROKEN_CALL_REASONS:
             raise ProviderRequestError("The provider could not complete the tool call")
-        if not finish and not usage:
-            # No finishReason and no usage chunk: the stream was cut off mid-answer.
+        if not finish:
+            # Gemini sends ``usageMetadata`` in every chunk (a recorded stream, AT2-06), so usage
+            # says nothing about completeness: only the ``finishReason`` of the last chunk does.
             logger.warning("Gemini stream ended without a terminal chunk")
             raise ProviderUnavailableError("The answer was cut off before it was complete")
         stop_reason = "max_tokens" if finish == "MAX_TOKENS" else "end_turn"
