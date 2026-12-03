@@ -118,6 +118,8 @@ class CompareOutcome:
     request: CompareRequest
     reconciliation: Reconciliation
     applied_filters: Mapping[str, Any]
+    # The Nautobot source the values came from, for the turn's audit line (id only).
+    nautobot_source_id: str | None = None
 
 
 class FileCompareReader(Protocol):
@@ -190,6 +192,7 @@ class DbFileCompareReader:
     ) -> None:
         self._user_id = user_id
         self._nautobot_reader = nautobot_reader
+        self._nautobot_source_id: str | None = None
         self._fetch_values = fetch_values or self._nautobot_values
         self._checkout = checkout or (lambda repo: agit_checkout(repo))
         self._load_repositories = load_repositories or self._db_repositories
@@ -229,6 +232,7 @@ class DbFileCompareReader:
         if self._nautobot_reader is None:
             raise FileCompareDeniedError
         context = await self._nautobot_reader.context()
+        self._nautobot_source_id = getattr(context, "source_id", None)
         return await dcim.list_device_values(context, field=field, **filters)
 
     async def list_repositories(self) -> list[CompareRepository]:
@@ -336,4 +340,5 @@ class DbFileCompareReader:
             request=request,
             reconciliation=result,
             applied_filters=fetched.get("applied_filters") or {},
+            nautobot_source_id=self._nautobot_source_id,
         )

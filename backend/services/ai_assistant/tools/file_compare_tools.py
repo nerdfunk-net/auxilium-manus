@@ -308,6 +308,8 @@ async def _compare_file_with_nautobot(ctx: ToolContext, args: CompareFileInput) 
         outcome = await _reader(ctx).compare(_request(args))
     except FileCompareError as exc:
         return _error_output(exc, ctx)
+    if outcome.nautobot_source_id:
+        ctx.audit_refs.add(f"nautobot:{outcome.nautobot_source_id}")
     return await _present(ctx, store, outcome)
 
 

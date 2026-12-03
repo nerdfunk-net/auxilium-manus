@@ -107,6 +107,7 @@ async def _get_template(ctx: ToolContext, args: GetTemplateInput) -> ToolOutput:
         return ToolOutput("You do not have permission to read templates.", is_error=True)
     if row is None:
         return ToolOutput(f"Template {args.template_id} not found.", is_error=True)
+    ctx.audit_refs.add(f"template:{args.template_id}")
     variables = row.get("variables") or {}
     variable_lines = [f"{name} ({spec.get('type', 'custom')})" for name, spec in variables.items()]
     return ToolOutput(

@@ -11,7 +11,7 @@ from _git_helpers import acheckout_of
 from nautobot_read.client import NautobotError
 
 from services.ai_assistant import file_compare_reader as fc
-from services.ai_assistant.nautobot_query_reader import NautobotAccessError
+from services.ai_assistant.nautobot_query_reader import NautobotAccessError, SourcedQueryContext
 from services.ai_assistant.vocab import DEVICE_FILTER_FIELDS
 
 pytestmark = pytest.mark.asyncio
@@ -355,3 +355,28 @@ def test_the_no_repository_message_says_where_to_set_the_category() -> None:
         fc.select_repository([], None)
     assert "csv_imports or csv_exports" in str(caught.value)
     assert "CSV files" in str(caught.value)
+
+
+async def test_the_outcome_names_the_nautobot_source_the_values_came_from(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class SourcedReader:
+        async def context(self) -> Any:
+            return SourcedQueryContext(None, None, source_id="nb-3")  # type: ignore[arg-type]
+
+    async def list_device_values(context: Any, *, field: str, **filters: Any) -> dict[str, Any]:
+        return _items("1", "2", "9")
+
+    monkeypatch.setattr(fc.dcim, "list_device_values", list_device_values)
+    reader = fc.DbFileCompareReader(
+        1,
+        SourcedReader(),
+        checkout=lambda _repo: acheckout_of(repo),
+        load_repositories=lambda: [REPO],
+        check_permission=lambda: None,
+        check_rate=lambda: None,
+    )
+
+    outcome = await reader.compare(_request())
+
+    assert outcome.nautobot_source_id == "nb-3"

@@ -79,18 +79,26 @@ every call. The tool set per permission profile of Ask the Net is pinned by
 tools touched, the only per-turn trace of what the assistant read. A tool adds them to `ctx.audit_refs`; the
 choke point adds nothing. The rule for a tool:
 
-1. A read of an **external system** records the source id, one ref per source actually read
-   (`catalyst_center:<source_id>`, `aci:<source_id>`; source ids only).
+1. A read of an **external system** records the source id, one ref per source actually read:
+   `catalyst_center:<source_id>`, `aci:<source_id>`, `nautobot:<source_id>` (the Nautobot tools, the device-name
+   check, the neighbour comparison, the file comparison and the inventory-page tools), `batfish:<source>/<network>`.
 2. A read of a **stored object** records that object's id: `run:`, `artifact:`, `inventory:`,
-   `report_source:`, `workflow:`, `workflow_notes:`, `result:`, `config:`, `device:`, `playbook:`, `batfish:`.
+   `report_source:`, `workflow:`, `workflow_notes:`, `template:`, `result:`, `device:`, `config:`, `playbook:`.
 3. A **proposal** records the object it proposes against.
-4. Ids only: never a name, a value or content.
+4. Ids only: never a value or content, and no device name where an id exists. Two refs carry a name that is
+   configured, not read: the Batfish network and the backup repository (`config-search:`); one carries what the
+   user typed: `config:<device>` (the backup reader has no device id; open).
 
-Nothing checks this rule (there is no guard like G2 / G3 for it). The controller tools record through
-`controller_common.sources_or_error`; the Batfish, run, report, config backup, device, result and playbook
-tools record their objects. The Nautobot, client data, inventory filter, glossary, template and workflow
-editor tools and the host lookups record none yet, and the DNS lookup writes its own log line. Closing those
-families is a small package each and is open.
+A ref is added only after the permission and the budget passed, so a refused call leaves none (pinned for the
+Nautobot and inventory tools by `tests/unit/test_ai_audit_refs.py`).
+
+**Guard G20** (`tests/unit/test_ai_audit_ref_rule.py`) is coarse: a module under `tools/` that builds `Tool(...)`
+objects must reach one of the recorders (`audit_refs`, `record_nautobot_source`, `record_inventory_source`,
+`sources_or_error`, `make_device_proposal`, `load_stored_result` and the two helpers that call it) or be on its
+exempt list with a reason, and an exemption that is no longer needed fails. Exempt today: the client data tools
+(collected observations, no object id of their own), the DNS lookup (its own log line per lookup) and the workflow
+editor tools (they work on the unsaved canvas; the notes tools, which read a stored object, record it). The
+glossary lookup reads the app's own table and records only the Nautobot source its value lists came from.
 
 ## 4. Gates by capability
 

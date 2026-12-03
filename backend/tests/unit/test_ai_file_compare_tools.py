@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 from typing import Any
 
@@ -337,3 +338,21 @@ def test_every_tool_name_is_known_to_the_playbooks() -> None:
     from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 
     assert {"list_file_repositories", "compare_file_with_nautobot"} <= known_general_tool_names()
+
+
+def test_the_comparison_records_the_nautobot_source_and_the_result() -> None:
+    outcome = dataclasses.replace(_outcome(), nautobot_source_id="nb-3")
+    ctx = _ctx(FakeReader(outcome))
+
+    _call("compare_file_with_nautobot", ctx, **ARGS)
+
+    assert "nautobot:nb-3" in ctx.audit_refs
+    assert any(ref.startswith("result:") for ref in ctx.audit_refs)
+
+
+def test_a_comparison_without_a_source_id_records_only_the_result() -> None:
+    ctx = _ctx(FakeReader())
+
+    _call("compare_file_with_nautobot", ctx, **ARGS)
+
+    assert not any(ref.startswith("nautobot:") for ref in ctx.audit_refs)

@@ -232,6 +232,17 @@ def test_reference_and_template_examples_are_available() -> None:
     assert _call(session, "get_template", template_id=99).is_error
 
 
+def test_get_template_records_the_template_it_read_and_a_miss_records_nothing() -> None:
+    row = {"id": 7, "name": "AAA", "template_type": "jinja2", "category": "netmiko", "content": "x"}
+    session = _session(reader=FakeReader({7: row}))
+
+    _call(session, "get_template", template_id=99)
+    assert session.toolbox.audit_refs == set()
+
+    _call(session, "get_template", template_id=7)
+    assert session.toolbox.audit_refs == {"template:7"}
+
+
 def test_template_reads_are_permission_checked() -> None:
     session = _session(reader=FakeReader(denied=True))
 
