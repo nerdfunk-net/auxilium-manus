@@ -22,6 +22,7 @@ from services.ai_assistant.inventory_filter import (
     FilterInput,
     canonicalize_values,
     conditions_of,
+    load_value_lists,
     structure_errors,
     value_list_fields,
 )
@@ -114,24 +115,29 @@ async def _prepare_filter(filter_: FilterInput, reader: FieldValueReader) -> Fil
     )
     if errors:
         raise ValidationFailedError("The filter is invalid: " + " ".join(errors))
-    fields = value_list_fields(filter_)
-    known: dict[str, list[dict[str, str]]] = {}
-    for field in fields:
-        try:
-            known[field] = await reader.field_values(field)
-        except InventoryAccessError as exc:
-            raise ValidationFailedError(
-                "Nautobot names could not be read with this source (permission or source id)"
-            ) from exc
-        except Exception as exc:  # Nautobot unreachable
-            logger.warning("AI glossary: could not load %s values from Nautobot", field)
-            raise ValidationFailedError(_unverifiable(field)) from exc
-        if not known[field]:
-            raise ValidationFailedError(_unverifiable(field))
+    known = await load_value_lists(
+        lambda field: _checked_values(reader, field), value_list_fields(filter_)
+    )
     fixed, mismatches = canonicalize_values(filter_, known, show_names=True)
     if mismatches:
         raise ValidationFailedError("The filter has unknown values: " + " ".join(mismatches))
     return fixed
+
+
+async def _checked_values(reader: FieldValueReader, field: str) -> list[dict[str, str]]:
+    """Nautobot's names for ``field``; no names, or no way to read them, refuses the filter."""
+    try:
+        rows = await reader.field_values(field)
+    except InventoryAccessError as exc:
+        raise ValidationFailedError(
+            "Nautobot names could not be read with this source (permission or source id)"
+        ) from exc
+    except Exception as exc:  # Nautobot unreachable
+        logger.warning("AI glossary: could not load %s values from Nautobot", field)
+        raise ValidationFailedError(_unverifiable(field)) from exc
+    if not rows:
+        raise ValidationFailedError(_unverifiable(field))
+    return rows
 
 
 def _unverifiable(field: str) -> str:

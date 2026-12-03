@@ -116,7 +116,7 @@ def test_free_text_values_must_be_plain_one_line_text(service: GlossaryService, 
 
 
 def test_no_permission_on_the_source_is_refused(service: GlossaryService) -> None:
-    with pytest.raises(ValidationFailedError):
+    with pytest.raises(ValidationFailedError, match="permission or source id"):
         create(service, body(), Reader(error=InventoryAccessError()))
 
 
