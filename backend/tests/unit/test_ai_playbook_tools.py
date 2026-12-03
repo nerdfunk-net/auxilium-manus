@@ -15,9 +15,9 @@ from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import playbook_tools as pt
 from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, ToolContext
+from tests.unit._ai_helpers import general_session
 from tests.unit.test_ai_batfish_tools import FakeReader
 
 
@@ -356,7 +356,7 @@ def _session(**overrides):
         "may_query_batfish": True,
     }
     base.update(overrides)
-    return build_general_session(**base)
+    return general_session(**base)
 
 
 def test_session_offers_the_playbook_tools() -> None:

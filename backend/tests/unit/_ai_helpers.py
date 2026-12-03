@@ -319,3 +319,29 @@ def assert_within_budget(fn, seconds: float) -> None:
     fn()
     elapsed = time.perf_counter() - start
     assert elapsed < seconds, f"took {elapsed:.2f}s, budget {seconds}s"
+
+
+# -- the general surface ---------------------------------------------------------------------
+
+
+def general_session(
+    *,
+    user_id: int,
+    reader: Any,
+    store: Any,
+    sharing: SharingPolicy,
+    known_secrets: Iterable[str] = (),
+    **readers: Any,
+) -> Any:
+    """``build_general_session`` with the readers as keyword arguments, as the tests write them
+    (``dns_resolver=...``, ``may_query_batfish=True``); production passes them as one mapping."""
+    from services.ai_assistant.surfaces import build_general_session
+
+    return build_general_session(
+        user_id=user_id,
+        reader=reader,
+        store=store,
+        sharing=sharing,
+        known_secrets=known_secrets,
+        readers=readers,
+    )

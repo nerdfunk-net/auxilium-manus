@@ -294,7 +294,7 @@ def test_the_tool_names_follow_the_naming_rule() -> None:
 
 
 def _session(**overrides: Any):
-    from services.ai_assistant.surfaces import build_general_session
+    from tests.unit._ai_helpers import general_session
     from tests.unit.test_ai_batfish_tools import FakeReader as BatfishFake
 
     base: dict[str, Any] = {
@@ -306,7 +306,7 @@ def _session(**overrides: Any):
         "file_compare_reader": FakeReader(),
     }
     base.update(overrides)
-    return build_general_session(**base)
+    return general_session(**base)
 
 
 def test_the_surface_offers_the_tools_without_any_data_switch_or_batfish() -> None:

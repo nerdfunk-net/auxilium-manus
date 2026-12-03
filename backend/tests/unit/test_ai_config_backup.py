@@ -22,9 +22,9 @@ from services.ai_assistant.results.store import (
     ResultStoreUnavailableError,
     StoredResult,
 )
-from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import config_backup_tools as tools
 from services.ai_assistant.tools.base import ToolContext
+from tests.unit._ai_helpers import general_session
 
 DEVICE = ResolvedDevice("nb1", "dev-1", "LAB", "10.1.2.3", "cisco_ios", "cisco_ios")
 BAG = {"location": {"name": "Berlin"}}
@@ -633,7 +633,7 @@ def _session(**overrides):
         "may_query_batfish": True,
     }
     base.update(overrides)
-    return build_general_session(**base)
+    return general_session(**base)
 
 
 def test_tools_and_prompt_are_absent_without_a_reader() -> None:

@@ -356,12 +356,12 @@ def test_the_general_surface_offers_reads_only_and_pins_its_proposal_names() -> 
     from _ai_helpers import InMemoryResultBackend
 
     from services.ai_assistant.results.store import ResultStore
-    from services.ai_assistant.surfaces import build_general_session
+    from tests.unit._ai_helpers import general_session
     from tests.unit.test_ai_batfish_tools import FakeReader
 
     names = [
         s.name
-        for s in build_general_session(
+        for s in general_session(
             user_id=1,
             reader=FakeReader(),
             store=ResultStore(InMemoryResultBackend()),

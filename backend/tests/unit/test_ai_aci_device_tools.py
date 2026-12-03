@@ -32,11 +32,11 @@ from services.ai_assistant.aci_reader import (
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools import aci_fields, aci_tools
 from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
 from services.ai_assistant.tools.base import Toolbox
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
+from tests.unit._ai_helpers import general_session
 from tests.unit.test_ai_batfish_tools import FakeReader
 from workflow_steps.get_aci_details.executor import FACTS
 
@@ -356,7 +356,7 @@ def _session(**overrides: Any):
         "aci_reader": _reader(LEAF1),
     }
     base.update(overrides)
-    return build_general_session(**base)
+    return general_session(**base)
 
 
 def test_the_surface_offers_the_aci_tools_and_the_prompt() -> None:

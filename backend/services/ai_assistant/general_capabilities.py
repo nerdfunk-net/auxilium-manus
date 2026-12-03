@@ -9,7 +9,7 @@ adds (tools, ``ToolContext.extras``, prompt blocks). Nothing else decides the ge
 * ``resolve_general_grants`` (chat route, while the request's DB session is open): permissions,
   switches and checks, as capability names;
 * ``build_general_readers`` (session build): the content opt-in, then one reader per granted
-  capability, as keyword arguments of ``build_general_session``;
+  capability, as the ``readers`` argument of ``build_general_session``;
 * ``assemble`` (``build_general_session``): the readers present plus the dependencies decide what
   is offered, in table order;
 * ``known_general_tool_names`` (playbook validation) is every tool of every entry.
@@ -189,7 +189,7 @@ class Capability:
     needs_content: bool = False
     # Granted only when this also holds (``db``, ``user_id``); runs while the DB session is open.
     check: Callable[[Session, int], bool] | None = None
-    # Keyword argument of ``build_general_session``; ``factory`` builds it for a granted user
+    # Name in the ``readers`` argument of ``build_general_session``; ``factory`` builds it
     # (``None`` = not offered after all). An entry without one is derived from others.
     argument: str | None = None
     factory: Callable[[int], Any] | None = None
@@ -528,7 +528,7 @@ def resolve_general_grants(
 def build_general_readers(
     user_id: int, grants: frozenset[str], sharing: SharingPolicy
 ) -> dict[str, Any]:
-    """Keyword arguments of ``build_general_session``: one reader (or flag) per granted capability
+    """The ``readers`` of ``build_general_session``: one reader (or flag) per granted capability
     whose content requirement the request's sharing policy meets."""
     readers: dict[str, Any] = {}
     for entry in CAPABILITIES:
@@ -539,6 +539,15 @@ def build_general_readers(
         reader = entry.factory(user_id)
         if reader is not None:
             readers[entry.argument] = reader
+    return readers
+
+
+def check_reader_names(readers: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The readers of one session, unchanged; a name the table does not know is a ``ValueError``
+    (a misspelt reader would otherwise silently drop a capability)."""
+    unknown = sorted(set(readers) - set(_ARGUMENT_OF.values()))
+    if unknown:
+        raise ValueError(f"unknown general reader name: {', '.join(unknown)}")
     return readers
 
 

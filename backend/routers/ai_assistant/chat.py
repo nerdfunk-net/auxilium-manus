@@ -107,7 +107,7 @@ def _session_for(
             store=get_result_store(),
             sharing=sharing,
             known_secrets=known,
-            **build_general_readers(user.id, general_grants, sharing),
+            readers=build_general_readers(user.id, general_grants, sharing),
         )
     if isinstance(context, ReportsContext):
         return build_reports_session(

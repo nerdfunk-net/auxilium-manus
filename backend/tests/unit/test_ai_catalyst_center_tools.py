@@ -42,7 +42,6 @@ from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools.base import Toolbox
 from services.ai_assistant.tools.catalyst_center_tools import (
     CATALYST_READER_KEY,
@@ -55,6 +54,7 @@ from services.catalyst_center.common.exceptions import (
     CatalystCenterTooManyDevicesError,
 )
 from services.catalyst_center.credentials import CatalystCenterCredentials
+from tests.unit._ai_helpers import general_session
 from tests.unit.test_ai_batfish_tools import FakeReader
 
 SECRET = "hunter2hunter2"
@@ -622,7 +622,7 @@ def _session(**overrides: Any):
         "catalyst_reader": FakeCatalystReader(),
     }
     base.update(overrides)
-    return build_general_session(**base)
+    return general_session(**base)
 
 
 def test_the_surface_offers_the_catalyst_tools_and_the_prompt() -> None:

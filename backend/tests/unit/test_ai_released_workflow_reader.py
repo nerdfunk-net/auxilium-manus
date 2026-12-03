@@ -18,9 +18,9 @@ from services.ai_assistant.released_workflow_reader import (
     DbReleasedWorkflowReader,
     ReleasedWorkflowAccessError,
 )
-from services.ai_assistant.surfaces import build_general_session
 from services.auth.rbac_service import RBACService
 from services.workflow.release_stamp import compute_stamp, release_settings
+from tests.unit._ai_helpers import general_session
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ class _Runs:
 
 
 def _names(**kw) -> set[str]:
-    session = build_general_session(
+    session = general_session(
         user_id=1,
         reader=object(),
         store=None,

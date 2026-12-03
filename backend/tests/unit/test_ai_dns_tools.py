@@ -145,10 +145,10 @@ def test_a_known_secret_in_an_answer_is_redacted() -> None:
 
 
 def _session(resolver: FakeResolver | None, may_query_batfish: bool = True) -> Any:
-    from services.ai_assistant.surfaces import build_general_session
+    from tests.unit._ai_helpers import general_session
     from tests.unit.test_ai_batfish_tools import FakeReader
 
-    return build_general_session(
+    return general_session(
         user_id=1,
         reader=FakeReader(),
         store=None,

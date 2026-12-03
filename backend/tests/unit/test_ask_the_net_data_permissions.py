@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.surfaces import build_general_session
+from tests.unit._ai_helpers import general_session
 
 FRONTEND_CONSTANTS = (
     Path(__file__).resolve().parents[3]
@@ -46,7 +46,7 @@ class _Unused:
 
 
 def _tool_names(**readers: Any) -> set[str]:
-    session = build_general_session(
+    session = general_session(
         user_id=1,
         reader=_Unused(),  # type: ignore[arg-type]
         store=None,
@@ -79,7 +79,7 @@ def test_permissions_that_attach_nothing_alone_are_not_listed(
 
 
 def test_batfish_query_attaches_tools_by_itself() -> None:
-    session = build_general_session(
+    session = general_session(
         user_id=1,
         reader=_Unused(),  # type: ignore[arg-type]
         store=None,

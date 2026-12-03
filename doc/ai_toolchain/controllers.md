@@ -56,7 +56,7 @@ Nautobot says what is documented, the controller says what it collected. Two pur
 
   `withheld_fields` names what a switch would release. Values are redacted before JSON encoding, text is cut at
   500 characters.
-* **Wiring.** `surfaces.py::build_general_session(catalyst_reader=...)`, `routers/ai_assistant/chat.py`
+* **Wiring.** `surfaces.py::build_general_session(readers={"catalyst_reader": ...})`, `routers/ai_assistant/chat.py`
   (`can_read_catalyst`), `playbook_tools.known_general_tool_names`.
 * **Tests.** `backend/tests/unit/test_ai_catalyst_center_tools.py` (51). Mutation-checked: ungating the inventory
   switch or the address lookup, ungating interface descriptions, dropping the redaction, sharing a field no rule

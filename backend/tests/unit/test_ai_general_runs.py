@@ -12,7 +12,7 @@ from _ai_helpers import InMemoryResultBackend
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.surfaces import build_general_session
+from tests.unit._ai_helpers import general_session
 from tests.unit.test_ai_general_surface import FakeReader
 from tests.unit.test_ai_run_tools import FakeRunReader
 
@@ -58,7 +58,7 @@ def _session(run_reader=None, **overrides):
         "run_reader": run_reader,
     }
     base.update(overrides)
-    return build_general_session(**base)
+    return general_session(**base)
 
 
 def _call(session, name: str, **input_: Any):

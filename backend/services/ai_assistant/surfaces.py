@@ -7,7 +7,7 @@ Surfaces send their *current* client-side state; the server decides what of it t
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,7 +19,6 @@ from models.ai_assistant import (
     TemplateEditorContext,
     WorkflowCanvasContext,
 )
-from services.ai_assistant.aci_reader import AciReader
 from services.ai_assistant.agent_loop import (
     DEFAULT_BUDGET,
     DEFAULT_TURN_TOKENS,
@@ -27,17 +26,10 @@ from services.ai_assistant.agent_loop import (
     RunBudget,
 )
 from services.ai_assistant.batfish_contract import BatfishReader
-from services.ai_assistant.catalyst_center_reader import CatalystReader
-from services.ai_assistant.client_data_reader import ClientDataReader
-from services.ai_assistant.config_backup import ConfigBackupReader
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
-from services.ai_assistant.device_access import DeviceResolver
-from services.ai_assistant.dns_resolver import DnsResolver
-from services.ai_assistant.file_compare_reader import FileCompareReader
-from services.ai_assistant.general_capabilities import Assembly, assemble
+from services.ai_assistant.general_capabilities import Assembly, assemble, check_reader_names
 from services.ai_assistant.inventory_contract import InventoryReader
 from services.ai_assistant.inventory_filter import describe_condition_tree, field_data_class
-from services.ai_assistant.output_parser import GenieSession
 from services.ai_assistant.prompts import (
     BASE_SYSTEM_PROMPT,
     INVENTORY_PROMPT,
@@ -50,8 +42,7 @@ from services.ai_assistant.prompts import (
     general_prompt,
 )
 from services.ai_assistant.redaction import MAX_REDACT_CHARS_PER_REQUEST, Redactor
-from services.ai_assistant.released_workflow_reader import ReleasedWorkflowReader
-from services.ai_assistant.report_reader import GeneralReportReader, ReportReader
+from services.ai_assistant.report_reader import ReportReader
 from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.run_reader import RunReader
@@ -66,9 +57,6 @@ from services.ai_assistant.tools.glossary_tools import (
 from services.ai_assistant.tools.inventory_common import InventoryState
 from services.ai_assistant.tools.inventory_filter_tools import INVENTORY_FILTER_TOOLS
 from services.ai_assistant.tools.inventory_tools import INVENTORY_TOOLS
-from services.ai_assistant.tools.nautobot_tools import (
-    NautobotQueryReader,
-)
 from services.ai_assistant.tools.report_tools import REPORT_TOOLS, ReportsState
 from services.ai_assistant.tools.run_tools import (
     RUN_VIEWER_TOOLS,
@@ -428,53 +416,20 @@ def build_general_session(
     reader: BatfishReader,
     store: ResultStore | None,
     sharing: SharingPolicy,
-    may_query_batfish: bool = False,
     known_secrets: Iterable[str] = (),
-    device_resolver: DeviceResolver | None = None,
-    config_reader: ConfigBackupReader | None = None,
-    nautobot_reader: NautobotQueryReader | None = None,
-    catalyst_reader: CatalystReader | None = None,
-    aci_reader: AciReader | None = None,
-    run_reader: RunReader | None = None,
-    released_reader: ReleasedWorkflowReader | None = None,
-    genie_parser: GenieSession | None = None,
-    client_data_reader: ClientDataReader | None = None,
-    dns_resolver: DnsResolver | None = None,
-    report_reader: GeneralReportReader | None = None,
-    can_propose_reports: bool = False,
-    file_compare_reader: FileCompareReader | None = None,
+    readers: Mapping[str, Any] | None = None,
 ) -> AssistantSession:
     """Ask the Net: read-only questions about the network (doc/AI_TOOL_CHAIN.md §10a, §20.3).
 
-    Which tools, extras and prompt blocks the session gets is decided by the capability table
-    (``general_capabilities.assemble``) from the readers passed here; the router builds them from
-    the user's grants (``build_general_readers``). No tool here writes or executes. Seven tools
-    propose: ``propose_device_command``, ``propose_neighbor_discovery``, ``propose_feature_learn``,
-    ``propose_bgp_neighbor_detail`` and ``propose_ping_traceroute`` (only with a
-    ``device_resolver``: operator switch, permission and content opt-in), ``propose_workflow_run``
-    (released workflows) and ``propose_report`` (``reports:write``). Each issues a signed,
-    user-bound token for one confirm route (``/ai/exec/device-command``, ``/workflow-run``,
-    ``/report-generate``), which re-checks it; nothing runs until the user's click. The full tool
-    set per profile is pinned by ``test_ai_general_profiles``.
+    ``readers`` is what ``general_capabilities.build_general_readers`` returns: one reader (or flag)
+    per granted capability, named as in the capability table; an unknown name is a ``ValueError``.
+    The table (``assemble``) decides the tools, extras and prompt blocks from them. No tool here
+    writes or executes; the ``propose_*`` tools only issue a signed, user-bound token that a
+    confirm route re-checks (catalogue: ``doc/ai_toolchain/REFERENCE.md``).
     """
     redactor = Redactor()
     redactor.add_known_secrets(known_secrets)
-    readers = {
-        "may_query_batfish": may_query_batfish,
-        "device_resolver": device_resolver,
-        "genie_parser": genie_parser,
-        "config_reader": config_reader,
-        "nautobot_reader": nautobot_reader,
-        "file_compare_reader": file_compare_reader,
-        "catalyst_reader": catalyst_reader,
-        "aci_reader": aci_reader,
-        "client_data_reader": client_data_reader,
-        "dns_resolver": dns_resolver,
-        "run_reader": run_reader,
-        "released_reader": released_reader,
-        "report_reader": report_reader,
-        "can_propose_reports": can_propose_reports,
-    }
+    readers = check_reader_names(readers or {})
     offer = assemble(readers, has_store=store is not None, sharing=sharing)
     extras: dict[str, Any] = {BATFISH_READER_KEY: reader, **offer.extras}
     if store is not None and offer.needs_store:

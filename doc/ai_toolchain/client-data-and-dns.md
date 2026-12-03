@@ -54,7 +54,7 @@ collected. They read **stored observations, not the live network**; every row ca
 * **REST:** the same queries are `GET /client-data`, `/client-data/history` and `/client-data/devices` (`routers/client_data.py`, permission
   `client_data:read`, bucket `client-data-read` 120 per minute; `page_size` at most 500, `limit` at most 1000). There is no UI page yet
   (`doc/OPEN_TODOS.md`).
-* **Wiring:** `build_general_session(client_data_reader=...)` (offered with the permission alone, like ACI), `routers/ai_assistant/chat.py`
+* **Wiring:** `build_general_session(readers={"client_data_reader": ...})` (offered with the permission alone, like ACI), `routers/ai_assistant/chat.py`
   (`can_read_client_data`), `known_general_tool_names()` (playbooks may name the tools), the "no tools" sentence lists "client data".
 * **Checked live (2026-11-08):** the maintainer ran the LLDP/CDP uplinks, `find_host` (since removed, above) and the playbook/prompt change in their lab and report that they work. The lab is IOS only and has no port-channel, so NX-OS and port-channel uplinks are still unverified.
 * **Not verified:** a run with a real model (the maintainer does it with their own key; record the result here, as §42 and §47 do), the tools

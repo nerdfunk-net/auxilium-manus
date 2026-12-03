@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.surfaces import build_general_session
+from tests.unit._ai_helpers import general_session
 
 READ_TOOLS = {
     "list_report_sources",
@@ -21,7 +21,7 @@ class _Unused:
 
 
 def _session(**kw: Any):
-    return build_general_session(
+    return general_session(
         user_id=1,
         reader=_Unused(),  # type: ignore[arg-type]
         store=None,

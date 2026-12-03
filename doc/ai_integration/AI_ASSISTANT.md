@@ -1433,7 +1433,7 @@ Companies that control outbound traffic with an HTTP/HTTPS proxy can route every
 Which tools and prompt blocks a session gets is decided by one table,
 `general_capabilities.py` (`CAPABILITIES`): per capability its permissions, operator switch, content opt-in, source
 check, reader factory, dependencies, tools and prompt blocks. The chat route calls `resolve_general_grants`, the
-session is built from `build_general_readers` and `build_general_session` walks the table (`assemble`). The Batfish
+session is built from `build_general_readers` (one mapping, passed as `readers`; an unknown name is a `ValueError`) and `build_general_session` walks the table (`assemble`). The Batfish
 tools need `sources.batfish:query` (checked again on every call by `batfish_reader.py::DbBatfishReader`); device
 commands, neighbour discovery, feature learn and probes (`AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, content)
 and config backups (`git.files:read`, content) are their own capabilities and do not need Batfish; only

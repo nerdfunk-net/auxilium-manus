@@ -21,12 +21,7 @@ ROOT = Path(__file__).resolve().parents[2] / "services" / "ai_assistant"
 MAX_LINES = 50
 MAX_MODULE_LINES = 800
 
-LEGACY_LONG_FUNCTIONS: dict[str, int] = {
-    # ``build_general_session``: its signature (14 reader parameters, 23 lines) and its docstring
-    # (15 lines) are 38 of the 50, and the table that passes the readers on cannot move out
-    # without changing the signature the router calls (a public name).
-    "ai_assistant/surfaces.py": 1,
-}
+LEGACY_LONG_FUNCTIONS: dict[str, int] = {}
 
 
 def long_functions_in(source: str) -> list[str]:

@@ -26,7 +26,6 @@ from services.ai_assistant.nautobot_query_reader import (
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.surfaces import build_general_session
 from services.ai_assistant.tools.base import Toolbox, ToolContext
 from services.ai_assistant.tools.nautobot_tools import (
     NAUTOBOT_READER_KEY,
@@ -38,6 +37,7 @@ from services.nautobot.common.exceptions import (
 )
 from services.nautobot.credentials import NautobotCredentials
 from services.nautobot.graphql_client import NautobotServiceClient, failure_message
+from tests.unit._ai_helpers import general_session
 from tests.unit.test_ai_batfish_tools import FakeReader
 
 UUID_DE = "11111111-1111-1111-1111-111111111111"
@@ -974,7 +974,7 @@ def _session(**overrides):
         "nautobot_reader": FakeReaderOfContext(FakeNautobot()),
     }
     base.update(overrides)
-    return build_general_session(**base)
+    return general_session(**base)
 
 
 def test_the_surface_offers_the_nautobot_tools_next_to_the_batfish_ones() -> None:

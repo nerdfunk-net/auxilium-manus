@@ -424,10 +424,10 @@ def test_an_unexpected_failure_leaks_nothing() -> None:
 
 
 def _general_names(**kwargs: Any) -> list[str]:
-    from services.ai_assistant.surfaces import build_general_session
+    from tests.unit._ai_helpers import general_session
     from tests.unit.test_ai_batfish_tools import FakeReader as BatfishReader
 
-    session = build_general_session(
+    session = general_session(
         user_id=1,
         reader=BatfishReader(),
         store=None,

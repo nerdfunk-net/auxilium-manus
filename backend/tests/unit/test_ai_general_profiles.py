@@ -473,7 +473,7 @@ def test_every_tool_named_in_a_minimal_session_is_offered(first: str, second: st
         reader=object(),  # type: ignore[arg-type]  # never called while the session is built
         store=ResultStore(InMemoryResultBackend()),
         sharing=SHARE_ALL,
-        **readers,
+        readers=readers,
     )
     offered = {spec.name for spec in session.toolbox.specs()}
 
@@ -538,3 +538,32 @@ def test_where_is_this_address_goes_through_the_playbook(
     assert "find_host" not in tools and "find_host" not in system
     assert "where-is-this-host" in system
     assert "HOST_LOOKUP_PROMPT" not in blocks
+
+
+def test_the_readers_go_in_as_one_mapping_and_an_unknown_name_is_refused() -> None:
+    """The readers are one argument; a misspelt name fails instead of dropping a capability."""
+    common = {
+        "user_id": 1,
+        "reader": object(),
+        "store": ResultStore(InMemoryResultBackend()),
+        "sharing": SHARE_ALL,
+    }
+    session = build_general_session(**common, readers={"dns_resolver": object()})  # type: ignore[arg-type]
+    assert "get_dns_lookup" in {spec.name for spec in session.toolbox.specs()}
+
+    with pytest.raises(ValueError, match="dns_resolvr"):
+        build_general_session(**common, readers={"dns_resolvr": object()})  # type: ignore[arg-type]
+
+    with pytest.raises(TypeError):
+        build_general_session(**common, dns_resolver=object())  # type: ignore[call-arg, arg-type]
+
+
+def test_a_session_without_readers_offers_no_tool() -> None:
+    session = build_general_session(
+        user_id=1,
+        reader=object(),  # type: ignore[arg-type]
+        store=ResultStore(InMemoryResultBackend()),
+        sharing=SHARE_ALL,
+    )
+
+    assert session.toolbox.specs() == []

@@ -201,7 +201,7 @@ keep the generic form as the escape hatch.
 **Why.** The runs page assistant (`run_viewer`, `doc/ai_integration/AI_ASSISTANT.md` §14) explains why a run failed
 and what a step did. Ask the Net could not see runs. It now can, with the same tools and no second copy of the logic.
 
-**What is shared.** `build_general_session(run_reader=...)` adds `RUN_VIEWER_TOOLS` (`get_run`, `get_step_result`,
+**What is shared.** `build_general_session(readers={"run_reader": ...})` adds `RUN_VIEWER_TOOLS` (`get_run`, `get_step_result`,
 `get_artifact`, `list_run_events`, `get_run_workflow`) from `tools/run_tools.py` and the same `DbRunReader`
 (`run_reader.py`). `run_viewer_extras()` builds the per-request state for both surfaces; `RUN_ANALYSIS_RULES` in
 `prompts.py` (failure vocabulary, `not_shared` handling) is one text used by `RUN_VIEWER_PROMPT` and `RUN_EXPLAIN_PROMPT`.
