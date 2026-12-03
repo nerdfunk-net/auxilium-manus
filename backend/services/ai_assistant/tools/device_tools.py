@@ -81,6 +81,32 @@ async def _propose_device_command(ctx: ToolContext, args: ProposeDeviceCommandIn
     return make_device_proposal(ctx, device, commands, args.parser)
 
 
+def _proposal_message(
+    device: ResolvedDevice, purpose: str | None, parser: str, known_driver: bool
+) -> str:
+    """What the model is told after a device command was proposed."""
+    message = (
+        f"The command(s) were shown to the user for device {device.name} with Run/Reject. They are "
+        "NOT run yet; do not say they were and do not guess the output. The user chooses the SSH "
+        "credential and confirms. When they run it, the output is stored and you get its handle in "
+        "their next message: read it with fetch_slice. Briefly say what you asked to run and why."
+    )
+    if purpose:
+        message += f" {purpose}"
+    if parser != "none":
+        label = "TextFSM" if parser == "textfsm" else "Genie"
+        message += (
+            f" After the run the output is also parsed with {label}; you get the handle of the "
+            "parsed data (and the raw handle) in the user's next message."
+        )
+    if not known_driver:
+        message += (
+            " The inventory does not say which device type this is, so the card also asks the user "
+            "to choose the device type."
+        )
+    return message
+
+
 def make_device_proposal(
     ctx: ToolContext,
     device: ResolvedDevice,
@@ -129,25 +155,7 @@ def make_device_proposal(
         "driver_known": known_driver,
         "driver_choices": list(DEVICE_DRIVERS),
     }
-    message = (
-        f"The command(s) were shown to the user for device {device.name} with Run/Reject. They are "
-        "NOT run yet; do not say they were and do not guess the output. The user chooses the SSH "
-        "credential and confirms. When they run it, the output is stored and you get its handle in "
-        "their next message: read it with fetch_slice. Briefly say what you asked to run and why."
-    )
-    if purpose:
-        message += f" {purpose}"
-    if parser != "none":
-        label = "TextFSM" if parser == "textfsm" else "Genie"
-        message += (
-            f" After the run the output is also parsed with {label}; you get the handle of the "
-            "parsed data (and the raw handle) in the user's next message."
-        )
-    if not known_driver:
-        message += (
-            " The inventory does not say which device type this is, so the card also asks the user "
-            "to choose the device type."
-        )
+    message = _proposal_message(device, purpose, parser, known_driver)
     return ToolOutput(message, proposal=proposal)
 
 

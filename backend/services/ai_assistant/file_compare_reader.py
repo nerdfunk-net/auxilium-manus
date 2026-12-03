@@ -37,6 +37,7 @@ from services.csv_lookup import (
     MAX_COMPARISONS,
     MAX_FILE_BYTES,
     CsvLookupError,
+    CsvRow,
     KeyColumnNotFoundError,
     ReconcileTooLargeError,
     Reconciliation,
@@ -278,18 +279,10 @@ class DbFileCompareReader:
             raise FileCompareError(_FILE_MESSAGES["too_large"])
         return relative, text
 
-    async def compare(self, request: CompareRequest) -> CompareOutcome:
-        await asyncio.to_thread(self._check_permission)
-        await asyncio.to_thread(self._check_rate)
+    async def _csv_rows(self, text: str, request: CompareRequest, delimiter: str) -> list[CsvRow]:
+        """The rows of the file keyed by the requested column; every failure is a fixed answer."""
         try:
-            delimiter = parse_delimiter(request.delimiter)
-        except CsvLookupError as exc:
-            raise FileCompareError(str(exc)) from exc
-        repositories = await asyncio.to_thread(self._load_repositories)
-        chosen = select_repository(repositories, request.repository)
-        relative, text = await self._read_file(chosen, request.file)
-        try:
-            rows = await asyncio.to_thread(
+            return await asyncio.to_thread(
                 parse_csv_rows,
                 text,
                 key_column=request.key_column,
@@ -302,6 +295,11 @@ class DbFileCompareReader:
             ) from exc
         except CsvLookupError as exc:
             raise FileCompareError(str(exc)) from exc
+
+    async def _nautobot_items(
+        self, request: CompareRequest
+    ) -> tuple[list[ValueItem], Mapping[str, Any]]:
+        """The Nautobot devices with the compared field, and the filters that were applied."""
         filters = {k: v for k, v in request.filters.items() if k in DEVICE_FILTER_FIELDS and v}
         try:
             fetched = await self._fetch_values(request.field, filters)
@@ -322,6 +320,20 @@ class DbFileCompareReader:
             )
             for row in fetched["items"]
         ]
+        return items, fetched.get("applied_filters") or {}
+
+    async def compare(self, request: CompareRequest) -> CompareOutcome:
+        await asyncio.to_thread(self._check_permission)
+        await asyncio.to_thread(self._check_rate)
+        try:
+            delimiter = parse_delimiter(request.delimiter)
+        except CsvLookupError as exc:
+            raise FileCompareError(str(exc)) from exc
+        repositories = await asyncio.to_thread(self._load_repositories)
+        chosen = select_repository(repositories, request.repository)
+        relative, text = await self._read_file(chosen, request.file)
+        rows = await self._csv_rows(text, request, delimiter)
+        items, applied_filters = await self._nautobot_items(request)
         try:
             result = await asyncio.to_thread(
                 reconcile,
@@ -339,6 +351,6 @@ class DbFileCompareReader:
             file=relative,
             request=request,
             reconciliation=result,
-            applied_filters=fetched.get("applied_filters") or {},
+            applied_filters=applied_filters,
             nautobot_source_id=self._nautobot_source_id,
         )
