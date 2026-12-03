@@ -10,6 +10,7 @@ def get_config() -> dict:
         "base_path": "",
         "glob_pattern": "",
         "output_key": "batfish_validate_facts",
+        "use_short_hostname": True,
         "batfish_source_id": "",
         "network": "",
         "snapshot": "",
