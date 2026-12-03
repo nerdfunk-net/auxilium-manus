@@ -283,6 +283,37 @@ _TOO_MANY = (
 )
 
 
+async def _read_site_devices(
+    ctx: ToolContext,
+    args: SiteDevicesInput,
+    filters: CatalystCenterDeviceFilters,
+    withheld: Withheld,
+    source: CatalystSource,
+) -> dict[str, Any]:
+    """One controller's page of the devices that match, sorted by hostname."""
+    found = await source.devices.search_devices(filters, max_devices=SITE_DEVICE_CAP)
+    ordered = sorted(found, key=lambda d: ((d.hostname or "").lower(), d.id))
+    devices = []
+    for d in ordered[args.offset : args.offset + args.limit]:
+        entry: dict[str, Any] = {
+            "hostname": d.hostname,
+            "role": d.role,
+            "platform_id": d.platform_id,
+            "software_version": d.software_version,
+            "reachability_status": d.reachability_status,
+            "management_ip": d.management_ip,
+            "serial_number": d.serial_number,
+        }
+        devices.append(_shown(ctx.sharing, entry, _SITE_DEVICE_RULES, withheld))
+    return {
+        "source_id": source.source_id,
+        **({"site": args.site} if args.site else {}),
+        "total": len(ordered),
+        "has_more": args.offset + args.limit < len(ordered),
+        "devices": devices,
+    }
+
+
 async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOutput:
     if not ctx.sharing.allows(DataClass.INVENTORY):
         return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
@@ -297,33 +328,10 @@ async def _list_site_devices(ctx: ToolContext, args: SiteDevicesInput) -> ToolOu
         roles=(args.role,) if args.role else (),
     )
 
-    async def read(source: CatalystSource) -> dict[str, Any]:
-        found = await source.devices.search_devices(filters, max_devices=SITE_DEVICE_CAP)
-        ordered = sorted(found, key=lambda d: ((d.hostname or "").lower(), d.id))
-        devices = []
-        for d in ordered[args.offset : args.offset + args.limit]:
-            entry: dict[str, Any] = {
-                "hostname": d.hostname,
-                "role": d.role,
-                "platform_id": d.platform_id,
-                "software_version": d.software_version,
-                "reachability_status": d.reachability_status,
-                "management_ip": d.management_ip,
-                "serial_number": d.serial_number,
-            }
-            devices.append(_shown(ctx.sharing, entry, _SITE_DEVICE_RULES, withheld))
-        return {
-            "source_id": source.source_id,
-            **({"site": args.site} if args.site else {}),
-            "total": len(ordered),
-            "has_more": args.offset + args.limit < len(ordered),
-            "devices": devices,
-        }
-
     results, errors = await read_each(
         CATALYST,
         sources,
-        read,
+        lambda source: _read_site_devices(ctx, args, filters, withheld, source),
         known={
             CatalystCenterTooManyDevicesError: _TOO_MANY,
             # Not an error for a controller that simply lacks the site.

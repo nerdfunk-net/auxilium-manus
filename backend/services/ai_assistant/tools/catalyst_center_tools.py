@@ -536,6 +536,20 @@ def _compliance(policy: SharingPolicy, value: Any, withheld: Withheld) -> dict[s
     return data
 
 
+async def _fact_entry(out: dict[str, Any], names: tuple[str, ...], fetch: Any, shape: Any) -> None:
+    """Fetch one fact (or a group one request answers) into ``out``; a failure is an entry."""
+    try:
+        value = await fetch()
+    except _SOURCE_ERRORS as exc:
+        for name in names:
+            out[name] = {"error": _failure_sentence(exc)}
+        return
+    shaped = shape(value)
+    for name in names:
+        keyed = isinstance(shaped, dict) and name in shaped
+        out[name] = {"data": shaped[name] if keyed else shaped}
+
+
 async def _read_facts(
     ctx: ToolContext, source: CatalystSource, device_id: str, args: DeviceDetailsInput
 ) -> tuple[dict[str, Any], Withheld]:
@@ -543,24 +557,12 @@ async def _read_facts(
     policy, withheld = ctx.sharing, {}
     wanted = [f for f in dict.fromkeys(args.facts)]
     out: dict[str, Any] = {}
-
-    async def entry(names: tuple[str, ...], fetch: Any, shape: Any) -> None:
-        try:
-            value = await fetch()
-        except _SOURCE_ERRORS as exc:
-            for name in names:
-                out[name] = {"error": _failure_sentence(exc)}
-            return
-        shaped = shape(value)
-        for name in names:
-            keyed = isinstance(shaped, dict) and name in shaped
-            out[name] = {"data": shaped[name] if keyed else shaped}
-
     jobs = []
     record = tuple(n for n in ("device", "software") if n in wanted)
     if record:
         jobs.append(
-            entry(
+            _fact_entry(
+                out,
                 record,
                 lambda: source.details.get_device_and_software(device_id),
                 lambda v: {
@@ -571,7 +573,8 @@ async def _read_facts(
         )
     if "interfaces" in wanted:
         jobs.append(
-            entry(
+            _fact_entry(
+                out,
                 ("interfaces",),
                 lambda: source.details.get_interfaces(device_id),
                 lambda v: _interfaces_page(policy, v, args, withheld),
@@ -579,7 +582,8 @@ async def _read_facts(
         )
     if "vlans" in wanted:
         jobs.append(
-            entry(
+            _fact_entry(
+                out,
                 ("vlans",),
                 lambda: source.details.get_vlans(device_id),
                 lambda v: [_project(policy, _dump(i), _VLAN_RULES, withheld) for i in v],
@@ -587,7 +591,8 @@ async def _read_facts(
         )
     if "compliance" in wanted:
         jobs.append(
-            entry(
+            _fact_entry(
+                out,
                 ("compliance",),
                 lambda: source.details.get_compliance(device_id),
                 lambda v: _compliance(policy, v, withheld),
