@@ -571,6 +571,73 @@ def test_a_recorded_gemini_stream_cut_before_its_last_chunk_is_an_error(count: i
         _collect(_gemini(Recorder(body=body)))
 
 
+def test_openai_keeps_the_finish_reason_and_usage_of_earlier_chunks() -> None:
+    """The finish chunk comes before the usage-only chunk (empty ``choices``), and no ``[DONE]``
+    follows: the turn is complete, and the usage is the one the stream reported."""
+    body = sse(
+        {"choices": [{"delta": {"content": "Hi"}}], "usage": {"prompt_tokens": 7}},
+        {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": 7, "completion_tokens": 3}},
+    )
+
+    events = _collect(_openai(Recorder(body=body)))
+
+    turn = events[-1]
+    assert turn.stop_reason == "end_turn"
+    assert (turn.input_tokens, turn.output_tokens) == (7, 3)
+
+
+def test_openai_keeps_the_usage_of_an_earlier_chunk_when_the_last_has_none() -> None:
+    body = sse(
+        {"choices": [{"delta": {"content": "Hi"}}], "usage": {"prompt_tokens": 7}},
+        {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        "[DONE]",
+    )
+
+    turn = _collect(_openai(Recorder(body=body)))[-1]
+
+    assert turn.input_tokens == 7
+
+
+def test_openai_tool_call_keeps_its_id_when_later_fragments_carry_only_arguments() -> None:
+    body = sse(
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call_abc",
+                                "function": {"name": "get_template", "arguments": ""},
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {"index": 0, "function": {"arguments": '{"template_id": 7}'}}
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        },
+        "[DONE]",
+    )
+
+    turn = _collect(_openai(Recorder(body=body)), tools=[TOOL])[-1]
+
+    assert turn.tool_calls == (
+        ToolCall(id="call_abc", name="get_template", input={"template_id": 7}),
+    )
+
+
 def test_openai_malformed_tool_arguments_do_not_crash_the_turn() -> None:
     body = sse(
         {
