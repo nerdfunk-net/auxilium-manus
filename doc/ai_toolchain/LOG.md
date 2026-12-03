@@ -204,7 +204,7 @@ same tool functions and writes progress to the scratchpad / conversation. Same c
 
 ## 7. Loop-agnostic structure (the "do not block PydanticAI" rules)
 
-> **Correction (2026-12-01)** to rule 3 (and §12.6 rule 4): the choke point (`tools/base.py`) does input validation, error containment, redaction of the output and the size cap. Rights are checked by the readers on every call, data switches by each tool, handle ownership by the result store, audit refs by each tool (`doc/claude/auth.md`).
+> **Correction (2026-12-01, re-verified against `tools/base.py` 2026-12-03)** to rule 3 (and §12.6 rule 4): the choke point (`tools/base.py`) does input validation, error containment, redaction of the output and the size cap. Rights are checked by the readers on every call, data switches by each tool, handle ownership by the result store, audit refs by each tool (`doc/claude/auth.md`).
 
 Keep these seams stable so the loop can be swapped behind them:
 
@@ -411,7 +411,7 @@ A confirmed execution produces a result that arrives after the model turn ended.
    parameter.
 3. Every device-related value passes `ctx.sharing` (class B/C), like `run_tools.py`.
 4. IDs and handles the model supplies are **re-authorised on every use** (ownership check in the
-   choke point); the model never receives a capability it can pass on to another user.
+   choke point; *read since 2026-12-03: the result store and the reader do it, see the correction under §7*); the model never receives a capability it can pass on to another user.
 5. No tool returns secrets; credential references are by name (`resolve_ssh_credential`), the secret
    is resolved inside the task and registered for redaction (`unwrap_secret`).
 6. Each tool has a unit test for: invalid input, opted-out sharing (`not_shared`), truncation, and

@@ -1028,7 +1028,7 @@ the settings page in a browser.
 
 **Audit trail** (`audit.py`, logger `ai_assistant.audit`). One INFO line per chat turn, written even
 when the turn fails: `user_id`, `surface`, `provider`, `model`, tool names, withheld data classes,
-input / output tokens and `outcome` (`ok` or `error:<code>`). Never prompts, tool results or content.
+input / output tokens, the ids the tools touched (`refs`: `run:12`, `artifact:<id>`, `catalyst_center:<source_id>`; the rule is in `doc/ai_toolchain/REFERENCE.md` §3) and `outcome` (`ok` or `error:<code>`). Never prompts, tool results or content.
 Applied changes stay audited by the existing `WorkflowChange` path (§5).
 
 **Truncation.** The choke point (`Toolbox`) now cuts an oversized result at a line boundary and appends

@@ -63,7 +63,9 @@ every call. The tool set per permission profile of Ask the Net is pinned by
    schema (an invalid call is an error answer that lists the accepted values), the handler, redaction of
    the answer (credentials always, addresses unless the user shares them), the output cap of 20 000
    characters (`MAX_TOOL_OUTPUT_CHARS`; a tool fits its own answer under it and says what it left out)
-   and the audit reference.
+   and a fixed "failed unexpectedly" answer for an exception (the stack goes to the log only). The choke
+   point does **not** check rights, data switches or handle ownership and does **not** record audit
+   references; each of those is done where the data is read (see "Audit references" below).
 2. **The data switches** (`data_sharing.py`, `doc/ai_integration/AI_ASSISTANT.md` §4). Class A (definitions,
    structure) is sent; class B (device names, Nautobot attributes: the inventory switch, plus the addresses,
    custom fields and config context switches for those fields), class C (content: command output, configs,
@@ -72,6 +74,23 @@ every call. The tool set per permission profile of Ask the Net is pinned by
 3. **Stored results.** An answer above 20 rows is stored behind a handle (4 hours, per user, 2 MB,
    `results/store.py`). Each read of a handle checks every data class its rows were read under, so
    turning a switch off closes the handles that need it.
+
+**Audit references.** The turn's audit line (`audit.py`, logger `ai_assistant.audit`) carries `refs`: the ids the
+tools touched, the only per-turn trace of what the assistant read. A tool adds them to `ctx.audit_refs`; the
+choke point adds nothing. The rule for a tool:
+
+1. A read of an **external system** records the source id, one ref per source actually read
+   (`catalyst_center:<source_id>`, `aci:<source_id>`; source ids only).
+2. A read of a **stored object** records that object's id: `run:`, `artifact:`, `inventory:`,
+   `report_source:`, `workflow:`, `workflow_notes:`, `result:`, `config:`, `device:`, `playbook:`, `batfish:`.
+3. A **proposal** records the object it proposes against.
+4. Ids only: never a name, a value or content.
+
+Nothing checks this rule (there is no guard like G2 / G3 for it). The controller tools record through
+`controller_common.sources_or_error`; the Batfish, run, report, config backup, device, result and playbook
+tools record their objects. The Nautobot, client data, inventory filter, glossary, template and workflow
+editor tools and the host lookups record none yet, and the DNS lookup writes its own log line. Closing those
+families is a small package each and is open.
 
 ## 4. Gates by capability
 
