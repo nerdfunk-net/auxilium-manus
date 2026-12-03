@@ -829,8 +829,8 @@ large (thousands of devices) inventory.
 have a primary IP and status Active" produces a filter the user reviews and saves; the assistant never
 saves.
 
-- **Tools** (`tools/inventory_filter_tools.py`, model in `inventory_filter.py`): `get_inventory_reference`,
-  `list_field_values`, `preview_filter`, `propose_inventory` (catalogue in `doc/ai_toolchain/REFERENCE.md`). The model writes a small
+- **Tools** (`tools/inventory_filter_tools.py`, model in `inventory_filter.py`; the list is in the catalogue in
+  `doc/ai_toolchain/REFERENCE.md`, `propose_inventory` is the only one that proposes). The model writes a small
   non-recursive filter: root `logic`, `conditions`, and one level of `groups` (`logic`, `negate`).
   Tool schemas cannot be recursive and small local models cope better with a flat shape.
 - **Checks before anything is shown:** operators must be ones the builder offers for the field
@@ -1442,11 +1442,10 @@ a tool that stores handles is offered. The system prompt is `GENERAL_PROMPT` (ba
 capability (`BATFISH_PROMPT`, `PLAYBOOK_PROMPT`, `RESULT_HANDLES_PROMPT`, `REPORTS_READ_PROMPT` without
 `reports:write`, ...); a sentence that names the tools of two capabilities is its own prompt-only entry, so the
 prompt never names a tool the session does not offer (G5 in `test_ai_general_profiles.py`). The base sentence names
-the proposals the user can confirm. No tool on this surface writes or executes, but seven tools
-**propose**: `propose_device_command`, `propose_neighbor_discovery`, `propose_feature_learn`,
-`propose_bgp_neighbor_detail`, `propose_ping_traceroute` (all to `POST /ai/exec/device-command`),
-`propose_workflow_run` (`/ai/exec/workflow-run`) and `propose_report` (`/ai/exec/report-generate`). Each
-issues a signed token bound to the user that its confirm route verifies and re-checks; nothing runs until
+the proposals the user can confirm. No tool on this surface writes or executes, but X**propose** (every tool that does starts with `propose_`; the catalogue in `doc/ai_toolchain/REFERENCE.md` lists them with their confirm routes): the device ones (commands,
+neighbour discovery, feature learn, BGP neighbour detail, ping / traceroute) confirm at
+`POST /ai/exec/device-command`, the workflow run at `/ai/exec/workflow-run`, the report at
+`/ai/exec/report-generate`. Each issues a signed token bound to the user that its confirm route verifies and re-checks; nothing runs until
 the user's click. Review a change to this surface together with those routes. The naming rule is pinned by
 `tests/unit/test_ai_hardening.py`, the tool set per permission profile by `tests/unit/test_ai_general_profiles.py`.
 

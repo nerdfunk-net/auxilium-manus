@@ -363,7 +363,7 @@ the output only with the content opt-in. Gates follow §13.2 and D1 to D4.
 | 6 | Frontend: `DeviceCommandProposalCard` (device and host, the exact commands as plain text, an SSH-login dropdown of the user's own `ssh` credentials, Run / Reject, expiry checked on render and again at the click, the redacted output afterwards), `useDeviceCommandMutation`, `parseDeviceCommand` + `completeDeviceCommand` in `useAssistantChat`, and the panel's follow-up turn (handle only, validated against `res_[0-9a-f]{12}`) | done |
 | 7 | Live check in the lab (below) | config path checked by the product owner 2026-11-01 (§30); the card/Run click path to be confirmed |
 
-**Review fixes (`doc/analysis/REVIEW.md`, 2026-11-01).** All seven findings checked against the code and fixed.
+**Review fixes (review of 2026-11-01).** All seven findings checked against the code and fixed.
 (1, High) The follow-up turn was silently dropped when the user started another question while the
 command ran (`send` ignores a message during a stream): the card's Run is now disabled while the assistant
 is answering (`busy`), and a follow-up that finishes during a stream is held and sent when the stream ends
@@ -470,7 +470,7 @@ and **not run live** (unit tests only; see "Open").
 * **Open.** Not run live: TextFSM against a real `show version` from LAB, and Genie through a real shim. Whether the
   Netmiko `device_type` of every platform has `ntc_templates` entries (`cisco_xe` and `hp_comware` not checked). The
   parse tool does not take pasted text on purpose (only a stored, redacted device output).
-* **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-03), all six checked against the code. (1, High) TextFSM runs in
+* **Review fixes** (review of 2026-11-03), all six checked against the code. (1, High) TextFSM runs in
   a killable child process and Genie has a client timeout and a thread-and-abandon limit in the shim. (2, High)
   `cisco_xe` is parsed with the `cisco_ios` templates. (3) `partial` is set on the raw and the parsed handle when the
   output was cut, the parse tool adds a note, and the follow-up message says so. The rows themselves are never cut,
@@ -530,7 +530,7 @@ classes `confirmed`, `conflict`, `undocumented`, `not_seen_live`, with counts. A
 * If the inventory names no supported platform, the tool refuses; it does not ask for a device type on the card
   because the commands are signed before the card (use `propose_device_command`).
 
-**Review fixes (`doc/analysis/REVIEW.md`, 2026-11-05).** All seven findings were reproduced and fixed, each pinned by a
+**Review fixes (review of 2026-11-05).** All seven findings were reproduced and fixed, each pinned by a
 test that fails without the fix.
 
 * (High) NX-OS routing tables: `route_protocol` knew only IOS letter codes. NX-OS names the source with a word
@@ -643,7 +643,7 @@ neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and witho
 **BGP neighbour detail** (2026-11-08, unit-tested only): `propose_bgp_neighbor_detail(device, neighbor)` in the same file signs
 `show bgp all neighbors <n> policy` plus `advertised-routes | include Total number of prefixes` and `received-routes ...` for
 one IPv4/IPv6 address (canonicalised by `catalogue.parse_neighbor_address`); with `vrf` it signs the `show bgp ipv4 unicast vrf
-<v> neighbors <n> ...` forms. The totals are read by `genie_parser.filtered_total`, not sent to Genie. Plan: `doc/plans/BGP_PLAYBOOK.md` Step 1.
+<v> neighbors <n> ...` forms. The totals are read by `genie_parser.filtered_total`, not sent to Genie.
 
 **BGP neighbour table** (2026-11-08, unit-tested only): `get_bgp_learn_result(handle)` (`tools/bgp_learn_tools.py`, merge in
 `learn/bgp_records.py`) turns the raw handle of a Genie-confirmed BGP learn into one record per neighbour and address
@@ -704,7 +704,7 @@ carries `excluded` (applied) and `not_applied`; the step records them as `compar
 **Not verified live:** that the shim's stored `ops.to_dict()` contains `_exclude` (the CLI dump did;
 `pyats-shim/tests/test_diff.py` is skipped without genie).
 
-**Review fixes (`doc/analysis/REVIEW.md`, 2026-11-08).**
+**Review fixes (review of 2026-11-08).**
 
 * (High) Command order: the stored output is cut at 500,000 characters and the cut drops the LAST commands. The catalogue lists the
   small outputs first (OSPF: process, protocols, interfaces, neighbours) and the LSDB dumps last; BGP puts `show bgp all detail` last.
@@ -761,7 +761,7 @@ model. The per-platform command syntax below is written from vendor documentatio
   still applies. A **failed probe-only run keeps what finished**: the executor stores the output of the commands that completed
   (a ping before a traceroute that timed out) and returns a handle with `success=false`; the chat panel then still sends the
   follow-up, saying the run did not finish. A failed `show` run still stores nothing and sends no follow-up.
-* **Review (`doc/analysis/REVIEW.md`, 2026-11-12):** all three issues were real and are fixed (bounded XR traceroute and ping
+* **Review (review of 2026-11-12):** all three issues were real and are fixed (bounded XR traceroute and ping
   default, tighter confirm grammar and targets, partial results). Still open: lab check of the syntax; the card does not say that a
   probe sends packets.
 * **Gates:** the same as §29 (operator switch `AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, the content opt-in, the user's click

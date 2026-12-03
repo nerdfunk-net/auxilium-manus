@@ -63,7 +63,7 @@ Nautobot says what is documented, the controller says what it collected. Two pur
   names and dropping the second hostname check each fail a test; so do switching off the inventory scan, the sort,
   `has_more`, the first-key-wins rule, the software description gate, the unusable/missing split and a debug line
   with `exc_info`.
-* **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-03): the name search no longer trusts the controller's window
+* **Review fixes** (review of 2026-11-03): the name search no longer trusts the controller's window
   (confirmed matches are counted, then capped; a wildcard neighbour such as `LAB1`..`LAB12` cannot hide `LAB`);
   mixed-case hostnames are found by the inventory scan; several lookup keys are alternatives, not a conjunction; the
   software `description` needs the content switch; unusable sources are reported as such and the reader's debug line
@@ -88,7 +88,7 @@ Nautobot says what is documented, the controller says what it collected. Two pur
 
 ## 47. ACI tools: 14 tools, phases 1-4 (2026-11-07)
 
-Plan: `doc/plans/ACI_TOOL_CHAIN.md`. Phases 1-4 are built (devices; endpoints and subnets; EPGs, contracts, L3Outs; rate bucket, playbooks, docs). Phase 5 is optional.
+Phases 1-4 are built (devices; endpoints and subnets; EPGs, contracts, L3Outs; rate bucket, playbooks, docs). Phase 5 is optional.
 
 * **Reader:** `services/ai_assistant/aci_reader.py::DbAciReader` checks `sources.aci:read` on every call, resolves the credentials of every
   ACI source and hands the tools `AciSource(source_id, devices, details)`. Fixed sentences for no access, not configured, none usable.
@@ -198,7 +198,7 @@ section; no fabric is configured there).
   ungating the inventory switch and the name filter each fail a test.
 * **Open:** the field names, paging and `siteType` values were confirmed on the sandbox (below); still open are the score
   scales and a live model run of both questions.
-* **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-18): site health pages at 50 and has no `FLOOR`; underlay reads only the asked
+* **Review fixes** (review of 2026-11-18): site health pages at 50 and has no `FLOOR`; underlay reads only the asked
   `fabric_site`, reads the site list once and degrades to `incomplete_sites`; "unknown site" only for an unknown site; 404 on one
   SD-Access call no longer discards the rest; lists capped and rows first; non-finite or fractional numbers are skipped
   (`common/coerce.py`: `number` rejects NaN/Infinity, `integer` only whole values); fabric device ids outside the id pattern are

@@ -6,7 +6,7 @@ Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_C
 
 ## 30. Device configs from the git backup (2026-11-01)
 
-Plan and decisions: `doc/plans/AI_CONFIG_FROM_GIT.md`. "Get the running/startup config of LAB" is answered from
+"Get the running/startup config of LAB" is answered from
 the config backup in a `device_configs` git repository, with the backup's age, no SSH and no click. A live
 `show` command (§29) stays the way to get the config now.
 
@@ -37,7 +37,7 @@ the config backup in a `device_configs` git repository, with the backup's age, n
 * **Tests.** `test_git_config_path_template.py`, `test_ai_config_backup.py`, router gate test in
   `test_ai_assistant_router.py`. The gates were mutation-checked on 2026-11-30: the content opt-in, the switch of
   `list_config_backups` (content since 2026-12-01), the reader's `git.files:read` check and its budgets each fail a test when removed (`test_ai_config_backup.py`).
-* **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-01): `contain()` now refuses any symlink component with
+* **Review fixes** (review of 2026-11-01): `contain()` now refuses any symlink component with
   `lstat` (also one that points inside the checkout); the file is read by `read_backup_text` (no shared
   cache, cut on a line boundary at 2M characters and flagged `truncated`); the whole text is redacted first
   and the preview cut second; `git`/`custom` placeholders are no longer accepted; a category change clears both
@@ -58,7 +58,7 @@ the config backup in a `device_configs` git repository, with the backup's age, n
   "download" is decided by the playbook `config-backup-or-live` and `CONFIG_BACKUP_PROMPT`. Tests:
   `test_ai_config_backup.py`, `test_ai_assistant_router.py` (config text), `config-download-card.test.tsx`,
   `use-assistant-chat.test.tsx`. Not tried with a real model or in a browser yet.
-  **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-09): the text is cut on a line boundary to fit the store
+  **Review fixes** (review of 2026-11-09): the text is cut on a line boundary to fit the store
   (`fit_to_store`, JSON writes each newline as two bytes, so a file near the 2 MB reader cap used to get no handle;
   the card says "only its start" and `partial` is set); a large config's handle is marked `meta.no_paging` and
   `fetch_slice` refuses it (a note is not a limit; the preview can carry text that tells the model otherwise);
@@ -116,7 +116,7 @@ backed-up config of a `device_configs` repository and lists the devices; the mod
   Own rate limit bucket `ai-config-search` (6/min) because a search checks out and scans the whole repository.
 * **Prompt/playbook.** `CONFIG_BACKUP_PROMPT` and step 5 of `config-backup-or-live`.
 * **Tests.** `tests/unit/test_ai_config_search.py`; label test in `assistant-panel.test.tsx`.
-* **Review fixes** (`doc/analysis/REVIEW.md`, 2026-11-03): a hit is per file with its `path` (two sites may have the
+* **Review fixes** (review of 2026-11-03): a hit is per file with its `path` (two sites may have the
   same device name; `total_files`, `total_devices`, `limit` counts files); the matching lines are taken from the
   WHOLE file after redaction (as `get_config_backup`), only for the files shown, then cut to 200 characters; the file
   cap counts only readable files (links and oversize files are passed over and reported, not counted) and the walk

@@ -38,7 +38,7 @@ Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_C
   Get from User step's default driver applies. Such a device has no name (the address stands in).
 - Git repositories stay a step setting of the workflow: nothing here selects one.
 
-### 16.11 The release is pinned to what was reviewed (2026-11-03, after `doc/analysis/REVIEW.md`)
+### 16.11 The release is pinned to what was reviewed (2026-11-03, after a review)
 
 D7 said "clear on edit, no hash". Clear-on-edit alone left holes (a child workflow edited, a save racing a release,
 a card made before a re-release), so a release is now also **hash-pinned**; the clear stays as the visible, audited
@@ -277,7 +277,7 @@ can use a report template, be opened in the Reports app and downloaded as PDF an
   with `asyncio.run`. The app's `NautobotService` keeps connection pools that belong to the main event loop, so the source
   uses `DbNautobotQueryReader.context(isolated=True)`: a service that was never started (a connection per request) and a fresh
   vocabulary cache. Never call a Nautobot source from a thread that runs an event loop.
-* **Review fixes (`doc/analysis/REVIEW.md`).** One gating rule for every report tool (`tools/report_gating.py`): the Reports-page
+* **Review fixes.** One gating rule for every report tool (`tools/report_gating.py`): the Reports-page
   assistant's `run_query` (now `preview_report_query`) and `get_report_results` now apply the Nautobot rule too (a stored snapshot is judged section by
   section by its own query; a mixed snapshot withholds only the sections the switches do not cover), and that assistant's reader
   is pinned to the page's source (`DbReportReader(..., pin_source=True)`), so it can neither query nor propose a query for
