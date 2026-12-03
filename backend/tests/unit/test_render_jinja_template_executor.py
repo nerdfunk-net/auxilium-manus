@@ -276,6 +276,7 @@ class RenderJinjaTemplateExecutorTests(unittest.IsolatedAsyncioTestCase):
         content = await artifact_service.resolve(ArtifactRef.model_validate(entry["artifact_ref"]))
         self.assertEqual(content, "Ethernet0/0 / 15.2 / count=2")
 
+
 class UnexpectedErrorTextTests(unittest.IsolatedAsyncioTestCase):
     """D3: an exception the step did not raise itself keeps only its class name."""
 
@@ -393,9 +394,7 @@ class CommandArtifactReadTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(artifacts, "resolve", _counting):
             outcomes = await execute(
                 config={"output_key": "out", "template": template},
-                context=WorkflowContext(
-                    run_id="run-1", workflow_id="wf-1", devices={"d1": device}
-                ),
+                context=WorkflowContext(run_id="run-1", workflow_id="wf-1", devices={"d1": device}),
                 run=MagicMock(id=1),
                 artifact_service=artifacts,
                 node_id="render-1",
@@ -483,7 +482,6 @@ class RenderJinjaTemplateStoredTemplateTests(unittest.IsolatedAsyncioTestCase):
             await self._run({}, stored=None)
 
 
-
 if __name__ == "__main__":
     unittest.main()
 
@@ -500,9 +498,7 @@ class UnsafeValueTests(unittest.IsolatedAsyncioTestCase):
             capabilities={Capability.IDENTITY},
             status=DeviceStatus.OK,
         )
-        context = WorkflowContext(
-            run_id="run-1", workflow_id="wf-1", devices={"device-1": device}
-        )
+        context = WorkflowContext(run_id="run-1", workflow_id="wf-1", devices={"device-1": device})
         return await execute(
             config={
                 "output_key": "device_config",
@@ -526,3 +522,64 @@ class UnsafeValueTests(unittest.IsolatedAsyncioTestCase):
         outcomes = await self._run({"allow_multiline_values": True})
         self.assertEqual([o.name for o in outcomes], ["success"])
         self.assertIn("device-1", outcomes[0].context.devices)
+
+
+class EmptyRenderOutcomeTests(unittest.IsolatedAsyncioTestCase):
+    """A device whose template renders no command line leaves through ``empty``, not ``success``
+    (deploy-rendered-template would fail it with "Rendered template produced no commands")."""
+
+    _TEMPLATE = "{% if device.hostname == 'd2' %}snmp-server community x{% endif %}"
+
+    async def _run(self, devices, template: str | None = None):
+        artifacts = InMemoryArtifactService()
+        outcomes = await execute(
+            config={"output_key": "cfg", "template": template or self._TEMPLATE},
+            context=make_context(devices),
+            run=MagicMock(),
+            artifact_service=artifacts,
+            node_id="render-7",
+            device_sessions=MagicMock(),
+        )
+        return {o.name: o.context for o in outcomes}, artifacts
+
+    async def test_a_device_with_an_empty_render_leaves_through_empty_only(self) -> None:
+        by_name, _ = await self._run([make_device("d1"), make_device("d2")])
+        self.assertEqual(list(by_name["success"].devices), ["d2"])
+        self.assertEqual(list(by_name["empty"].devices), ["d1"])
+        self.assertNotIn("failure", by_name)
+
+    async def test_the_empty_device_still_carries_its_rendered_entry(self) -> None:
+        by_name, artifacts = await self._run([make_device("d1")])
+        device = by_name["empty"].devices["d1"]
+        self.assertEqual(device.status, DeviceStatus.OK)
+        entry = device.parsed["cfg"]
+        self.assertEqual(entry["size_bytes"], 0)
+        self.assertEqual(entry["kind"], "rendered_template")
+        self.assertEqual(await artifacts.resolve(ArtifactRef(**entry["artifact_ref"])), "")
+
+    async def test_whitespace_only_output_counts_as_empty(self) -> None:
+        # a template with {% if %} blocks usually leaves newlines: deploy ignores blank lines too
+        by_name, _ = await self._run(
+            [make_device("d1")], template="{% if false %}x{% endif %}\n  \n\t\n"
+        )
+        self.assertEqual(list(by_name["empty"].devices), ["d1"])
+        self.assertEqual(by_name["success"].devices, {})
+
+    async def test_no_empty_outcome_when_every_device_rendered_something(self) -> None:
+        by_name, _ = await self._run([make_device("d2")])
+        self.assertEqual(list(by_name), ["success"])
+
+    async def test_counts_split_rendered_empty_and_failed(self) -> None:
+        template = (
+            "{% if device.hostname == 'd3' %}{{ nope.attr }}{% endif %}"
+            "{% if device.hostname == 'd2' %}x{% endif %}"
+        )
+        by_name, _ = await self._run(
+            [make_device("d1"), make_device("d2"), make_device("d3")], template=template
+        )
+        self.assertEqual(set(by_name), {"success", "empty", "failure"})
+        for context in by_name.values():
+            metadata = context.metadata
+            self.assertEqual(metadata["render-7.rendered_success_count"], 1)
+            self.assertEqual(metadata["render-7.rendered_empty_count"], 1)
+            self.assertEqual(metadata["render-7.rendered_failure_count"], 1)

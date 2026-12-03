@@ -6871,7 +6871,11 @@ plugins:
   - id: render-jinja-template
     name: Render Jinja Template
     overview: Render a Jinja2 template per device.
-    description: Render a Jinja2 template per device and store the result for downstream steps.
+    description: >
+      Render a Jinja2 template per device and store the result for downstream steps.
+      A device whose render has no command line (empty or only blank lines) leaves through
+      "empty" instead of "success", so the workflow can react (for example skip the deploy);
+      "empty" is emitted only when at least one device rendered nothing.
     artifact_type: template_rendering
     directory: render_jinja_template
     enabled: true
@@ -6880,6 +6884,7 @@ plugins:
     primary_output: rendered_template
     outcomes:
       - name: success
+      - name: empty
       - name: failure
     metadata:
       configuration_input:

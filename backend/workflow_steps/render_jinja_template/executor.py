@@ -143,6 +143,7 @@ async def _render_and_store_device(
     artifact_service: ArtifactService,
     allow_multiline_values: bool = False,
     uses_commands: bool = True,
+    empty_device_ids: set[str] | None = None,
 ) -> DeviceContext | Fail:
     try:
         jinja_context = build_jinja_context(
@@ -156,6 +157,9 @@ async def _render_and_store_device(
         rendered = await render_jinja_template(
             template, jinja_context, allow_multiline_values=allow_multiline_values
         )
+        if empty_device_ids is not None and not rendered.strip():
+            # No command line at all, the way the deploy step counts them (blank lines ignored).
+            empty_device_ids.add(device_id)
         artifact_ref = await artifact_service.store(
             content=rendered,
             kind="rendered_template",
@@ -231,6 +235,8 @@ async def execute(
         output_key,
     )
 
+    empty_device_ids: set[str] = set()  # devices whose render has no command line
+
     async def _work(device_id: str, device: DeviceContext) -> DeviceContext | Fail:
         return await _render_and_store_device(
             device_id,
@@ -243,22 +249,46 @@ async def execute(
             artifact_service=artifact_service,
             allow_multiline_values=allow_multiline_values,
             uses_commands=uses_commands,
+            empty_device_ids=empty_device_ids,
         )
 
     batch = await run_per_device(context, _work, node_id=node_id, step_id=_STEP_ID)
-    success_devices, failed_devices = dict(batch.ok), dict(batch.failed)
+    failed_devices = dict(batch.failed)
+    empty_devices = {did: dev for did, dev in batch.ok.items() if did in empty_device_ids}
+    success_devices = {did: dev for did, dev in batch.ok.items() if did not in empty_device_ids}
     metadata = {
         **context.metadata,
         f"{node_id}.rendered_template_key": output_key,
         f"{node_id}.rendered_success_count": len(success_devices),
+        f"{node_id}.rendered_empty_count": len(empty_devices),
         f"{node_id}.rendered_failure_count": len(failed_devices),
     }
 
     logger.info(
-        "render-jinja-template finished success=%d failure=%d run_id=%s",
+        "render-jinja-template finished success=%d empty=%d failure=%d run_id=%s",
         len(success_devices),
+        len(empty_devices),
         len(failed_devices),
         log_run_id(run),
     )
 
-    return build_outcomes(context, success_devices, failed_devices, metadata=metadata)
+    outcomes = build_outcomes(context, success_devices, {}, metadata=metadata)
+    if empty_devices:
+        outcomes.append(
+            StepOutcome(
+                name="empty",
+                context=context.model_copy(
+                    update={"devices": empty_devices, "metadata": {**context.metadata, **metadata}}
+                ),
+            )
+        )
+    if failed_devices:
+        outcomes.append(
+            StepOutcome(
+                name="failure",
+                context=context.model_copy(
+                    update={"devices": failed_devices, "metadata": {**context.metadata, **metadata}}
+                ),
+            )
+        )
+    return outcomes
