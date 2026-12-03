@@ -160,6 +160,8 @@ _GENERIC_STEP_KINDS = frozenset({"add-pyats-testbed"})
 _GENERIC_ONLY_STEP_KINDS: frozenset[str] = frozenset()
 # Steps that no longer read `credential_reference`; a legacy value is ignored, not validated.
 _CREDENTIAL_IGNORED_STEP_KINDS = frozenset({"send-mail"})
+# Config field that names another canvas step (the rendered template a deploy step sends, ...).
+_SOURCE_STEP_FIELD = "source_step_node_id"
 # Config fields that carry a secret and therefore must be {path} references, never literals
 # (see services/workflow_context/secret_expression.py).
 _EXPRESSION_ONLY_SECRET_FIELDS: dict[str, tuple[str, ...]] = {
@@ -357,6 +359,7 @@ class WorkflowValidationService:
         findings.extend(_graph_reshaping_warnings(canvas_nodes, canvas_edges or []))
         findings.extend(self._duplicate_render_key_warnings(canvas_nodes, canvas_edges or []))
 
+        canvas_node_ids = {node.get("id") for node in canvas_nodes}
         for node in canvas_nodes:
             node_id = node.get("id")
             data = node.get("data")
@@ -384,6 +387,9 @@ class WorkflowValidationService:
 
             findings.extend(self._tier1_schema(node_id, plugin, plugin_config))
             findings.extend(self._tier2_references(node_id, kind, plugin_config, acting_user_id))
+            findings.extend(
+                self._dangling_step_reference(node_id, plugin, plugin_config, canvas_node_ids)
+            )
 
         findings.extend(self._tier3_capability_flow(canvas_nodes, canvas_edges or []))
         findings.extend(self._tier4_attribute_path_wiring(canvas_nodes, canvas_edges or []))
@@ -469,6 +475,36 @@ class WorkflowValidationService:
                 message=(
                     f"'credential_reference' is required for step '{plugin.name}' "
                     "unless a keyless Cisco algorithm (cisco-type7/8/9) is selected."
+                ),
+            )
+        ]
+
+    @staticmethod
+    def _dangling_step_reference(
+        node_id: str | None,
+        plugin: PluginDefinition,
+        plugin_config: dict[str, Any],
+        canvas_node_ids: set[Any],
+    ) -> list[ValidationFinding]:
+        """``source_step_node_id`` names a step that is no longer on the canvas (deleted or
+        replaced): the step would have nothing to read. A blank value is the required-field
+        check's business (tier 1)."""
+        if all(field.name != _SOURCE_STEP_FIELD for field in plugin.metadata.configuration_input):
+            return []
+        raw = plugin_config.get(_SOURCE_STEP_FIELD)
+        referenced = raw.strip() if isinstance(raw, str) else ""
+        if not referenced or referenced in canvas_node_ids:
+            return []
+        return [
+            ValidationFinding(
+                node_id=node_id,
+                tier=2,
+                severity="error",
+                code="dangling_step_reference",
+                message=(
+                    f"'{_SOURCE_STEP_FIELD}' of step '{plugin.name}' points at step "
+                    f"'{referenced}', which is not on the canvas (deleted or replaced?). "
+                    "Select the step again."
                 ),
             )
         ]

@@ -86,7 +86,8 @@ beforeEach(() => {
   h.mutateAsync.mockReset().mockResolvedValue({ id: 55 });
   h.settings.data = undefined;
   h.isPending = false;
-  h.apiCall.mockReset();
+  // The server-side validation every run goes through: no findings unless a test says so.
+  h.apiCall.mockReset().mockResolvedValue({ findings: [], has_errors: false });
   h.fetchQuery.mockReset().mockImplementation(async (opts: { queryFn: () => unknown }) => opts.queryFn());
   useWorkflowBuilderStore.setState({
     isDirty: false,
@@ -528,5 +529,115 @@ describe("useWorkflowRunActions stability", () => {
     const first = result.current;
     rerender();
     expect(result.current).toBe(first);
+  });
+});
+
+describe("useWorkflowRunActions server-side validation", () => {
+  const finding = (over: Record<string, unknown> = {}) => ({
+    node_id: "d1",
+    tier: 1,
+    severity: "error",
+    code: "missing_required_field",
+    message: "'source_step_node_id' is required for step 'Deploy rendered Template' but is missing or empty.",
+    ...over,
+  });
+  const withResult = (findings: Record<string, unknown>[]) => ({
+    findings,
+    has_errors: findings.some((f) => f.severity === "error"),
+  });
+  const validateCalls = () => h.apiCall.mock.calls.filter(([path]) => String(path).endsWith("/validate"));
+
+  it("validates the current canvas draft before it runs", async () => {
+    const second = { id: "n2", data: { kind: "get-config", title: "Get 2" } };
+    const { options } = harness({
+      allNodes: [executableNode, second],
+      allEdges: [{ id: "e1", source: "n1", target: "n2" }],
+    });
+    const { result } = renderHook(() => useWorkflowRunActions(options));
+    await act(() => result.current.requestRun());
+    const [path, init] = validateCalls()[0];
+    expect(path).toBe("workflows/7/validate");
+    expect(JSON.parse(init.body)).toEqual({
+      canvas_nodes: [executableNode, second],
+      canvas_edges: [{ id: "e1", source: "n1", target: "n2" }],
+    });
+    expect(h.mutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks the run on a validation error, names it and hands the result to the dialog", async () => {
+    const onValidationFailed = vi.fn();
+    const failing = withResult([finding()]);
+    h.apiCall.mockResolvedValue(failing);
+    const { options } = harness();
+    const { result } = renderHook(() =>
+      useWorkflowRunActions({ ...options, onValidationFailed }),
+    );
+    await act(() => result.current.requestRun());
+    expect(h.mutateAsync).not.toHaveBeenCalled();
+    expect(status().lastAction).toContain("Cannot run: 1 validation error");
+    expect(status().lastAction).toContain("source_step_node_id");
+    expect(onValidationFailed).toHaveBeenCalledWith(failing);
+  });
+
+  it("counts only errors, and runs when there are warnings only", async () => {
+    const onValidationFailed = vi.fn();
+    h.apiCall.mockResolvedValue(withResult([finding({ severity: "warning" })]));
+    const { options } = harness();
+    const { result } = renderHook(() =>
+      useWorkflowRunActions({ ...options, onValidationFailed }),
+    );
+    await act(() => result.current.requestRun());
+    expect(h.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(onValidationFailed).not.toHaveBeenCalled();
+  });
+
+  it("does not run when the validation request itself fails", async () => {
+    h.apiCall.mockRejectedValue(new Error("boom"));
+    const { options } = harness();
+    const { result } = renderHook(() => useWorkflowRunActions(options));
+    await act(() => result.current.requestRun());
+    expect(h.mutateAsync).not.toHaveBeenCalled();
+    expect(status().lastAction).toBe("boom");
+  });
+
+  it("does not ask the server when the canvas already fails its own checks", async () => {
+    const { options } = harness({ allNodes: [] });
+    const { result } = renderHook(() => useWorkflowRunActions(options));
+    await act(() => result.current.requestRun());
+    expect(validateCalls()).toHaveLength(0);
+  });
+
+  it("skipValidation skips the server check too", async () => {
+    h.apiCall.mockResolvedValue(withResult([finding()]));
+    const { options } = harness();
+    const { result } = renderHook(() => useWorkflowRunActions(options));
+    await act(() => result.current.requestRun(undefined, { skipValidation: true }));
+    expect(validateCalls()).toHaveLength(0);
+    expect(h.mutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("validates a Save & Run against the override id", async () => {
+    h.apiCall.mockResolvedValue(withResult([finding()]));
+    const { options } = harness({}, { workflowId: null });
+    const { result } = renderHook(() => useWorkflowRunActions(options));
+    await act(() => result.current.requestRun(12));
+    expect(validateCalls()[0][0]).toBe("workflows/12/validate");
+    expect(h.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("'Run saved version' validates the stored workflow (no draft in the request)", async () => {
+    h.apiCall.mockImplementation(async (path: string) =>
+      path.endsWith("/validate")
+        ? withResult([finding()])
+        : { canvas_nodes: [executableNode], static_attributes: [] },
+    );
+    const { options } = harness();
+    const { result } = renderHook(() => useWorkflowRunActions(options));
+    await act(async () => result.current.handleRunSavedVersion());
+    const [path, init] = validateCalls()[0];
+    expect(path).toBe("workflows/7/validate");
+    expect(JSON.parse(init.body)).toEqual({});
+    expect(h.mutateAsync).not.toHaveBeenCalled();
+    expect(status().lastAction).toContain("Cannot run");
   });
 });

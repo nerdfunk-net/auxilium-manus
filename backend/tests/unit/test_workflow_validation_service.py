@@ -1370,3 +1370,69 @@ class RealRegistryDefaultRegressionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DanglingStepReferenceTests(unittest.TestCase):
+    """A ``source_step_node_id`` that names no step on the canvas (the step it pointed at was
+    deleted or replaced) is an error: the step would fail at run time with nothing to read."""
+
+    def _validate(self, nodes: list[dict], edges: list[dict] | None = None):
+        registry = _registry(
+            _plugin("render", produces=["parsed"]),
+            _plugin("deploy", optional_fields=["source_step_node_id"]),
+            _plugin("other", optional_fields=["name"]),
+        )
+        return _service(registry).validate(nodes, edges or [], acting_user_id=1)
+
+    @staticmethod
+    def _dangling(result) -> list:
+        return [f for f in result.findings if f.code == "dangling_step_reference"]
+
+    def test_a_reference_to_a_deleted_step_is_an_error_on_the_referencing_node(self) -> None:
+        result = self._validate(
+            [
+                _node("render-2", "render"),
+                _node("deploy-1", "deploy", {"source_step_node_id": "render-1"}),
+            ]
+        )
+        (finding,) = self._dangling(result)
+        self.assertEqual(finding.node_id, "deploy-1")
+        self.assertEqual(finding.severity, "error")
+        self.assertEqual(finding.tier, 2)
+        self.assertIn("render-1", finding.message)
+        self.assertTrue(result.has_errors)
+
+    def test_a_reference_to_an_existing_step_is_fine(self) -> None:
+        result = self._validate(
+            [
+                _node("render-1", "render"),
+                _node("deploy-1", "deploy", {"source_step_node_id": "render-1"}),
+            ]
+        )
+        self.assertEqual(self._dangling(result), [])
+
+    def test_a_blank_reference_is_not_a_dangling_one(self) -> None:
+        result = self._validate([_node("deploy-1", "deploy", {"source_step_node_id": "  "})])
+        self.assertEqual(self._dangling(result), [])
+
+    def test_the_reference_is_whitespace_trimmed_like_the_executor_does(self) -> None:
+        result = self._validate(
+            [
+                _node("render-1", "render"),
+                _node("deploy-1", "deploy", {"source_step_node_id": " render-1 "}),
+            ]
+        )
+        self.assertEqual(self._dangling(result), [])
+
+    def test_a_step_that_does_not_declare_the_field_is_left_alone(self) -> None:
+        result = self._validate([_node("o1", "other", {"source_step_node_id": "gone"})])
+        self.assertEqual(self._dangling(result), [])
+
+    def test_every_referencing_node_is_reported(self) -> None:
+        result = self._validate(
+            [
+                _node("d1", "deploy", {"source_step_node_id": "gone"}),
+                _node("d2", "deploy", {"source_step_node_id": "gone"}),
+            ]
+        )
+        self.assertEqual([f.node_id for f in self._dangling(result)], ["d1", "d2"])

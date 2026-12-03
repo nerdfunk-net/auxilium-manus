@@ -111,11 +111,15 @@ export function WorkflowBuilderPage() {
     isPluginsLoading,
     requestRunRef,
   });
-  const run = useWorkflowRunActions({ canvas, persistence });
   const validation = useWorkflowValidation({
     workflowId: persistence.workflowId,
     allNodes: canvas.allNodes,
     allEdges: canvas.allEdges,
+  });
+  const run = useWorkflowRunActions({
+    canvas,
+    persistence,
+    onValidationFailed: validation.showResult,
   });
   const markDirty = useWorkflowBuilderStore((state) => state.markDirty);
 
