@@ -453,3 +453,31 @@ def test_each_inventory_description_names_its_switches_once() -> None:
         assert clause in descriptions[name], name
         assert len(word.findall(descriptions[name])) == len(word.findall(clause)), name
     assert "switch" not in descriptions["get_inventory_reference"]
+
+
+# -- audit refs of the Nautobot reads (a read of an external system records its source) --------
+
+
+def test_a_device_search_records_the_nautobot_source() -> None:
+    s = _session(inventory=True)
+
+    _call(s, "search_devices", search="sw")
+
+    assert s.toolbox.audit_refs == {"nautobot:nb"}
+
+
+def test_reading_device_attributes_records_the_nautobot_source() -> None:
+    s = _session(inventory=True)
+
+    _call(s, "get_device_attributes", device_id="id-1")
+
+    assert s.toolbox.audit_refs == {"nautobot:nb"}
+
+
+def test_a_refused_inventory_read_records_nothing() -> None:
+    s = _session(inventory=False)
+
+    _call(s, "search_devices", search="sw")
+    _call(s, "get_device_attributes", device_id="id-1")
+
+    assert s.toolbox.audit_refs == set()

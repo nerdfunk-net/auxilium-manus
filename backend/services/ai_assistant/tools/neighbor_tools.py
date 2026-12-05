@@ -409,6 +409,7 @@ async def _get_sources(ctx: ToolContext, args: NeighborSourcesInput) -> ToolOutp
         except DeviceAccessError as exc:
             live = {"available": False, "reason": str(exc)}
         else:
+            ctx.audit_refs.add(f"device:{device.device_id}")
             family = family_of(netmiko_device_type(device.network_driver, device.platform))
             live["platform_family"] = family
             live["supported"] = catalogue.supported(family) if family else _UNSUPPORTED_PLATFORM

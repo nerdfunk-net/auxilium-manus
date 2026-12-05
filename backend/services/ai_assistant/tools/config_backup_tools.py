@@ -597,6 +597,7 @@ async def _offer_config_download(ctx: ToolContext, args: OfferConfigDownloadInpu
             "Unknown or expired handle. Call get_config_backup again and use its handle.",
             is_error=True,
         )
+    ctx.audit_refs.add(f"result:{args.handle}")
     meta = stored.meta or {}
     proposal = {
         "kind": CONFIG_DOWNLOAD_KIND,

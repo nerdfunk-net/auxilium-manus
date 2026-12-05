@@ -36,8 +36,8 @@ RECORDERS = frozenset(
 )
 
 # Tools that record nothing, keyed ``module.py:handler``, each with the reason. A reason that starts
-# with "KNOWN GAP" names a tool that reads a stored object or an external system and still records
-# no id: not a decision to leave it out, an open item (doc/OPEN_TODOS.md), listed so it cannot grow.
+# with "KNOWN GAP" would name a tool that reads a stored object or an external system and still
+# records no id: an open item, listed so it cannot grow. There is none today.
 _OWN_TABLES = (
     "reads the app's own collected-client tables: rows are observations without an object id of "
     "their own, and the permission is checked on every call"
@@ -57,25 +57,12 @@ EXEMPT: dict[str, str] = {
     "config_backup_tools.py:_list_config_backups": (
         "lists the repositories that have a config path (configured names, no device or file read)"
     ),
-    "config_backup_tools.py:_offer_config_download": (
-        "KNOWN GAP: looks up one stored result handle for the card and records no result:<handle>"
-    ),
     "file_compare_tools.py:_list_file_repositories": (
         "lists the csv repositories (configured names); no file is read"
     ),
     "glossary_tools.py:_get_step_alias": "reads the app's own global glossary table; no object id",
     "inventory_filter_tools.py:_get_inventory_reference": _STATIC,
     "inventory_tools.py:_list_inventories": _LISTING,
-    "inventory_tools.py:_search_devices": (
-        "KNOWN GAP: searches Nautobot through the inventory reader, records no nautobot:<source_id>"
-    ),
-    "inventory_tools.py:_get_device_attributes": (
-        "KNOWN GAP: reads Nautobot through the inventory reader, records no nautobot:<source_id>"
-    ),
-    "neighbor_tools.py:_get_sources": (
-        "KNOWN GAP: a catalogue answer, but the optional device lookup reads the inventory through "
-        "the device resolver and records no device:<id>"
-    ),
     "playbook_tools.py:_list_playbooks": "lists the playbook files shipped with the app: "
     + _STATIC,
     "released_workflow_tools.py:_list_released": _LISTING,
@@ -86,9 +73,6 @@ EXEMPT: dict[str, str] = {
     "report_tools.py:_list_datasets": "a source's dataset catalogue: names and types only",
     "report_tools.py:_describe_dataset": "a source's dataset catalogue: names and types only",
     "report_tools.py:_list_reports": _LISTING,
-    "report_tools.py:_get_report_results": (
-        "KNOWN GAP: reads one stored report snapshot by id and records no id of it"
-    ),
     "report_tools.py:_propose_query": "validates a query the user is editing; proposes only: "
     + _UNSAVED,
     "report_tools.py:_propose_report_outline": "a proposal on the unsaved report: " + _UNSAVED,

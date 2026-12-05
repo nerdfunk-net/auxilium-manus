@@ -471,6 +471,7 @@ def test_offer_config_download_sends_a_card_and_not_the_text() -> None:
     assert out.proposal["line_count"] == 2001
     assert "interface x" not in out.content and "hunter2hunter2" not in out.content
     assert "button" in out.content
+    assert f"result:{handle}" in ctx.audit_refs
 
 
 def test_offer_config_download_refuses_a_foreign_or_unknown_handle() -> None:
@@ -759,3 +760,11 @@ def test_a_truncated_backup_says_so_in_the_answer_and_the_stored_text() -> None:
     assert "truncated" not in data
     stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, data["handle"]))
     assert "backup truncated" in (stored.text or "")
+
+
+def test_a_refused_download_offer_records_no_handle() -> None:
+    ctx = _ctx(FakeReader(LARGE_BACKUP))
+
+    _call("offer_config_download", ctx, handle="res_000000000000")
+
+    assert not any(ref.startswith("result:") for ref in ctx.audit_refs)

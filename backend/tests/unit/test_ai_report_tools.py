@@ -808,3 +808,21 @@ def test_preview_report_query_counts_and_notes_are_pinned(rows, truncated, keys,
     assert data.get("note") == note
     assert len(data["rows"]) == min(rows, 100)
     assert out.truncated is (truncated or rows > 100)
+
+
+def test_reading_a_snapshot_records_its_id_and_a_missing_one_does_not() -> None:
+    session, _ = _session(report_data=True)
+
+    _call(session, "get_report_results", snapshot_id=99)
+    assert session.toolbox.audit_refs == set()
+
+    _call(session, "get_report_results", snapshot_id=7)
+    assert session.toolbox.audit_refs == {"report_snapshot:7"}
+
+
+def test_a_denied_snapshot_read_records_nothing() -> None:
+    session, _ = _session(report_data=True, denied=True)
+
+    _call(session, "get_report_results", snapshot_id=7)
+
+    assert session.toolbox.audit_refs == set()

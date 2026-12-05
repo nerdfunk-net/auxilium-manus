@@ -203,6 +203,7 @@ async def _get_report_results(ctx: ToolContext, args: ResultsInput) -> ToolOutpu
         return _NO_ACCESS
     except ReportNotFoundError:
         return ToolOutput("That snapshot does not exist.", is_error=True)
+    ctx.audit_refs.add(f"report_snapshot:{args.snapshot_id}")
     content = snapshot["content"]
     # Each section is judged by its own query: a snapshot can mix Nautobot and report-database
     # sections, and its rows are the answer to those queries (report_gating).

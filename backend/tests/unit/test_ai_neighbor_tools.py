@@ -861,3 +861,19 @@ def test_with_every_switch_the_addresses_are_looked_up_too(store) -> None:
 
     assert resolver.names and resolver.ips
     assert "inventory_matching" not in payload
+
+
+def test_the_device_lookup_of_the_sources_records_the_device() -> None:
+    ctx = _ctx(**{NAUTOBOT_READER_KEY: object()})
+
+    _call("get_neighbor_sources", ctx, device="LAB")
+
+    assert ctx.audit_refs == {"device:dev-1"}
+
+
+def test_sources_without_a_device_record_nothing() -> None:
+    ctx = _ctx(**{NAUTOBOT_READER_KEY: object()})
+
+    _call("get_neighbor_sources", ctx)
+
+    assert ctx.audit_refs == set()

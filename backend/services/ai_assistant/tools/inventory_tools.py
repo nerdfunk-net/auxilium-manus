@@ -35,6 +35,7 @@ from services.ai_assistant.tools.inventory_common import (
     group_counts,
     inventory_state,
     project,
+    record_inventory_source,
 )
 from services.ai_assistant.tools.output import gate, json_output, json_text
 
@@ -155,6 +156,7 @@ async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
         return NO_ACCESS
     except BudgetExceededError:
         return RATE_LIMITED
+    record_inventory_source(ctx)
     if not devices:
         return ToolOutput("No devices match.")
     fields, withheld = allowed_fields(
@@ -181,6 +183,7 @@ async def _get_device_attributes(ctx: ToolContext, args: AttributesInput) -> Too
         return NO_ACCESS
     except BudgetExceededError:
         return RATE_LIMITED
+    record_inventory_source(ctx)
     kept, withheld = filter_nautobot_attributes(ctx.sharing, attributes)
     result: dict[str, Any] = {}
     if args.attributes:

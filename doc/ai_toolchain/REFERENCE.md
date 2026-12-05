@@ -83,7 +83,7 @@ choke point adds nothing. The rule for a tool:
    `catalyst_center:<source_id>`, `aci:<source_id>`, `nautobot:<source_id>` (the Nautobot tools, the device-name
    check, the neighbour comparison, the file comparison and the inventory-page tools), `batfish:<source>/<network>`.
 2. A read of a **stored object** records that object's id: `run:`, `artifact:`, `inventory:`,
-   `report_source:`, `workflow:`, `workflow_notes:`, `template:`, `result:`, `device:`, `config:`, `playbook:`.
+   `report_source:`, `report_snapshot:`, `workflow:`, `workflow_notes:`, `template:`, `result:`, `device:`, `config:`, `playbook:`.
 3. A **proposal** records the object it proposes against.
 4. Ids only: never a value or content, and no device name where an id exists (`config:<device_id>` carries the
    inventory id of the device the backup belongs to). One ref carries a name that is configured, not read: the
@@ -99,9 +99,7 @@ handler through the functions of the same module, by name, and asks whether it c
 (`module.py:handler`) with a reason, and an exemption that is no longer needed fails. A handler the walk cannot resolve
 fails. Exempt today: the client data tools (collected observations, no object id of their own), the DNS lookup (its own
 log line per lookup), listings (no single object), fixed text and catalogues, and the tools that work on the unsaved text
-of an editor. Five entries are marked "KNOWN GAP": a tool that reads a stored object or an external system and records no id
-yet (`search_devices`, `get_device_attributes`, `get_report_results`, `offer_config_download`, `get_neighbor_sources`'s
-device lookup); they are open items in `doc/OPEN_TODOS.md`.
+of an editor. A "KNOWN GAP" mark in the list would name a tool that reads a stored object or an external system and records no id; there is none today.
 
 ## 4. Gates by capability
 
