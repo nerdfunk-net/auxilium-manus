@@ -29,10 +29,9 @@ from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inventory_common import (
     NO_ACCESS,
     inventory_state,
-    json_text,
     record_inventory_source,
 )
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import gate, json_output
 
 
 class GlossaryInput(BaseModel):
@@ -113,8 +112,8 @@ async def _entry_view(
 
 
 async def _get_glossary(ctx: ToolContext, args: GlossaryInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
+    if (blocked := gate(ctx, DataClass.INVENTORY, indent=1)) is not None:
+        return blocked
     reader = inventory_state(ctx).reader
     try:
         entries = await reader.lookup(args.term)

@@ -23,7 +23,6 @@ A field the rules below do not name is never sent (fail closed), the same stance
 
 from __future__ import annotations
 
-import json
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Annotated, Any, Protocol
 
@@ -41,13 +40,13 @@ from services.ai_assistant.data_sharing import (
     Rule,
     SharingPolicy,
     Withheld,
-    not_shared_marker,
     project_fields,
     withheld_marker,
 )
 from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import Name
+from services.ai_assistant.tools.output import gate as gate_output
 from services.ai_assistant.tools.output import json_output, no_access
 from services.network.interface_names import (
     interface_name_variants,
@@ -474,8 +473,8 @@ def _tool(
     """One tool: gate before any request, run the library query, shape, redact, cap."""
 
     async def handler(ctx: ToolContext, args: Any) -> ToolOutput:
-        if gate is not None and not ctx.sharing.allows(gate):
-            return ToolOutput(json.dumps(not_shared_marker(gate), indent=1))
+        if gate is not None and (blocked := gate_output(ctx, gate, indent=1)) is not None:
+            return blocked
         reader: NautobotQueryReader = ctx.extras[NAUTOBOT_READER_KEY]
         try:
             query_ctx = await reader.context()

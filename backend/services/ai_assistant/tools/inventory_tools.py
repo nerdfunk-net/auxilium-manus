@@ -37,7 +37,7 @@ from services.ai_assistant.tools.inventory_common import (
     json_text,
     project,
 )
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import gate, json_output
 
 MAX_DEVICES_LISTED = 50
 
@@ -148,8 +148,8 @@ async def _resolve_inventory(ctx: ToolContext, args: ResolveInput) -> ToolOutput
 
 
 async def _search_devices(ctx: ToolContext, args: SearchInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
+    if (blocked := gate(ctx, DataClass.INVENTORY, indent=1)) is not None:
+        return blocked
     try:
         devices = await inventory_state(ctx).reader.search_devices(args.search, args.limit)
     except InventoryAccessError:

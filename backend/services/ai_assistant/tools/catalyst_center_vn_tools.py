@@ -10,7 +10,6 @@ model.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from typing import Annotated, Any
 
@@ -23,13 +22,12 @@ from services.ai_assistant.data_sharing import (
     DataClass,
     Rule,
     SharingPolicy,
-    not_shared_marker,
     project_fields,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.catalyst_center_tools import CATALYST
 from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import gate, json_output
 from services.catalyst_center.common.exceptions import CatalystCenterNotFoundError
 
 DEFAULT_LIMIT = 25
@@ -144,8 +142,8 @@ def _source_result(
 
 
 async def _list_virtual_networks(ctx: ToolContext, args: VirtualNetworksInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
+    if (blocked := gate(ctx, DataClass.INVENTORY, indent=1)) is not None:
+        return blocked
     sources = await sources_or_error(ctx, CATALYST)
     if isinstance(sources, ToolOutput):
         return sources

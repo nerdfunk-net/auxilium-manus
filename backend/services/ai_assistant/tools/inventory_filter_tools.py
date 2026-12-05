@@ -42,7 +42,7 @@ from services.ai_assistant.tools.inventory_common import (
     project,
     record_inventory_source,
 )
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import gate, json_output
 from utils.inventory_converter import tree_to_operations
 
 MAX_VALUES_LISTED = 100
@@ -155,8 +155,8 @@ async def _get_inventory_reference(ctx: ToolContext, args: NoInput) -> ToolOutpu
 
 
 async def _list_field_values(ctx: ToolContext, args: FieldValuesInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json_text(not_shared_marker(DataClass.INVENTORY)))
+    if (blocked := gate(ctx, DataClass.INVENTORY, indent=1)) is not None:
+        return blocked
     try:
         rows = await inventory_state(ctx).reader.field_values(args.field)
     except InventoryAccessError:

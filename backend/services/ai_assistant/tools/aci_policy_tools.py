@@ -12,7 +12,6 @@ that a flow works (``CONTRACT_LIMITS``).
 from __future__ import annotations
 
 import asyncio
-import json
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
@@ -29,7 +28,7 @@ from services.aci.policy_search import (
 )
 from services.aci.policy_service import AciPolicySnapshot
 from services.ai_assistant.aci_reader import POLICY_CACHE, AciSource
-from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass, Withheld
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import (
     ACI,
@@ -40,7 +39,7 @@ from services.ai_assistant.tools.aci_tools import (
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import gate, json_output
 
 # ``include_deployed_on`` reads one leaf at a time (a few APIC requests each): bounded.
 MAX_DEPLOYED_LEAVES = 50
@@ -146,8 +145,8 @@ async def _snapshots(sources: tuple[AciSource, ...]) -> _Snapshots:
 
 async def _prepare(ctx: ToolContext, only: str | None, cost: int = 1) -> _Snapshots | ToolOutput:
     """Permission and switches first, then the cache: never the other way round."""
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
+    if (blocked := gate(ctx, DataClass.INVENTORY, indent=1)) is not None:
+        return blocked
     sources = await sources_or_error(ctx, ACI, only=only, cost=cost)
     if isinstance(sources, ToolOutput):
         return sources

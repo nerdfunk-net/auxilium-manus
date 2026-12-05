@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
-import json
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -31,12 +30,12 @@ from services.aci.zoning import (
     leaves_to_check,
 )
 from services.ai_assistant.aci_reader import POLICY_CACHE, AciReader, AciSource
-from services.ai_assistant.data_sharing import DataClass, Withheld, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass, Withheld
 from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.aci_tools import ACI, ACI_READER_KEY, SourceInput, Text
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
-from services.ai_assistant.tools.output import json_output
+from services.ai_assistant.tools.output import gate, json_output
 
 # Two endpoint lookups and a policy snapshot with the flow switches (about 22 reads when cold).
 COST_FLOW_CHECK = 3
@@ -179,9 +178,8 @@ async def _evaluate(
 
 
 async def _check(ctx: ToolContext, args: CheckConnectivityInput) -> ToolOutput:
-    for data_class in (DataClass.INVENTORY, DataClass.ADDRESSES):
-        if not ctx.sharing.allows(data_class):
-            return ToolOutput(json.dumps(not_shared_marker(data_class), indent=1))
+    if (blocked := gate(ctx, DataClass.INVENTORY, DataClass.ADDRESSES, indent=1)) is not None:
+        return blocked
     cost = COST_FLOW_CHECK + (COST_LEAF_VERIFY if args.verify_on_leaf else 0)
     sources = await sources_or_error(ctx, ACI, only=args.source, cost=cost)
     if isinstance(sources, ToolOutput):

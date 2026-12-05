@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from services.ai_assistant.command_policy import CommandNotAllowedError, check_commands
 from services.ai_assistant.controller_reader import BudgetExceededError
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.device_access import (
     DEVICE_REF_DESCRIPTION,
     DeviceAccessError,
@@ -61,6 +61,7 @@ from services.ai_assistant.tools.nautobot_tools import (
     NautobotQueryReader,
     record_nautobot_source,
 )
+from services.ai_assistant.tools.output import gate
 from services.ai_assistant.tools.result_publish import publish_table
 
 # Nautobot is read in pages of this size, up to MAX_DOCUMENTED_INTERFACES cabled interfaces; a
@@ -354,8 +355,8 @@ async def _get_modelled(ctx: ToolContext, args: ModelledNeighborsInput) -> ToolO
 
 
 async def _get_sources(ctx: ToolContext, args: NeighborSourcesInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY)))
+    if (blocked := gate(ctx, DataClass.INVENTORY)) is not None:
+        return blocked
     live: dict[str, Any] = {
         "tool": "propose_neighbor_discovery",
         "needs": "the user's confirmation and an SSH login; the output is read with "

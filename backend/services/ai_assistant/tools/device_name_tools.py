@@ -26,7 +26,7 @@ from services.ai_assistant.batfish_contract import (
     BatfishUnavailableError,
 )
 from services.ai_assistant.controller_reader import BudgetExceededError
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
 from services.ai_assistant.node_names import resolve_node_names
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -42,6 +42,7 @@ from services.ai_assistant.tools.nautobot_tools import (
     NautobotQueryReader,
     record_nautobot_source,
 )
+from services.ai_assistant.tools.output import gate
 
 BatfishNodeName = Annotated[
     str,
@@ -142,8 +143,8 @@ _NOTE = (
 
 
 async def _get_device_name_matches(ctx: ToolContext, args: DeviceNameInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.INVENTORY):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.INVENTORY), indent=1))
+    if (blocked := gate(ctx, DataClass.INVENTORY, indent=1)) is not None:
+        return blocked
     result = {
         "asked": args.name,
         "batfish": await _batfish_side(ctx, args),

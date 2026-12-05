@@ -42,7 +42,7 @@ from services.ai_assistant.config_sections import (
     select_by_topic,
     split_sections,
 )
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     MAX_STORED_BYTES,
@@ -50,6 +50,7 @@ from services.ai_assistant.results.store import (
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import DeviceName
+from services.ai_assistant.tools.output import gate
 from services.ai_assistant.tools.result_publish import publish_text
 from services.network.interface_names import is_complete_interface_name, same_interface
 
@@ -191,8 +192,8 @@ def _repository_row(repo: BackupRepository) -> dict[str, object]:
 async def _list_config_backups(ctx: ToolContext, args: ListConfigBackupsInput) -> ToolOutput:
     # D1-f (AT9b-08): content, like the other config-backup tools (the list names repositories,
     # not devices), so the first step of a backup question needs the same switch as the rest.
-    if not ctx.sharing.allows(DataClass.CONTENT):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.CONTENT)))
+    if (blocked := gate(ctx, DataClass.CONTENT)) is not None:
+        return blocked
     try:
         repositories = await _reader(ctx).list_repositories()
     except ConfigBackupError as exc:
@@ -331,8 +332,8 @@ async def _read_redacted(
 
 
 async def _get_config_backup(ctx: ToolContext, args: GetConfigBackupInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.CONTENT):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.CONTENT)))
+    if (blocked := gate(ctx, DataClass.CONTENT)) is not None:
+        return blocked
     read = await _read_redacted(ctx, args.device, args.kind, args.repository)
     if isinstance(read, ToolOutput):
         return read
@@ -551,8 +552,8 @@ async def _store_part(
 
 
 async def _get_config_section(ctx: ToolContext, args: GetConfigSectionInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.CONTENT):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.CONTENT)))
+    if (blocked := gate(ctx, DataClass.CONTENT)) is not None:
+        return blocked
     read = await _read_redacted(ctx, args.device, args.kind, args.repository)
     if isinstance(read, ToolOutput):
         return read
@@ -580,8 +581,8 @@ async def _offer_config_download(ctx: ToolContext, args: OfferConfigDownloadInpu
     The card only carries the handle. The download route re-checks owner, kind and the content
     opt-in, so a forged proposal gives the client nothing.
     """
-    if not ctx.sharing.allows(DataClass.CONTENT):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.CONTENT)))
+    if (blocked := gate(ctx, DataClass.CONTENT)) is not None:
+        return blocked
     store = ctx.extras.get(RESULT_STORE_KEY)
     if store is None:
         return ToolOutput("Downloads are not available: no result store.", is_error=True)
@@ -687,8 +688,8 @@ def _fit(answer: dict[str, object]) -> dict[str, object]:
 
 
 async def _search_config_backups(ctx: ToolContext, args: SearchConfigBackupsInput) -> ToolOutput:
-    if not ctx.sharing.allows(DataClass.CONTENT):
-        return ToolOutput(json.dumps(not_shared_marker(DataClass.CONTENT)))
+    if (blocked := gate(ctx, DataClass.CONTENT)) is not None:
+        return blocked
 
     def redact(text: str) -> str:
         # A fork per file: the redaction budget is per text, not for the whole search.

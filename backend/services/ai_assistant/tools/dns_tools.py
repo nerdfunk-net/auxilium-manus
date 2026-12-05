@@ -17,10 +17,11 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from services.ai_assistant.audit import log_dns_lookup
-from services.ai_assistant.data_sharing import DataClass, not_shared_marker
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.dns_policy import DnsPolicyError, forward_name, reverse_address
 from services.ai_assistant.dns_resolver import DnsAnswer, DnsResolver
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.output import gate
 
 # Key of the ``DnsResolver`` in ``ToolContext.extras``; the surface builder puts it there.
 DNS_RESOLVER_KEY = "dns_resolver"
@@ -100,9 +101,8 @@ async def _lookup(resolver: DnsResolver, query: str) -> dict[str, Any]:
 
 async def _get_dns_lookup(ctx: ToolContext, args: DnsLookupInput) -> ToolOutput:
     # Both switches first, so a refusal cannot be told from an answer by what it did.
-    for data_class in (DataClass.INVENTORY, DataClass.ADDRESSES):
-        if not ctx.sharing.allows(data_class):
-            return ToolOutput(json.dumps(not_shared_marker(data_class), indent=1))
+    if (blocked := gate(ctx, DataClass.INVENTORY, DataClass.ADDRESSES, indent=1)) is not None:
+        return blocked
     resolver: DnsResolver = ctx.extras[DNS_RESOLVER_KEY]
     result = await _lookup(resolver, args.query)
     log_dns_lookup(query=args.query, status=str(result.get("status")))
