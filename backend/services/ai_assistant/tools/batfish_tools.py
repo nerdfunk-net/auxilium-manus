@@ -36,6 +36,7 @@ from services.ai_assistant.batfish_contract import (
     SnapshotDiagnostics,
 )
 from services.ai_assistant.data_sharing import DataClass
+from services.ai_assistant.results.permissions import BATFISH
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_common import (
     READER_ERRORS,
@@ -173,6 +174,7 @@ async def _get_routes(ctx: ToolContext, args: RoutesInput) -> ToolOutput:
         shape_routes(answer.rows),
         kind="routes",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         extra=answer_context(source, args, answer),
     )
@@ -214,6 +216,7 @@ async def _get_traceroute(ctx: ToolContext, args: TracerouteInput) -> ToolOutput
         rows,
         kind="traceroute",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra=answer_context(source, args, answer),
@@ -242,6 +245,7 @@ async def _get_bgp(ctx: ToolContext, args: BgpInput) -> ToolOutput:
         shape_bgp_sessions(answer.rows, only_problems=args.only_problems),
         kind="bgp_sessions",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra=extra,
@@ -270,6 +274,7 @@ async def _get_interfaces(ctx: ToolContext, args: InterfacesInput) -> ToolOutput
         shape_interfaces(selected, include_description=with_description),
         kind="interfaces",
         data_class=_ADDRESSES_AND_CONTENT if with_description else DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra={
@@ -310,6 +315,7 @@ async def _analyze_acl(ctx: ToolContext, args: AclInput) -> ToolOutput:
         shape_filter_results(answer.rows, include_line=with_line),
         kind="acl",
         data_class=_ADDRESSES_AND_CONTENT if with_line else DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra=answer_context(source, args, answer),
@@ -345,6 +351,7 @@ async def _check_reachability(ctx: ToolContext, args: ReachabilityInput) -> Tool
         rows,
         kind="reachability",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra={**answer_context(source, args, answer), "reachable": reachable},
@@ -396,6 +403,7 @@ async def _compare_filters(ctx: ToolContext, args: CompareFiltersInput) -> ToolO
         shape_filter_comparison(answer.rows, include_lines=with_lines),
         kind="compare_filters",
         data_class=_ADDRESSES_AND_CONTENT if with_lines else DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra={**_differential_context(source, args, answer), "differences_found": differences},
@@ -442,6 +450,7 @@ async def _differential_reachability(
         rows,
         kind="differential_reachability",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra={
@@ -478,6 +487,7 @@ async def _get_device_facts(ctx: ToolContext, args: FactsInput) -> ToolOutput:
         shape_facts(answer.rows, keys),
         kind="facts",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=note,
         extra=extra,
@@ -557,6 +567,7 @@ async def _list_snapshot_devices(ctx: ToolContext, args: DevicesInput) -> ToolOu
         rows,
         kind="devices",
         data_class=DataClass.ADDRESSES if with_ips else DataClass.INVENTORY,
+        permissions=BATFISH,
         # Any cut section makes the counts lower bounds: one flag, the one the model trusts.
         source_truncated=bool(listing.truncated_sections),
         note=_devices_note(listing, rows, asked_ips=asked_ips, with_ips=with_ips),
@@ -592,6 +603,7 @@ async def _get_ip_owners(ctx: ToolContext, args: IpOwnersInput) -> ToolOutput:
         shape_ip_owners(answer.rows),
         kind="ip_owners",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=_ip_owners_note(args, answer),
         extra=answer_context(source, args, answer),
@@ -669,6 +681,7 @@ async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -
         rows,
         kind="parse_issues",
         data_class=_ADDRESSES_AND_CONTENT if with_text else DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=diagnostics.truncated,
         note=_parse_issues_note(diagnostics, rows, with_text=with_text),
         extra=extra,

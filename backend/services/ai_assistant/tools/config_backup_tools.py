@@ -44,6 +44,7 @@ from services.ai_assistant.config_sections import (
 )
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.results.access import RESULT_STORE_KEY
+from services.ai_assistant.results.permissions import CONFIG_BACKUP
 from services.ai_assistant.results.store import (
     MAX_STORED_BYTES,
     ResultStoreUnavailableError,
@@ -259,6 +260,7 @@ async def _store(
         kind=HANDLE_KIND,
         data_class=DataClass.CONTENT,
         what="config backup",
+        permissions=CONFIG_BACKUP,
         meta=meta,
         partial=partial,
     )

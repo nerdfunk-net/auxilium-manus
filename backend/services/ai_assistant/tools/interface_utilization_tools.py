@@ -22,6 +22,7 @@ from services.ai_assistant.interface_utilization import (
     summarize_utilization,
 )
 from services.ai_assistant.results.access import HANDLE_FIELD
+from services.ai_assistant.results.permissions import DEVICE_OUTPUT
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.parsed_interface_rows import (
     ambiguous_name,
@@ -184,6 +185,7 @@ async def _summarize_interface_utilization(
         [dict(f) for f in summary.findings],
         kind=FINDINGS_KIND,
         data_class=DataClass.CONTENT,
+        permissions=DEVICE_OUTPUT,
         source_truncated=loaded.partial,
         note=_notes(summary, partial=loaded.partial, with_neighbors=with_neighbors),
         extra={

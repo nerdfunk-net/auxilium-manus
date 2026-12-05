@@ -47,6 +47,7 @@ from services.ai_assistant.learn import catalogue as learn_catalogue
 from services.ai_assistant.output_parser import GenieParser
 from services.ai_assistant.parse_service import ParseOutcome, parse_stored_text
 from services.ai_assistant.redaction import Redactor
+from services.ai_assistant.results.permissions import DEVICE_OUTPUT
 from services.ai_assistant.results.store import (
     ResultStore,
     StoredResult,
@@ -435,5 +436,6 @@ class DeviceCommandExecutor:
             text=output,
             partial=truncated,
             meta=meta,
+            permissions=DEVICE_OUTPUT,
         )
         return await put_or_none(self._store, user_id, stored, what="device output")

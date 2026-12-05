@@ -152,6 +152,11 @@ def call_json(box: Toolbox, name: str, /, **tool_input: Any) -> Any:
 # -- result store ----------------------------------------------------------------------------
 
 
+async def allow_all_permissions(required: object) -> bool:
+    """A ``PERMISSION_CHECK_KEY`` answer for tests that do not exercise the permission re-check."""
+    return True
+
+
 class InMemoryResultBackend:
     """``ResultBackend`` for tests (moved out of production code, AT12 R1). Honours the TTL."""
 

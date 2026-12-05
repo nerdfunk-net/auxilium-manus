@@ -39,6 +39,7 @@ from services.ai_assistant.output_parser import (
 from services.ai_assistant.parse_service import parse_stored_text
 from services.ai_assistant.redaction import RedactionBudgetExceeded, Redactor
 from services.ai_assistant.results.access import HANDLE_FIELD
+from services.ai_assistant.results.permissions import DEVICE_OUTPUT
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.device_output import DeviceOutput, load_device_output
 from services.ai_assistant.tools.device_tools import GENIE_PARSER_KEY
@@ -165,6 +166,7 @@ async def _get(ctx: ToolContext, args: GetBgpLearnResultInput) -> ToolOutput:
         records,
         kind="bgp_neighbors",
         data_class=DataClass.CONTENT,
+        permissions=DEVICE_OUTPUT,
         source_truncated=reading.partial,
         note=note,
         extra=extra,
@@ -398,7 +400,13 @@ async def _compare(ctx: ToolContext, args: CompareBgpLearnsInput) -> ToolOutput:
             "so the comparison itself is complete."
         )
     return await publish_table(
-        ctx, changes, kind="bgp_changes", data_class=DataClass.CONTENT, note=note, extra=extra
+        ctx,
+        changes,
+        kind="bgp_changes",
+        data_class=DataClass.CONTENT,
+        permissions=DEVICE_OUTPUT,
+        note=note,
+        extra=extra,
     )
 
 

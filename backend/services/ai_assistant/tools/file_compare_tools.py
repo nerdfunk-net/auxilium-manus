@@ -30,6 +30,7 @@ from services.ai_assistant.file_compare_reader import (
     FileCompareReader,
 )
 from services.ai_assistant.results.access import RESULT_STORE_KEY
+from services.ai_assistant.results.permissions import FILE_COMPARE
 from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
@@ -225,6 +226,7 @@ async def _store_rows(
                 StoredResult(
                     kind=COMPARE_KIND,
                     data_classes=frozenset({DataClass.CONTENT}),
+                    permissions=FILE_COMPARE,
                     rows=kept_rows,
                     partial=cut,
                     meta={

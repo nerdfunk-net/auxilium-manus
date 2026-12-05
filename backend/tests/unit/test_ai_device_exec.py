@@ -99,6 +99,7 @@ def test_the_output_is_redacted_before_it_is_returned_or_stored() -> None:
     assert stored is not None and "hunter2xx" not in (stored.text or "")
     assert stored.data_classes == {DataClass.CONTENT}
     assert stored.kind == "device_command"
+    assert stored.permissions == {"netmiko:execute"}
     assert "hostname LAB" in (stored.text or "")
 
 

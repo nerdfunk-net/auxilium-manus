@@ -142,6 +142,7 @@ def test_the_rows_are_stored_for_the_card_and_hidden_from_the_model() -> None:
     out = _call("compare_file_with_nautobot", ctx, **ARGS)
     stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, out.proposal["handle"]))
     assert stored.kind == "compare_result" and (stored.meta or {})["model_hidden"] is True
+    assert stored.permissions == {"git.files:read", "sources.nautobot:read"}
     by_side = {}
     for row in stored.rows or []:
         by_side.setdefault(row["side"], []).append(row)

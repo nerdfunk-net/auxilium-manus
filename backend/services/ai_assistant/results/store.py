@@ -66,6 +66,9 @@ class StoredResult:
     # Small facts about where the data came from (for example the commands and device type of a
     # device output), so a later tool can use the data without asking the model to repeat them.
     meta: dict[str, Any] | None = None
+    # The permissions (``resource:action``) the data was produced under; every read of the handle
+    # asks for them again (``results/permissions.py``). Empty: none needed.
+    permissions: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if (self.rows is None) == (self.text is None):
@@ -141,6 +144,7 @@ class ResultStore:
                 "text": result.text,
                 "partial": result.partial,
                 "meta": result.meta,
+                "permissions": sorted(result.permissions),
             },
             default=_json_default,
             ensure_ascii=False,
@@ -174,6 +178,7 @@ class ResultStore:
                 text=data["text"],
                 partial=bool(data.get("partial", False)),
                 meta=data["meta"] if isinstance(data.get("meta"), dict) else None,
+                permissions=frozenset(str(p) for p in data.get("permissions") or ()),
             )
         except ValueError, KeyError, TypeError:
             logger.warning("Dropping a damaged AI result entry")

@@ -11,7 +11,7 @@ import re
 import unittest
 from typing import Any
 
-from _ai_helpers import InMemoryResultBackend
+from _ai_helpers import InMemoryResultBackend, allow_all_permissions
 
 from services.ai_assistant.batfish_contract import (
     BatfishAccessError,
@@ -22,7 +22,7 @@ from services.ai_assistant.batfish_contract import (
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.access import RESULT_STORE_KEY
+from services.ai_assistant.results.access import PERMISSION_CHECK_KEY, RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Toolbox, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_common import BATFISH_READER_KEY
@@ -81,7 +81,11 @@ class BatfishToolsTests(unittest.IsolatedAsyncioTestCase):
         return ToolContext(
             user_id=user_id,
             redactor=Redactor(),
-            extras={BATFISH_READER_KEY: self.reader, RESULT_STORE_KEY: self.store},
+            extras={
+                BATFISH_READER_KEY: self.reader,
+                RESULT_STORE_KEY: self.store,
+                PERMISSION_CHECK_KEY: allow_all_permissions,
+            },
             sharing=sharing,
         )
 
@@ -316,6 +320,7 @@ class BatfishToolsTests(unittest.IsolatedAsyncioTestCase):
         stored = await self.store.get(7, data["handle"])
         assert stored is not None
         self.assertEqual(len(stored.rows or []), 300)
+        self.assertEqual(stored.permissions, {"sources.batfish:query"})
         self.assertTrue(out.truncated)
 
     async def test_routes_input_validation(self) -> None:

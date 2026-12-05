@@ -60,6 +60,7 @@ async def publish_text(
     kind: str,
     data_class: DataClass | Collection[DataClass],
     what: str,
+    permissions: Collection[str],
     meta: dict[str, Any] | None = None,
     partial: bool = False,
 ) -> str | None:
@@ -74,7 +75,12 @@ async def publish_text(
         ctx.extras.get(RESULT_STORE_KEY),
         ctx.user_id,
         StoredResult(
-            kind=kind, data_classes=data_classes(data_class), text=text, partial=partial, meta=meta
+            kind=kind,
+            data_classes=data_classes(data_class),
+            text=text,
+            partial=partial,
+            meta=meta,
+            permissions=frozenset(permissions),
         ),
         what=what,
     )
@@ -86,6 +92,7 @@ async def publish_table(
     *,
     kind: str,
     data_class: DataClass | Collection[DataClass],
+    permissions: Collection[str],
     source_truncated: bool = False,
     note: str | None = None,
     extra: Mapping[str, Any] | None = None,
@@ -103,7 +110,13 @@ async def publish_table(
         envelope = envelope.with_note(note)
     if len(rows) > PREVIEW_ROWS:
         envelope = await _attach_handle(
-            ctx, envelope, rows, kind, data_classes(data_class), source_truncated=source_truncated
+            ctx,
+            envelope,
+            rows,
+            kind,
+            data_classes(data_class),
+            frozenset(permissions),
+            source_truncated=source_truncated,
         )
     envelope = await asyncio.to_thread(redact_envelope, envelope, ctx.redactor)
     return envelope_output(envelope, extra=extra)
@@ -115,6 +128,7 @@ async def _attach_handle(
     rows: list[dict[str, Any]],
     kind: str,
     classes: frozenset[DataClass],
+    permissions: frozenset[str],
     *,
     source_truncated: bool,
 ) -> ResultEnvelope:
@@ -135,6 +149,7 @@ async def _attach_handle(
                     data_classes=classes,
                     rows=stored_rows,
                     partial=source_truncated or len(keep) < len(rows),
+                    permissions=permissions,
                 ),
             )
         except ValueError:

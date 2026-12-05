@@ -82,6 +82,8 @@ async def _diff_results(ctx: ToolContext, args: DiffResultsInput) -> ToolOutput:
         # A diff holds rows of both tables: every class of either (the switches are not
         # nested, so no single "stricter" class covers both; AT4-01).
         data_class=first.data_classes | second.data_classes,
+        # Both tables were produced under their own permissions: the diff needs all of them.
+        permissions=first.permissions | second.permissions,
         source_truncated=partial,
         note=" ".join(notes) or None,
         extra={

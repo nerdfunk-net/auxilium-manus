@@ -83,6 +83,25 @@ async def _own_content_result(
     return stored
 
 
+async def _require_recorded_permissions(stored: StoredResult, user: User, db: Session) -> None:
+    """The permissions the result was produced under, held now (D2-a): a role that lost one stops
+    a handle that is still alive, on every download route alike."""
+    if not stored.permissions:
+        return
+    rbac = RBACService(db)
+    held = await asyncio.to_thread(
+        lambda: all(rbac.has_permission(user.id, *p.split(":", 1)) for p in stored.permissions)
+    )
+    if not held:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "result_access_denied",
+                "message": "You no longer have the access this result was read with.",
+            },
+        )
+
+
 def _result_not_found() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
@@ -101,6 +120,7 @@ async def get_parsed_rows(
     current_user: User = Depends(get_current_user),
     store: ResultStore = Depends(get_result_store),
     service: AiSettingsService = Depends(get_ai_settings_service),
+    db: Session = Depends(get_db),
 ) -> ParsedRowsResponse:
     """The full rows of a parsed device output, for a download (doc/AI_TOOL_CHAIN.md §43).
 
@@ -110,6 +130,7 @@ async def get_parsed_rows(
     stored = await _own_content_result(handle, current_user, store, service)
     if stored is None or stored.kind != PARSED_KIND or stored.rows is None:
         raise _result_not_found()
+    await _require_recorded_permissions(stored, current_user, db)
     response.headers["Cache-Control"] = "no-store"
     meta = stored.meta or {}
     return ParsedRowsResponse(parser=str(meta.get("parser", "")), rows=stored.rows)
@@ -137,6 +158,7 @@ async def get_config_text(
     stored = await _own_content_result(handle, current_user, store, service)
     if stored is None or stored.kind != CONFIG_BACKUP_KIND or stored.text is None:
         raise _result_not_found()
+    await _require_recorded_permissions(stored, current_user, db)
     if not await asyncio.to_thread(
         RBACService(db).has_permission, current_user.id, "git.files", "read"
     ):
@@ -191,6 +213,7 @@ async def get_compare_result(
         ) from exc
     if stored is None or stored.kind != COMPARE_KIND or stored.rows is None:
         raise _result_not_found()
+    await _require_recorded_permissions(stored, current_user, db)
     rbac = RBACService(db)
     allowed = await asyncio.to_thread(
         lambda: (

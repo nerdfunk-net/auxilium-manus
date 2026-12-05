@@ -161,7 +161,7 @@ slot per replay), on top of `ai-catalyst-read`, `ai-aci-read` and `batfish-query
 **Ask the Net stored results** (`query_result`, `fetch_slice`, `diff_results`, the result downloads under `/ai/results/{handle}/*`). No
 permission of their own. A handle is stored under the user who produced it (another user's handle reads as unknown) together with every
 data class its rows were read under; each read requires all of them to be switched on now, so turning a switch off closes the handles
-that need it. Handles expire after 4 hours.
+that need it. Handles expire after 4 hours. A handle also remembers the permissions its data was produced under (`sources.batfish:query`, `netmiko:execute`, `git.files:read`, with `sources.nautobot:read` for a file comparison; a diff needs the union of both tables') and every read re-checks them, in a tool and in the download routes alike, so a role that lost one closes the handle. A result stored before this was recorded carries none and needs none until it expires.
 
 **Ask the Net run tools** (`list_runs`, `get_run`, `get_step_result`, ...). The same tools as the runs-page assistant. They
 need `workflow_runs:read` (checked on every call) and follow run visibility; the user's inventory and content opt-ins gate
@@ -234,12 +234,12 @@ look anything up in Batfish, Nautobot, runs or reports for them; the note does n
 system prompt names only tools the session offers (a guard test, G5).
 
 **Ask the Net interface errors** (`summarize_interface_errors`, playbook `interface-errors-of-a-device`, `doc/AI_TOOL_CHAIN.md` §54). A pure read of the parsed rows of a
-`show interfaces` run the user confirmed: it needs the content opt-in (checked on every call) and the user's own result handle, nothing else. The run itself is the
+`show interfaces` run the user confirmed: it needs the content opt-in (checked on every call) and the user's own result handle, whose recorded permission (`netmiko:execute`) is checked again; nothing else. The run itself is the
 device-command path: operator switch `AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, the content opt-in and the user's click. Every device tool takes an inventory name **or an
 IPv4 address** (`resolve_device_ref`, §55): an address is matched against the management addresses in the inventory under `sources.nautobot:read` and is never used as a host that
 is not in it.
 
-**Ask the Net interface utilization** (`summarize_interface_utilization`, playbook `interface-utilization-of-a-device`, `doc/AI_TOOL_CHAIN.md` §56). The same gates as the interface errors above and no permission of its own: a pure read of the parsed rows of a confirmed `show interfaces` run (plus `show cdp neighbors` / `show lldp neighbors` in the same card for uplinks and downlinks), content opt-in checked on every call, the user's own result handle. The run is the device-command path (`AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, the content opt-in, the user's click).
+**Ask the Net interface utilization** (`summarize_interface_utilization`, playbook `interface-utilization-of-a-device`, `doc/AI_TOOL_CHAIN.md` §56). The same gates as the interface errors above and no permission of its own: a pure read of the parsed rows of a confirmed `show interfaces` run (plus `show cdp neighbors` / `show lldp neighbors` in the same card for uplinks and downlinks), content opt-in checked on every call, the user's own result handle (its recorded permission `netmiko:execute` is checked again). The run is the device-command path (`AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, the content opt-in, the user's click).
 
 **Ask the Net reports** (`list_report_sources`, `list_report_datasets`, `preview_report_query`, `list_report_templates`, `propose_report`, `doc/AI_TOOL_CHAIN.md` §53).
 Offered with `reports:read` (checked on every call); `propose_report` only with `reports:write`; the template list also needs `templates:read`.

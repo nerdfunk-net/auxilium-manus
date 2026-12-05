@@ -8,10 +8,13 @@ here, so none of them imports ``result_tools`` for plumbing.
 
 from __future__ import annotations
 
+import asyncio
 import json
+from collections.abc import Awaitable, Callable, Collection
 
 from pydantic import Field
 
+from core.database import SessionLocal
 from services.ai_assistant.data_sharing import not_shared_marker
 from services.ai_assistant.results.store import (
     ResultStore,
@@ -19,9 +22,13 @@ from services.ai_assistant.results.store import (
     StoredResult,
 )
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
+from services.auth.rbac_service import RBACService
 
 # Key of the ``ResultStore`` in ``ToolContext.extras``; the surface builder puts it there.
 RESULT_STORE_KEY = "result_store"
+# Optional key of an ``async (permissions) -> bool`` in ``ToolContext.extras`` that answers whether
+# the user still holds every permission; without it the database is asked (D2-a).
+PERMISSION_CHECK_KEY = "permission_check"
 
 HANDLE_FIELD = Field(
     min_length=1,
@@ -32,6 +39,23 @@ _EXPIRED = (
     "Unknown or expired handle. Stored results expire after a few hours and belong to one user; "
     "run the tool that produced it again."
 )
+
+
+_ACCESS_LOST = (
+    "You no longer have the access this result was read with, so it cannot be used. Run the tool "
+    "that produced it again."
+)
+
+
+def _holds_all(user_id: int, required: Collection[str]) -> bool:
+    with SessionLocal() as db:
+        rbac = RBACService(db)
+        return all(rbac.has_permission(user_id, *p.split(":", 1)) for p in required)
+
+
+async def holds_permissions(user_id: int, required: Collection[str]) -> bool:
+    """Whether the user holds every ``resource:action`` in ``required`` now (database read)."""
+    return await asyncio.to_thread(_holds_all, user_id, required)
 
 
 def result_store(ctx: ToolContext) -> ResultStore:
@@ -57,4 +81,10 @@ async def load_stored_result(ctx: ToolContext, handle: str) -> StoredResult | To
     withheld = stored.withheld_class(ctx.sharing)
     if withheld is not None:
         return ToolOutput(json.dumps(not_shared_marker(withheld)))
+    if stored.permissions:
+        check: Callable[[frozenset[str]], Awaitable[bool]] = ctx.extras.get(
+            PERMISSION_CHECK_KEY
+        ) or (lambda required: holds_permissions(ctx.user_id, required))
+        if not await check(stored.permissions):
+            return ToolOutput(_ACCESS_LOST, is_error=True)
     return stored

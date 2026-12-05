@@ -9,14 +9,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from _ai_helpers import InMemoryResultBackend, call_handler, tool_context
+from _ai_helpers import InMemoryResultBackend, allow_all_permissions, call_handler, tool_context
 from git import Repo
 
 from services.ai_assistant import config_backup as cb
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.device_access import DeviceNotFoundError, ResolvedDevice
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.results.access import RESULT_STORE_KEY
+from services.ai_assistant.results.access import PERMISSION_CHECK_KEY, RESULT_STORE_KEY
 from services.ai_assistant.results.store import (
     ResultStore,
     ResultStoreUnavailableError,
@@ -348,6 +348,7 @@ def _ctx(reader, *, content=True, secrets=("hunter2hunter2",)):
         extras={
             tools.CONFIG_READER_KEY: reader,
             RESULT_STORE_KEY: ResultStore(InMemoryResultBackend()),
+            PERMISSION_CHECK_KEY: allow_all_permissions,
         },
         sharing=SharingPolicy(inventory=True, content=content),
     )
@@ -377,6 +378,7 @@ def test_get_config_backup_redacts_stores_and_reports_age() -> None:
     assert "not the live device" in data["source"]
     stored = asyncio.run(ctx.extras[RESULT_STORE_KEY].get(7, data["handle"]))
     assert "hunter2hunter2" not in (stored.text or "") and stored.text
+    assert stored.permissions == {"git.files:read"}
     # The device's id, not the name the user typed (AT9b-08 item 3).
     assert ctx.audit_refs == {"config:dev-1"}
     assert ctx.extras[tools.CONFIG_READER_KEY].calls == [("LAB", "startup", None)]

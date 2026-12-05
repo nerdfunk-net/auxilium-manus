@@ -54,6 +54,7 @@ from services.ai_assistant.neighbors.records import records_from_entries, summar
 from services.ai_assistant.output_parser import ParsedCommand
 from services.ai_assistant.parse_service import parse_stored_text
 from services.ai_assistant.results.access import HANDLE_FIELD
+from services.ai_assistant.results.permissions import BATFISH, DEVICE_OUTPUT
 from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_common import answer_context, run_target_query
 from services.ai_assistant.tools.batfish_inputs import NodeName, Target
@@ -330,6 +331,7 @@ async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOu
         records,
         kind="neighbors",
         data_class=DataClass.CONTENT,
+        permissions=DEVICE_OUTPUT,
         source_truncated=loaded.partial,
         note=_RESULT_NOTE + (_RESULT_CUT if loaded.partial else ""),
         extra=extra,
@@ -351,6 +353,7 @@ async def _get_modelled(ctx: ToolContext, args: ModelledNeighborsInput) -> ToolO
         edge_records(answer.rows, args.edge_type, device),
         kind="model_neighbors",
         data_class=DataClass.ADDRESSES,
+        permissions=BATFISH,
         source_truncated=answer.truncated,
         note=_MODEL_NOTE,
         extra={"source": "model", **answer_context(source, args, answer)},

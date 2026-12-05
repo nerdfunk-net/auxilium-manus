@@ -43,7 +43,11 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
     async def test_small_result_has_no_handle_and_is_not_stored(self) -> None:
         backend = InMemoryResultBackend()
         out = await publish_table(
-            _ctx(ResultStore(backend)), _rows(3), kind="routes", data_class=DataClass.ADDRESSES
+            _ctx(ResultStore(backend)),
+            _rows(3),
+            kind="routes",
+            data_class=DataClass.ADDRESSES,
+            permissions=(),
         )
         data = json.loads(out.content)
 
@@ -56,7 +60,9 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
         store = ResultStore(InMemoryResultBackend())
         ctx = _ctx(store)
 
-        out = await publish_table(ctx, _rows(60), kind="routes", data_class=DataClass.ADDRESSES)
+        out = await publish_table(
+            ctx, _rows(60), kind="routes", data_class=DataClass.ADDRESSES, permissions=()
+        )
         data = json.loads(out.content)
 
         self.assertEqual(len(data["rows"]), PREVIEW_ROWS)
@@ -74,13 +80,16 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
             _rows(60),
             kind="routes",
             data_class=DataClass.ADDRESSES,
+            permissions=(),
             source_truncated=True,
         )
 
         self.assertFalse(json.loads(out.content)["total_rows_exact"])
 
     async def test_missing_store_degrades_to_a_preview_with_a_note(self) -> None:
-        out = await publish_table(_ctx(None), _rows(60), kind="r", data_class=DataClass.ADDRESSES)
+        out = await publish_table(
+            _ctx(None), _rows(60), kind="r", data_class=DataClass.ADDRESSES, permissions=()
+        )
         data = json.loads(out.content)
 
         self.assertNotIn("handle", data)
@@ -89,7 +98,11 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_store_outage_degrades_the_same_way(self) -> None:
         out = await publish_table(
-            _ctx(ResultStore(_Broken())), _rows(60), kind="r", data_class=DataClass.ADDRESSES
+            _ctx(ResultStore(_Broken())),
+            _rows(60),
+            kind="r",
+            data_class=DataClass.ADDRESSES,
+            permissions=(),
         )
         data = json.loads(out.content)
 
@@ -107,7 +120,7 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
         ctx.redactor.add_known_secrets(["knownsecret123"])
         rows[40]["cfg"] += "\nsnmp note knownsecret123"
 
-        out = await publish_table(ctx, rows, kind="r", data_class=DataClass.CONTENT)
+        out = await publish_table(ctx, rows, kind="r", data_class=DataClass.CONTENT, permissions=())
         stored = await store.get(7, json.loads(out.content)["handle"])
 
         assert stored is not None
@@ -125,7 +138,9 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
         rows = [{"i": i, "pad": "y" * 40} for i in range(60)]
 
         with mock.patch.object(result_publish, "STORED_REDACT_CHARS", 50):
-            out = await publish_table(_ctx(store), rows, kind="r", data_class=DataClass.ADDRESSES)
+            out = await publish_table(
+                _ctx(store), rows, kind="r", data_class=DataClass.ADDRESSES, permissions=()
+            )
         data = json.loads(out.content)
 
         self.assertNotIn("handle", data)
@@ -135,7 +150,9 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_complete_table_is_stored_as_complete(self) -> None:
         store = ResultStore(InMemoryResultBackend())
 
-        out = await publish_table(_ctx(store), _rows(60), kind="r", data_class=DataClass.ADDRESSES)
+        out = await publish_table(
+            _ctx(store), _rows(60), kind="r", data_class=DataClass.ADDRESSES, permissions=()
+        )
 
         stored = await store.get(7, json.loads(out.content)["handle"])
         assert stored is not None
@@ -145,7 +162,12 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
         store = ResultStore(InMemoryResultBackend())
 
         out = await publish_table(
-            _ctx(store), _rows(60), kind="r", data_class=DataClass.ADDRESSES, source_truncated=True
+            _ctx(store),
+            _rows(60),
+            kind="r",
+            data_class=DataClass.ADDRESSES,
+            permissions=(),
+            source_truncated=True,
         )
 
         stored = await store.get(7, json.loads(out.content)["handle"])
@@ -156,7 +178,9 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
         store = ResultStore(InMemoryResultBackend())
         big = [{"i": i, "pad": "x" * 2000} for i in range(1500)]
 
-        out = await publish_table(_ctx(store), big, kind="r", data_class=DataClass.ADDRESSES)
+        out = await publish_table(
+            _ctx(store), big, kind="r", data_class=DataClass.ADDRESSES, permissions=()
+        )
 
         stored = await store.get(7, json.loads(out.content)["handle"])
         assert stored is not None
@@ -166,7 +190,9 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
         store = ResultStore(InMemoryResultBackend())
         big = [{"i": i, "pad": "x" * 2000} for i in range(1500)]  # about 3 MB
 
-        out = await publish_table(_ctx(store), big, kind="r", data_class=DataClass.ADDRESSES)
+        out = await publish_table(
+            _ctx(store), big, kind="r", data_class=DataClass.ADDRESSES, permissions=()
+        )
         data = json.loads(out.content)
 
         stored = await store.get(7, data["handle"])
@@ -183,13 +209,19 @@ class PublishTableTests(unittest.IsolatedAsyncioTestCase):
             [{"Node": "r1", "Config": cfg}],
             kind="c",
             data_class=DataClass.CONTENT,
+            permissions=(),
         )
 
         self.assertNotIn("$9$abcdefghijklmnop", out.content)
 
     async def test_extra_fields_are_added(self) -> None:
         out = await publish_table(
-            _ctx(None), _rows(2), kind="r", data_class=DataClass.ADDRESSES, extra={"snapshot": "s1"}
+            _ctx(None),
+            _rows(2),
+            kind="r",
+            data_class=DataClass.ADDRESSES,
+            permissions=(),
+            extra={"snapshot": "s1"},
         )
 
         self.assertEqual(json.loads(out.content)["snapshot"], "s1")
@@ -226,6 +258,7 @@ class PublishTextTests(unittest.IsolatedAsyncioTestCase):
             "line 1\nline 2",
             kind="config_backup",
             data_class=[DataClass.CONTENT, DataClass.ADDRESSES],
+            permissions=(),
             what="config backup",
             meta={"path": "a.cfg"},
             partial=True,
@@ -242,6 +275,11 @@ class PublishTextTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_store_or_a_store_that_is_down_is_no_handle(self) -> None:
         for store in (None, ResultStore(_Broken())):
             handle = await publish_text(
-                _ctx(store), "text", kind="k", data_class=DataClass.CONTENT, what="device output"
+                _ctx(store),
+                "text",
+                kind="k",
+                data_class=DataClass.CONTENT,
+                permissions=(),
+                what="device output",
             )
             self.assertIsNone(handle)

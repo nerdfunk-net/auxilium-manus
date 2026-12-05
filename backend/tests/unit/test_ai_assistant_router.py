@@ -1929,3 +1929,64 @@ def test_a_workflow_run_needs_the_assistant_to_be_configured(client: TestClient)
 
     assert response.status_code in (403, 409), response.text
     assert executor.calls == []
+
+
+# -- the downloads re-check the permissions the result was produced under (D2-a) ----------------
+
+
+def _lose(monkeypatch: pytest.MonkeyPatch, resource: str, action: str) -> None:
+    monkeypatch.setattr(
+        RBACService,
+        "has_permission",
+        lambda self, _uid, res, act: (res, act) != (resource, action),
+    )
+
+
+def test_parsed_rows_are_refused_once_the_device_permission_is_gone(
+    rows_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, put, _ = rows_client
+    handle = put(permissions=frozenset({"netmiko:execute"}))
+    assert client.get(f"/api/ai/results/{handle}/rows").status_code == 200
+    _lose(monkeypatch, "netmiko", "execute")
+
+    response = client.get(f"/api/ai/results/{handle}/rows")
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "result_access_denied"
+
+
+def test_a_config_text_is_refused_once_its_recorded_permission_is_gone(
+    rows_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.ai_assistant.tools.config_backup_tools import HANDLE_KIND
+
+    client, put, _ = rows_client
+    handle = put(
+        kind=HANDLE_KIND,
+        rows=None,
+        text="hostname LAB",
+        permissions=frozenset({"sources.batfish:query"}),
+        meta={"device": "LAB", "kind": "running"},
+    )
+    assert client.get(f"/api/ai/results/{handle}/text").status_code == 200
+    _lose(monkeypatch, "sources.batfish", "query")
+
+    response = client.get(f"/api/ai/results/{handle}/text")
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "result_access_denied"
+
+
+def test_a_comparison_is_refused_once_its_recorded_permission_is_gone(
+    rows_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, put, _ = rows_client
+    handle = _compare_put(put, permissions=frozenset({"reports:write"}))
+    assert client.get(f"/api/ai/results/{handle}/compare").status_code == 200
+    _lose(monkeypatch, "reports", "write")
+
+    response = client.get(f"/api/ai/results/{handle}/compare")
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "result_access_denied"

@@ -23,6 +23,7 @@ from services.ai_assistant.output_parser import (
     to_rows,
     valid_spans,
 )
+from services.ai_assistant.results.permissions import DEVICE_OUTPUT
 from services.ai_assistant.results.store import (
     ResultStore,
     StoredResult,
@@ -133,5 +134,6 @@ async def _store_rows(
         rows=to_rows(entries),
         partial=partial,
         meta=meta,
+        permissions=DEVICE_OUTPUT,
     )
     return await put_or_none(store, user_id, stored, what="parsed output")
