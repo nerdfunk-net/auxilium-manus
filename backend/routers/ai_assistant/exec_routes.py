@@ -26,7 +26,13 @@ from models.ai_assistant import (
     WorkflowRunConfirmResponse,
 )
 from routers.ai_assistant.api import router
-from routers.ai_assistant.deps import OPERATOR, USE, get_ai_settings_service, raise_http
+from routers.ai_assistant.deps import (
+    ASSISTANT_ENABLED,
+    OPERATOR,
+    USE,
+    get_ai_settings_service,
+    raise_http,
+)
 from services.ai_assistant.command_policy import CommandNotAllowedError
 from services.ai_assistant.device_access import (
     DbDeviceCommandRunner,
@@ -219,6 +225,7 @@ def get_workflow_run_executor(
     dependencies=[
         OPERATOR,
         USE,
+        ASSISTANT_ENABLED,
         Depends(require_permission("workflows", "execute")),
         Depends(_WORKFLOW_START_BUDGET),
     ],
@@ -291,6 +298,7 @@ def get_report_run_executor() -> ReportRunExecutor:
     dependencies=[
         OPERATOR,
         USE,
+        ASSISTANT_ENABLED,
         Depends(require_permission("reports", "write")),
         Depends(_REPORT_GENERATE_BUDGET),
     ],

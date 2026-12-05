@@ -111,8 +111,8 @@ the catalogue (§8). The per-surface rules, with the cases that differ, are in `
 ## 5. Confirmed execution
 
 A proposal that acts is carried out only by an endpoint the user's click calls. The token the tool
-signed is bound to the user and expires after 10 minutes; the endpoint checks it, the permission and
-the data switch again and runs as that user.
+signed is bound to the user and expires after 10 minutes; the endpoint checks it, the permission, the
+data switch and the user's own assistant switch (`require_assistant_enabled`) again and runs as that user.
 
 | Endpoint | Proposals | Checks |
 |---|---|---|

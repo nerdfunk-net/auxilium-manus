@@ -4,14 +4,16 @@ and ``ai_glossary``)."""
 
 from __future__ import annotations
 
+import asyncio
 from typing import NoReturn
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from core.auth import require_permission
+from core.auth import get_current_user, require_permission
 from core.config import settings
 from core.database import get_db
+from core.models.users import User
 from services.ai_assistant.exceptions import (
     AiAssistantDisabledError,
     AiAssistantError,
@@ -42,6 +44,26 @@ _STATUS_FOR_ERROR: dict[type[AiAssistantError], int] = {
 
 def get_ai_settings_service(db: Session = Depends(get_db)) -> AiSettingsService:
     return AiSettingsService.from_session(db)
+
+
+async def require_assistant_enabled(
+    current_user: User = Depends(get_current_user),
+    service: AiSettingsService = Depends(get_ai_settings_service),
+) -> None:
+    """The user's own switch (and a usable configuration), checked again on a confirm route.
+
+    A signed confirmation lives for ten minutes and an old handle for hours; neither may outlive
+    the user switching the assistant off, or the operator disallowing the provider (D2-b). The
+    chat route and the device-command confirmation get the same check from
+    ``require_runtime_config``.
+    """
+    try:
+        await asyncio.to_thread(service.require_runtime_config, current_user.id)
+    except AiAssistantError as exc:
+        raise_http(exc)
+
+
+ASSISTANT_ENABLED = Depends(require_assistant_enabled)
 
 
 def raise_http(

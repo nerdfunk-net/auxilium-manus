@@ -1876,3 +1876,56 @@ def test_the_chat_offers_the_file_comparison_with_both_permissions_and_a_nautobo
     assert ("compare_file_with_nautobot" in seen["tools"]) is expected
     assert ("list_file_repositories" in seen["tools"]) is expected
     assert ("file_compare_reader" in seen["extras"]) is expected
+
+
+# -- the confirm routes honour the user's enable switch (D2-b) ---------------------------------
+
+
+def _switch_assistant_off(client: TestClient) -> None:
+    assert client.patch("/api/ai/settings", json={"enabled": False}).status_code == 200
+
+
+def test_a_workflow_run_is_refused_when_the_user_switched_the_assistant_off(
+    client: TestClient,
+) -> None:
+    executor = _run_client(client)
+    _switch_assistant_off(client)
+
+    response = client.post("/api/ai/exec/workflow-run", json=_RUN_CONFIRM)
+
+    assert response.status_code == 403, response.text
+    assert executor.calls == []
+
+
+def test_a_report_is_refused_when_the_user_switched_the_assistant_off(
+    client: TestClient,
+) -> None:
+    executor = _report_client(client)
+    _switch_assistant_off(client)
+
+    response = client.post("/api/ai/exec/report-generate", json={"token": "x.y"})
+
+    assert response.status_code == 403, response.text
+    assert executor.calls == []
+
+
+def test_a_comparison_is_refused_when_the_user_switched_the_assistant_off(rows_client) -> None:
+    client, put, _ = rows_client
+    handle = _compare_put(put)
+    _switch_assistant_off(client)
+
+    response = client.get(f"/api/ai/results/{handle}/compare")
+
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"]["code"] == "ai_assistant_disabled"
+
+
+def test_a_workflow_run_needs_the_assistant_to_be_configured(client: TestClient) -> None:
+    _register_domain_error_handler(client)
+    executor = _FakeRunExecutor()
+    client.app.dependency_overrides[exec_routes.get_workflow_run_executor] = lambda: executor
+
+    response = client.post("/api/ai/exec/workflow-run", json=_RUN_CONFIRM)
+
+    assert response.status_code in (403, 409), response.text
+    assert executor.calls == []

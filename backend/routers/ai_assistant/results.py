@@ -17,7 +17,13 @@ from models.ai_assistant import (
     ParsedRowsResponse,
 )
 from routers.ai_assistant.api import router
-from routers.ai_assistant.deps import OPERATOR, USE, get_ai_settings_service, raise_http
+from routers.ai_assistant.deps import (
+    ASSISTANT_ENABLED,
+    OPERATOR,
+    USE,
+    get_ai_settings_service,
+    raise_http,
+)
 from services.ai_assistant.audit import log_config_download, log_file_compare_view
 from services.ai_assistant.exceptions import AiAssistantError
 from services.ai_assistant.parse_service import PARSED_KIND
@@ -157,7 +163,7 @@ async def get_config_text(
 @router.get(
     "/results/{handle}/compare",
     response_model=CompareResultResponse,
-    dependencies=[OPERATOR, USE, Depends(_RESULT_ROWS_BUDGET)],
+    dependencies=[OPERATOR, USE, ASSISTANT_ENABLED, Depends(_RESULT_ROWS_BUDGET)],
 )
 async def get_compare_result(
     handle: str,
