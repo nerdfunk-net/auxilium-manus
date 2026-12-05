@@ -21,7 +21,7 @@ from typing import Any
 import redis
 
 from core.config import settings
-from services.ai_assistant.workflow_run_token import TOKEN_TTL_SECONDS
+from services.ai_assistant.signed_token import TOKEN_TTL_SECONDS
 
 logger = logging.getLogger(__name__)
 
