@@ -72,7 +72,7 @@ failed device stores (P-E, D3)"). Still open:
 
 ---
 
-## `get-age-of-backup` step (built 2026-11-23, uncommitted)
+## `get-age-of-backup` step (built 2026-11-23, committed on `main`)
 
 Newest git commit of the device's backup file -> `age_days` / `last_changed` / `commit_sha` in a separate bag (`output_bag`);
 optional marker from Store in DB (`device_data_records.updated_at`) -> `marker_found` / `last_checked` / `checked_age_days`, one
@@ -89,7 +89,7 @@ optional marker from Store in DB (`device_data_records.updated_at`) -> `marker_f
 
 ---
 
-## `upload-binary` step (built 2026-11-21, uncommitted)
+## `upload-binary` step (built 2026-11-21, committed on `main`)
 
 Git file -> private snapshot -> device over SCP with MD5 before (local, optional `expected_md5`) and after (`verify /md5` with its own
 `read_timeout`); shared code with `upload-config` in `workflow_steps/common/device_file_upload.py` (`doc/WORKFLOW-STEPS.md`,
@@ -105,7 +105,7 @@ Git file -> private snapshot -> device over SCP with MD5 before (local, optional
 
 ---
 
-## Nautobot "from interfaces" modes: Update VLAN, Update IP Prefix, Update IP (built 2026-11-20, uncommitted)
+## Nautobot "from interfaces" modes: Update VLAN, Update IP Prefix, Update IP (built 2026-11-20, committed on `main`)
 
 `update-nautobot-vlan` and `update-nautobot-prefix` add the device's location to the VLANs / parent prefixes of its interfaces;
 `update-nautobot-ip` applies user-set values to every address of its interfaces (`doc/WORKFLOW-STEPS.md`, "VLAN step", "Prefix step",
@@ -126,7 +126,7 @@ Git file -> private snapshot -> device over SCP with MD5 before (local, optional
 
 ---
 
-## Inventory `all_devices` field (built 2026-11-19, uncommitted)
+## Inventory `all_devices` field (built 2026-11-19, committed on `main`)
 
 Review: `doc/analysis/REVIEW.md`; findings 1, 2, 4, 5 fixed, 3 not applicable (every device has a location, Nautobot 3).
 
@@ -418,309 +418,12 @@ across all Batfish steps rather than introducing a fourth pattern.
 
 ---
 
-## Clear the pyright backlog (`types` CI job)
-
-**Added:** 2026-09-12 · **Area:** `backend/` (repo-wide typing)
-
-### What we have
-
-`.github/workflows/backend-ci.yml`'s `types` job runs `pyright` (basic mode)
-with `continue-on-error: true` and reported **158 errors** when this entry was written (since reduced to
-54 — see "Bring `pyright` to zero" below, which supersedes the numbers here). It's advisory only — it never fails
-the workflow or blocks a push.
-
-Spot-checked a representative sample of the findings against the actual code
-(not just the pyright output) to separate real risk from noise:
-
-| Bucket | Count (approx.) | Verdict |
-|---|---|---|
-| `Column[T]` vs plain `T` (`services/git/repository_service.py`, `repositories/base.py`) | ~7 | **False positive.** `core/models/git.py` (and others) use classic `id = Column(Integer, ...)` instead of SQLAlchemy 2.0's `id: Mapped[int] = mapped_column(...)`. Runtime value is a plain `int`/`bool`/`datetime`; pyright sees the class-level descriptor type. |
-| `str \| None` params annotated as `str` (`services/git/connection.py::_validate_credentials`/`_build_clone_url`) | ~5 | **Stale annotation, not a bug.** Bodies already null-check (`if not resolved_token: ...`). Trivial fix: widen the annotations. |
-| `Argument missing for parameter "credentials"` (`services/nautobot/devices/*`, managers, resolvers) | ~61 | **Fixed (2026-10).** The resolvers, managers and device services are now typed against the `NautobotApi` protocol (`services/nautobot/api_protocol.py`), which `CredentialsBoundNautobotClient` satisfies; no casts remain. |
-| Everything else (dict-vs-Pydantic-model args in `routers/templates.py`/`credentials.py`, enum-vs-str in `dashboard_service.py`/`schedule_service.py`, `redis_cache_service.py` bytes/str mixing, `services/git/file_service.py` GitPython stub gaps, `services/ise/client.py`) | ~130 | **Not yet individually verified.** Likely mostly the same two flavors (stub gaps + loose dict/str typing that Pydantic coerces at the boundary), but unconfirmed case-by-case. |
-
-### Original goal
-
-Get `pyright` clean enough to drop `continue-on-error: true` on the `types`
-job, so it starts actually blocking on *new* type regressions instead of
-being pure noise today.
-
-### Why it's deferred
-
-Volume (158 findings) and the fact that a chunk of the real fix isn't
-"correct the annotation" but "introduce a `Protocol`" (the Nautobot
-credentials-bound-client bucket) — small in code size but needs a bit of
-design, not a mechanical sweep. Nothing in the sampled buckets is an actual
-runtime bug, so there's no urgency.
-
-### When we revisit
-
-1. Widen the `str | None` annotations in `services/git/connection.py` — free, zero-risk.
-2. Define a `NautobotRestClient` `Protocol` (`rest_request`/`graphql_query` without the
-   `credentials` arg) and type `DeviceCreationService`/`InterfaceManagerService` against
-   it instead of the concrete `NautobotService` class — fixes the ~15-error bucket properly.
-3. Triage the remaining ~130 findings bucket-by-bucket the same way (verify against
-   real code before changing anything — several are likely SQLAlchemy `Mapped[]`
-   migration work, which is a bigger, separate lift).
-4. Once `pyright` is green, remove `continue-on-error: true` from the `types` job.
-
----
-
-## Support more OpenBao authentication methods for Secret Manager connections
-
-**Added:** 2026-09-16 · **Area:** `backend/services/secret_manager`, `frontend/.../settings/dialogs/secret-manager-connection-dialog.tsx`
-
-### What we have
-
-`OpenBaoSecretManagerClient._build_vault_config` (`services/secret_manager/openbao_client.py`)
-hardcodes `auth_method="approle"` — every Secret Manager connection to
-OpenBao authenticates via AppRole (Role ID + Secret ID, stored as the
-connection credential's username/password), with no way to choose
-`cert` (mTLS) or a dev-only static `token`. This came up when a user asked
-which OpenBao auth method the feature needs and how to configure it — see
-`doc/SECRET_MANAGER_INTEGRATION.md`'s "OpenBao client" section and the
-OpenBao tab of the connection page's Help dialog
-(`secret-manager-help-dialog.tsx`), both of which currently document AppRole
-only because it's the only one wired up.
-
-The groundwork already exists to add the others cheaply: `OpenBaoSecretManagerClient`
-already wraps `services/vault/client.OpenBaoService`/`VaultConfig`, and
-`services/vault/auth.py::build_auth_strategy` already implements `AppRoleAuth`,
-`CertAuth`, and `TokenAuth` behind one `VaultAuthStrategy` protocol for the
-app's own credential vault (`doc/VAULT_INTEGRATION.md`). None of that needs
-to be rewritten — it needs to be *reached* from a Secret Manager connection's
-config instead of a hardcoded `"approle"`.
-
-### Original goal
-
-Let a Secret Manager OpenBao connection pick an auth method the same way the
-app's own vault does: `auth_method` in `backend_config` (`approle` default,
-`cert` for mTLS, `token` for dev-only), with the matching extra fields
-(`client_cert`/`client_key`/`ca_cert` for cert auth) — surfaced conditionally
-in `secret-manager-connection-dialog.tsx`.
-
-### Why it's deferred
-
-No concrete need yet — AppRole covers the primary machine-to-machine case
-and matches `VAULT_INTEGRATION.md`'s own "AppRole is primary, cert is a
-first-class swappable alternative" status. Adding the other methods now
-would mean new config fields, new connection-service validation, cert file
-handling, and new frontend UI without a driving use case.
-
-### When we revisit
-
-If/when someone needs mTLS-based (or dev-only static-token) access for a
-Secret Manager OpenBao connection specifically:
-
-1. Add `auth_method` (+ `client_cert`/`client_key`/`ca_cert` for `cert`) to
-   the OpenBao `backend_config` shape (documented in the
-   `backend_config` field description of `models/secret_manager.py`, and `connection_service.py`'s
-   `_REQUIRED_BACKEND_CONFIG_KEYS`/`_validate_backend_config`).
-2. In `_build_vault_config`, read `auth_method` from `backend_config` instead
-   of hardcoding `"approle"`, and pass through the cert fields when present —
-   `VaultConfig`/`build_auth_strategy` already accept them, no new auth code.
-3. Add the conditional fields to `secret-manager-connection-dialog.tsx`
-   (`authMethod === "cert"` conditional fields).
-4. Update `secret-manager-help-dialog.tsx` and
-   `doc/SECRET_MANAGER_INTEGRATION.md` to document the new method(s) —
-   don't let those two drift from the code again.
-
----
-
-## No concurrency cap on independent sibling branches
-
-**Added:** 2026-09-21 · **Area:** `backend/services/execution/step_runner/runner.py`
-
-### What we have
-
-`StepRunner._run_wave` runs every node in one topological generation
-concurrently via `asyncio.gather`, uncapped — no semaphore, no
-`max_concurrency`-style knob. This is a deliberate asymmetry with device
-fan-out, which has always had `fan_out.max_concurrency` precisely because an
-uncapped burst there is a real, verified risk (a wide device count means a
-simultaneous SSH-login/TACACS+ burst against real external infrastructure).
-Branch-level concurrency was reasoned to be different in kind, not just
-degree: the number of concurrent siblings in one wave is bounded by how many
-independent branches a human actually drew on one canvas — low-cardinality
-by construction, not attacker- or inventory-controlled the way a device
-count is. See [[project_parallel_exec_discussion]] (memory) and
-`doc/ARCHITECTURAL_OVERVIEW.md` → "Branch-level concurrency" for the full
-design context this decision was made in.
-
-### Original goal
-
-Not a goal so much as a standing decision to revisit: keep sibling-branch
-concurrency uncapped as long as the low-cardinality assumption holds in
-practice.
-
-### Why it's deferred
-
-No concrete workflow has shown a canvas with wide-enough sibling fan-out
-(tens of independent branches) to make this a real burst risk, unlike device
-fan-out where the risk was obvious a priori (SSH/TACACS+ against real
-network infrastructure). Adding a cap speculatively means a new
-`branch_concurrency` (or similar) setting with no driving use case yet.
-
-### When we revisit
-
-If a real canvas is built with enough independent sibling branches feeding
-into the same external resource (many parallel API/SSH calls with no shared
-device-level pooling to fall back on) that an uncapped `asyncio.gather` burst
-becomes a problem: add a `Semaphore` around `_run_wave`'s gather, sized by a
-new run- or workflow-level setting, mirroring `fan_out.max_concurrency`'s
-existing shape (`hatchet/workflows/workflow_run/fan_out_dispatch.py::_run_groups`)
-rather than inventing a new pattern.
-
----
-
-## No save-time warning for git-touching steps split across concurrent branches
-
-**Added:** 2026-09-21 · **Area:** `backend/services/workflow/workflow_service.py`,
-`backend/workflow_steps/registry.yaml`
-
-### What we have
-
-Two independent canvas branches (or a fan-out branch without an intervening
-Fan In node) that both reach a git-touching step
-(`store-artifact`/git-clone/git-pull/git-push/open-change-request)
-configured against the *same* `git_repository_id` will each still run their
-own clone/pull/commit/push — `services/git/repo_lock.py` (see
-[[project_parallel_exec_discussion]]) makes this safe against working-tree
-corruption, but it does not merge concurrent callers into one logical
-operation, so the result is still N commits/branches/change-requests instead
-of one. Today this is purely a documentation concern — `doc/WORKFLOW-STEPS.md`
-→ "Writing concurrency-safe steps", the `registry.yaml` entries, and the
-frontend `HelpWarning` panels all tell the workflow author to place such a
-step after a join point, but nothing at save time actually checks for this
-misconfiguration and warns or blocks it.
-
-### Original goal
-
-Detect, at workflow save time, a git-mutating step that is reachable via two
-or more concurrent (non-joined) paths sharing the same `git_repository_id`
-config value, and surface a validation warning (or block the save) —
-mirroring the existing save-time structural check
-`WorkflowService._validate_stop_here_not_in_fan_out` uses for a related
-class of problem (a `stop-here` node placed somewhere fan-out semantics make
-it meaningless).
-
-### Why it's deferred
-
-No concrete incident yet, and the existing policy already accepts the same
-gap for the older, narrower case (a git step placed directly inside a
-fan-out branch with no Fan In was never validated either — only
-documented). Building real detection is also more involved than the
-stop-here check it would mirror: that check is purely structural (is this
-node inside a fan-out region), while this one needs to resolve each
-candidate step's actual `git_repository_id` *config value* (not just its
-position in the graph) and compare it across every concurrent path to the
-same node — cross-node config comparison during save-time graph validation
-has no existing precedent in this codebase.
-
-### When we revisit
-
-If this repeatedly produces duplicate commits/branches/change-requests for
-real users (rather than being caught by the documented guidance): add a
-`WorkflowService` save-time check, in the same architectural spot as
-`_validate_stop_here_not_in_fan_out`, that walks the graph for each
-git-touching step type, resolves its `git_repository_id` from config, and
-flags any `GitRepository` id reachable via more than one concurrent
-(non-joined) path — a warning first, since some workflows may intentionally
-want N commits (e.g. distinct branches per caller), not an outright block.
-
----
-
-## Expose Git Status results as device attributes (for route-on-attribute / templates)
-
-**Added:** 2026-10-07 · **Area:** `backend/workflow_steps/git_status`,
-`backend/workflow_steps/common/git_workflow_step.py`
-
-### What we have
-
-`git-status` routes on three outcomes (`clean` / `dirty` / `failure`) and stores its
-full result (`reasons`, `modified_files`, `untracked_files`, `ahead_count`,
-`behind_count`, …) in run-level `WorkflowContext.metadata["{node_id}.git_operation"]`.
-That location is **not reachable** from `route-on-attribute`, Jinja `{bag.field}`
-placeholders, `update-attribute` or `log-message`: attribute-path resolution
-(`services/workflow_context/attribute_path.py`) only reads
-`DeviceContext.attribute_bags`, never `WorkflowContext.metadata` (see
-`doc/WORKFLOW-STEPS.md` → "Making values usable by steps"). So a workflow can
-only branch on the coarse outcome (tunable via the `check_*` switches), not on one
-specific reason or on a count such as `behind_count > 0`.
-
-### Original goal
-
-Let a workflow route or render on individual Git Status findings, e.g. "behind
-origin but not ahead", or include `reasons` in a notification template.
-
-### Why it's deferred
-
-Undecided whether it is worth it. The idea: also write a compact summary into
-every device's attribute bag (e.g. `git_status.clean`, `git_status.reasons`,
-`git_status.ahead_count`, `git_status.behind_count`). Trade-offs to weigh:
-
-- The result is per repository, not per device, so the same values get copied
-  onto every device (same "one answer, N devices" shape as the Batfish
-  Routing Table entry above).
-- Needs a bag name that does not collide with existing/reserved bags (`parsed`,
-  `run_input` are reserved), and file lists should stay out of the bag (size).
-- `check_*` switches plus the three outcomes may already be enough.
-
-### When we revisit
-
-Only if a real workflow needs to branch or render on a specific reason/count.
-Then: in `workflow_steps/git_status/executor.py`, write the summary via the shared
-attribute-write helper (not a flat dotted key; use
-`services.workflow_context.node_result` conventions for nesting), keep the
-`git_operation` metadata as is, add a `produces`/Help-tab note, and cover it
-with an executor test plus a `route-on-attribute` path-resolution test.
-
-
----
-
-## Inventory ownership by user id (FK instead of username string)
-
-**Added:** 2026-10-09 · **Area:** `backend/core/models/inventories.py`, `InventoryRepository`, `InventoryService`, `reference_resolver`
-
-### What we have
-
-Inventories are owned by the username *string* (`created_by`) in ~20 places.
-`doc/plans/FABLE_MERGE_20261009.md` Phase 8 (S14 / R6) closes the hole without a schema
-change: private inventories are carried along on user rename and removed on user delete,
-and pre-existing orphans only produce a startup warning.
-
-### End state
-
-An `owner_user_id` FK to `users.id` (with back-fill migration), replacing all username-string
-ownership checks, so identity can never be inherited via a reused username.
-
-### What blocks it
-
-Touches every ownership query/access check plus a data back-fill via the full migration
-framework (`doc/MIGRATION_SYSTEM.md`); deliberately deferred as a larger, separate plan.
-
-
----
-
-## Bring `pyright` to zero
-
-**Added:** 2026-10-09 · **Area:** `backend/` (CI job `types` is advisory)
-
-### What we have
-
-Phase 9 of `doc/plans/FABLE_MERGE_20261009.md` converted `GitRepository` to `Mapped[...]` and
-fixed the `BaseRepository` / `rowcount` findings: **73 → 54 errors** (pyright 1.1.406, basic mode).
-Largest remaining: `services/cache/redis_cache_service.py` (8, `bytes | str` from redis),
-`services/git/connection.py` (5), `routers/workflow_update_attribute.py` (4),
-`services/workflow/workflow_git_service.py` (4), `services/execution/schedule_service.py` (4),
-`services/nautobot/devices/update.py` (4) — mostly `str | None` narrowing.
-
-### End state
-
-`pyright` green, then drop `continue-on-error` from the `types` job in
-`.github/workflows/backend-ci.yml`. Also bump the pin in `requirements-dev.txt` (the launcher
-asks for 1.1.414+) and re-baseline.
-
+## `pyright` backlog (`types` CI job) — DONE (checked 2026-12-05)
+
+`pyright` (pinned `==1.1.414` in `requirements-dev.txt`, basic mode, `[tool.pyright]` in `backend/pyproject.toml`) reports
+**0 errors** over the whole project, and the `types` job of `.github/workflows/backend-ci.yml` has no `continue-on-error`: it
+blocks. This replaces two older entries ("Clear the pyright backlog", 158 errors, and "Bring `pyright` to zero", 54 errors);
+the work that took the count to zero is in the git history, not summarised here. `tests/` is not part of the pyright `include`.
 
 ---
 
