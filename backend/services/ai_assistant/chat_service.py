@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -96,19 +97,17 @@ async def _stream(
     system: str,
     budget: RunBudget,
 ) -> AsyncIterator[ChatEvent]:
-    provider: LlmProvider | None = None
     try:
-        await _check_proxy_url(config)
-        provider = provider_factory(**_provider_kwargs(config))
-        async for event in run_agent(
-            provider=provider,
-            model=config.model,
-            system=system,
-            messages=messages,
-            toolbox=toolbox,
-            budget=budget,
-        ):
-            yield event
+        async with _provider_session(config, provider_factory) as provider:
+            async for event in run_agent(
+                provider=provider,
+                model=config.model,
+                system=system,
+                messages=messages,
+                toolbox=toolbox,
+                budget=budget,
+            ):
+                yield event
     except ProviderError as exc:
         yield ChatEvent("error", {"code": exc.code, "message": exc.message})
     except AiAssistantError as exc:
@@ -120,8 +119,6 @@ async def _stream(
             "error",
             {"code": "internal_error", "message": "The assistant failed unexpectedly"},
         )
-    finally:
-        await _close(provider)
     yield ChatEvent("done", {})
 
 
@@ -145,6 +142,20 @@ async def _check_proxy_url(config: AiRuntimeConfig) -> None:
         await validate_proxy_url_async(config.proxy.url)
     except BaseUrlPolicyError as exc:
         raise ProviderRequestError("The configured proxy URL is not allowed") from exc
+
+
+@asynccontextmanager
+async def _provider_session(
+    config: AiRuntimeConfig, provider_factory: ProviderFactory
+) -> AsyncIterator[LlmProvider]:
+    """The provider of one call: the proxy URL re-checked, the provider built, and its client
+    closed afterwards, however the call ends. The one path of a chat turn and ``complete_once``."""
+    await _check_proxy_url(config)
+    provider = provider_factory(**_provider_kwargs(config))
+    try:
+        yield provider
+    finally:
+        await _close(provider)
 
 
 async def _close(provider: LlmProvider | None) -> None:
@@ -180,10 +191,7 @@ async def complete_once(
     step), so the proxy re-check of ``doc/ai_integration/AI_ASSISTANT.md`` §22 cannot be forgotten
     in a third copy. Provider errors propagate; the caller words them.
     """
-    provider: LlmProvider | None = None
-    try:
-        await _check_proxy_url(config)
-        provider = provider_factory(**_provider_kwargs(config))
+    async with _provider_session(config, provider_factory) as provider:
         parts: list[str] = []
         stop_reason = ""
         async for event in provider.stream(
@@ -197,8 +205,6 @@ async def complete_once(
             else:
                 stop_reason = event.stop_reason
         return Completion("".join(parts), stop_reason)
-    finally:
-        await _close(provider)
 
 
 async def check_connection(
