@@ -18,11 +18,10 @@ from models.report_definitions import MAX_SECTION_TEXT, MAX_SECTIONS, Presentati
 from models.reports import ReportQuery
 from services.ai_assistant.report_reader import ReportAccessError, ReportNotFoundError, ReportReader
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.output import json_output, no_access
+from services.ai_assistant.tools.output import json_output, json_text, no_access
 from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
 from services.ai_assistant.tools.report_shared import (
     dataset_view,
-    json_text,
     query_rows_output,
     rows_as_dicts,
 )

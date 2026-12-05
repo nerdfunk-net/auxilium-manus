@@ -33,9 +33,9 @@ from services.ai_assistant.report_reader import (
 from services.ai_assistant.report_run_token import issue_report_token
 from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.output import no_access
+from services.ai_assistant.tools.output import json_text, no_access
 from services.ai_assistant.tools.report_gating import PREVIEW_SWITCH_CLAUSE, blocked_by_sharing
-from services.ai_assistant.tools.report_shared import dataset_view, json_text, query_rows_output
+from services.ai_assistant.tools.report_shared import dataset_view, query_rows_output
 from services.reports.errors import ReportQueryError
 
 REPORTS_GENERAL_KEY = "reports_general"

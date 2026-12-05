@@ -7,7 +7,6 @@ no tool module imports a private name of another.
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -85,10 +84,6 @@ RATE_LIMITED = ToolOutput(
     "ask the user to try again in a minute.",
     is_error=True,
 )
-
-
-def json_text(value: Any) -> str:
-    return json.dumps(value, default=str, indent=1)
 
 
 # Device fields that need more than the base inventory switch.

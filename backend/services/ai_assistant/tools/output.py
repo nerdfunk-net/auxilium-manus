@@ -39,6 +39,11 @@ def json_output(ctx: ToolContext, payload: Any, *, truncated: bool = False) -> T
     return ToolOutput(json.dumps(shaped, default=str, indent=1), truncated=truncated)
 
 
+def json_text(value: Any) -> str:
+    """JSON of a value that needs no redaction or cap (catalogue, names, markers)."""
+    return json.dumps(value, default=str, indent=1)
+
+
 def gate(ctx: ToolContext, *classes: DataClass, indent: int | None = None) -> ToolOutput | None:
     """The not-shared marker of the first of ``classes`` the user has not shared, or ``None``
     when every one is shared. Checked in the order given, before any read."""

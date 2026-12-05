@@ -34,10 +34,9 @@ from services.ai_assistant.tools.inventory_common import (
     allowed_fields,
     group_counts,
     inventory_state,
-    json_text,
     project,
 )
-from services.ai_assistant.tools.output import gate, json_output
+from services.ai_assistant.tools.output import gate, json_output, json_text
 
 MAX_DEVICES_LISTED = 50
 

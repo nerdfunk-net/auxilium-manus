@@ -8,7 +8,6 @@ mapping of its errors are here too; each surface passes its own no-access answer
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from models.reports import DatasetInfo, QueryResult, ReportQuery
@@ -27,11 +26,6 @@ BUDGET_REFUSAL = (
 
 #: Query rows shown to the model; the counts and the note cover the rest.
 MAX_ROWS_SHOWN = 100
-
-
-def json_text(value: Any) -> str:
-    """JSON of a value that needs no redaction or cap (catalogue, names, markers)."""
-    return json.dumps(value, default=str, indent=1)
 
 
 def dataset_view(dataset: DatasetInfo) -> dict[str, Any]:
