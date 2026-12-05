@@ -354,6 +354,7 @@ and of the six `except SourceCredentialError` sites. Rules that follow from it:
 ## Wire Batfish Routing Table/Path Check/ACL Check results into per-device templates
 
 **Added:** 2026-09-15 · **Area:** `backend/workflow_steps/batfish_routing_table`,
+**Checked 2026-12-05, still open:** the three executors still only update `context.metadata`.
 `batfish_path_check`, `batfish_acl_check`, `backend/services/workflow_context`
 
 ### What we have
@@ -430,6 +431,7 @@ the work that took the count to zero is in the git history, not summarised here.
 ## Support more OpenBao authentication methods for Secret Manager connections
 
 **Added:** 2026-09-16 · **Area:** `backend/services/secret_manager`, `frontend/.../settings/dialogs/secret-manager-connection-dialog.tsx`
+**Checked 2026-12-05, still open:** `openbao_client.py` still hardcodes `auth_method="approle"`.
 
 ### What we have
 
@@ -491,6 +493,7 @@ Secret Manager OpenBao connection specifically:
 ## No concurrency cap on independent sibling branches
 
 **Added:** 2026-09-21 · **Area:** `backend/services/execution/step_runner/runner.py`
+**Checked 2026-12-05, still open:** no semaphore or `max_concurrency` in `services/execution/step_runner/`.
 
 ### What we have
 
@@ -537,6 +540,7 @@ rather than inventing a new pattern.
 ## No save-time warning for git-touching steps split across concurrent branches
 
 **Added:** 2026-09-21 · **Area:** `backend/services/workflow/workflow_service.py`,
+**Checked 2026-12-05, still open:** no such check in `workflow_service.py` or `workflow_validation_service.py` (a quick search, not a full audit).
 `backend/workflow_steps/registry.yaml`
 
 ### What we have
@@ -594,6 +598,7 @@ want N commits (e.g. distinct branches per caller), not an outright block.
 ## Expose Git Status results as device attributes (for route-on-attribute / templates)
 
 **Added:** 2026-10-07 · **Area:** `backend/workflow_steps/git_status`,
+**Checked 2026-12-05, still open:** `workflow_steps/git_status` does not write `device.parsed`.
 `backend/workflow_steps/common/git_workflow_step.py`
 
 ### What we have
@@ -642,6 +647,7 @@ with an executor test plus a `route-on-attribute` path-resolution test.
 ## Inventory ownership by user id (FK instead of username string)
 
 **Added:** 2026-10-09 · **Area:** `backend/core/models/inventories.py`, `InventoryRepository`, `InventoryService`, `reference_resolver`
+**Checked 2026-12-05, still open:** `inventories.created_by` is still `String(255)`, no FK.
 
 ### What we have
 
@@ -670,7 +676,7 @@ framework (`doc/MIGRATION_SYSTEM.md`); deliberately deferred as a larger, separa
 ### Q7 — `extra="forbid"` on request models
 
 `tests/unit/test_request_models_forbid_extra.py` now enforces the rule with a `LEGACY_LENIENT`
-allow-list (82 request models left; credentials is converted). Convert one domain at a time:
+allow-list (76 request models left at the 2026-12-05 check; credentials is converted). Convert one domain at a time:
 add `ConfigDict(extra="forbid")`, delete the names from `LEGACY_LENIENT`, compare the keys the
 frontend sends for that domain with the model, and exercise the flow in the browser. Order:
 git repositories → workflows/runs → templates → sources → settings → the rest.
@@ -685,7 +691,7 @@ The five worst functions were split into phase helpers (all behaviour covered by
 docstrings and metadata dicts); split further when those files are next touched. Q10 (`DeviceCommonService`
 pass-throughs, `InterfaceManagerService`, `DeviceUpdateService.update_device`, `GitService.push`) is untouched.
 Since 2026-11-26 `backend/tests/unit/test_step_function_length_ratchet.py` pins the functions of
-`workflow_steps` over 50 lines per file (181 in 121 files): the count may only fall, and a split
+`workflow_steps` over 50 lines per file (170 in 119 files at the 2026-12-05 check): the count may only fall, and a split
 must lower the entry.
 
 
@@ -694,6 +700,7 @@ must lower the entry.
 ## Before flipping the repository to public (D7 leftovers)
 
 **Added:** 2026-10-09 · **Area:** repo root, `SECURITY.md`, `backend/routers/git/debug.py`
+**Checked 2026-12-05, still open:** `SECURITY.md` offers GitHub private reporting only (no e-mail); `routers/git/debug.py` still exists.
 
 - Run `gitleaks detect` over the history. `gitleaks` is installed on the dev machine
   (`/opt/homebrew/bin/gitleaks`), and the `secret-scan` workflow already runs `gitleaks detect --no-git` on
@@ -712,24 +719,24 @@ must lower the entry.
 
 **Added:** 2026-10-09
 
-- **Chunked request bodies are unbounded in the app.** `limit_request_body` only checks a declared
+- **Chunked request bodies are unbounded in the app** (checked 2026-12-05: `main.py::limit_request_body` still only reads the declared length). `limit_request_body` only checks a declared
   `Content-Length`; certificate uploads are bounded after Starlette spools them. Either enforce a limit
   in the reverse proxy (`docker/DOCKER.md`) or add an ASGI body-size limiter that counts streamed bytes.
-- **Management AppRole material is still in the worker environment.** Phase 3 (V5) stops workers from
-  *logging in* with the management role, but `production_guards` still requires its role/secret id.
-  Move them to an API-only env file and relax the guard for worker processes.
-- **`/health/ready` stays 200 when OpenBao is down** (V12 decision). Alert on `vault.ok == false`, or add
+- ~~**Management AppRole material is still in the worker environment.**~~ Done (checked 2026-12-05): `production_guards`
+  requires `VAULT_MANAGE_ROLE_ID` / `VAULT_MANAGE_SECRET_ID` only for `process_role == "web"`; a worker is not given them.
+- **`/health/ready` stays 200 when OpenBao is down** (checked 2026-12-05: still the case, `check_readiness` gets a `vault_status`) (V12 decision). Alert on `vault.ok == false`, or add
   an opt-in setting that makes vault readiness blocking.
 - **A private inventory created between a rename/delete and the user change can still be orphaned**
   (`created_by` is not an FK). Closed by the "Inventory ownership by user id" entry above.
 - ~~**No 429-specific message in the frontend.**~~ Done 2026-10-19: `useApi` builds "Please wait N seconds" from
-  `Retry-After`. Not covered: the login route (`app/api/auth/login`) has its own error path and was not checked.
+  `Retry-After`. The login route (`app/api/auth/login/route.ts`, checked 2026-12-05) answers 429 with a fixed "Too many login
+  attempts" and does not pass `Retry-After` on.
 - **Per-process fallback for the rate limiters** when Redis is down is per-API-worker, so the effective
   budget multiplies by the worker count during an outage (accepted in the plan).
-- **`nautobot/ops.py` error ladders** were left alone in Q2; if they are identical to the ISE ones, add a
+- **`nautobot/ops.py` error ladders** (checked 2026-12-05: 27 `except` clauses, no sibling `errors.py`) were left alone in Q2; if they are identical to the ISE ones, add a
   sibling `errors.py` decorator.
 - **Request-model strictness for the Secret Manager and auth models** is done; see the Q7 entry above
-  for the other 82.
+  for the other 76 (count of 2026-12-05).
 
 
 ---
@@ -759,34 +766,13 @@ rule holds for `store-in-db` / `get-from-db` (records are shared across workflow
 
 ---
 
-## AI assistant: Nautobot GraphQL queries
+## AI assistant: Nautobot GraphQL queries — DONE as structured tools (checked 2026-12-05)
 
-**Added:** 2026-10-10
-
-- **Today** the inventory assistant (`doc/ai_integration/AI_ASSISTANT.md` §15) works from saved
-  inventories (`resolve_inventory`), a name search and the attributes of one device. It cannot answer
-  open questions such as "which devices are located in City A?" unless an inventory with that filter
-  already exists.
-- **To do:** let the assistant run read-only GraphQL queries against the Nautobot source, as the calling
-  user, to answer such questions.
-- **Design points to settle first:**
-  - *Read-only:* accept queries only (no mutations; reject `mutation` / `subscription` operations by
-    parsing the document, not by string matching) and keep it a pure read, like every other tool.
-  - *Opt-in:* results are class B, so they must pass the same gates as the other inventory tools
-    (§16): a result may contain only fields of categories the user enabled (basics, addresses, custom
-    fields, config context). Filtering the selection set before sending is safer than filtering the
-    response; unknown fields should be refused, not passed through.
-  - *Bounds:* depth and complexity limit, a result row cap with a "N more" note, a timeout, and a
-    per-user rate limit (`rate_limited(...)`), since each query hits Nautobot.
-  - *Schema help:* a curated reference or a schema-introspection tool so the model writes valid queries
-    instead of guessing field names (compare `get_template_reference`).
-  - *Alternative to raw GraphQL:* a few structured tools (`find_devices(location=, role=, platform=)`)
-    on top of the existing `NautobotSourceService`. They are easier to gate and validate, but less
-    flexible. Decide whether raw GraphQL is worth the extra risk. Note that the project's rule
-    "no client-side GraphQL" (`doc/claude/frontend.md`) concerns the browser; the backend already uses
-    GraphQL internally.
-  - *Proposal flow:* built 2026-10-28 for filters (`propose_inventory`, `AI_ASSISTANT.md` §15); open
-    questions are still not answerable beyond what a filter can express.
+Decided and built the "alternative to raw GraphQL" of the old entry: Ask the Net answers open questions ("which devices are in
+City A?") through structured read tools on the shared library `libs/nautobot_read` (`services/ai_assistant/tools/nautobot_tools.py`,
+`doc/ai_toolchain/nautobot.md` §31, §44, §46), each gated by the user's data switches, bounded, rate limited per user
+(`ai-nautobot-read`) and read-only; there is no raw GraphQL tool and none is planned. Live checks of those tools are in the
+index at the end of this file.
 
 ## AI assistant: glossary for inventory acronyms — IMPLEMENTED
 
@@ -809,18 +795,12 @@ rule holds for `store-in-db` / `get-from-db` (records are shared across workflow
 
 ---
 
-## Isolate Jinja rendering outside the AI assistant
+## Isolate Jinja rendering outside the AI assistant — DONE (checked 2026-12-05)
 
-**Added:** 2026-10-10
-
-- The AI assistant's trial render now runs in a child process (`backend/services/ai_assistant/render_isolated.py`)
-  with a hard timeout, CPU/memory limits and capped `*` / `**` results (`_BoundedSandbox` in
-  `template_render.py`).
-- **Still exposed:** the template editor's own preview (`services/templates/templates_service.py`) and the
-  Hatchet template steps render in-process with the stock `SandboxedEnvironment`. A template with nested
-  loops or `'a' * 10**9` can burn a worker thread or memory there.
-- **To do:** move the worker and the bounded sandbox to a shared helper (e.g. `core/`), use it from those
-  paths, and decide the limits for long legitimate renders in workflow runs.
+Every render of author Jinja runs in a killable child process (`core/isolated_process.py`, `core/jinja_worker.py`): the template
+editor's preview (`POST /templates/render`, through `services/ai_assistant/render_isolated.py`), the report renderer, and the
+workflow steps (`workflow_steps/common/jinja_render.py`, 10 s per job, 4 children per worker). `services/templates/templates_service.py`
+no longer renders at all. The details of the step side are in `doc/WORKFLOW-STEPS.md` "Author templates and replace rules".
 
 ---
 
@@ -847,7 +827,8 @@ is covered by unit tests only. Open items:
 - **Live run events carry no record.** `workflow_run_events` keeps its `kind` (`connect_failed`,
   `auth_failed`, ...) and a text message. Decide whether events need a structured field or whether the
   step-level record is enough.
-- **Not covered yet:** the pyATS steps (`get-pyats-*`, `compare-pyats-snapshot`, `add-pyats-testbed`),
+- **Not covered yet** (partly stale: `get-pyats-running-config`, `send-mail` and `store-artifact` record `failure=` now; the
+  ratchets `test_device_error_failure_ratchet.py` and `test_failure_record_wrapper_ratchet.py` list what is left): the pyATS steps (`get-pyats-*`, `compare-pyats-snapshot`, `add-pyats-testbed`),
   Batfish steps, `store-artifact`, `send-mail`, `notify*`, `secret-*` / Secret Manager and any other
   step that fails with a bare `RuntimeError(message)`. They still record text only; the fix is the same
   as for the others (classifier next to the client, `.failure` on its exception, or `from exc` in the
@@ -898,6 +879,7 @@ is covered by unit tests only. Open items:
 ## Mirror run events into the Hatchet task log (`ctx.log`)
 
 **Added:** 2026-10-18 · **Area:** `backend/services/execution/run_events_reporter.py`,
+**Checked 2026-12-05, still open:** no `ctx.log` call in `hatchet/workflows/workflow_run/`.
 `backend/services/execution/step_runner/runner.py`, `step_runner/subgraph.py`, `backend/hatchet/workflows/`
 
 ### What we have
