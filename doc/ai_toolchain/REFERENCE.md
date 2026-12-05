@@ -92,13 +92,16 @@ choke point adds nothing. The rule for a tool:
 A ref is added only after the permission and the budget passed, so a refused call leaves none (pinned for the
 Nautobot and inventory tools by `tests/unit/test_ai_audit_refs.py`).
 
-**Guard G20** (`tests/unit/test_ai_audit_ref_rule.py`) is coarse: a module under `tools/` that builds `Tool(...)`
-objects must reach one of the recorders (`audit_refs`, `record_nautobot_source`, `record_inventory_source`,
-`sources_or_error`, `make_device_proposal`, `load_stored_result` and the two helpers that call it) or be on its
-exempt list with a reason, and an exemption that is no longer needed fails. Exempt today: the client data tools
-(collected observations, no object id of their own), the DNS lookup (its own log line per lookup) and the workflow
-editor tools (they work on the unsaved canvas; the notes tools, which read a stored object, record it). The
-glossary lookup reads the app's own table and records only the Nautobot source its value lists came from.
+**Guard G20** (`tests/unit/test_ai_audit_ref_rule.py`) works per tool: for every `Tool(...)` a module builds it follows the
+handler through the functions of the same module, by name, and asks whether it can reach one of the recorders
+(`audit_refs`, `record_nautobot_source`, `record_inventory_source`, `sources_or_error`, `make_device_proposal`,
+`load_stored_result`, the helpers that call it, and the Batfish reader call). A tool that cannot is on its exempt list
+(`module.py:handler`) with a reason, and an exemption that is no longer needed fails. A handler the walk cannot resolve
+fails. Exempt today: the client data tools (collected observations, no object id of their own), the DNS lookup (its own
+log line per lookup), listings (no single object), fixed text and catalogues, and the tools that work on the unsaved text
+of an editor. Five entries are marked "KNOWN GAP": a tool that reads a stored object or an external system and records no id
+yet (`search_devices`, `get_device_attributes`, `get_report_results`, `offer_config_download`, `get_neighbor_sources`'s
+device lookup); they are open items in `doc/OPEN_TODOS.md`.
 
 ## 4. Gates by capability
 
