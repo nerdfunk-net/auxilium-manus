@@ -87,9 +87,9 @@ def _secret(monkeypatch) -> None:
     monkeypatch.setattr(settings, "secret_key", "k" * 40)
 
 
-def _ctx(resolver: Any = None, **extras: Any) -> ToolContext:
+def _ctx(resolver: Any = None, *, sharing: Any = SHARE_ALL, **extras: Any) -> ToolContext:
     extras = {DEVICE_RESOLVER_KEY: resolver or FakeDeviceResolver(IOS), **extras}
-    return tool_context(extras, sharing=SHARE_ALL, user_id=USER)
+    return tool_context(extras, sharing=sharing, user_id=USER)
 
 
 def _all_neighbor_tools() -> list:
@@ -818,3 +818,46 @@ def test_the_neighbour_playbook_does_not_demand_the_raw_handle() -> None:
     assert "RAW handle" not in text
     assert text.count("`get_discovery_result` with the output handle") == 1
     assert "pass the output handle to" in text
+
+
+# -- the inventory match needs the inventory and addresses switches (D1-c) ----------------------
+
+
+def _match_run(store, sharing):
+    handle = _store_run(
+        store, [("show cdp neighbors detail", CDP), ("show lldp neighbors detail", "")]
+    )
+    resolver = FakeDeviceResolver(known={"sw2": None})
+    out = _call(
+        "get_discovery_result",
+        _ctx(resolver, sharing=sharing, **{RESULT_STORE_KEY: store}),
+        handle=handle,
+    )
+    return resolver, json.loads(out.content)
+
+
+def test_without_the_inventory_switch_no_neighbour_is_looked_up(store) -> None:
+    from services.ai_assistant.data_sharing import SharingPolicy
+
+    resolver, payload = _match_run(store, SharingPolicy(content=True))
+
+    assert resolver.calls == []
+    assert all("inventory" not in row for row in payload["rows"])
+    assert payload["inventory_matching"].startswith("not done")
+
+
+def test_without_the_addresses_switch_neighbours_are_matched_by_name_only(store) -> None:
+    from services.ai_assistant.data_sharing import SharingPolicy
+
+    resolver, payload = _match_run(store, SharingPolicy(content=True, inventory=True))
+
+    assert resolver.names and resolver.ips == []
+    assert any("inventory" in row for row in payload["rows"])
+    assert "inventory_matching" not in payload or "by name" in payload["inventory_matching"]
+
+
+def test_with_every_switch_the_addresses_are_looked_up_too(store) -> None:
+    resolver, payload = _match_run(store, SHARE_ALL)
+
+    assert resolver.names and resolver.ips
+    assert "inventory_matching" not in payload

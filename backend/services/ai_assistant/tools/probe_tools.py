@@ -15,10 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.ai_assistant.command_policy import CommandNotAllowedError, check_probe_target
 from services.ai_assistant.device_access import (
     DEVICE_REF_DESCRIPTION,
-    DeviceAccessError,
     DeviceResolver,
     netmiko_device_type,
-    resolve_device_ref,
 )
 from services.ai_assistant.device_families import DEFAULT_VRF, family_of
 from services.ai_assistant.probes import (
@@ -28,7 +26,11 @@ from services.ai_assistant.probes import (
     plan_probes,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
+from services.ai_assistant.tools.device_tools import (
+    DEVICE_RESOLVER_KEY,
+    make_device_proposal,
+    resolve_proposal_device,
+)
 from services.ai_assistant.tools.inputs import DeviceName, Ipv4, VrfName
 
 
@@ -69,10 +71,9 @@ async def _propose(ctx: ToolContext, args: ProposePingTracerouteInput) -> ToolOu
     except CommandNotAllowedError as exc:
         return ToolOutput(f"Not possible: {exc}", is_error=True)
     resolver: DeviceResolver = ctx.extras[DEVICE_RESOLVER_KEY]
-    try:
-        device = await resolve_device_ref(resolver, args.device)
-    except DeviceAccessError as exc:
-        return ToolOutput(str(exc), is_error=True)
+    device = await resolve_proposal_device(ctx, resolver, args.device)
+    if isinstance(device, ToolOutput):
+        return device
     family = family_of(netmiko_device_type(device.network_driver, device.platform))
     try:
         if family is None:
@@ -96,7 +97,8 @@ _DESCRIPTION = (
     "for questions such as 'can LAB reach 192.168.178.241?'. This only proposes: nothing runs "
     "until the user confirms in the card. You pass the device, target, kind, VRF and count; the "
     "tool writes the platform's commands. Names and IPv6 are not supported; loopback, multicast "
-    "and link-local targets are refused. Needs the content switch."
+    "and link-local targets are refused. Needs the content switch and the inventory switch; naming "
+    "the device by IPv4 address also needs the addresses switch."
 )
 
 

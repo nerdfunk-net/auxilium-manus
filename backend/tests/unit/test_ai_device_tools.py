@@ -31,7 +31,9 @@ def _ctx(resolver=None, user_id=7, genie=False):
     extras = {dtools.DEVICE_RESOLVER_KEY: resolver or FakeDeviceResolver(DEVICE)}
     if genie:
         extras[dtools.GENIE_PARSER_KEY] = object()
-    return tool_context(extras, sharing=SharingPolicy(content=True), user_id=user_id)
+    return tool_context(
+        extras, sharing=SharingPolicy(content=True, inventory=True, addresses=True), user_id=user_id
+    )
 
 
 def _propose(ctx, device="LAB", commands=("show running-config",), **extra):
@@ -283,6 +285,16 @@ def test_the_device_command_family_names_the_content_switch_once() -> None:
         *build_interface_utilization_tools(),
     ]
     assert len(tools) == 5
+    # The proposal tool and the probe name a device, so they also need the inventory switch (and
+    # the addresses switch for an IPv4 reference, D1-c); the three reads of a stored output need
+    # the content switch alone.
     for tool in tools:
-        assert tool.description.endswith(" Needs the content switch."), tool.name
-        assert len(re.findall(r"\bswitch(?:es)?\b", tool.description)) == 1, tool.name
+        if tool.name in {"propose_device_command", "propose_ping_traceroute"}:
+            assert tool.description.endswith(
+                " Needs the content switch and the inventory switch; naming the device by IPv4 "
+                "address also needs the addresses switch."
+            ), tool.name
+            assert len(re.findall(r"\bswitch(?:es)?\b", tool.description)) == 3, tool.name
+        else:
+            assert tool.description.endswith(" Needs the content switch."), tool.name
+            assert len(re.findall(r"\bswitch(?:es)?\b", tool.description)) == 1, tool.name

@@ -27,7 +27,9 @@ def _secret(monkeypatch) -> None:
 
 def _ctx(resolver=None):
     extras = {dtools.DEVICE_RESOLVER_KEY: resolver or FakeDeviceResolver(IOS)}
-    return tool_context(extras, sharing=SharingPolicy(content=True), user_id=7)
+    return tool_context(
+        extras, sharing=SharingPolicy(content=True, inventory=True, addresses=True), user_id=7
+    )
 
 
 def _run(ctx=None, **args):

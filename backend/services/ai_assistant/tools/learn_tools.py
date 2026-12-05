@@ -20,10 +20,8 @@ from services.ai_assistant.command_policy import (
 )
 from services.ai_assistant.device_access import (
     DEVICE_REF_DESCRIPTION,
-    DeviceAccessError,
     DeviceResolver,
     netmiko_device_type,
-    resolve_device_ref,
 )
 from services.ai_assistant.device_families import DEFAULT_VRF, family_of
 from services.ai_assistant.learn import catalogue
@@ -32,6 +30,7 @@ from services.ai_assistant.tools.device_tools import (
     DEVICE_RESOLVER_KEY,
     GENIE_PARSER_KEY,
     make_device_proposal,
+    resolve_proposal_device,
 )
 from services.ai_assistant.tools.inputs import DeviceName
 
@@ -58,10 +57,9 @@ class ProposeFeatureLearnInput(BaseModel):
 
 async def _propose(ctx: ToolContext, args: ProposeFeatureLearnInput) -> ToolOutput:
     resolver: DeviceResolver = ctx.extras[DEVICE_RESOLVER_KEY]
-    try:
-        device = await resolve_device_ref(resolver, args.device)
-    except DeviceAccessError as exc:
-        return ToolOutput(str(exc), is_error=True)
+    device = await resolve_proposal_device(ctx, resolver, args.device)
+    if isinstance(device, ToolOutput):
+        return device
     family = family_of(netmiko_device_type(device.network_driver, device.platform))
     try:
         plan = catalogue.plan_learn(family, args.feature, args.vrf)
@@ -91,7 +89,8 @@ _DESCRIPTION = (
     "proposes: nothing runs until the user confirms in the card. Use it for 'learn OSPF/BGP of X' "
     "or 'show me the BGP state of X'; for one value use propose_device_command. For only the "
     "list of peers with their state use propose_neighbor_discovery (layer 'l3'), which also "
-    "works on other platforms; this learn is IOS / IOS-XE only. Needs the content switch."
+    "works on other platforms; this learn is IOS / IOS-XE only. Needs the content switch and the "
+    "inventory switch; naming the device by IPv4 address also needs the addresses switch."
 )
 
 
@@ -116,10 +115,9 @@ class ProposeBgpNeighborDetailInput(BaseModel):
 
 async def _propose_neighbor(ctx: ToolContext, args: ProposeBgpNeighborDetailInput) -> ToolOutput:
     resolver: DeviceResolver = ctx.extras[DEVICE_RESOLVER_KEY]
-    try:
-        device = await resolve_device_ref(resolver, args.device)
-    except DeviceAccessError as exc:
-        return ToolOutput(str(exc), is_error=True)
+    device = await resolve_proposal_device(ctx, resolver, args.device)
+    if isinstance(device, ToolOutput):
+        return device
     family = family_of(netmiko_device_type(device.network_driver, device.platform))
     try:
         plan = catalogue.plan_bgp_neighbor(family, args.neighbor, args.vrf)
@@ -142,7 +140,8 @@ _NEIGHBOR_DESCRIPTION = (
     "from the summary of an earlier propose_feature_learn(feature='bgp'); pass the same 'vrf' "
     "as that learn. The commands come "
     "from a reviewed list, you never write them. This only proposes: nothing runs until the "
-    "user confirms in the card. Needs the content switch."
+    "user confirms in the card. Needs the content switch and the inventory switch; naming the "
+    "device by IPv4 address also needs the addresses switch."
 )
 
 

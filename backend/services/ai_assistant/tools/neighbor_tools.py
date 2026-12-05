@@ -59,7 +59,12 @@ from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, ToolCont
 from services.ai_assistant.tools.batfish_common import answer_context, run_target_query
 from services.ai_assistant.tools.batfish_inputs import NodeName, Target
 from services.ai_assistant.tools.device_output import DeviceOutput, load_device_output
-from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
+from services.ai_assistant.tools.device_tools import (
+    DEVICE_RESOLVER_KEY,
+    device_ref_gate,
+    make_device_proposal,
+    resolve_proposal_device,
+)
 from services.ai_assistant.tools.inputs import DeviceName, VrfName
 from services.ai_assistant.tools.nautobot_tools import (
     NAUTOBOT_READER_KEY,
@@ -149,10 +154,9 @@ class NeighborSourcesInput(BaseModel):
 
 async def _propose(ctx: ToolContext, args: ProposeNeighborDiscoveryInput) -> ToolOutput:
     resolver: DeviceResolver = ctx.extras[DEVICE_RESOLVER_KEY]
-    try:
-        device = await resolve_device_ref(resolver, args.device)
-    except DeviceAccessError as exc:
-        return ToolOutput(str(exc), is_error=True)
+    device = await resolve_proposal_device(ctx, resolver, args.device)
+    if isinstance(device, ToolOutput):
+        return device
     family = family_of(netmiko_device_type(device.network_driver, device.platform))
     if family is None:
         return ToolOutput(_UNSUPPORTED_PLATFORM, is_error=True)
@@ -301,6 +305,35 @@ async def _parsed_entries(ctx: ToolContext, output: DeviceOutput) -> list[Parsed
     return list(outcome.entries)
 
 
+async def _match_to_inventory(
+    ctx: ToolContext, resolver: DeviceResolver | None, records: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], str | None]:
+    """The records with an inventory verdict on each L2 neighbour, as far as the switches allow.
+
+    A verdict tells the model which names and addresses belong to inventory devices, so the
+    inventory switch is needed for it and the addresses switch to look a neighbour up by its
+    address (D1-c). The second value says what was left out, ``None`` when nothing was.
+    """
+    if resolver is None:
+        return records, None
+    if not ctx.sharing.allows(DataClass.INVENTORY):
+        return records, "not done: the inventory switch is off"
+    by_address = ctx.sharing.allows(DataClass.ADDRESSES)
+    matched = await match_inventory(
+        records,
+        lambda name: _lookup(resolver, name),
+        (lambda address: _lookup_address(resolver, address)) if by_address else None,
+    )
+    note = (
+        None
+        if by_address
+        else (
+            "by name only: the addresses switch is off, so no neighbour was matched by its address"
+        )
+    )
+    return matched, note
+
+
 async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOutput:
     loaded = await load_device_output(ctx, args.handle, not_output=_NOT_DISCOVERY_OUTPUT)
     if isinstance(loaded, ToolOutput):
@@ -312,13 +345,10 @@ async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOu
         await _parsed_entries(ctx, loaded), neighbor_steps
     )
     resolver: DeviceResolver | None = ctx.extras.get(DEVICE_RESOLVER_KEY)
-    if resolver is not None:
-        records = await match_inventory(
-            records,
-            lambda name: _lookup(resolver, name),
-            lambda address: _lookup_address(resolver, address),
-        )
+    records, matching = await _match_to_inventory(ctx, resolver, records)
     extra: dict[str, Any] = {"source": "live", "summary": summary_counts(records), "errors": errors}
+    if matching:
+        extra["inventory_matching"] = matching
     if routing:
         extra["routing"] = routing
     if args.compare_with_nautobot:
@@ -372,6 +402,8 @@ async def _get_sources(ctx: ToolContext, args: NeighborSourcesInput) -> ToolOutp
     if resolver is None:
         live = {"available": False, "reason": "device commands are not enabled for this user"}
     elif args.device:
+        if (blocked := device_ref_gate(ctx, args.device)) is not None:
+            return blocked
         try:
             device = await resolve_device_ref(resolver, args.device)
         except DeviceAccessError as exc:
@@ -415,14 +447,16 @@ _PROPOSE_DESCRIPTION = (
     "proposes: nothing runs until the user confirms in the card. Read the result with "
     "get_discovery_result. For the list of BGP or OSPF peers with their state use this tool; "
     "for timers, reset reasons, per-neighbour detail and comparisons use propose_feature_learn "
-    "(IOS / IOS-XE only). Needs the content switch."
+    "(IOS / IOS-XE only). Needs the content switch and the inventory switch; naming the device by "
+    "IPv4 address also needs the addresses switch."
 )
 _RESULT_DESCRIPTION = (
     "Neighbours from the output of a discovery the user ran: one record per CDP/LLDP neighbour or "
     "routing adjacency, or the routing table grouped by next hop, each L2 neighbour checked "
     "against the inventory. Pass the output handle. Set compare_with_nautobot to compare with "
     "the cabling documented in Nautobot for the device the output came from. A pure read. Needs "
-    "the content switch; the comparison with Nautobot also needs the addresses switch."
+    "the content switch; the check against the inventory also needs the inventory switch (and, by "
+    "address, the addresses switch) and the comparison with Nautobot the addresses switch."
 )
 _MODEL_DESCRIPTION = (
     "Layer 3 and routing protocol neighbours of a device as the Batfish model sees them (no device "
@@ -432,7 +466,8 @@ _MODEL_DESCRIPTION = (
 _SOURCES_DESCRIPTION = (
     "Which evidence exists about a device's neighbours (live discovery, Batfish model, Nautobot "
     "cabling) and what can be asked of its platform. Call it before choosing how to answer a "
-    "'what is connected to X' question. Needs the inventory switch."
+    "'what is connected to X' question. Needs the inventory switch; naming the device by IPv4 "
+    "address also needs the addresses switch."
 )
 
 

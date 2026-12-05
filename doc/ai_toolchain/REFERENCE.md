@@ -194,11 +194,11 @@ Offered with: `netmiko:execute` + operator switch `AI_DEVICE_COMMANDS_ENABLED` +
 
 | Tool | What | Needs |
 |---|---|---|
-| `propose_device_command` | Ask the user to run read-only 'show' commands on one device, for live data the Batfish model does not have (for example the running or startup config). | Needs the content switch. |
-| `propose_neighbor_discovery` | Ask the user to run read-only neighbour discovery on one device. layer 'l2' = CDP/LLDP neighbours; 'l3' = routing table next hops, or the adjacencies of one routing protocol (ospf, bgp, eigrp, isis); protocol 'discover' lists the routing protocols and VRFs the device uses. | Needs the content switch. |
-| `propose_feature_learn` | Ask the user to run the read-only commands that learn one feature of a device: 'ospf' (process, areas, interfaces, neighbours, database) or 'bgp' (address families, neighbours, sessions). | Needs the content switch. |
-| `propose_bgp_neighbor_detail` | Ask the user to run the read-only commands for ONE BGP neighbour of a device: its policy and the number of prefixes advertised to it and received from it. 'neighbor' is an address from the summary of an earlier propose_feature_learn(feature='bgp'); pass the same 'vrf' as that learn. | Needs the content switch. |
-| `propose_ping_traceroute` | Ask the user to run a ping and/or traceroute FROM one inventory device TO an IPv4 address, for questions such as 'can LAB reach 192.168.178.241?'. | Needs the content switch. |
+| `propose_device_command` | Ask the user to run read-only 'show' commands on one device, for live data the Batfish model does not have (for example the running or startup config). | Needs the content switch and the inventory switch; naming the device by IPv4 address also needs the addresses switch. |
+| `propose_neighbor_discovery` | Ask the user to run read-only neighbour discovery on one device. layer 'l2' = CDP/LLDP neighbours; 'l3' = routing table next hops, or the adjacencies of one routing protocol (ospf, bgp, eigrp, isis); protocol 'discover' lists the routing protocols and VRFs the device uses. | Needs the content switch and the inventory switch; naming the device by IPv4 address also needs the addresses switch. |
+| `propose_feature_learn` | Ask the user to run the read-only commands that learn one feature of a device: 'ospf' (process, areas, interfaces, neighbours, database) or 'bgp' (address families, neighbours, sessions). | Needs the content switch and the inventory switch; naming the device by IPv4 address also needs the addresses switch. |
+| `propose_bgp_neighbor_detail` | Ask the user to run the read-only commands for ONE BGP neighbour of a device: its policy and the number of prefixes advertised to it and received from it. 'neighbor' is an address from the summary of an earlier propose_feature_learn(feature='bgp'); pass the same 'vrf' as that learn. | Needs the content switch and the inventory switch; naming the device by IPv4 address also needs the addresses switch. |
+| `propose_ping_traceroute` | Ask the user to run a ping and/or traceroute FROM one inventory device TO an IPv4 address, for questions such as 'can LAB reach 192.168.178.241?'. | Needs the content switch and the inventory switch; naming the device by IPv4 address also needs the addresses switch. |
 
 #### Ask the Net: `device_results`
 
@@ -206,7 +206,7 @@ Offered with: result store + with `device_commands`.
 
 | Tool | What | Needs |
 |---|---|---|
-| `get_discovery_result` | Neighbours from the output of a discovery the user ran: one record per CDP/LLDP neighbour or routing adjacency, or the routing table grouped by next hop, each L2 neighbour checked against the inventory. | Needs the content switch; the comparison with Nautobot also needs the addresses switch. |
+| `get_discovery_result` | Neighbours from the output of a discovery the user ran: one record per CDP/LLDP neighbour or routing adjacency, or the routing table grouped by next hop, each L2 neighbour checked against the inventory. | Needs the content switch; the check against the inventory also needs the inventory switch (and, by address, the addresses switch) and the comparison with Nautobot the addresses switch. |
 | `parse_command_output` | Parse the stored output of a device command (the handle of a confirmed propose_device_command run) into structured rows with TextFSM or Genie. | Needs the content switch. |
 | `summarize_interface_errors` | Which interfaces of a device have errors or drops, from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'). | Needs the content switch. |
 | `summarize_interface_utilization` | How busy the interfaces of a device are, from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'): the traffic rate in and out, the capacity and the utilization in percent, busiest first. | Needs the content switch. |
@@ -217,7 +217,7 @@ Offered with: with one of `modelled_neighbors`, `device_commands`.
 
 | Tool | What | Needs |
 |---|---|---|
-| `get_neighbor_sources` | Which evidence exists about a device's neighbours (live discovery, Batfish model, Nautobot cabling) and what can be asked of its platform. | Needs the inventory switch. |
+| `get_neighbor_sources` | Which evidence exists about a device's neighbours (live discovery, Batfish model, Nautobot cabling) and what can be asked of its platform. | Needs the inventory switch; naming the device by IPv4 address also needs the addresses switch. |
 
 #### Ask the Net: `genie`
 

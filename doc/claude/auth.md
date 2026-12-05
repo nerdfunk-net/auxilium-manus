@@ -136,7 +136,9 @@ through the `get_step_result` gates (content opt-in, redaction, truncation). `do
 
 **Ask the Net device commands** (`propose_device_command` and the other proposals on this path: neighbour discovery, feature learn,
 ping / traceroute; `doc/AI_TOOL_CHAIN.md` §29). The only way the assistant reaches a device. The model only proposes; the card is offered
-with the operator switch `AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute` and the content opt-in. The user's click calls
+with the operator switch `AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute` and the content opt-in. Naming the device needs the inventory switch, and an IPv4 reference the addresses switch too (checked before the device is
+looked up): in every proposal of this path (neighbour discovery, feature learn, ping / traceroute) and in `get_neighbor_sources`; `get_discovery_result`
+matches neighbours to the inventory only with the inventory switch, and by their address only with the addresses switch (it says what it left out). The user's click calls
 `POST /ai/exec/device-command` (`netmiko:execute` again, per-user bucket `ai-device-command`, 10 per minute), which verifies the signed
 token (device, commands and user, 10 minutes), re-checks the content opt-in, and runs the read-only commands with an SSH credential the
 user picks from their **own** credentials (checked against them). At most two runs per user are open at once (counted per web process);

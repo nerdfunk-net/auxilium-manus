@@ -19,6 +19,7 @@ from services.ai_assistant.command_policy import (
     CommandNotAllowedError,
     check_commands,
 )
+from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.device_access import (
     DEVICE_DRIVERS,
     DEVICE_REF_DESCRIPTION,
@@ -32,12 +33,39 @@ from services.ai_assistant.device_token import issue_token
 from services.ai_assistant.signed_token import TokenTooLargeError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import DeviceName
+from services.ai_assistant.tools.output import gate
+from services.workflow.device_lines import parse_ipv4_literal
 
 # Key of the ``DeviceResolver`` in ``ToolContext.extras``; the surface builder puts it there.
 DEVICE_RESOLVER_KEY = "device_resolver"
 # Key of the ``GenieParser`` in ``ToolContext.extras``; present only when exactly one pyATS source
 # is configured and the user may read it (doc/AI_TOOL_CHAIN.md §43).
 GENIE_PARSER_KEY = "genie_parser"
+
+
+def device_ref_gate(ctx: ToolContext, ref: str) -> ToolOutput | None:
+    """The "not shared" answer for a device reference the switches do not allow, else ``None``.
+
+    Naming an inventory device, by name or by address, tells the model that the inventory holds it
+    (and, for an address, which device that is), so it needs the inventory switch, and an IPv4
+    reference the addresses switch too (D1-c). Checked before the device is looked up.
+    """
+    classes = [DataClass.INVENTORY]
+    if parse_ipv4_literal(ref) is not None:
+        classes.append(DataClass.ADDRESSES)
+    return gate(ctx, *classes)
+
+
+async def resolve_proposal_device(
+    ctx: ToolContext, resolver: DeviceResolver, ref: str
+) -> ResolvedDevice | ToolOutput:
+    """The inventory device ``ref`` names, or the answer that says why it cannot be used."""
+    if (blocked := device_ref_gate(ctx, ref)) is not None:
+        return blocked
+    try:
+        return await resolve_device_ref(resolver, ref)
+    except DeviceAccessError as exc:
+        return ToolOutput(str(exc), is_error=True)
 
 
 class ProposeDeviceCommandInput(BaseModel):
@@ -74,10 +102,9 @@ async def _propose_device_command(ctx: ToolContext, args: ProposeDeviceCommandIn
             is_error=True,
         )
     resolver: DeviceResolver = ctx.extras[DEVICE_RESOLVER_KEY]
-    try:
-        device = await resolve_device_ref(resolver, args.device)
-    except DeviceAccessError as exc:
-        return ToolOutput(str(exc), is_error=True)
+    device = await resolve_proposal_device(ctx, resolver, args.device)
+    if isinstance(device, ToolOutput):
+        return device
     return make_device_proposal(ctx, device, commands, args.parser)
 
 
@@ -164,7 +191,8 @@ _DESCRIPTION = (
     "does not have (for example the running or startup config). This only proposes: nothing runs "
     "until the user confirms in the card. Use full commands such as 'show running-config' or "
     "'show startup-config'; configuration, reload, copy, ping and abbreviations are refused. "
-    "Needs the content switch."
+    "Needs the content switch and the inventory switch; naming the device by IPv4 address also "
+    "needs the addresses switch."
 )
 
 
