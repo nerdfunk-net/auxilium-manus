@@ -92,6 +92,7 @@ jobs:
       - run: python scripts/check_router_repositories.py
       - run: python scripts/check_text_sql.py
       - run: python scripts/check_flag_parsing.py
+      - run: python scripts/check_dead_symbols.py
 
   test:
     runs-on: ubuntu-latest

@@ -16,3 +16,5 @@ aiohttp==3.14.5
 ruff==0.17.1
 pip-audit==2.10.1
 pyright==1.1.414
+# scripts/check_dead_symbols.py (guard G15: dead symbols in services/ai_assistant).
+vulture==2.16

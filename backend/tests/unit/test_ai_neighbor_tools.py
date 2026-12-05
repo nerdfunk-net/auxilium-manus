@@ -92,12 +92,20 @@ def _ctx(resolver: Any = None, **extras: Any) -> ToolContext:
     return tool_context(extras, sharing=SHARE_ALL, user_id=USER)
 
 
+def _all_neighbor_tools() -> list:
+    return [
+        *nt.build_neighbor_live_tools(with_results=True),
+        *nt.build_modelled_neighbor_tools(),
+        *nt.build_neighbor_source_tools(),
+    ]
+
+
 def _tool(name: str):
-    return next(t for t in nt.build_neighbor_tools() if t.name == name)
+    return next(t for t in _all_neighbor_tools() if t.name == name)
 
 
 def _call(name: str, ctx: ToolContext, **args: Any) -> ToolOutput:
-    return call_handler(nt.build_neighbor_tools(), name, ctx, **args)
+    return call_handler(_all_neighbor_tools(), name, ctx, **args)
 
 
 # -- propose_neighbor_discovery ----------------------------------------------------------------

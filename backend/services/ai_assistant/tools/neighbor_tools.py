@@ -456,12 +456,3 @@ def build_modelled_neighbor_tools() -> list[Tool]:
 def build_neighbor_source_tools() -> list[Tool]:
     """Offered with the Batfish tools or the device tools."""
     return [Tool("get_neighbor_sources", _SOURCES_DESCRIPTION, NeighborSourcesInput, _get_sources)]
-
-
-def build_neighbor_tools() -> list[Tool]:
-    """Every neighbour tool (for the list of known tool names)."""
-    return [
-        *build_neighbor_live_tools(with_results=True),
-        *build_modelled_neighbor_tools(),
-        *build_neighbor_source_tools(),
-    ]
