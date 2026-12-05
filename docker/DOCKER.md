@@ -170,7 +170,9 @@ The assistant streams its answer as Server-Sent Events (`POST /api/proxy/ai/chat
 `text/event-stream`). A reverse proxy in front of the frontend must not buffer or compress that
 response, or the answer appears all at once. The backend sends `X-Accel-Buffering: no` (nginx honours
 it); for other proxies disable response buffering for that path. This has been verified through the
-Next.js dev server only, **not** behind a production ingress.
+Next.js dev server and, on 2026-12-05, through the production server (`next build` and `next start`, which
+compresses with gzip when the client asks for it): the events arrive as the backend sends them, with and
+without `Accept-Encoding: gzip`. It has **not** been verified behind a production ingress.
 
 A local model server (Ollama, LM Studio, ...) configured under Settings -> AI Assistant is subject to
 the outbound URL policy: a host on the LAN works, a server on the backend's own machine (or the

@@ -1188,18 +1188,12 @@ Built 2026-11-19, unit-tested (backend, library, frontend). **Confirmed live by 
 ## Ask the Net tool-chain: leftovers of the refactoring (2026-12-05)
 
 What the refactoring of `backend/services/ai_assistant/` left open. Every item below **needs a decision** (it changes what the
-model sees, what a user may do, or an audit line); none is a pure move. The pure moves are done.
+model sees, what a user may do, or an audit line); none is a pure move. Done on 2026-12-05 and no longer listed: the confirm routes
+check the user's assistant switch, a stored result remembers and re-checks the permissions it was produced under, device
+references need the inventory switch (and an IPv4 reference the addresses switch), the five reads without an audit id record one,
+the SSE stream was checked through the production Next server with gzip (`docker/DOCKER.md`).
 
 **Behaviour or access decisions**
-- **The confirm routes ignore the user's assistant switch.** The workflow-run and report confirmations and the result compare
-  route check the signed token and the permission but not the user's enable switch. Decide whether a shared `require_assistant_enabled` dependency belongs on every `/ai/*` confirm route.
-- **Handle reads and downloads re-check different things.** A stored result remembers the data classes it was read under but not
-  the permission that produced it. Decide whether `StoredResult.meta` records the producing permission and the three download routes
-  re-check it.
-- **Device proposals and neighbour reads and the inventory switch.** `propose_device_command`, `propose_ping_traceroute`, the
-  neighbour / learn proposals and `get_discovery_result` / `get_neighbor_sources` can tell which inventory device an address belongs
-  to under the content switch alone, where every other "which device has address X" tool needs the inventory (and addresses)
-  switch. Decide whether they need it too (this also changes the IPv4 case of the device-name tests).
 - **A declared data class on every tool.** Today each tool checks its switch by hand; a `gates=` on `Tool` would let one guard
   prove that every tool is gated and that a tool's declared class matches its code. Decide the form, then write the two guards.
 - **Per-user rate buckets** for the device resolver (a name-resolution loop is not metered) and for the callers of the Genie parser
@@ -1208,19 +1202,15 @@ model sees, what a user may do, or an audit line); none is a pure move. The pure
 
 **Text the model sees (each needs a real-model look)**
 - **One marker encoding.** The "not shared" answer is indented (`indent=1`) for the Nautobot, Catalyst Center, ACI, inventory, DNS and
-  device-name tools and compact for the Batfish query tools, config backups, client data and `get_neighbor_sources`; `tests/unit/test_ai_gate_markers.py` pins which tool uses which. Unifying is a model-facing change.
+  device-name tools and compact for the Batfish query tools, config backups, client data and `get_neighbor_sources`;
+  `tests/unit/test_ai_gate_markers.py` pins which tool uses which. Unifying is a model-facing change.
 - `REPORTS_NAUTOBOT_PROMPT` (Reports page) describes only two datasets; the one-comma difference between the two `_NO_ACCESS`
   report sentences; the "and the raw handle" sentence in `device_tools.py` (kept on purpose).
 - **The fourth projection copy** `data_sharing.filter_nautobot_attributes` (`get_device_attributes`, `get_step_result(include=['attributes'])`)
   still reports setting labels and `"never"` where the other three use `{"not_shared": "<class>"}`.
 
-**Audit lines: tools that read and record no id** (marked "KNOWN GAP" in `tests/unit/test_ai_audit_ref_rule.py`, which fails if
-one more appears): `search_devices` and `get_device_attributes` (Nautobot through the inventory reader, no `nautobot:<source_id>`),
-`get_report_results` (one stored snapshot), `offer_config_download` (one stored result handle), and the device lookup of
-`get_neighbor_sources`. Adding a ref changes the audit line, so it is listed here rather than done.
-
 **Operations**
-- An ops check that the Server-Sent Events stream survives response compression on the isolated browser stack.
+- The SSE check above was made on the Next server only; behind a production ingress it is still unverified.
 - `run-command` with `parser: genie` and one request per step: see the "IMPORTANT" section at the top of this file.
 
 **Not reproduced.** A device run that outlives its budget keeps its SSH session in a worker thread; the session is closed when
