@@ -2,10 +2,9 @@
 
 Status (2026-11-07): **built:** client, device service, source type + CRUD + test-connection, six workflow steps with frontend
 (`get-aci-devices`, `get-aci-details`, `get-aci-policy`, `find-aci-endpoints`, `compare-aci-subnets`, `backup-aci-config`; see the sections
-at the end of this file), the `config-to-attributes` format `aci_details`, and **14 Ask the Net tools** (`doc/AI_TOOL_CHAIN.md` §47; plan
-and design notes in [`plans/ACI_TOOL_CHAIN.md`](./plans/ACI_TOOL_CHAIN.md)). The read paths were checked live against the DevNet sandbox on
-2026-11-07 (each section says what was and was not). Two code reviews ([`analysis/REVIEW.md`](./analysis/REVIEW.md), 2026-11-06 and
-2026-11-07) are fixed. Open items and handoff: [`plans/ACI_CONTINUE.md`](./plans/ACI_CONTINUE.md). Read-only source for the leaf and spine switches of an
+at the end of this file), the `config-to-attributes` format `aci_details`, and **14 Ask the Net tools** (`doc/AI_TOOL_CHAIN.md` §47). The read paths were checked live against the DevNet sandbox on
+2026-11-07 (each section says what was and was not). Two code reviews (2026-11-06 and
+2026-11-07) are fixed. Open items: the "Open to-dos" section of this file and `doc/OPEN_TODOS.md`. Read-only source for the leaf and spine switches of an
 ACI fabric, usable as workflow targets and from Ask the Net. Modelled on
 [`CISCO_CATALYST_INTEGRATION.md`](./CISCO_CATALYST_INTEGRATION.md).
 
@@ -109,7 +108,7 @@ fields (`tools/aci_fields.py`, fail closed); reads share the services of the ste
 3. Source config service, source type, RBAC, CRUD router, lifespans (both), test-connection (shows APIC version).
 4. Workflow step `get-aci-devices` + registry + preview endpoint + `device_builders` entry.
 5. Frontend: source dialog, step panel, preview.
-6. Ask the Net tools + docs: planned in `doc/plans/ACI_TOOL_CHAIN.md` (the `CLAUDE.md` integrations line and the `auth.md` note exist already; `AI_TOOL_CHAIN.md` section 47 comes with the tools).
+6. Ask the Net tools + docs: built (`AI_TOOL_CHAIN.md` section 47; the `CLAUDE.md` integrations line and the `auth.md` note).
 7. Live check against the sandbox from a scratch cwd (see memory: live test isolation), integration test marked opt-in.
 
 ## Open items / risks
@@ -128,8 +127,7 @@ Gate at that point: backend 9931 tests, frontend 2313, ruff / pyright / tsc / th
 **Blocking a first merge**
 1. **Commit** the three uncommitted files above (the maintainer commits).
 2. **Run Ask the Net with a real model** (maintainer, with their own key; no key is shared with Claude). The operator switches
-   `AI_ASSISTANT_ENABLED`, `AI_ALLOWED_PROVIDERS` and `AI_ALLOWED_DATA` (inventory, addresses, content) must be set. Chains: the five in
-   `plans/ACI_TOOL_CHAIN.md` §11, plus "can A connect to B on tcp 443" with and without `verify_on_leaf`. Check that the model never says "the
+   `AI_ASSISTANT_ENABLED`, `AI_ALLOWED_PROVIDERS` and `AI_ALLOWED_DATA` (inventory, addresses, content) must be set. Chains: device lookup, endpoint lookup, subnet check and policy / contract questions, plus "can A connect to B on tcp 443" with and without `verify_on_leaf`. Check that the model never says "the
    traffic flows", reports unknown / partial / unsure / `not_enforced` as not known, names the limits (no enforcement direction, no
    shared-service tags), and does not call its earlier answers unsourced (the history replays text only; a prompt line covers it). Record the
    result in `AI_TOOL_CHAIN.md` §47, as §42 does.
@@ -151,7 +149,7 @@ Gate at that point: backend 9931 tests, frontend 2313, ruff / pyright / tsc / th
 **Verified since the handoff:** L3Out protocol attribution (2026-11-07: `VY-TN/test-L3OUT` reports `ospf` from its `ospfExtP`, with VRF, 1 node,
 1 external EPG).
 
-**Working notes.** Handoff and lessons: `plans/ACI_CONTINUE.md` (git-ignored, local). Live checks run from a scratch cwd with
+**Working notes.** Live checks run from a scratch cwd with
 `MANUS_ENV_FILE=/dev/null` and the sandbox password in a file outside the repo (user `admin`, `verify_ssl=False`; the sandbox is shared and
 resets, so copy rows into fixtures `backend/tests/unit/fixtures/aci_*_sandbox.json`). Run ruff / pyright on explicit files only, and never
 `prettier --write` the step Help panels (it rewraps the whole file).
@@ -207,7 +205,7 @@ resets, so copy rows into fixtures `backend/tests/unit/fixtures/aci_*_sandbox.js
 * Known, not ACI-specific: on a short window the dialog's Save button is below the fold (Catalyst's dialog is the same);
   the builder logs a 422 for `GET /workflows/null` on a new workflow.
 
-## Review fixes (2026-11-06, `doc/analysis/REVIEW.md`)
+## Review fixes (2026-11-06)
 
 All eight findings were reproduced or confirmed in code and fixed test-first.
 

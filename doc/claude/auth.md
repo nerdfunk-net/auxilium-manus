@@ -98,7 +98,7 @@ page-side query (`use-settings-mutations.ts`).
 `viewer` role has no `read`, and `POST /sources/aci/test-connection` needs `write`. The password is a global credential referenced by id;
 no response or query carries it. The ACI workflow steps read only (nothing is written to the APIC); `backup-aci-config` writes to a git
 repository and needs that repository's own rules. The Ask the Net ACI tools (14 tools, `doc/AI_TOOL_CHAIN.md` §47) need `sources.aci:read` checked on every call, so a
-viewer has none (`doc/plans/ACI_TOOL_CHAIN.md`, `doc/CISCO_ACI_INTEGRATION.md`). The user's inventory switch gates every ACI tool; the
+viewer has none (`doc/CISCO_ACI_INTEGRATION.md`). The user's inventory switch gates every ACI tool; the
 addresses switch gates management addresses and serials (and lookups by them) and the endpoint and subnet tools as a whole; the content
 switch gates descriptions. Each call is charged to the per-user bucket `ai-aci-read` (20 per minute), its cost once per APIC it reads.
 
