@@ -130,6 +130,10 @@ class DbWorkflowValidator:
             )
 
 
+class NotesReader(Protocol):
+    async def read_notes(self, workflow_id: int) -> str | None: ...
+
+
 class DbWorkflowNotesReader:
     """Reads the saved wiki notes of a workflow as the calling user.
 

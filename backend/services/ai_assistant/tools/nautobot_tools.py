@@ -24,9 +24,8 @@ A field the rules below do not name is never sent (fail closed), the same stance
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any
 
-from nautobot_read.context import QueryContext
 from nautobot_read.errors import EXPECTED_ERRORS
 from nautobot_read.queries import dcim, free_ip, ipam, organization, virtual_chassis
 from nautobot_read.queries.common import MAX_LIMIT, ContentType
@@ -43,7 +42,11 @@ from services.ai_assistant.data_sharing import (
     project_fields,
     withheld_marker,
 )
-from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
+from services.ai_assistant.nautobot_query_reader import (
+    BUDGET_REFUSAL,
+    NautobotAccessError,
+    NautobotQueryReader,
+)
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.inputs import Name
 from services.ai_assistant.tools.output import gate as gate_output
@@ -76,17 +79,6 @@ def record_nautobot_source(ctx: ToolContext, query_ctx: Any) -> None:
     source_id = getattr(query_ctx, "source_id", None)
     if source_id:
         ctx.audit_refs.add(f"nautobot:{source_id}")
-
-
-class NautobotQueryReader(Protocol):
-    async def context(self) -> QueryContext:
-        """The query context for this user (``DbNautobotQueryReader``).
-
-        Raises ``NautobotAccessError`` without the permission or a usable source, and
-        ``controller_reader.BudgetExceededError`` when the user's ``ai-nautobot-read`` budget is
-        spent (D4-a); the tool turns it into the refusal sentence.
-        """
-        ...
 
 
 # Interface records are small, so a page can be larger than for devices and still fit the cap.

@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Protocol
 
 from core.database import SessionLocal
 from services.ai_assistant.glossary_service import GlossaryService
+
+
+class StepAliasLookup(Protocol):
+    async def lookup(self, term: str) -> list[dict[str, Any]]: ...
+
+    async def suggest(self, term: str) -> list[str]: ...
 
 
 class DbGlossaryReader:

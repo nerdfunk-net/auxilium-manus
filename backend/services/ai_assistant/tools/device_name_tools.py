@@ -27,7 +27,11 @@ from services.ai_assistant.batfish_contract import (
 )
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass
-from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
+from services.ai_assistant.nautobot_query_reader import (
+    BUDGET_REFUSAL,
+    NautobotAccessError,
+    NautobotQueryReader,
+)
 from services.ai_assistant.node_names import resolve_node_names
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.batfish_inputs import (
@@ -39,7 +43,6 @@ from services.ai_assistant.tools.batfish_inputs import (
 from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, single_source
 from services.ai_assistant.tools.nautobot_tools import (
     NAUTOBOT_READER_KEY,
-    NautobotQueryReader,
     record_nautobot_source,
 )
 from services.ai_assistant.tools.output import gate

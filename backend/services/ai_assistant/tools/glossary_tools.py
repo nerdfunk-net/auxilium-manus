@@ -10,12 +10,13 @@ to copy.
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.glossary_kinds import fold
+from services.ai_assistant.glossary_reader import StepAliasLookup
 from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryReader
 from services.ai_assistant.inventory_filter import (
     FilterInput,
@@ -164,12 +165,6 @@ GLOSSARY_TOOLS: tuple[Tool, ...] = (
 
 
 # -- workflow assistant: step aliases --------------------------------------------------------------
-
-
-class StepAliasLookup(Protocol):
-    async def lookup(self, term: str) -> list[dict[str, Any]]: ...
-
-    async def suggest(self, term: str) -> list[str]: ...
 
 
 def _live_step_names(registry: Any) -> dict[str, str]:

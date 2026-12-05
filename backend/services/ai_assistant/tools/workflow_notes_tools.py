@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,6 +28,9 @@ from services.ai_assistant.redaction import (
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 
+if TYPE_CHECKING:
+    from services.ai_assistant.workflow_reader import NotesReader
+
 NOTES_EXTRAS_KEY = "workflow_notes"
 # How much of the notes goes into the system prompt; the tool returns more.
 MAX_PROMPT_NOTES_CHARS = 8000
@@ -35,10 +38,6 @@ MAX_PROMPT_NOTES_CHARS = 8000
 # (``MAX_TOOL_OUTPUT_CHARS``, 20,000) so the choke point never cuts it and the model knows what it
 # did not see (AT9b-05).
 NOTES_READ_CHARS = 18_000
-
-
-class NotesReader(Protocol):
-    async def read_notes(self, workflow_id: int) -> str | None: ...
 
 
 @dataclass(frozen=True)

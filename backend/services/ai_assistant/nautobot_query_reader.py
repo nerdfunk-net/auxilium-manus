@@ -18,6 +18,7 @@ import asyncio
 import logging
 from collections import OrderedDict
 from dataclasses import dataclass
+from typing import Protocol
 
 from nautobot_read.client import GraphQLClient
 from nautobot_read.context import QueryContext
@@ -87,6 +88,17 @@ def vocabularies_for(scope: str, client: GraphQLClient) -> VocabularyCache:
     else:
         _vocabularies.move_to_end(scope)
     return cache
+
+
+class NautobotQueryReader(Protocol):
+    async def context(self) -> QueryContext:
+        """The query context for this user (``DbNautobotQueryReader``).
+
+        Raises ``NautobotAccessError`` without the permission or a usable source, and
+        ``controller_reader.BudgetExceededError`` when the user's ``ai-nautobot-read`` budget is
+        spent (D4-a); the tool turns it into the refusal sentence.
+        """
+        ...
 
 
 class DbNautobotQueryReader:

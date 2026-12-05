@@ -14,22 +14,17 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any
 
-from services.ai_assistant.controller_reader import BudgetExceededError
+from services.ai_assistant.controller_reader import (
+    BudgetExceededError,
+    ControllerReader,
+    SourceWithId,
+)
 from services.ai_assistant.tools.base import ToolContext, ToolOutput
 
 #: One failed source in an answer: ``{"source_id": ..., "error": <fixed sentence>}``.
 SourceError = dict[str, str]
-
-
-class _Source(Protocol):
-    @property
-    def source_id(self) -> str: ...
-
-
-class _Reader(Protocol):
-    async def sources(self, *, only: str | None = None, cost: int = 1) -> tuple[Any, ...]: ...
 
 
 @dataclass(frozen=True)
@@ -67,7 +62,7 @@ async def sources_or_error(
     Each source the call reads is recorded in the turn's audit line by its id, never a device
     name (D9).
     """
-    reader: _Reader = ctx.extras[controller.reader_key]
+    reader: ControllerReader = ctx.extras[controller.reader_key]
     try:
         sources = await reader.sources(only=only, cost=cost)
     except controller.not_configured_error:
@@ -84,11 +79,11 @@ async def sources_or_error(
     return sources
 
 
-def source_error(controller: Controller, source: _Source, exc: BaseException) -> SourceError:
+def source_error(controller: Controller, source: SourceWithId, exc: BaseException) -> SourceError:
     return {"source_id": source.source_id, "error": controller.failure_sentence(exc)}
 
 
-async def read_each[S: _Source, R](
+async def read_each[S: SourceWithId, R](
     controller: Controller,
     sources: Sequence[S],
     read: Callable[[S], Awaitable[R]],

@@ -92,9 +92,17 @@ class BudgetExceededError(Exception):
     """The user's controller budget does not fit this call; nothing was spent."""
 
 
-class _SourceWithId(Protocol):
+class SourceWithId(Protocol):
+    """A controller source as the tools see it: an id is all they need."""
+
     @property
     def source_id(self) -> str: ...
+
+
+class ControllerReader(Protocol):
+    """The reader a Catalyst Center or ACI tool asks for the sources a call reads."""
+
+    async def sources(self, *, only: str | None = None, cost: int = 1) -> tuple[Any, ...]: ...
 
 
 @dataclass(frozen=True)
@@ -126,7 +134,7 @@ class Budget:
         return True
 
 
-async def pick_and_charge[S: _SourceWithId](
+async def pick_and_charge[S: SourceWithId](
     sources: tuple[S, ...], *, only: str | None, cost: int, budget: Budget, user_id: int
 ) -> tuple[S, ...]:
     """The sources a call reads (all, or the one named ``only``), charged ``cost`` per source.

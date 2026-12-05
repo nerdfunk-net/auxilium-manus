@@ -28,6 +28,7 @@ from services.ai_assistant.agent_loop import (
 from services.ai_assistant.batfish_contract import BatfishReader
 from services.ai_assistant.data_sharing import DataClass, SharingPolicy
 from services.ai_assistant.general_capabilities import Assembly, assemble, check_reader_names
+from services.ai_assistant.glossary_reader import StepAliasLookup
 from services.ai_assistant.inventory_contract import InventoryReader
 from services.ai_assistant.inventory_filter import describe_condition_tree, field_data_class
 from services.ai_assistant.prompts import (
@@ -52,7 +53,6 @@ from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
 from services.ai_assistant.tools.glossary_tools import (
     GLOSSARY_TOOLS,
     STEP_ALIAS_TOOLS,
-    StepAliasLookup,
 )
 from services.ai_assistant.tools.inventory_common import InventoryState
 from services.ai_assistant.tools.inventory_filter_tools import INVENTORY_FILTER_TOOLS
@@ -73,7 +73,6 @@ from services.ai_assistant.tools.workflow_notes_tools import (
     MAX_PROMPT_NOTES_CHARS,
     NOTES_EXTRAS_KEY,
     PROPOSE_NOTES_TOOL,
-    NotesReader,
     WorkflowNotesState,
     cut_notes,
     redact_notes,
@@ -84,6 +83,7 @@ from services.ai_assistant.tools.workflow_tools import (
 )
 from services.ai_assistant.workflow_expand import build_compact_view
 from services.ai_assistant.workflow_reader import (
+    NotesReader,
     PluginCatalogue,
     ReferenceReader,
     WorkflowValidator,

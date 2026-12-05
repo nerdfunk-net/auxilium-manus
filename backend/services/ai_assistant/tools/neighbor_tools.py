@@ -37,7 +37,11 @@ from services.ai_assistant.device_access import (
     resolve_device_ref,
 )
 from services.ai_assistant.device_families import DEFAULT_VRF, family_of
-from services.ai_assistant.nautobot_query_reader import BUDGET_REFUSAL, NautobotAccessError
+from services.ai_assistant.nautobot_query_reader import (
+    BUDGET_REFUSAL,
+    NautobotAccessError,
+    NautobotQueryReader,
+)
 from services.ai_assistant.neighbors import catalogue
 from services.ai_assistant.neighbors.matching import (
     Lookup,
@@ -58,7 +62,6 @@ from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_d
 from services.ai_assistant.tools.inputs import DeviceName, VrfName
 from services.ai_assistant.tools.nautobot_tools import (
     NAUTOBOT_READER_KEY,
-    NautobotQueryReader,
     record_nautobot_source,
 )
 from services.ai_assistant.tools.output import gate
