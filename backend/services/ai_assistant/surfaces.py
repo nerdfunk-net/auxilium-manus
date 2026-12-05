@@ -49,7 +49,7 @@ from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.run_reader import RunReader
 from services.ai_assistant.template_reader import TemplateReader
 from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, Toolbox, ToolContext
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
+from services.ai_assistant.tools.batfish_common import BATFISH_READER_KEY
 from services.ai_assistant.tools.glossary_tools import (
     GLOSSARY_TOOLS,
     STEP_ALIAS_TOOLS,

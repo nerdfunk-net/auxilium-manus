@@ -18,8 +18,9 @@ from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Toolbox, ToolContext
+from services.ai_assistant.tools.batfish_common import BATFISH_READER_KEY
 from services.ai_assistant.tools.batfish_shaping import filter_interfaces, summarize_interfaces
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, build_batfish_tools
+from services.ai_assistant.tools.batfish_tools import build_batfish_tools
 from services.ai_assistant.tools.result_tools import build_result_tools
 from tests.unit.test_ai_batfish_tools import FakeReader
 

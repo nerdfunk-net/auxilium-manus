@@ -23,7 +23,7 @@ from services.ai_assistant.nautobot_query_reader import SourcedQueryContext
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.tools.base import Toolbox, ToolContext
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, single_source
+from services.ai_assistant.tools.batfish_common import BATFISH_READER_KEY, single_source
 from services.ai_assistant.tools.device_name_tools import build_device_name_tools
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY
 from tests.unit.test_ai_nautobot_tools import DEVICE, FakeNautobot, FakeReaderOfContext

@@ -36,7 +36,7 @@ from services.ai_assistant.results.access import RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore, StoredResult
 from services.ai_assistant.tools import neighbor_tools as nt
 from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, ToolContext, ToolOutput
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY
+from services.ai_assistant.tools.batfish_common import BATFISH_READER_KEY
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY
 from services.ai_assistant.tools.nautobot_tools import NAUTOBOT_READER_KEY
 

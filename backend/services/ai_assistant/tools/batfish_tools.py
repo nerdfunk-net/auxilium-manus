@@ -31,17 +31,22 @@ from pydantic import (
 )
 
 from services.ai_assistant.batfish_contract import (
-    BatfishAccessError,
     BatfishAnswer,
-    BatfishInputError,
-    BatfishReader,
-    BatfishUnavailableError,
     DeviceListing,
-    QueryKind,
     SnapshotDiagnostics,
 )
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.batfish_common import (
+    READER_ERRORS,
+    answer_context,
+    call_reader,
+    choose_source,
+    error_output,
+    reader_of,
+    run_target_query,
+    snapshot_context,
+)
 from services.ai_assistant.tools.batfish_descriptions import DESCRIPTIONS
 from services.ai_assistant.tools.batfish_inputs import (
     AclInput,
@@ -86,8 +91,6 @@ from services.ai_assistant.tools.result_publish import publish_table
 # A table that shows config text still names devices and holds addresses (AT4-01): it is stored
 # with both classes, so turning addresses (or inventory) off closes its handle as well as content.
 _ADDRESSES_AND_CONTENT = frozenset({DataClass.ADDRESSES, DataClass.CONTENT})
-# Key of the ``BatfishReader`` in ``ToolContext.extras``; the surface builder puts it there.
-BATFISH_READER_KEY = "batfish"
 MAX_SNAPSHOTS_LISTED = 10
 
 
@@ -101,52 +104,6 @@ def _flow_params(args: FlowInput | TracerouteInput) -> tuple[list[str] | None, s
 # -- helpers ----------------------------------------------------------------------------------
 
 
-def _reader(ctx: ToolContext) -> BatfishReader:
-    return ctx.extras[BATFISH_READER_KEY]
-
-
-def _error(exc: Exception) -> ToolOutput:
-    if isinstance(exc, BatfishInputError):
-        return ToolOutput(str(exc), is_error=True)
-    if isinstance(exc, BatfishAccessError):
-        return ToolOutput("Batfish queries are not available to this user.", is_error=True)
-    return ToolOutput(
-        "Batfish is not reachable right now. Tell the user and try again later.", is_error=True
-    )
-
-
-_READER_ERRORS = (BatfishAccessError, BatfishInputError, BatfishUnavailableError)
-
-
-def single_source(sources: list[str]) -> str | dict[str, Any]:
-    """The one configured Batfish source, or why there is none to take: ``no_source``, or
-    ``source_required`` with the sorted ids. Shared with the device-name tool, which reports the
-    status; the Batfish tools turn it into an error sentence."""
-    if not sources:
-        return {"status": "no_source"}
-    if len(sources) > 1:
-        return {"status": "source_required", "sources": sorted(sources)}
-    return sources[0]
-
-
-async def _source(ctx: ToolContext, requested: str | None) -> str | ToolOutput:
-    if requested:
-        return requested
-    try:
-        chosen = single_source(await _reader(ctx).list_sources())
-    except _READER_ERRORS as exc:
-        return _error(exc)
-    if isinstance(chosen, str):
-        return chosen
-    if chosen["status"] == "no_source":
-        return ToolOutput("No Batfish source is configured.", is_error=True)
-    return ToolOutput(
-        f"Several Batfish sources are configured ({', '.join(chosen['sources'])}); "
-        "pass source_id to choose one.",
-        is_error=True,
-    )
-
-
 def _csv(values: list[str]) -> str | None:
     return ",".join(values) if values else None
 
@@ -154,13 +111,13 @@ def _csv(values: list[str]) -> str | None:
 async def _list_networks(ctx: ToolContext, args: NetworksInput) -> ToolOutput:
     if (blocked := gate(ctx, DataClass.INVENTORY)) is not None:
         return blocked
-    source = await _source(ctx, args.source_id)
+    source = await choose_source(ctx, args.source_id)
     if isinstance(source, ToolOutput):
         return source
     try:
-        networks = await _reader(ctx).list_networks(source)
-    except _READER_ERRORS as exc:
-        return _error(exc)
+        networks = await reader_of(ctx).list_networks(source)
+    except READER_ERRORS as exc:
+        return error_output(exc)
     ctx.audit_refs.add(f"batfish:{source}")
     return ToolOutput(json.dumps({"source_id": source, "networks": sorted(networks)}, indent=1))
 
@@ -168,13 +125,13 @@ async def _list_networks(ctx: ToolContext, args: NetworksInput) -> ToolOutput:
 async def _list_snapshots(ctx: ToolContext, args: SnapshotsInput) -> ToolOutput:
     if (blocked := gate(ctx, DataClass.INVENTORY)) is not None:
         return blocked
-    source = await _source(ctx, args.source_id)
+    source = await choose_source(ctx, args.source_id)
     if isinstance(source, ToolOutput):
         return source
     try:
-        snapshots = await _reader(ctx).list_snapshots(source, args.network)
-    except _READER_ERRORS as exc:
-        return _error(exc)
+        snapshots = await reader_of(ctx).list_snapshots(source, args.network)
+    except READER_ERRORS as exc:
+        return error_output(exc)
     ctx.audit_refs.add(f"batfish:{source}/{args.network}")
     newest_first = sorted(
         snapshots, key=lambda s: (s.get("created", ""), s.get("name", "")), reverse=True
@@ -190,71 +147,10 @@ async def _list_snapshots(ctx: ToolContext, args: SnapshotsInput) -> ToolOutput:
     return ToolOutput(json.dumps(payload, indent=1), truncated=len(shown) < len(snapshots))
 
 
-async def _call[T](
-    ctx: ToolContext,
-    args: Target,
-    data_class: DataClass,
-    read: Callable[[BatfishReader, str], Awaitable[T]],
-) -> tuple[str, T] | ToolOutput:
-    """The preamble every snapshot read shares: the data-class gate, the source, the audit ref,
-    then ``read(reader, source)`` with the reader's errors turned into tool answers."""
-    if (blocked := gate(ctx, data_class)) is not None:
-        return blocked
-    source = await _source(ctx, args.source_id)
-    if isinstance(source, ToolOutput):
-        return source
-    ctx.audit_refs.add(f"batfish:{source}/{args.network}")
-    try:
-        result = await read(_reader(ctx), source)
-    except _READER_ERRORS as exc:
-        return _error(exc)
-    return source, result
-
-
-async def _run(
-    ctx: ToolContext,
-    args: Target,
-    kind: QueryKind,
-    params: dict[str, Any],
-) -> tuple[str, BatfishAnswer] | ToolOutput:
-    return await _call(
-        ctx,
-        args,
-        DataClass.ADDRESSES,
-        lambda reader, source: reader.query(kind, source, args.network, args.snapshot, params),
-    )
-
-
-def _snapshot_context(
-    source: str, network: str, snapshot: str, created: str | None
-) -> dict[str, Any]:
-    """Which snapshot an answer rests on; the model must say which one it used and how old."""
-    return {
-        "source_id": source,
-        "network": network,
-        "snapshot": snapshot,
-        "snapshot_created": created,
-    }
-
-
-def _context(source: str, args: Target, answer: BatfishAnswer) -> dict[str, Any]:
-    """What the answer rests on. The model must say which snapshot it used and how old it is."""
-    context = _snapshot_context(source, args.network, answer.snapshot, answer.snapshot_created)
-    if answer.nodes_resolved:
-        # The rows use the Batfish names; this says which device the user's name meant.
-        context["nodes_resolved"] = dict(answer.nodes_resolved)
-    return context
-
-
-# Public names for the neighbour tools (tools/neighbor_tools.py), which read the model the same way.
-run_target_query = _run
-answer_context = _context
-
-
 def _differential_context(source: str, args: Target, answer: BatfishAnswer) -> dict[str, Any]:
     """Both snapshots a comparison rests on, with their ages."""
     return {
-        **_context(source, args, answer),
+        **answer_context(source, args, answer),
         "reference_snapshot": answer.reference_snapshot,
         "reference_snapshot_created": answer.reference_created,
     }
@@ -268,7 +164,7 @@ async def _get_routes(ctx: ToolContext, args: RoutesInput) -> ToolOutput:
         "protocols": _csv(list(args.protocols)),
         "vrfs": args.vrf,
     }
-    ran = await _run(ctx, args, "routes", params)
+    ran = await run_target_query(ctx, args, "routes", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -278,7 +174,7 @@ async def _get_routes(ctx: ToolContext, args: RoutesInput) -> ToolOutput:
         kind="routes",
         data_class=DataClass.ADDRESSES,
         source_truncated=answer.truncated,
-        extra=_context(source, args, answer),
+        extra=answer_context(source, args, answer),
     )
 
 
@@ -306,7 +202,7 @@ async def _get_traceroute(ctx: ToolContext, args: TracerouteInput) -> ToolOutput
         "ip_protocols": protocol,
         "max_traces": args.max_traces,
     }
-    ran = await _run(ctx, args, "traceroute", params)
+    ran = await run_target_query(ctx, args, "traceroute", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -320,17 +216,17 @@ async def _get_traceroute(ctx: ToolContext, args: TracerouteInput) -> ToolOutput
         data_class=DataClass.ADDRESSES,
         source_truncated=answer.truncated,
         note=note,
-        extra=_context(source, args, answer),
+        extra=answer_context(source, args, answer),
     )
 
 
 async def _get_bgp(ctx: ToolContext, args: BgpInput) -> ToolOutput:
-    ran = await _run(ctx, args, "bgp_sessions", {"nodes": _csv(args.nodes)})
+    ran = await run_target_query(ctx, args, "bgp_sessions", {"nodes": _csv(args.nodes)})
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
     extra = {
-        **_context(source, args, answer),
+        **answer_context(source, args, answer),
         "status_counts": summarize_bgp_sessions(answer.rows),
         "status_counts_complete": not answer.truncated,
     }
@@ -354,7 +250,7 @@ async def _get_bgp(ctx: ToolContext, args: BgpInput) -> ToolOutput:
 
 async def _get_interfaces(ctx: ToolContext, args: InterfacesInput) -> ToolOutput:
     params = {"nodes": _csv(args.nodes), "interfaces": args.interface}
-    ran = await _run(ctx, args, "interfaces", params)
+    ran = await run_target_query(ctx, args, "interfaces", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -377,7 +273,7 @@ async def _get_interfaces(ctx: ToolContext, args: InterfacesInput) -> ToolOutput
         source_truncated=answer.truncated,
         note=note,
         extra={
-            **_context(source, args, answer),
+            **answer_context(source, args, answer),
             "summary": summarize_interfaces(answer.rows),
             "summary_complete": not answer.truncated,
         },
@@ -394,7 +290,7 @@ async def _analyze_acl(ctx: ToolContext, args: AclInput) -> ToolOutput:
         "applications": applications,
         "ip_protocols": protocol,
     }
-    ran = await _run(ctx, args, "acl", params)
+    ran = await run_target_query(ctx, args, "acl", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -416,7 +312,7 @@ async def _analyze_acl(ctx: ToolContext, args: AclInput) -> ToolOutput:
         data_class=_ADDRESSES_AND_CONTENT if with_line else DataClass.ADDRESSES,
         source_truncated=answer.truncated,
         note=note,
-        extra=_context(source, args, answer),
+        extra=answer_context(source, args, answer),
     )
 
 
@@ -432,7 +328,7 @@ async def _check_reachability(ctx: ToolContext, args: ReachabilityInput) -> Tool
         "max_traces": args.max_traces,
         "ignore_filters": args.ignore_filters,
     }
-    ran = await _run(ctx, args, "reachability", params)
+    ran = await run_target_query(ctx, args, "reachability", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -451,7 +347,7 @@ async def _check_reachability(ctx: ToolContext, args: ReachabilityInput) -> Tool
         data_class=DataClass.ADDRESSES,
         source_truncated=answer.truncated,
         note=note,
-        extra={**_context(source, args, answer), "reachable": reachable},
+        extra={**answer_context(source, args, answer), "reachable": reachable},
     )
 
 
@@ -486,7 +382,7 @@ async def _compare_filters(ctx: ToolContext, args: CompareFiltersInput) -> ToolO
         "nodes": _csv(args.nodes),
         "filters": args.filters,
     }
-    ran = await _run(ctx, args, "compare_filters", params)
+    ran = await run_target_query(ctx, args, "compare_filters", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -521,7 +417,7 @@ async def _differential_reachability(
         "max_traces": args.max_traces,
         "ignore_filters": args.ignore_filters,
     }
-    ran = await _run(ctx, args, "differential_reachability", params)
+    ran = await run_target_query(ctx, args, "differential_reachability", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -558,12 +454,14 @@ async def _differential_reachability(
 
 async def _get_device_facts(ctx: ToolContext, args: FactsInput) -> ToolOutput:
     keys = list(dict.fromkeys(args.facts))
-    ran = await _run(ctx, args, "facts", {"nodes": _csv(args.nodes), "facts": ",".join(keys)})
+    ran = await run_target_query(
+        ctx, args, "facts", {"nodes": _csv(args.nodes), "facts": ",".join(keys)}
+    )
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
     summary = summarize_facts(answer.rows, keys)
-    extra: dict[str, Any] = {**_context(source, args, answer), "fact_summary": summary}
+    extra: dict[str, Any] = {**answer_context(source, args, answer), "fact_summary": summary}
     note = (
         "Facts with an empty list are configured with no entries; a fact a device does not "
         "report is left out of its record."
@@ -620,7 +518,7 @@ def _devices_note(
 async def _list_snapshot_devices(ctx: ToolContext, args: DevicesInput) -> ToolOutput:
     asked_ips = args.include_ips
     wants_ips = asked_ips and ctx.sharing.allows(DataClass.ADDRESSES)
-    ran = await _call(
+    ran = await call_reader(
         ctx,
         args,
         DataClass.INVENTORY,
@@ -646,7 +544,7 @@ async def _list_snapshot_devices(ctx: ToolContext, args: DevicesInput) -> ToolOu
         listing.node_rows, listing.ip_rows, with_ips=with_ips, max_ips=MAX_IPS_PER_DEVICE
     )
     extra: dict[str, Any] = {
-        **_snapshot_context(source, args.network, listing.snapshot, listing.snapshot_created),
+        **snapshot_context(source, args.network, listing.snapshot, listing.snapshot_created),
         "summary": summary,
         "summary_complete": not listing.truncated_sections,
     }
@@ -685,7 +583,7 @@ def _ip_owners_note(args: IpOwnersInput, answer: BatfishAnswer) -> str | None:
 
 async def _get_ip_owners(ctx: ToolContext, args: IpOwnersInput) -> ToolOutput:
     params = {"nodes": _csv(args.nodes), "ips": args.ip, "duplicates_only": args.duplicates_only}
-    ran = await _run(ctx, args, "ip_owners", params)
+    ran = await run_target_query(ctx, args, "ip_owners", params)
     if isinstance(ran, ToolOutput):
         return ran
     source, answer = ran
@@ -696,7 +594,7 @@ async def _get_ip_owners(ctx: ToolContext, args: IpOwnersInput) -> ToolOutput:
         data_class=DataClass.ADDRESSES,
         source_truncated=answer.truncated,
         note=_ip_owners_note(args, answer),
-        extra=_context(source, args, answer),
+        extra=answer_context(source, args, answer),
     )
 
 
@@ -734,7 +632,7 @@ def _parse_issues_note(
 
 
 async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -> ToolOutput:
-    ran = await _call(
+    ran = await call_reader(
         ctx,
         args,
         DataClass.ADDRESSES,
@@ -755,7 +653,7 @@ async def _get_snapshot_parse_issues(ctx: ToolContext, args: ParseIssuesInput) -
         include_text=with_text,
     )
     extra: dict[str, Any] = {
-        **_snapshot_context(
+        **snapshot_context(
             source, args.network, diagnostics.snapshot, diagnostics.snapshot_created
         ),
         "summary": summary,

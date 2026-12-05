@@ -34,13 +34,13 @@ from services.ai_assistant.nautobot_query_reader import (
 )
 from services.ai_assistant.node_names import resolve_node_names
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.batfish_common import BATFISH_READER_KEY, single_source
 from services.ai_assistant.tools.batfish_inputs import (
     SNAPSHOT_DESCRIPTION,
     SOURCE_ID_DESCRIPTION,
     BatfishName,
     SourceId,
 )
-from services.ai_assistant.tools.batfish_tools import BATFISH_READER_KEY, single_source
 from services.ai_assistant.tools.nautobot_tools import (
     NAUTOBOT_READER_KEY,
     record_nautobot_source,

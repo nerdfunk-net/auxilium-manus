@@ -55,8 +55,8 @@ from services.ai_assistant.output_parser import ParsedCommand
 from services.ai_assistant.parse_service import parse_stored_text
 from services.ai_assistant.results.access import HANDLE_FIELD
 from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.batfish_common import answer_context, run_target_query
 from services.ai_assistant.tools.batfish_inputs import NodeName, Target
-from services.ai_assistant.tools.batfish_tools import answer_context, run_target_query
 from services.ai_assistant.tools.device_output import DeviceOutput, load_device_output
 from services.ai_assistant.tools.device_tools import DEVICE_RESOLVER_KEY, make_device_proposal
 from services.ai_assistant.tools.inputs import DeviceName, VrfName
