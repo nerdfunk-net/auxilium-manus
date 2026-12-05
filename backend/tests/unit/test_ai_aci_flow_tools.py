@@ -22,7 +22,8 @@ from services.ai_assistant import aci_reader
 from services.ai_assistant.aci_reader import BUDGET, AciAccessError, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
-from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
+from services.ai_assistant.tools.aci_common import ACI_READER_KEY
+from services.ai_assistant.tools.aci_tools import build_aci_tools
 from services.ai_assistant.tools.base import Toolbox, ToolOutput
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 

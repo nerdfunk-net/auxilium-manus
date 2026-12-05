@@ -31,8 +31,8 @@ from services.aci.zoning import (
 )
 from services.ai_assistant.aci_reader import POLICY_CACHE, AciReader, AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld
+from services.ai_assistant.tools.aci_common import ACI, ACI_READER_KEY, SourceInput, Text
 from services.ai_assistant.tools.aci_fields import project
-from services.ai_assistant.tools.aci_tools import ACI, ACI_READER_KEY, SourceInput, Text
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.controller_common import none_read, read_each, sources_or_error
 from services.ai_assistant.tools.output import gate, json_output

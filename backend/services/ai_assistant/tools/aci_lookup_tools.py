@@ -26,13 +26,13 @@ from services.aci.common.exceptions import AciValidationError
 from services.aci.endpoint_service import MAX_EVENTS, is_endpoint_address
 from services.ai_assistant.aci_reader import AciSource
 from services.ai_assistant.data_sharing import DataClass, Withheld
-from services.ai_assistant.tools.aci_fields import project
-from services.ai_assistant.tools.aci_tools import (
+from services.ai_assistant.tools.aci_common import (
     ACI,
     COST_FULL_SUBNET_READ,
     SourceInput,
     Text,
 )
+from services.ai_assistant.tools.aci_fields import project
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.controller_common import all_failed, read_each, sources_or_error
 from services.ai_assistant.tools.envelope import PREVIEW_ROWS

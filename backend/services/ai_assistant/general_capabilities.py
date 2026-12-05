@@ -63,7 +63,8 @@ from services.ai_assistant.prompts import (
 from services.ai_assistant.released_workflow_reader import DbReleasedWorkflowReader
 from services.ai_assistant.report_reader import DbReportReader
 from services.ai_assistant.run_reader import DbRunReader
-from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
+from services.ai_assistant.tools.aci_common import ACI_READER_KEY
+from services.ai_assistant.tools.aci_tools import build_aci_tools
 from services.ai_assistant.tools.base import Tool
 from services.ai_assistant.tools.batfish_tools import build_batfish_tools
 from services.ai_assistant.tools.bgp_learn_tools import build_bgp_learn_tools

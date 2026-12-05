@@ -32,8 +32,9 @@ from services.ai_assistant.aci_reader import (
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.store import ResultStore
-from services.ai_assistant.tools import aci_fields, aci_tools
-from services.ai_assistant.tools.aci_tools import ACI_READER_KEY, build_aci_tools
+from services.ai_assistant.tools import aci_common, aci_fields, aci_tools
+from services.ai_assistant.tools.aci_common import ACI_READER_KEY
+from services.ai_assistant.tools.aci_tools import build_aci_tools
 from services.ai_assistant.tools.base import Toolbox
 from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 from tests.unit._ai_helpers import general_session
@@ -193,7 +194,7 @@ def test_several_sources_and_one_failing_source() -> None:
     out = output_json(call_tool(_box(FakeReaderAci((good, bad))), "list_aci_devices"))
     assert out["devices"][0]["source_id"] == "a"
     assert out["source_errors"] == [
-        {"source_id": "b", "error": aci_tools._failure_sentence(AciAuthError())}
+        {"source_id": "b", "error": aci_common.failure_sentence(AciAuthError())}
     ]
     assert SECRET not in json.dumps(out)
 
