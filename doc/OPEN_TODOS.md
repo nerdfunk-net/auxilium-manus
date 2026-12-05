@@ -62,10 +62,10 @@ failed device stores (P-E, D3)"). Still open:
   Center | Nautobot> request failed"` and the outcome carries the `FailureInfo` of the controller error. The other
   controller steps already fail per device. Configuration errors still raise. `backup-aci-config` ends on `failure` for a
   git error too (P-H, 2026-11-26); its other errors still raise.
-- **`contact-the-ai` structure.** The sharing check is split between `prompt.py::check_path` and
+- **`contact-the-ai` structure** (checked 2026-12-05, still open: `prompt.py::check_path` and `executor.py::_names_gap` both exist). The sharing check is split between `prompt.py::check_path` and
   `executor.py::_names_gap` (one module should own "what may this template read"). (The registry's `produces` is
   `[attributes]` since 2026-11-27, W10-11.)
-- **Two failures with no kind yet.** `configure-replace-config` `diff_mismatch` and `confirm_not_pending` record no
+- **Two failures with no kind yet** (checked 2026-12-05: `diff_checks.py` and `executor.py` still return both without `failure=`). `configure-replace-config` `diff_mismatch` and `confirm_not_pending` record no
   `FailureInfo` (pinned in `test_failure_record_wrapper_ratchet.py`); no kind in `models/failure.py` fits them.
 - **`store-for-report` keeps its own loop** by decision (it already records a `FailureInfo` per branch and its repository
   rolls back); migrate it only if the runner gains a way to keep its fixed per-branch messages.
@@ -98,7 +98,7 @@ Git file -> private snapshot -> device over SCP with MD5 before (local, optional
 - **Live check** on a real Catalyst (SCP server on, a real image): free-space check, the identical-file skip, `overwrite`, the md5
   mismatch path with the `delete /force`, a `verify /md5` that takes minutes. Device writes: only on explicit OK.
 - **`delete /force` syntax** is IOS / IOS-XE; NX-OS and others may need another form (the removal is best effort and reported).
-- **Temporary disk space.** The snapshot needs the file's size free in the system temp directory (limit 4 GiB per file); no free-space
+- **Temporary disk space** (checked 2026-12-05: still no free-space check in `upload_binary` or `device_file_upload.py`). The snapshot needs the file's size free in the system temp directory (limit 4 GiB per file); no free-space
   check before the copy.
 - **`source_path` is literal** (no `{placeholder}` templating, no per-device image by platform yet).
 - **Browser check** of the panel and Help tab.
@@ -136,8 +136,8 @@ Review: `doc/analysis/REVIEW.md`; findings 1, 2, 4, 5 fixed, 3 not applicable (e
 - **Unbounded all-devices query.** A cold cache plus All Devices loads the whole fleet in one GraphQL response
   (`_query_all_devices_live`, no `limit`; same as the cache refresh). A cap or a confirmation on the preview
   response is a product decision.
-- **`get-ise-devices` is not strict.** Its subnet resolution (`_resolve_devices_via_nautobot`) still turns a failed
-  `primary_prefix` lookup into "no devices" (fails closed, not open); make it strict if a silent empty subnet matters.
+- ~~**`get-ise-devices` is not strict.**~~ Done (checked 2026-12-05): `_resolve_devices_via_nautobot` calls `preview_inventory(..., strict=True)`, so a failed
+  evaluation no longer reads as "no devices".
 - **Glossary editor** (`glossary-filter-editor.tsx`) has its own field list without All Devices on purpose.
 
 ## Client data (`collect-client-data`, `/client-data`, Ask the Net)
@@ -145,7 +145,7 @@ Review: `doc/analysis/REVIEW.md`; findings 1, 2, 4, 5 fixed, 3 not applicable (e
 **Added:** 2026-11-07 · **Area:** `backend/workflow_steps/collect_client_data`, `backend/routers/client_data.py`,
 `backend/services/ai_assistant/tools/client_data_tools.py`, `doc/CLIENT_DATA.md`, `doc/AI_TOOL_CHAIN.md` §48
 
-- **UI page (not built, decided 2026-11-07: not needed for now).** A page to search by MAC, IP, hostname, device, VLAN or VRF, with the
+- **UI page (not built, decided 2026-11-07: not needed for now; checked 2026-12-05: there is still no client-data route under `app/(dashboard)`).** A page to search by MAC, IP, hostname, device, VLAN or VRF, with the
   history of a value, the coverage of the collected devices and a switch for uplink rows. The REST API is there (`GET /client-data`,
   `/client-data/history`, `/client-data/devices`, permission `client_data:read`). It needs a route stub, a feature folder, query keys and
   hooks (`useClientDataQuery` and friends, TanStack Query), a sidebar link shown only with the permission, and `hasPermission` for it in
@@ -208,9 +208,9 @@ neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and witho
 - **Size.** A router with many neighbours or address families (output size, the 600 s run cap).
 - **Later:** other platforms (NX-OS, IOS-XR, EOS, Junos) and other features (`interface`, `routing`, `vrf`, `platform`, `arp`,
   `lldp`): each needs one `pyats learn <feature> -v` run first; do not copy IOS commands to another OS.
-- **Known test failures outside this work:** `test_check_flag_parsing_guard` (`compare_pyats_snapshot/executor.py:646` uses
-  `config.get(...) is True`) and three `pyats-shim/tests/test_parse.py` tests whose sample `show version` text lacks keys the
-  installed Genie requires.
+- **Known test failures outside this work:** ~~`test_check_flag_parsing_guard`~~ passes (checked 2026-12-05; `scripts/check_flag_parsing.py`
+  is green). Three `pyats-shim/tests/test_parse.py` tests whose sample `show version` text lacks keys the installed Genie requires:
+  not re-checked (Genie is not installed in the project venv, the tests skip there).
 
 ## Run Workflow step (`start-workflow`) and child runs
 
@@ -219,7 +219,7 @@ neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and witho
   both run modes, with a failing backup, a timeout, and cancelling the parent mid-wait. The two new
   `workflow_runs` columns (`parent_run_id` self FK, `ancestor_workflow_ids` JSON) have only been checked as
   generated SQL (`test_auto_schema_parent_run_fk.py`), not applied to a real PostgreSQL.
-- **Pre-run validation of the target.** That the target reads `devices_input` in an enabled Get from User
+- **Pre-run validation of the target** (checked 2026-12-05: `workflow_validation_service.py` has no `start-workflow` rule). That the target reads `devices_input` in an enabled Get from User
   step, and that no required input is left empty, is only checked when the step runs. A Tier 1-3 finding in
   `WorkflowValidationService` would show it before a run starts (the builder panel already warns).
 - **Inputs are validated before any child starts.** `start-workflow` resolves the run inputs of every group (one
@@ -229,15 +229,15 @@ neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and witho
   `EngineUnavailableError` (`child_runs.start_child` translates the service's 503), not as an `HTTPException`.
 - **Waits are in-process.** The wait holds a worker slot and is lost on a worker restart; the started runs
   are not. A durable wait belongs to the orchestration layer (see the Wait & Run gate), not to a step.
-- **AI assistant.** `propose_workflow` has no way to pick the target workflow of a Run Workflow step by name;
+- **AI assistant** (checked 2026-12-05: nothing in `services/ai_assistant` names `start-workflow`). `propose_workflow` has no way to pick the target workflow of a Run Workflow step by name;
   the step is in the registry, but a plan would need a real workflow id from a tool result.
 
 ## Follow-ups noted while fixing the correctness findings
 
-- **Batch event writer.** Live run events open one database session per event. A single writer task that
+- **Batch event writer** (checked 2026-12-05, still open: `run_events_reporter.py` opens a short-lived session per event). Live run events open one database session per event. A single writer task that
   batches inserts would cut connection use under a 300-device fan-out (the pool size is configurable now,
   `DATABASE_POOL_SIZE`; this is the structural fix).
-- **One worktree per git operation.** All git-touching steps share one working tree per repository, serialised
+- **One worktree per git operation** (checked 2026-12-05, still open: `tree_scope.py` has no per-operation worktree). All git-touching steps share one working tree per repository, serialised
   by the repository lease. A worktree per operation would let independent steps overlap; the lease, the
   branch scope and the commit pin are the interim safety.
 - **Frontend verification runs (FV-1).** The parts of the frontend nobody has read (the canvas, nodes, edges,
@@ -252,14 +252,14 @@ neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and witho
   workflow and created a schedule against the real engine. *Still open:* a revoked session, a 300-device fan-out
   run and a paused Wait & Run batch (they need a worker; the isolated test stack has a dead Hatchet endpoint), and
   Reports with data. See "Frontend test and verification backlog" below.
-- **Retries for Nautobot, ISE and shim requests.** None of the clients retries an idempotent GET. A bounded retry
+- **Retries for Nautobot, ISE and shim requests** (checked 2026-12-05: no `tenacity` or retry loop in the backend; a quick search). None of the clients retries an idempotent GET. A bounded retry
   with backoff belongs with the timeout review (O2).
-- **Workflow restore can change visibility silently.** Decide whether restoring a version should keep the
+- **Workflow restore can change visibility silently** (checked 2026-12-05, still open: `restore_version` builds `WorkflowUpdate(visibility=data.get("visibility"))` from the file). Decide whether restoring a version should keep the
   current visibility (recommended); a one-line change in `workflow_git_service.restore_version`.
 - **Idle logout counts watching a run as inactivity.** A "run in progress" heartbeat on the shared activity
   clock would keep a person who is watching a long run signed in.
 - **Webhook-driven approvals have no actor.** The run header could show "webhook" as the trigger source.
-- **Agent-loop limits are not tied to the provider's real limits** (`MAX_OUTPUT_TOKENS`, stream options).
+- **Agent-loop limits are not tied to the provider's real limits** (`MAX_OUTPUT_TOKENS`, stream options; checked 2026-12-05: `agent_loop.py` still has the constant `MAX_OUTPUT_TOKENS = 16000`).
 - **Running a workflow rewrites its definition** (`static_attributes` are persisted so the run dialog has a
   schema). Kept on purpose; it benefits from `expected_updated_at` only if the call sends it. "Run saved version"
   (unsaved canvas) does not: it reads the stored workflow and writes nothing (2026-10-19).
@@ -267,7 +267,7 @@ neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and witho
 
 ## Route to Agent (`route-to-agent`, `/agent`)
 
-Built 2026-10-22 (`doc/AGENT_INTEGRATION.md`); all of it is uncommitted work until merged.
+Built 2026-10-22 (`doc/AGENT_INTEGRATION.md`); committed and on `main` (checked 2026-12-05: the step, `get-from-agent` and all three agents).
 
 - **Live verification.** Covered by unit suites, backend↔agent interop tests (real HTTP socket, Redis through
   `fakeredis`) and a built agent image answering the backend client; the HTTP transport was confirmed end to end by the
@@ -275,13 +275,13 @@ Built 2026-10-22 (`doc/AGENT_INTEGRATION.md`); all of it is uncommitted work unt
   Settings → Sources → Agents and the step panel, and a run against the real `manus-redis` with an
   `agents.acl` user (the generated ACL file in `docker/redis/start.sh` was tested in throwaway containers only,
   not by recreating the stack's `manus-redis`). Needs the isolated stack (`doc/HOWTO_TEST_THE_FRONTEND.md`).
-- **`agent/ping-range` (built 2026-11-15, uncommitted).** Verified: unit suites, a built image over the real encrypted HTTP
+- **`agent/ping-range` (built 2026-11-15, committed on `main`).** Verified: unit suites, a built image over the real encrypted HTTP
   protocol, and the product owner's Test connection and a workflow run on Docker Desktop. Not yet verified: a scan of a real
   LAN range on a Linux host (Docker Desktop is behind NAT), the Redis transport, `resolve_dns` against a real resolver with
   a black-holed nameserver (the 15 s budget is tested with fakes only), and `read_only: true` without a tmpfs (a smoke test of
   the built image is still the check). Known limit: a directed broadcast in a dash range is not recognised. The review
   review was fully addressed (the file `doc/analysis/REVIEW.md` has since been overwritten by the review of `get-from-agent`).
-- **`agent/reachable-ip-inventory` (built 2026-11-15, uncommitted).** Verified: unit suites (100 % of the new modules), the
+- **`agent/reachable-ip-inventory` (built 2026-11-15, committed on `main`).** Verified: unit suites (100 % of the new modules), the
   built image over the real encrypted HTTP protocol against a fake GraphQL server, `docker compose config` and the route
   priority with two networks. Review findings (host policy for the URL and resolved addresses, refused prefixes not echoed,
   unusable PTR names fall back to the address, `.dockerignore`, Dependabot) are fixed. Not yet verified: a real Nautobot
@@ -290,7 +290,7 @@ Built 2026-10-22 (`doc/AGENT_INTEGRATION.md`); all of it is uncommitted work unt
   **Reverse DNS in production:** on the user's Docker host `gethostbyaddr` of a public address works but of a LAN address
   fails with `herror` errno 2 (a failed lookup, not "no record"); the fix to try is `dns:` in the compose file pointing at the
   LAN's DNS server; the rebuilt agent logs the reason per scan. Known limit: a tagged `/16` is pinged including the broadcast
-  address of each `/24` inside it. `ping-range` is still missing from `.github/dependabot.yml` (not touched).
+  address of each `/24` inside it. `ping-range` is still missing from `.github/dependabot.yml` (checked 2026-12-05: `example-agent`, `get-ip-addresses` and `reachable-ip-inventory` are listed).
 - **Secret rotation without a gap.** Accept two secrets (current and previous) on both sides for a window;
   today the credential and `MANUS_AGENT_SECRET` must change together.
 - **Pull transport.** The agent polls the app over HTTPS, so a remote agent needs no access to Redis. Needs a
@@ -307,7 +307,7 @@ Built 2026-10-22 (`doc/AGENT_INTEGRATION.md`); all of it is uncommitted work unt
   type's read permission; `GET /sources/nautobot/configured-sources` is gated by `sources.nautobot:read` too,
   it only avoids `settings:read`). Optional: a minimal listing (id, transport) gated by `workflows:write` would
   also keep agent URLs and credential names from workflow editors.
-- **Editor mirror of the secret-path rules.** `route-to-agent/config.ts` mirrors the destination, handler and
+- **Editor mirror of the secret-path rules** (checked 2026-12-05: still no `secret_path` in `config.ts`). `route-to-agent/config.ts` mirrors the destination, handler and
   output-key rules but not `secret_path_problem`; a secret path fails the step at start instead of in the editor.
 - **DNS re-check on the call path** is deliberately skipped like for every source (`doc/SECURITY-NOTES.md`).
 
@@ -776,7 +776,7 @@ index at the end of this file.
 
 ## AI assistant: glossary for inventory acronyms — IMPLEMENTED
 
-**Added:** 2026-10-28 · **Implemented:** 2026-10-27 (uncommitted)
+**Added:** 2026-10-28 · **Implemented:** 2026-10-27 (committed on `main`, checked 2026-12-05)
 
 - **Done:** admin-managed table `ai_glossary_terms` (term, aliases, structured filter, admin-only
   note), `GET/POST/PUT/DELETE /ai/glossary` (admin only), the `get_glossary` tool gated by
@@ -786,7 +786,7 @@ index at the end of this file.
   devices in City A", the dialogs in a browser, and the save-time check against a real Nautobot.
 - **Deliberately not built:** per-user glossaries, free-text definitions, import / export of the
   table, groups nested deeper than one level.
-- **Workflow step aliases (built 2026-10-28, uncommitted):** same table with `kind = workflow_step`,
+- **Workflow step aliases (built 2026-10-28, committed on `main`):** same table with `kind = workflow_step`,
   phrase -> one registry step id, `get_glossary` on the workflow surface. Not verified with a real
   model or in a browser. **Deferred:** config presets in an alias, report and template kinds
   (`describe_dataset` / variable paths are the validators), "save as alias" proposals after a user
@@ -1075,7 +1075,7 @@ users, git repositories) beyond loading them. The isolated stack has no Nautobot
   the step's SSH credential. Mitigated by narrow prefixes, a read-only credential and the operator switch; not removable.
 - **Not built.** LLDP fallback, non-Cisco platforms, per-device credentials, stored walk history (the result lives in the run), Nautobot as a platform
   fallback for devices whose CDP gives no software text, a UI for the per-device `parsed.<node>.discovery` neighbour lists.
-- **Released-workflow free IPv4** (`doc/AI_TOOL_CHAIN.md` §16.10) still needs `allow_netmiko_arbitrary_hosts`, which startup refuses outside
+- **Released-workflow free IPv4** (checked 2026-12-05: `production_guards.py` still refuses `ALLOW_NETMIKO_ARBITRARY_HOSTS` outside development) (`doc/AI_TOOL_CHAIN.md` §16.10) still needs `allow_netmiko_arbitrary_hosts`, which startup refuses outside
   development: that path cannot work in production (the same trap the first version of the step fell into).
 
 ---
@@ -1097,7 +1097,7 @@ users, git repositories) beyond loading them. The isolated stack has no Nautobot
 - **Filters are read first, filtered after.** Only `eq` / `in` on a device name and on a software version are sent to Nautobot (`_server_filters`). Location, tag,
   role, status and the software version of a device are applied after the read, so they do not avoid the 5000-row limit. Each needs a Nautobot filter of the same
   meaning, checked live.
-- **Not built.** Datasets for interfaces, IP addresses and locations; an XLSX download; saved reports as a target of the assistant (`propose_report` only drafts a
+- **Not built.** ~~Datasets for interfaces, IP addresses~~ (built: `nautobot_source.py` has `interfaces`, `ip_addresses` and `prefixes`, checked 2026-12-05) and a `locations` dataset (none found); an XLSX download; saved reports as a target of the assistant (`propose_report` only drafts a
   new one-off report); scheduled reports; a report from several Nautobot instances.
 - **Ad-hoc snapshot cap per username.** `MAX_ADHOC_SNAPSHOTS_PER_USER` counts by `generated_by` (a username), so a renamed user starts again at zero.
   The snapshot has no user id; add one only if renames matter.
@@ -1148,7 +1148,7 @@ Nautobot, Batfish or model. The maintainer checks it on the production system an
   **Behaviour change:** `list_interfaces(name_contains='Gi1/0/1')` used to return `Gi1/0/1x` as well; use `Gi1/0/` for that. A whole-name lookup can make up to three
   Nautobot requests (one before). Check on production: a port channel asked as `Po51` and as `port-channel 51`, a port that is not documented (must give an empty
   list, never a longer name), and an IOS `Et1/5` port from the client data.
-- **Batfish `interface` argument: not retried, decision open.** `get_interface_properties(nodes, interface)` passes the string unchanged to `interfaceProperties`
+- **Batfish `interface` argument: not retried, decision open** (checked 2026-12-05: no `same_interface` use in the Batfish tools). `get_interface_properties(nodes, interface)` passes the string unchanged to `interfaceProperties`
   (`interfaces=`). The query helper itself says that parameter was never exercised against a live coordinator. Unknown: whether Batfish matches case-insensitively or
   as a regex, which name it gives a Cisco port channel (`Port-Channel51`?) and whether a miss is an empty table or the "does not exist" error (which
   `batfish_reader.py` turns into a sentence that sends the model towards "not configured"). **Check:** ask for one port channel in three spellings (`Po51`,
@@ -1170,15 +1170,15 @@ fabric**, so the operator checks on a production controller: `fabricSites` (`sit
 equals the site-membership `instanceUuid` (else every overlay device is also listed as underlay); `layer2VirtualNetworks` rows; the handoff rows (`ipTransits`, `sdaTransits`,
 `layer2Handoffs`) and `transitNetworks` settings; the `deployed` flag of a virtual network. Also open: a real model asking each question (overlay/underlay, sites, "devices in the DNAC",
 health, handoffs, transits); floors and `/dna/data/api/v1/siteHealthSummaries` (not read); IP pools per virtual network; border settings (`borderDeviceSettings`). One unexplained one-off failure of
-`test_catalyst_center_router.py` was seen once in a subset run (passed on every re-run).
+`test_catalyst_center_router.py` was seen once in a subset run (passed on every re-run; passed again on 2026-12-05, and in the full suite).
 
 ## `enrich-attributes` step and the shared file-source root
 
 Built 2026-11-19, unit-tested only (backend 41 + helper 4 tests, panels tested with a mocked picker). Open:
 - **Live run.** A real workflow with Nautobot devices and a CSV in the export directory and in a git repository; the attribute picker dialog in the browser; a stale read (`allow_stale_repository`, which needs `refresh_repository` on) showing its warning event.
 - **Fan-out without a pull (2026-11-20, unit-tested only).** `refresh_repository` (default off) reads the local clone without a pull or a status check, so a fan-out of 10 children no longer queues behind pulls (deliberate, `doc/WORKFLOW-STEPS.md`). Not yet run live: a 10-device fan-out with the git source and the `git_not_refreshed` run event in the run view; the "Timed out after 90s" message should be gone. Also open: an integration test with a real Redis that cancels inside `git_repo_lock` and checks the key is released (`async_scope` is only tested with an in-memory probe); an optional per-run cache of the parsed CSV so children do not each read the file.
-- **Strict git readers.** `set-default-attributes` (`workflow_steps/set_default_attributes/git_source.py`) and `get-git-devices` (`services/git/device_service.py::fetch_devices`) call `git_checkout` without `allow_stale`; the option would need an executor flag, `get_config`, a registry entry and the `GitSourceConfigPanel` switch.
-- **`get-from-config`** checks the repository out with its own `_load_git_repo_for_search` (it needs the repository dict as well as the directory); move it to `file_source_root.py` if that shape can be shared.
+- **Strict git readers** (checked 2026-12-05: both still call `git_checkout` without `allow_stale`). `set-default-attributes` (`workflow_steps/set_default_attributes/git_source.py`) and `get-git-devices` (`services/git/device_service.py::fetch_devices`) call `git_checkout` without `allow_stale`; the option would need an executor flag, `get_config`, a registry entry and the `GitSourceConfigPanel` switch.
+- **`get-from-config`** (checked 2026-12-05: `_load_git_repo_for_search` still in its executor) checks the repository out with its own `_load_git_repo_for_search` (it needs the repository dict as well as the directory); move it to `file_source_root.py` if that shape can be shared.
 - **`read-from-file`** has the same sealed-secret and empty-value merge behaviour the `enrich-attributes` review fixed (a column or key landing on a sealed envelope with `overwrite` on; `git_repository_id` coerced with `int()`); not changed, since the step was out of scope.
 
 ## Ask the Net: compare a file with Nautobot (§61)
