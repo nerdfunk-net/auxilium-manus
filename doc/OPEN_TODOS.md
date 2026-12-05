@@ -82,7 +82,7 @@ optional marker from Store in DB (`device_data_records.updated_at`) -> `marker_f
   `marker_found` were added afterwards and not yet seen in a real run.
 - `DeviceDataRecordRepository.upsert` now always moves `updated_at` (changes what that column means for every Store in DB user: "last stored").
 - Verified 2026-11-23: `{:gt(n)}` is false for `null`, so the gallery `check-backup-age` routes `marker_found` = false first and wires the age step's `failure`. In that workflow `Get Nautobot Attributes` `failure` is still unwired (devices dropped there are not notified).
-- Review `doc/analysis/REVIEW.md` (2026-11-23) fixed: literal pathspec, denominator of the missing-marker warning, empty rendered marker key, `parse_repository_id`, the gallery wiring and the constant marker.
+- Review (2026-11-23) fixed: literal pathspec, denominator of the missing-marker warning, empty rendered marker key, `parse_repository_id`, the gallery wiring and the constant marker.
 - No `refresh_repository` switch (always pulls); no `marker_required` switch (a missing marker is a warning, not a failure). Both left out on purpose.
 - Once seen, not reproduced: the editor did not draw a saved edge (`too_old` -> Notify) until the canvas was reopened after a run. If it
   recurs, note the steps, the console and the saved time (`workflows.updated_at`).
@@ -93,7 +93,7 @@ optional marker from Store in DB (`device_data_records.updated_at`) -> `marker_f
 
 Git file -> private snapshot -> device over SCP with MD5 before (local, optional `expected_md5`) and after (`verify /md5` with its own
 `read_timeout`); shared code with `upload-config` in `workflow_steps/common/device_file_upload.py` (`doc/WORKFLOW-STEPS.md`,
-"Uploading a binary"). All findings of `doc/analysis/REVIEW.md` are fixed. Unit-tested only (a fake device answers `dir` / `verify` /
+"Uploading a binary"). All findings of the review are fixed. Unit-tested only (a fake device answers `dir` / `verify` /
 `delete`). Open:
 - **Live check** on a real Catalyst (SCP server on, a real image): free-space check, the identical-file skip, `overwrite`, the md5
   mismatch path with the `delete /force`, a `verify /md5` that takes minutes. Device writes: only on explicit OK.
@@ -109,8 +109,8 @@ Git file -> private snapshot -> device over SCP with MD5 before (local, optional
 
 `update-nautobot-vlan` and `update-nautobot-prefix` add the device's location to the VLANs / parent prefixes of its interfaces;
 `update-nautobot-ip` applies user-set values to every address of its interfaces (`doc/WORKFLOW-STEPS.md`, "VLAN step", "Prefix step",
-"IP address steps"). Unit-tested; the VLAN mode was confirmed working by the product owner in the `test` workflow. Review fixes from
-`doc/analysis/REVIEW.md` (all eight findings) are in. Open:
+"IP address steps"). Unit-tested; the VLAN mode was confirmed working by the product owner in the `test` workflow. Review fixes (all eight
+findings) are in. Open:
 - **Live write path.** Only reads were checked against a real Nautobot (assignment endpoints, shared-address check, dry-run diff,
   prefix lookup). Not yet run live: the writes of the prefix mode (`ipam/prefix-location-assignments/` POST / DELETE, PATCH), the IP
   mode (PATCH of status / dns_name / namespace move) and the VLAN / IP panels' final run. Do one reversible write per step.
@@ -128,7 +128,7 @@ Git file -> private snapshot -> device over SCP with MD5 before (local, optional
 
 ## Inventory `all_devices` field (built 2026-11-19, committed on `main`)
 
-Review: `doc/analysis/REVIEW.md`; findings 1, 2, 4, 5 fixed, 3 not applicable (every device has a location, Nautobot 3).
+Review: findings 1, 2, 4, 5 fixed, 3 not applicable (every device has a location, Nautobot 3).
 
 - **Live check.** Unit-tested only. Build `All Devices` + `Location not_equals X` and `All Devices` + a negated
   `name equals` group in the builder, compare the preview count with Nautobot, save, run a workflow on it; ask
@@ -157,7 +157,7 @@ Review: `doc/analysis/REVIEW.md`; findings 1, 2, 4, 5 fixed, 3 not applicable (e
   (2026-11-08, it works). The lab is IOS only and has no port-channel. Still open: NX-OS output, port-channels (the channel summary
   parsing and matching a bundle such as Po1 through its member ports), VPC, FEX, breakout and stack port names, a larger network, other CDP capability wording, and a busy access port (a hypervisor, a hub) that advertises nothing, which the
   MAC-count rule (`mac_count`) still guesses (`doc/CLIENT_DATA.md` "Uplinks and the likely location").
-- **Not built:** the IPv6 neighbour table (`show ipv6 neighbors`) and other platforms than Cisco IOS, IOS-XE and NX-OS (`doc/plans/CLIENT_DATA_CONTINUE.md` 3.6, 3.7: open, skipped for now).
+- **Not built:** the IPv6 neighbour table (`show ipv6 neighbors`) and other platforms than Cisco IOS, IOS-XE and NX-OS (open, skipped for now).
 
 ---
 
@@ -280,7 +280,7 @@ Built 2026-10-22 (`doc/AGENT_INTEGRATION.md`); committed and on `main` (checked 
   LAN range on a Linux host (Docker Desktop is behind NAT), the Redis transport, `resolve_dns` against a real resolver with
   a black-holed nameserver (the 15 s budget is tested with fakes only), and `read_only: true` without a tmpfs (a smoke test of
   the built image is still the check). Known limit: a directed broadcast in a dash range is not recognised. The review
-  review was fully addressed (the file `doc/analysis/REVIEW.md` has since been overwritten by the review of `get-from-agent`).
+  was fully addressed.
 - **`agent/reachable-ip-inventory` (built 2026-11-15, committed on `main`).** Verified: unit suites (100 % of the new modules), the
   built image over the real encrypted HTTP protocol against a fake GraphQL server, `docker compose config` and the route
   priority with two networks. Review findings (host policy for the URL and resolved addresses, refused prefixes not echoed,
@@ -652,7 +652,7 @@ with an executor test plus a `route-on-attribute` path-resolution test.
 ### What we have
 
 Inventories are owned by the username *string* (`created_by`) in ~20 places.
-`doc/plans/FABLE_MERGE_20261009.md` Phase 8 (S14 / R6) closes the hole without a schema
+Phase 8 (S14 / R6) of the merge plan closes the hole without a schema
 change: private inventories are carried along on user rename and removed on user delete,
 and pre-existing orphans only produce a startup warning.
 
@@ -1009,7 +1009,7 @@ not changed.
   statement and the write commits in another, and `inventories.name` has no unique index. Two overlapping creates or
   renames to the same free name both pass. A fix needs partial unique indexes (or a lock) that also cover the
   global/private overlap, plus a pre-check for existing duplicates so `AutoSchemaMigration` does not fail on them.
-  Fixed from the same review (`doc/analysis/REVIEW.md`): the conflict check runs as the editor, not the owner (no
+  Fixed from the same review: the conflict check runs as the editor, not the owner (no
   private-name oracle); only the owner may make an inventory private; `scope` is `global` | `private` only; the Save As
   and Import dialogs treat `existing_id: null` as "no workflow to overwrite".
 
@@ -1034,8 +1034,7 @@ Fixed in or after that pass:
 - `/inventory` said "No Nautobot source is configured" after a 403 (now "Could not load the Nautobot source: ...");
 - a schedule the engine SDK rejects showed raw pydantic text (now only the field and rule, detail logged);
 - 37 router sites put `str(exc)` of a built-in exception (pydantic `ValidationError`, OS errors with paths) into a 4xx
-  `detail` (now `client_error_message`, enforced by `scripts/check_http_4xx_leaks.py` in CI; the review of that
-  change is in `doc/analysis/REVIEW.md`);
+  `detail` (now `client_error_message`, enforced by `scripts/check_http_4xx_leaks.py` in CI);
 - non-admins got the built-in 20-minute idle timeout (and `switch_to_runs_on_start` defaulted) because both were read
   from `general/settings`, which needs `general_settings:read` (decided: every signed-in user may read them, now
   served by `GET /general/client-settings`, no export directory in it);
@@ -1082,7 +1081,7 @@ users, git repositories) beyond loading them. The isolated stack has no Nautobot
 
 ## Reports from Ask the Net (`nautobot` report source, `propose_report`, CSV)
 
-**Handoff with the full list of not-built items and the live-check recipe: `doc/plans/AI_REPORT_CONTINUE.md`.**
+**The handoff file with the full list of not-built items and the live-check recipe is not part of the repository.**
 
 **Added:** 2026-11-13 · **Area:** `backend/services/reports/sources/`, `backend/services/ai_assistant/tools/report_general_tools.py`,
 `report_gating.py`, `report_run_*`, `frontend/.../ai-assistant/components/report-run-proposal-card.tsx`, `doc/AI_TOOL_CHAIN.md` §53, `doc/REPORTS.md`
