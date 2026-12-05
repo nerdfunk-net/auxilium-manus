@@ -1186,6 +1186,50 @@ Built 2026-11-19, unit-tested only (backend 41 + helper 4 tests, panels tested w
 Built 2026-11-19, unit-tested (backend, library, frontend). **Confirmed live by the product owner the same day:** a real model, a real Gitea repository and Nautobot gave the correct lists in both directions for `serial` / `match` (no details recorded). Open: the CSV download and "Try again" in a browser; fields other than `serial` and the `contains` mode on real data; a real Gitea repository of category "CSV files" (`csv_imports`, set in Settings -> Git Repositories; the dialog option is unit-tested, not browser-checked) with a real file (delimiter, header names, size); the 5000-device cap against the real Nautobot (raise `max_items` for this tool if it bites); `software_version` and the pushed-down device filters on the real Nautobot; how stacks and devices with several serials look (one serial per device in Nautobot, a stack's members are separate devices); the MCP server tests (`mcp/nautobot`, own virtualenv) after the `list_devices` filter refactor in `libs/nautobot_read`. Decided against for now: letting the model read values (needs the data switches and a second tool), other sources than Nautobot, XLSX files.
 
 
+## Ask the Net tool-chain: leftovers of the refactoring (2026-12-05)
+
+What the refactoring of `backend/services/ai_assistant/` left open. Every item below **needs a decision** (it changes what the
+model sees, what a user may do, or an audit line); none is a pure move. The pure moves are done.
+
+**Behaviour or access decisions**
+- **The confirm routes ignore the user's assistant switch.** The workflow-run and report confirmations and the result compare
+  route check the signed token and the permission but not the user's enable switch. Decide whether a shared `require_assistant_enabled` dependency belongs on every `/ai/*` confirm route.
+- **Handle reads and downloads re-check different things.** A stored result remembers the data classes it was read under but not
+  the permission that produced it. Decide whether `StoredResult.meta` records the producing permission and the three download routes
+  re-check it.
+- **Device proposals and neighbour reads and the inventory switch.** `propose_device_command`, `propose_ping_traceroute`, the
+  neighbour / learn proposals and `get_discovery_result` / `get_neighbor_sources` can tell which inventory device an address belongs
+  to under the content switch alone, where every other "which device has address X" tool needs the inventory (and addresses)
+  switch. Decide whether they need it too (this also changes the IPv4 case of the device-name tests).
+- **A declared data class on every tool.** Today each tool checks its switch by hand; a `gates=` on `Tool` would let one guard
+  prove that every tool is gated and that a tool's declared class matches its code. Decide the form, then write the two guards.
+- **Per-user rate buckets** for the device resolver (a name-resolution loop is not metered) and for the callers of the Genie parser
+  that are not the replay (`get_bgp_learn_result`, `compare_bgp_learns`, the neighbour tools, the device-command confirmation).
+- **`propose_report` has no bound of its own** beyond the report model (20 texts of 5 000 characters, unbounded filter strings).
+
+**Text the model sees (each needs a real-model look)**
+- **One marker encoding.** The "not shared" answer is indented (`indent=1`) for the Nautobot, Catalyst Center, ACI, inventory, DNS and
+  device-name tools and compact for the Batfish query tools, config backups, client data and `get_neighbor_sources`; `tests/unit/test_ai_gate_markers.py` pins which tool uses which. Unifying is a model-facing change.
+- `REPORTS_NAUTOBOT_PROMPT` (Reports page) describes only two datasets; the one-comma difference between the two `_NO_ACCESS`
+  report sentences; the "and the raw handle" sentence in `device_tools.py` (kept on purpose).
+- **The fourth projection copy** `data_sharing.filter_nautobot_attributes` (`get_device_attributes`, `get_step_result(include=['attributes'])`)
+  still reports setting labels and `"never"` where the other three use `{"not_shared": "<class>"}`.
+
+**Audit lines: tools that read and record no id** (marked "KNOWN GAP" in `tests/unit/test_ai_audit_ref_rule.py`, which fails if
+one more appears): `search_devices` and `get_device_attributes` (Nautobot through the inventory reader, no `nautobot:<source_id>`),
+`get_report_results` (one stored snapshot), `offer_config_download` (one stored result handle), and the device lookup of
+`get_neighbor_sources`. Adding a ref changes the audit line, so it is listed here rather than done.
+
+**Operations**
+- An ops check that the Server-Sent Events stream survives response compression on the isolated browser stack.
+- `run-command` with `parser: genie` and one request per step: see the "IMPORTANT" section at the top of this file.
+
+**Not reproduced.** A device run that outlives its budget keeps its SSH session in a worker thread; the session is closed when
+that thread ends (the pool's disposable path disconnects in a `finally`), pinned by `tests/unit/test_ai_device_exec_timeout.py`.
+The thread itself runs on until Netmiko's own read timeout: bounded, not killed.
+
+---
+
 ## Ask the Net: open and unverified items, by section (index)
 
 The tool-chain notes in `doc/ai_toolchain/*.md` keep their "open" and "not verified" remarks inside the section they
