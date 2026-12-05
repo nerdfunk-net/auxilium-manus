@@ -6,6 +6,47 @@ pick it up without re-deriving the context.
 
 ---
 
+## IMPORTANT, needs investigation: `run-command` with `parser: genie` parses every device in one shim request (found 2026-12-05)
+
+**Status: open, not measured, decided to leave for now.** Do not forget it: at larger fan-outs it can silently lose all Genie
+parsing. A first look is below; the next step is a measurement, not a fix.
+
+**What the code does.** `workflow_steps/run_command/enrichment.py::enrich_with_genie` sends the raw output of **every
+successful device** of the step in one `POST /v1/parse` (`PyATSShimService.parse_batch`, `services/pyats/client.py`). The shim
+(`pyats-shim/app/parse.py`) parses the devices, and the commands of each device, strictly one after the other; one command may
+take up to `PARSE_COMMAND_TIMEOUT_SECONDS` (30 s) before it is abandoned. The client waits once, for the pyATS source's
+`timeout` (default 30 s, at most 120 s).
+
+**What goes wrong when the request is too slow or refused.** A `PyATSAPIError` (timeout, transport, 5xx) or a
+`PyATSValidationError` makes `enrich_with_genie` log a warning ("run-command genie parsing unavailable, skipping enrichment")
+and return the devices **without any parsed output, all of them**. The step still ends `success`; the run shows nothing. The
+shim keeps parsing the abandoned request to the end and throws the result away.
+
+**Why it may matter.** Total time grows with devices x commands x parse time and nothing runs in parallel on the shim for this
+endpoint. Rough, unmeasured estimate: about 50 devices with 3 commands at 0.3 s each already reaches the 30 s default, and one
+large output (a routing table) adds seconds. Small runs (about 10 devices) are very likely fine.
+
+**Not the same as `run_batched`.** `services/pyats/batch.py::run_batched` chunks `run_job`, which connects to devices;
+`run-command` never does that (it uses Netmiko), so the old idea "use `run_batched` for `run-command`" does not apply.
+
+**To investigate (in this order).**
+1. Measure: parse N devices x M real command outputs (`show ip route`, `show interfaces`, `show version`, `show ip bgp
+   summary`) against the lab shim, with N = 10, 50, 100, 200, and note where the default 30 s and the 120 s maximum are crossed.
+   Read-only; no code change. Record the numbers here.
+2. Check how often a real step has that many devices with `parser: genie` (the fan-out of the workflows in use).
+3. If the limit is reached in practice: chunk the parse request (a helper next to `run_batched`: chunks of devices, a timeout
+   per chunk that grows with the chunk, concurrency from the shim's `/health/pyats` limit, a failed chunk skips only its
+   devices). That changes what a large run produces (parsed output for the chunks that worked, where today it is all or
+   nothing), so it needs a decision, a red test first and a live check against the shim.
+4. Independent of the chunking: surface the skipped enrichment in the run (a step warning or an outcome flag), because today
+   only the log shows it.
+
+**Mitigations that need no code.** Raise the pyATS source `timeout` towards 120 s for sources used by big Genie runs; parse
+fewer commands per step; use `textfsm` where it covers the case (it runs in the backend and has no request limit); watch the
+log for "run-command genie parsing unavailable".
+
+---
+
 ## Step failure shape and exception text (leftovers of the P-S / P-E refactoring, 2026-11-24)
 
 What is done is in `doc/WORKFLOW-STEPS.md` ("Empty branch and step-level failure (D2)", "Which exception text a
