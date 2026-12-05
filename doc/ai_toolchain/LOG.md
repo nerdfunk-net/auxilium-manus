@@ -705,7 +705,7 @@ return the result envelope (§15.2) or a handle (§6.1). Anything beyond that is
 
 ### 17.2 Proposed tree (all Python under `backend/`)
 
-> **Superseded (2026-12-01):** the built layout differs (no `execution/` package); the modules are listed in §27 and the newer sections.
+> **Superseded (2026-12-01):** the built layout differs (no `execution/` package); the modules are listed in §27 and the newer sections. `routers/ai_assistant.py` is now the package `routers/ai_assistant/` (`api`, `chat`, `deps`, `exec_routes`, `results`, `settings_routes`).
 
 ```
 backend/
@@ -1612,6 +1612,9 @@ Test with two snapshots of the lab that differ in one ACL line.
 - The page reuses `AssistantPanel` full-page with `context = {surface: "general"}`, the session key `general`
   and the conversation scope `{surface: "general", subjectKey: "ask-the-net"}` (Save / Saved work). It has no
   proposal targets: this surface proposes nothing.
+  > **Correction (2026-12-05):** that is no longer so. Ask the Net offers proposals the user confirms on a card (device
+  > commands, ping / traceroute, neighbour discovery, feature learn, reports, released workflow runs, config download);
+  > see `REFERENCE.md` §5 and the catalogue.
 - Sidebar entry **Ask the Net** (`app-sidebar.tsx`), shown with `ai_assistant:use` alone (changed 2026-11-13: it used to need
   `sources.batfish:query` as well, which the backend never required for the chat). The page opens for every user the AI status
   allows; what Ask the Net can read depends on the user's other permissions, which each tool group checks on every call

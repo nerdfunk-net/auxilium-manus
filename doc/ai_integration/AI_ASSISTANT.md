@@ -1004,7 +1004,8 @@ switch and disabled while it is off). Each category works only while `share_inve
 **Enforcement** (`data_sharing.py`, tool layer):
 
 - `resolve_inventory` / `search_devices`: a requested field whose category is off is dropped, and the
-  result lists it under `withheld_fields` with the setting that would release it.
+  result lists it under `withheld_fields` as `{"not_shared": "<data class>"}`, the class whose switch
+  would release it (`withheld_marker`).
 - `get_device_attributes`: an allow-list. Names in none of the sets above (for example `comments`) are
   **never** sent, even with every switch on; they are reported as `"never"`. Asking for an attribute by
   name does not bypass this.
