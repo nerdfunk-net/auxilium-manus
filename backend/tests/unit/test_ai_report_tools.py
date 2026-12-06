@@ -728,6 +728,25 @@ def test_a_nautobot_page_tells_the_model_what_that_source_is() -> None:
     assert "only the catalog" in session.system
 
 
+def test_a_nautobot_page_names_every_dataset_of_the_source() -> None:
+    """The prompt may not list fewer datasets than the Nautobot report source offers."""
+    from services.reports.sources.nautobot_source import NautobotReportSource
+
+    session, _ = _nautobot_page(SharingPolicy())
+    datasets = {d.name for d in NautobotReportSource(None).describe()}  # type: ignore[arg-type]
+
+    assert datasets >= {"devices", "software_versions", "interfaces", "ip_addresses", "prefixes"}
+    for name in datasets:
+        assert name in session.system, name
+
+
+def test_a_nautobot_page_says_which_switches_the_address_datasets_need() -> None:
+    session, _ = _nautobot_page(SharingPolicy())
+
+    assert "addresses" in session.system.split("This page is working on the Nautobot source")[1]
+    assert "descriptions" in session.system
+
+
 def test_the_data_line_names_the_switches_that_apply_to_nautobot() -> None:
     cases = [
         (SharingPolicy(report_data=True), "no Nautobot values (only the catalog)"),

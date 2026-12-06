@@ -312,10 +312,15 @@ REPORTS_NAUTOBOT_PROMPT = """\
 This page is working on the Nautobot source. Nautobot is the documented network, read live when a \
 query runs: it has no history, so use scope latest (no history scope, no time_bucket, no \
 collected_at). The datasets are devices (one row per device: location, device type, role, status, \
-platform, serial, primary_ip4, tags and the software version of the device) and software_versions \
-(one row per software version with its device_count, so versions no device runs have 0). It shows \
-what is documented, not what the devices report. A list of devices without select returns every \
-field.
+platform, serial, primary_ip4, tags and the software version of the device), software_versions \
+(one row per software version with its device_count, so versions no device runs have 0), \
+interfaces (one row per interface with its device, status, cabling and IP addresses), \
+ip_addresses (address, prefix, namespace, status, role, DNS name and what it is assigned to), \
+prefixes (status, role, VLAN, locations, size and used and free IP counts) and locations (type \
+and parent). It shows what is documented, not what the devices report. Reading serials, \
+primary_ip4 and the interfaces, ip_addresses and prefixes datasets needs the addresses switch, \
+and their descriptions the content switch; a result that says not_shared names the missing \
+switch, so say so instead of guessing. A list of devices without select returns every field.
 """
 
 REPORT_TEMPLATE_PROMPT = """\
