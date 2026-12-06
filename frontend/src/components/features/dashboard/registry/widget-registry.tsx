@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CalendarClock, History, PieChart } from "lucide-react";
+import { BarChart3, Bell, CalendarClock, History, PieChart } from "lucide-react";
 import dynamic from "next/dynamic";
 
 import { NotificationsWidget } from "@/components/features/dashboard/widgets/notifications-widget";
@@ -13,6 +13,14 @@ const JobStatisticsWidget = dynamic(
   () =>
     import("@/components/features/dashboard/widgets/job-statistics-widget").then(
       (m) => m.JobStatisticsWidget,
+    ),
+  { ssr: false },
+);
+
+const RunsOverTimeWidget = dynamic(
+  () =>
+    import("@/components/features/dashboard/widgets/runs-over-time-widget").then(
+      (m) => m.RunsOverTimeWidget,
     ),
   { ssr: false },
 );
@@ -49,5 +57,13 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     icon: PieChart,
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
     component: JobStatisticsWidget,
+  },
+  "runs-over-time": {
+    id: "runs-over-time",
+    title: "Runs over Time",
+    description: "Workflow runs per hour, day, week or month, one colour per workflow",
+    icon: BarChart3,
+    defaultSize: { w: 10, h: 7, minW: 4, minH: 5 },
+    component: RunsOverTimeWidget,
   },
 };

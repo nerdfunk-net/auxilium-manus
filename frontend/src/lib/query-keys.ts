@@ -11,6 +11,10 @@ export const queryKeys = {
       limit
         ? ([...queryKeys.dashboard.all, "notifications", limit] as const)
         : ([...queryKeys.dashboard.all, "notifications"] as const),
+    runsTimeseries: (granularity?: string, range?: string) =>
+      granularity && range
+        ? ([...queryKeys.dashboard.all, "runs-timeseries", granularity, range] as const)
+        : ([...queryKeys.dashboard.all, "runs-timeseries"] as const),
   },
   statistics: {
     all: ["statistics"] as const,

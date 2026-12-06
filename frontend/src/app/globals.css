@@ -48,6 +48,16 @@
   --step-header-to: #14b8a6;
   --step-header-foreground: #ffffff;
   --step-header-muted: #ccfbf1;
+
+  /* Categorical chart palette (dashboard charts). One colour per series. */
+  --chart-1: #2563eb;
+  --chart-2: #16a34a;
+  --chart-3: #f59e0b;
+  --chart-4: #9333ea;
+  --chart-5: #0891b2;
+  --chart-6: #e11d48;
+  --chart-7: #65a30d;
+  --chart-8: #64748b;
 }
 
 @theme inline {
@@ -93,6 +103,14 @@
   --color-step-header-to: var(--step-header-to);
   --color-step-header-foreground: var(--step-header-foreground);
   --color-step-header-muted: var(--step-header-muted);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --radius-lg: var(--radius);
@@ -146,6 +164,15 @@
     --step-header-to: #14b8a6;
     --step-header-foreground: #f0fdfa;
     --step-header-muted: #99f6e4;
+
+    --chart-1: #60a5fa;
+    --chart-2: #4ade80;
+    --chart-3: #fbbf24;
+    --chart-4: #c084fc;
+    --chart-5: #22d3ee;
+    --chart-6: #fb7185;
+    --chart-7: #a3e635;
+    --chart-8: #94a3b8;
   }
 }
 

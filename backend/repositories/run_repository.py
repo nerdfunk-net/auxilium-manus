@@ -160,6 +160,23 @@ class RunRepository:
             for row in self.db.execute(stmt)
         ]
 
+    def list_run_times_since(
+        self, user_id: int, *, since: datetime, until: datetime
+    ) -> list[tuple[int, str, datetime]]:
+        """(workflow_id, workflow_name, created_at) of every visible run in [since, until).
+
+        Same visibility rule as ``list_recent_runs``. Bucketing is left to the
+        service so it stays portable (``date_trunc`` is PostgreSQL-only).
+        """
+        stmt = (
+            select(WorkflowRun.workflow_id, Workflow.name, WorkflowRun.created_at)
+            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+            .where(or_(Workflow.visibility == "public", Workflow.creator_id == user_id))
+            .where(WorkflowRun.created_at >= since, WorkflowRun.created_at < until)
+            .order_by(WorkflowRun.created_at)
+        )
+        return [(row[0], row[1], row[2]) for row in self.db.execute(stmt)]
+
     def transition_run(
         self,
         run_id: int,

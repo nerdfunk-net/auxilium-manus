@@ -56,3 +56,28 @@ class DashboardNotificationItem(BaseModel):
 
 class DashboardNotificationListResponse(BaseModel):
     notifications: list[DashboardNotificationItem]
+
+
+RunsGranularity = Literal["hour", "day", "week", "month"]
+RunsRange = Literal["24h", "7d", "30d", "90d"]
+
+
+class DashboardRunsWorkflow(BaseModel):
+    """One chart series. ``workflow_id == 0`` is the folded "Other" series."""
+
+    workflow_id: int
+    workflow_name: str
+
+
+class DashboardRunsBucket(BaseModel):
+    bucket_start: datetime
+    counts: dict[int, int]
+
+
+class DashboardRunsTimeseriesResponse(BaseModel):
+    granularity: RunsGranularity
+    range: RunsRange
+    range_start: datetime
+    range_end: datetime
+    workflows: list[DashboardRunsWorkflow]
+    buckets: list[DashboardRunsBucket]

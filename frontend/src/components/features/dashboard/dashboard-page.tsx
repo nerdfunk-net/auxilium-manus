@@ -124,6 +124,7 @@ export function DashboardPage() {
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.schedules() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.recentRuns() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.runsTimeseries() });
   };
 
   if (isLoading) {

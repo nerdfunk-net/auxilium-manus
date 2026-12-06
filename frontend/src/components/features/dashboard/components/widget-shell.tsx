@@ -56,13 +56,15 @@ export function WidgetShell({
   };
 
   return (
-    <Card className="flex h-full flex-col overflow-hidden">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-4">
+    <Card className="flex h-full flex-col overflow-hidden rounded-xl shadow-sm">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 border-b border-border/60 px-5 py-3.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {isEditing ? (
             <GripVertical className="drag-handle size-4 shrink-0 cursor-grab text-muted-foreground" />
           ) : null}
-          <definition.icon className="size-4 shrink-0 text-muted-foreground" />
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted">
+            <definition.icon className="size-4 text-muted-foreground" />
+          </span>
           {isEditingTitle ? (
             <Input
               autoFocus
@@ -74,7 +76,7 @@ export function WidgetShell({
               value={draftTitle}
             />
           ) : (
-            <CardTitle className="truncate text-sm">{displayTitle}</CardTitle>
+            <CardTitle className="truncate text-base font-semibold">{displayTitle}</CardTitle>
           )}
         </div>
         {isEditing && !isEditingTitle ? (
@@ -102,7 +104,7 @@ export function WidgetShell({
           </div>
         ) : null}
       </CardHeader>
-      <CardContent className="flex-1 overflow-hidden p-4 pt-0">{children}</CardContent>
+      <CardContent className="flex-1 overflow-hidden p-5">{children}</CardContent>
     </Card>
   );
 }

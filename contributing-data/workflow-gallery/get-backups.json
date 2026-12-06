@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:56:32.669Z",
+  "exported_at": "2026-12-06T16:04:59.238Z",
   "name": "Get Backups",
   "description": "Get Backups",
   "folder": "Gallery",
@@ -360,7 +360,7 @@
       "id": "git-push-8",
       "type": "workflowNode",
       "position": {
-        "x": 1222.4294998337132,
+        "x": 1228.333870453996,
         "y": 72.6588922744728
       },
       "data": {
@@ -404,7 +404,7 @@
       "id": "notify-mattermost-9",
       "type": "workflowNode",
       "position": {
-        "x": 918.9108322860366,
+        "x": 924.8152029063197,
         "y": 1423.2590650549248
       },
       "zIndex": 1,
@@ -450,7 +450,7 @@
       "id": "notify-mattermost-10",
       "type": "workflowNode",
       "position": {
-        "x": 941.5549762967531,
+        "x": 924.8152029063197,
         "y": 397.32706533999567
       },
       "zIndex": 1,
@@ -736,8 +736,8 @@
       "id": "collect-statistics-17",
       "type": "workflowNode",
       "position": {
-        "x": 918.9108322860366,
-        "y": 1072.409166919967
+        "x": 924.8152029063197,
+        "y": 1262.2339378232514
       },
       "zIndex": 1,
       "data": {
@@ -816,8 +816,8 @@
       "id": "store-in-db-19",
       "type": "workflowNode",
       "position": {
-        "x": 918.9108322860366,
-        "y": 1245.667256184195
+        "x": 924.8152029063197,
+        "y": 1079.2266961892863
       },
       "zIndex": 1,
       "data": {
@@ -1085,7 +1085,8 @@
       "sourceHandle": "success",
       "target": "notify-mattermost-10",
       "targetHandle": "input",
-      "id": "xy-edge__collect-statistics-16success-notify-mattermost-10input"
+      "id": "xy-edge__collect-statistics-16success-notify-mattermost-10input",
+      "selected": false
     },
     {
       "type": "waypoint",
@@ -1108,19 +1109,6 @@
       "target": "collect-statistics-16",
       "targetHandle": "input",
       "id": "xy-edge__get-nautobot-attributes-2failure-collect-statistics-16input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "git-push-8",
-      "sourceHandle": "success",
-      "target": "collect-statistics-17",
-      "targetHandle": "input",
-      "id": "xy-edge__git-push-8success-collect-statistics-17input",
       "selected": false
     },
     {
@@ -1153,39 +1141,53 @@
       "type": "waypoint",
       "zIndex": 0,
       "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "collect-statistics-17",
-      "sourceHandle": "success",
-      "target": "store-in-db-19",
-      "targetHandle": "input",
-      "id": "xy-edge__collect-statistics-17success-store-in-db-19input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "store-in-db-19",
-      "sourceHandle": "success",
-      "target": "notify-mattermost-9",
-      "targetHandle": "input",
-      "id": "xy-edge__store-in-db-19success-notify-mattermost-9input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
+        "edgeStyle": "smoothstep"
       },
       "source": "store-in-db-19",
       "sourceHandle": "failure",
       "target": "funnel-12",
       "targetHandle": "input",
-      "id": "xy-edge__store-in-db-19failure-funnel-12input"
+      "id": "xy-edge__store-in-db-19failure-funnel-12input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "git-push-8",
+      "sourceHandle": "success",
+      "target": "store-in-db-19",
+      "targetHandle": "input",
+      "id": "xy-edge__git-push-8success-store-in-db-19input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "store-in-db-19",
+      "sourceHandle": "success",
+      "target": "collect-statistics-17",
+      "targetHandle": "input",
+      "id": "xy-edge__store-in-db-19success-collect-statistics-17input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "collect-statistics-17",
+      "sourceHandle": "success",
+      "target": "notify-mattermost-9",
+      "targetHandle": "input",
+      "id": "xy-edge__collect-statistics-17success-notify-mattermost-9input",
+      "selected": false
     }
   ],
   "canvas_groups": [],

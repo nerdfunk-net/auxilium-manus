@@ -49,3 +49,26 @@ export interface DashboardNotificationItem {
 export interface DashboardNotificationListResponse {
   notifications: DashboardNotificationItem[];
 }
+
+export type RunsGranularity = "hour" | "day" | "week" | "month";
+export type RunsRange = "24h" | "7d" | "30d" | "90d";
+
+export interface DashboardRunsWorkflow {
+  /** 0 is the folded "Other" series. */
+  workflow_id: number;
+  workflow_name: string;
+}
+
+export interface DashboardRunsBucket {
+  bucket_start: string;
+  counts: Record<string, number>;
+}
+
+export interface DashboardRunsTimeseriesResponse {
+  granularity: RunsGranularity;
+  range: RunsRange;
+  range_start: string;
+  range_end: string;
+  workflows: DashboardRunsWorkflow[];
+  buckets: DashboardRunsBucket[];
+}

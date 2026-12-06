@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from collections import Counter
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from croniter import CroniterError, croniter
@@ -13,8 +14,13 @@ from models.dashboard import (
     DashboardNotificationListResponse,
     DashboardRecentRunsResponse,
     DashboardRunItem,
+    DashboardRunsBucket,
+    DashboardRunsTimeseriesResponse,
+    DashboardRunsWorkflow,
     DashboardScheduleItem,
     DashboardScheduleListResponse,
+    RunsGranularity,
+    RunsRange,
     WorkflowVisibility,
 )
 from models.schedules import ScheduleType
@@ -26,6 +32,46 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_RECENT_RUNS_LIMIT = 20
 DEFAULT_NOTIFICATIONS_LIMIT = 10
+
+# Chart colours come from a fixed 8-colour palette: 7 named series + "Other".
+MAX_NAMED_SERIES = 7
+OTHER_SERIES_ID = 0
+OTHER_SERIES_NAME = "Other"
+_RANGE_SPAN: dict[str, timedelta] = {
+    "24h": timedelta(hours=24),
+    "7d": timedelta(days=7),
+    "30d": timedelta(days=30),
+    "90d": timedelta(days=90),
+}
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _bucket_start(moment: datetime, granularity: RunsGranularity) -> datetime:
+    """Start of the UTC hour / day / ISO week (Monday) / month containing ``moment``."""
+    utc = _as_utc(moment)
+    hour = utc.replace(minute=0, second=0, microsecond=0)
+    if granularity == "hour":
+        return hour
+    day = hour.replace(hour=0)
+    if granularity == "day":
+        return day
+    if granularity == "week":
+        return day - timedelta(days=day.weekday())
+    return day.replace(day=1)
+
+
+def _next_bucket(start: datetime, granularity: RunsGranularity) -> datetime:
+    if granularity == "hour":
+        return start + timedelta(hours=1)
+    if granularity == "day":
+        return start + timedelta(days=1)
+    if granularity == "week":
+        return start + timedelta(weeks=1)
+    year, month = (start.year + 1, 1) if start.month == 12 else (start.year, start.month + 1)
+    return start.replace(year=year, month=month)
 
 
 def _compute_next_run(schedule: WorkflowSchedule) -> datetime | None:
@@ -96,6 +142,59 @@ class DashboardService:
             for run, triggered_by_username, workflow_name in rows
         ]
         return DashboardRecentRunsResponse(runs=items)
+
+    def runs_timeseries(
+        self,
+        user_id: int,
+        granularity: RunsGranularity,
+        range_: RunsRange,
+        *,
+        now: datetime | None = None,
+    ) -> DashboardRunsTimeseriesResponse:
+        """Runs per time bucket, split by workflow, over a continuous axis."""
+        end = _as_utc(now) if now is not None else datetime.now(UTC)
+        first = _bucket_start(end - _RANGE_SPAN[range_], granularity)
+        rows = self._run_repo.list_run_times_since(user_id, since=first, until=end)
+
+        totals: Counter[int] = Counter(workflow_id for workflow_id, _, _ in rows)
+        names = {workflow_id: name for workflow_id, name, _ in rows}
+        ranked = [workflow_id for workflow_id, _ in totals.most_common()]
+        if len(ranked) > MAX_NAMED_SERIES + 1:
+            named = set(ranked[:MAX_NAMED_SERIES])
+        else:
+            named = set(ranked)
+        folded = len(ranked) > len(named)
+
+        per_bucket: dict[datetime, Counter[int]] = {}
+        cursor = first
+        while cursor <= end:
+            per_bucket[cursor] = Counter()
+            cursor = _next_bucket(cursor, granularity)
+        for workflow_id, _, created_at in rows:
+            bucket = per_bucket.get(_bucket_start(created_at, granularity))
+            if bucket is not None:
+                bucket[workflow_id if workflow_id in named else OTHER_SERIES_ID] += 1
+
+        workflows = [
+            DashboardRunsWorkflow(workflow_id=wid, workflow_name=names[wid])
+            for wid in ranked
+            if wid in named
+        ]
+        if folded:
+            workflows.append(
+                DashboardRunsWorkflow(workflow_id=OTHER_SERIES_ID, workflow_name=OTHER_SERIES_NAME)
+            )
+        return DashboardRunsTimeseriesResponse(
+            granularity=granularity,
+            range=range_,
+            range_start=first,
+            range_end=end,
+            workflows=workflows,
+            buckets=[
+                DashboardRunsBucket(bucket_start=start, counts=dict(counts))
+                for start, counts in per_bucket.items()
+            ],
+        )
 
     def list_notifications(
         self, user_id: int, *, limit: int = DEFAULT_NOTIFICATIONS_LIMIT

@@ -9,7 +9,10 @@ from core.models.users import User
 from models.dashboard import (
     DashboardNotificationListResponse,
     DashboardRecentRunsResponse,
+    DashboardRunsTimeseriesResponse,
     DashboardScheduleListResponse,
+    RunsGranularity,
+    RunsRange,
 )
 from models.user_preferences import DashboardLayoutResponse, DashboardLayoutUpdate
 from services.dashboard.dashboard_service import DashboardService
@@ -83,3 +86,17 @@ def get_dashboard_notifications(
     service: DashboardService = Depends(_dashboard_service),
 ) -> DashboardNotificationListResponse:
     return service.list_notifications(current_user.id, limit=limit)
+
+
+@router.get(
+    "/runs-timeseries",
+    response_model=DashboardRunsTimeseriesResponse,
+    dependencies=[Depends(require_permission("workflow_runs", "read"))],
+)
+def get_dashboard_runs_timeseries(
+    granularity: RunsGranularity = Query("day"),
+    range: RunsRange = Query("30d"),  # noqa: A002 - public query parameter name
+    current_user: User = Depends(get_current_user),
+    service: DashboardService = Depends(_dashboard_service),
+) -> DashboardRunsTimeseriesResponse:
+    return service.runs_timeseries(current_user.id, granularity, range)
