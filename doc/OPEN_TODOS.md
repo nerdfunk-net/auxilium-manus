@@ -8,7 +8,7 @@ pick it up without re-deriving the context.
 
 ## IMPORTANT, needs investigation: `run-command` with `parser: genie` parses every device in one shim request (found 2026-12-05)
 
-**Status: open, not measured, decided to leave for now.** Do not forget it: at larger fan-outs it can silently lose all Genie
+**Status: open, measured 2026-12-06 (see "Measurement" below), chunking not built, waits on a decision.** Do not forget it: at larger fan-outs it can silently lose all Genie
 parsing. A first look is below; the next step is a measurement, not a fix.
 
 **What the code does.** `workflow_steps/run_command/enrichment.py::enrich_with_genie` sends the raw output of **every
@@ -40,6 +40,29 @@ large output (a routing table) adds seconds. Small runs (about 10 devices) are v
    nothing), so it needs a decision, a red test first and a live check against the shim.
 4. Independent of the chunking: surface the skipped enrichment in the run (a step warning or an outcome flag), because today
    only the log shows it.
+
+**Measurement (2026-12-06, step 1 above).** Against the lab shim container (Genie 26.10, Python 3.12, 10 CPUs), the real
+`app.parse.parse_output` handler called in-process (no HTTP, no JSON transport) with synthetic `iosxe` outputs (Genie's
+golden fixtures are not shipped in the image); every command parsed without an error. Three commands per device:
+`show version`, `show interfaces` (48 ports), `show ip route`.
+
+| Devices | Routes per device | Time of the one request | Per device |
+|---|---|---|---|
+| 10 | 500 | 1.9 s | 0.19 s |
+| 50 | 500 | 9.9 s | 0.20 s |
+| 100 | 500 | 19.3 s | 0.19 s |
+| 200 | 500 | 38.6 s | 0.19 s |
+| 10 | 5000 | 11.5 s | 1.15 s |
+| 50 | 5000 | 59.4 s | 1.19 s |
+
+Reading: the time is linear in devices (nothing runs in parallel). With ordinary tables the 30 s default is crossed at about 150
+devices and the 120 s maximum at about 600; with 5000-route tables it is crossed at about 25 devices (30 s) and 100 (120 s). The
+per-command 30 s limit was never reached. The earlier estimate (50 devices already at 30 s) was too pessimistic for access
+switches and about right for core routers. Limits of the measurement: synthetic outputs and one OS, `show ip route` dominates
+big runs, the client-side JSON encoding and the network are not in the numbers, and two sweeps may have overlapped for a short
+time at the start (the numbers are linear, so this looks harmless; not verified). To repeat it: copy a generator of such outputs
+into the container, `docker exec -w /app -e PYTHONPATH=/app pyats-shim python -u sweep.py`, remove the files afterwards.
+Steps 2 to 4 are not done.
 
 **Mitigations that need no code.** Raise the pyATS source `timeout` towards 120 s for sources used by big Genie runs; parse
 fewer commands per step; use `textfsm` where it covers the case (it runs in the backend and has no request limit); watch the
@@ -1204,7 +1227,7 @@ the SSE stream was checked through the production Next server with gzip (`docker
 - **One marker encoding.** The "not shared" answer is indented (`indent=1`) for the Nautobot, Catalyst Center, ACI, inventory, DNS and
   device-name tools and compact for the Batfish query tools, config backups, client data and `get_neighbor_sources`;
   `tests/unit/test_ai_gate_markers.py` pins which tool uses which. Unifying is a model-facing change.
-- `REPORTS_NAUTOBOT_PROMPT` (Reports page) describes only two datasets; the one-comma difference between the two `_NO_ACCESS`
+- the one-comma difference between the two `_NO_ACCESS`
   report sentences; the "and the raw handle" sentence in `device_tools.py` (kept on purpose).
 - **The fourth projection copy** `data_sharing.filter_nautobot_attributes` (`get_device_attributes`, `get_step_result(include=['attributes'])`)
   still reports setting labels and `"never"` where the other three use `{"not_shared": "<class>"}`.
