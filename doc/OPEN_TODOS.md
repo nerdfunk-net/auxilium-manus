@@ -8,7 +8,7 @@ pick it up without re-deriving the context.
 
 ## IMPORTANT, needs investigation: `run-command` with `parser: genie` parses every device in one shim request (found 2026-12-05)
 
-**Status: open, measured 2026-12-06 (see "Measurement" below), chunking not built, waits on a decision.** Do not forget it: at larger fan-outs it can silently lose all Genie
+**Status: open, measured 2026-12-06 (see "Measurement" below), chunking not built, left as it is for now (decided 2026-12-06).** Do not forget it: at larger fan-outs it can silently lose all Genie
 parsing. A first look is below; the next step is a measurement, not a fix.
 
 **What the code does.** `workflow_steps/run_command/enrichment.py::enrich_with_genie` sends the raw output of **every
@@ -63,6 +63,17 @@ big runs, the client-side JSON encoding and the network are not in the numbers, 
 time at the start (the numbers are linear, so this looks harmless; not verified). To repeat it: copy a generator of such outputs
 into the container, `docker exec -w /app -e PYTHONPATH=/app pyats-shim python -u sweep.py`, remove the files afterwards.
 Steps 2 to 4 are not done.
+
+**Decision 2026-12-06: leave it as it is.** Reasoning (read from the code, not tested with a real fan-out): the size of a parse
+request is the number of devices in one `run-command` execution. With fan-out on, every child runs the step with only its own
+devices (`mode: per_device` = 1 device, `mode: chunked` = `chunk_size` devices) and sends its own `POST /v1/parse`;
+`max_concurrency` only says how many children run at once and does not enlarge a request. So the problem occurs only **without
+fan-out**, or with a **large `chunk_size`** (about 150+ devices with ordinary tables, about 25+ with 5000-route tables). The usual
+setup (Get from Nautobot, fan-out, at most 10 devices at a time) is far below that: 1 device about 0.2 s, 10 devices 1.9 s (11.5 s
+with 5000-route tables). **Not measured:** 10 children sending a request at the same moment; parsing is CPU-bound Python, so the
+requests probably share about one CPU and each takes longer than alone (worst case about 2 to 12 s, still under 30 s).
+**Revisit when:** a Genie step runs without fan-out on a big inventory, a `chunk_size` of 100 or more is used, or the worker log
+shows "run-command genie parsing unavailable, skipping enrichment".
 
 **Mitigations that need no code.** Raise the pyATS source `timeout` towards 120 s for sources used by big Genie runs; parse
 fewer commands per step; use `textfsm` where it covers the case (it runs in the backend and has no request limit); watch the
