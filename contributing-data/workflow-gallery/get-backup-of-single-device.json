@@ -1,8 +1,8 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:34.348Z",
+  "exported_at": "2026-12-06T12:45:16.350Z",
   "name": "Get Backup of single Device",
-  "description": "Get Backup of single Device",
+  "description": "Get Backup of a single device",
   "folder": "Gallery",
   "visibility": "private",
   "notes": null,
@@ -296,7 +296,7 @@
       "id": "git-push-8",
       "type": "workflowNode",
       "position": {
-        "x": 1224.0982492859162,
+        "x": 1224.6096405756243,
         "y": 72.6588922744728
       },
       "data": {
@@ -340,8 +340,8 @@
       "id": "notify-mattermost-9",
       "type": "workflowNode",
       "position": {
-        "x": 920.5795817382398,
-        "y": 1244.502032583567
+        "x": 921.0909730279477,
+        "y": 1443.8976721919446
       },
       "zIndex": 1,
       "data": {
@@ -672,7 +672,7 @@
       "id": "collect-statistics-17",
       "type": "workflowNode",
       "position": {
-        "x": 920.5795817382398,
+        "x": 921.0909730279477,
         "y": 1072.409166919967
       },
       "zIndex": 1,
@@ -785,6 +785,54 @@
             "chunk_size": 1,
             "max_concurrency": 0
           }
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "store-in-db-19",
+      "type": "workflowNode",
+      "position": {
+        "x": 921.0909730279477,
+        "y": 1249.6258186712455
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "store-in-db",
+        "stepUuid": "5ae7e12d-9c8a-43d5-a3e9-52626da1f2ea",
+        "title": "Store in DB",
+        "overview": "Persist device data to the application database for later retrieval.",
+        "description": "Store all device data, attribute bags, a single attribute, or a rendered template in the application database under a storage key, keyed by device name (table device_data_records). Read it back with the Get from DB step. Concurrency-safe: rows are keyed by (device_name, storage_key), so fan-out children and independent sibling branches never collide; a concurrent writer to the same device+key is resolved via a safe upsert, no Fan In node required.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "storage_key": "backup_checked",
+          "content_source": "single_attribute",
+          "attribute_path": "device.name",
+          "allow_secret_storage": false,
+          "source_step_node_id": "",
+          "parsed_output_key": ""
         }
       },
       "measured": {
@@ -1005,19 +1053,6 @@
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "collect-statistics-17",
-      "sourceHandle": "success",
-      "target": "notify-mattermost-9",
-      "targetHandle": "input",
-      "id": "xy-edge__collect-statistics-17success-notify-mattermost-9input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
       "source": "funnel-12",
       "sourceHandle": "output",
       "target": "collect-statistics-18",
@@ -1050,6 +1085,42 @@
       "targetHandle": "input",
       "id": "xy-edge__get-from-user-18success-get-nautobot-attributes-2input",
       "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "collect-statistics-17",
+      "sourceHandle": "success",
+      "target": "store-in-db-19",
+      "targetHandle": "input",
+      "id": "xy-edge__collect-statistics-17success-store-in-db-19input"
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "store-in-db-19",
+      "sourceHandle": "success",
+      "target": "notify-mattermost-9",
+      "targetHandle": "input",
+      "id": "xy-edge__store-in-db-19success-notify-mattermost-9input"
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "store-in-db-19",
+      "sourceHandle": "failure",
+      "target": "funnel-12",
+      "targetHandle": "input",
+      "id": "xy-edge__store-in-db-19failure-funnel-12input"
     }
   ],
   "canvas_groups": [],

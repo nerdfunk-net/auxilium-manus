@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:30.743Z",
+  "exported_at": "2026-12-06T12:56:32.669Z",
   "name": "Get Backups",
   "description": "Get Backups",
   "folder": "Gallery",
@@ -858,6 +858,51 @@
         "height": 128
       },
       "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "note-20",
+      "type": "noteNode",
+      "position": {
+        "x": -262.63819034033565,
+        "y": 1105.2724345078511
+      },
+      "zIndex": 1,
+      "width": 424,
+      "height": 360,
+      "style": {
+        "width": 424,
+        "height": 360
+      },
+      "data": {
+        "kind": "note",
+        "stepUuid": "c8aee30f-2352-4568-9482-9679dca98064",
+        "title": "Add Note",
+        "overview": "Place a multiline Markdown note on the workflow canvas.",
+        "description": "Canvas decoration — a resizable note whose text is written in Markdown (headings, bold, italic, lists, code, links, tables), with configurable font, font size, text and paper color. Not executed at runtime and cannot be connected to other steps.\n",
+        "artifactType": "canvas_decoration",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [],
+        "pluginConfig": {
+          "text": "## Note\n\nThis workflow downloads the running and startup configs from the devices, pulls the repository, writes the configs to the repo and pushes the configs to the git. \n\n**What you still need to adjust:**\n\n- credentials\n- GIT Repo and where to store the config",
+          "font_size": 14,
+          "font_family": "sans",
+          "color": "#0f172a",
+          "background_color": "#fef9c3",
+          "width": 424,
+          "height": 360
+        }
+      },
+      "measured": {
+        "width": 424,
+        "height": 360
+      },
+      "selected": false,
+      "resizing": false,
       "dragging": false
     }
   ],

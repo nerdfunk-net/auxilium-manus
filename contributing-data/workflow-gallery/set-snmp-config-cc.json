@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:39:41.816Z",
+  "exported_at": "2026-12-06T12:30:54.671Z",
   "name": "Set SNMP config (cc)",
   "description": "Set SNMP config",
   "folder": "Gallery",
@@ -353,13 +353,18 @@
         "outcomeHandleSide": "bottom",
         "pluginConfig": {
           "credential_reference": "cisco - noc",
+          "credential_source": "fixed",
+          "credential_param": "",
           "source_step_node_id": "render-jinja-template-6",
           "parsed_output_key": "device_config",
           "execution_mode": "config_mode",
           "network_driver_override": "",
           "write_config_after_execution": false,
           "read_timeout": 60,
-          "auto_confirm_prompts": false
+          "auto_confirm_prompts": false,
+          "fail_on_cli_error": true,
+          "dry_run": true,
+          "retry_backoff_seconds": []
         }
       },
       "measured": {

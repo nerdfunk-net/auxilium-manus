@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:39:38.199Z",
+  "exported_at": "2026-12-06T12:22:29.961Z",
   "name": "Validate Batfish Network",
   "description": "Validate Batfish Network",
   "folder": "Gallery",
@@ -12,7 +12,7 @@
       "type": "workflowNode",
       "position": {
         "x": -38.37433735326172,
-        "y": -111.75398822688948
+        "y": -111.91869794455127
       },
       "zIndex": 1,
       "data": {
@@ -56,60 +56,61 @@
       "dragging": false
     },
     {
-      "id": "get-nautobot-attributes-4",
-      "type": "workflowNode",
+      "id": "note-4",
+      "type": "noteNode",
       "position": {
-        "x": 341.71916705541156,
-        "y": -111.75398822688948
+        "x": -37.9377429435244,
+        "y": 42.45097056092871
       },
       "zIndex": 1,
+      "width": 434,
+      "height": 305,
+      "style": {
+        "width": 434,
+        "height": 305
+      },
       "data": {
-        "kind": "get-nautobot-attributes",
-        "stepUuid": "95fe3f42-f879-4d0f-8c57-ef544a3f9510",
-        "title": "Get Nautobot Attributes",
-        "overview": "Retrieve Nautobot attributes for selected devices.",
-        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
-        "artifactType": "inventory_selector",
-        "requires": [
-          "identity"
-        ],
+        "kind": "note",
+        "stepUuid": "169fcc88-59a9-4511-9481-2eaff8744395",
+        "title": "Add Note",
+        "overview": "Place a multiline Markdown note on the workflow canvas.",
+        "description": "Canvas decoration — a resizable note whose text is written in Markdown (headings, bold, italic, lists, code, links, tables), with configurable font, font size, text and paper color. Not executed at runtime and cannot be connected to other steps.\n",
+        "artifactType": "canvas_decoration",
+        "requires": [],
         "requiresParsed": [],
-        "produces": [
-          "attributes"
-        ],
+        "produces": [],
         "producesParsed": [],
         "consumes": [],
-        "outcomes": [
-          {
-            "name": "success"
-          },
-          {
-            "name": "failure"
-          }
-        ],
-        "outcomeHandleSide": "right",
+        "outcomes": [],
         "pluginConfig": {
-          "nautobot_source_id": "nautobot"
+          "text": "## Note\n\nThis workflow checks a YAML file read from a Git repository against a saved Batfish network. If the check fails, a notification is sent to Matermost.",
+          "font_size": 14,
+          "font_family": "sans",
+          "color": "#0f172a",
+          "background_color": "#fef9c3",
+          "width": 434,
+          "height": 305
         }
       },
       "measured": {
-        "width": 320,
-        "height": 128
+        "width": 434,
+        "height": 305
       },
+      "dragging": false,
       "selected": false,
-      "dragging": false
+      "resizing": false
     },
     {
-      "id": "batfish-validate-facts-5",
+      "id": "batfish-validate-facts-4",
       "type": "workflowNode",
       "position": {
-        "x": 742.880317714764,
-        "y": -111.75398822688948
+        "x": 345.7119560390847,
+        "y": -111.91869794455127
       },
       "zIndex": 1,
       "data": {
         "kind": "batfish-validate-facts",
-        "stepUuid": "d513ffae-b353-4f7b-94c3-a3eb212e2554",
+        "stepUuid": "68b6bf42-42d6-4748-864e-80bf965395f7",
         "title": "Validate Facts",
         "overview": "Check parsed device facts against expected values via Batfish's validate_facts question.",
         "description": "Compares expected configuration facts (hostname, NTP/TACACS/DNS servers, interfaces, BGP/OSPF settings, etc.) against what Batfish actually parsed from each device's config in an already-initialized snapshot. Expected facts come from an upstream Render Jinja Template step's rendered YAML (facts_source: rendered_yaml), a single fact_key/fact_value pair built inline (facts_source: field), or YAML files read from a Git repository (facts_source: git). Routes each device to match or mismatch; a device whose expected facts couldn't be resolved routes to failure instead.\n",
@@ -135,16 +136,14 @@
           }
         ],
         "pluginConfig": {
-          "source_step_node_id": "render-jinja-template-4",
-          "parsed_output_key": "device_config",
+          "facts_source": "git",
+          "git_repository_id": 2,
+          "base_path": "facts",
+          "glob_pattern": "**/*.yaml",
           "output_key": "batfish_validate_facts",
           "batfish_source_id": "batfish",
           "network": "manus-production",
-          "snapshot": "",
-          "facts_source": "git",
-          "git_repository_id": 2,
-          "base_path": "facts/",
-          "glob_pattern": "**/*.yaml"
+          "snapshot": ""
         }
       },
       "measured": {
@@ -153,6 +152,50 @@
       },
       "selected": false,
       "dragging": false
+    },
+    {
+      "id": "notify-mattermost-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 756.2087816566224,
+        "y": -111.91869794455127
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "notify-mattermost",
+        "stepUuid": "24c68c48-9cc8-4acc-84f7-5068af0001f9",
+        "title": "Notify Mattermost",
+        "overview": "Post a message to a Mattermost channel.",
+        "description": "Posts one message to a Mattermost channel via a configured Mattermost source, team, and channel. Supports {path.to.value} placeholders resolved against the first device in context (e.g. {device.name}, {nautobot.location.name}), plus {devices} (comma-joined device names) and {device_count} for summarizing a multi-device run. Typically wired to an upstream step's success or failure outcome handle to report a workflow's outcome. Fan-out note: place after Fan In (or at the end of a non-fanned workflow) for one summary message per run; inside fan-out children it posts once per child branch. A message longer than 15 000 characters is cut and ends with the number of characters left out.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "mattermost_source_id": "mattermost",
+          "team_name": "Manus",
+          "channel_name": "manus",
+          "message": "Validation of device {device.name} failed. Please look at the result of the workflow (batfish_validate_facts.parsed)."
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
     }
   ],
   "canvas_edges": [
@@ -164,9 +207,9 @@
       },
       "source": "get-nautobot-devices-3",
       "sourceHandle": "success",
-      "target": "get-nautobot-attributes-4",
+      "target": "batfish-validate-facts-4",
       "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-devices-3success-get-nautobot-attributes-4input",
+      "id": "xy-edge__get-nautobot-devices-3success-batfish-validate-facts-4input",
       "selected": false
     },
     {
@@ -175,11 +218,11 @@
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-attributes-4",
-      "sourceHandle": "success",
-      "target": "batfish-validate-facts-5",
+      "source": "batfish-validate-facts-4",
+      "sourceHandle": "mismatch",
+      "target": "notify-mattermost-4",
       "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-attributes-4success-batfish-validate-facts-5input",
+      "id": "xy-edge__batfish-validate-facts-4mismatch-notify-mattermost-4input",
       "selected": false
     }
   ],
