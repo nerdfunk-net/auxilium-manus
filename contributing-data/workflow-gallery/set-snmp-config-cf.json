@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:39:36.465Z",
+  "exported_at": "2026-12-06T12:30:56.900Z",
   "name": "Set SNMP config (cf)",
   "description": "Set SNMP config using custom fields",
   "folder": "Gallery",

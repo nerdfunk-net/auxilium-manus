@@ -1,11 +1,11 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:36.607Z",
+  "exported_at": "2026-12-06T12:53:24.212Z",
   "name": "Check Backup Age",
   "description": "Check Backup Age",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": null,
+  "notes": "# Check Backup Age\n\n## Purpose\nThis workflow checks how old the config backups of the devices in a Nautobot inventory are. For each device it reads the date of the newest git commit that touched the device's backup file in the `device-configs` repository, and the age of the last backup check recorded by a \"backup checked\" marker. It notifies the Mattermost channel `manus` when a backup check is older than 1 day, when no marker exists, or when the backup file or commit cannot be found. Use it to monitor backup freshness; it does not change any config or repository.\n\n## Steps (in run order)\n* Get from Nautobot (get-nautobot-devices): loads the devices of inventory `alle test lab devices`, fanned out per device (1 device per chunk, up to 10 in parallel, no approval).\n* Get Nautobot Attributes (get-nautobot-attributes): enriches each device with core Nautobot fields (location is used by the path).\n* Get Age of Backup (get-age-of-backup): reads the newest commit for `configs/{nautobot.location.name}/{device.name}.running.cfg` and the marker record. Writes the results to the `backup_age` bag.\n* Route on Attribute (route-on-attribute): routes on `backup_age.checked_age_days`:\n  * `no_marker` when `backup_age.marker_found` is `false`,\n  * `too_old` when `checked_age_days` is greater than 1,\n  * anything else goes to `unmatched` and ends without a notification.\n* Notify Mattermost (notify-mattermost) on `too_old`: reports the device and its age in days.\n* Notify Mattermost (notify-mattermost) on `no_marker` and on a `failure` of Get Age of Backup: reports that the backup could not be checked.\n\n## Assumptions / prerequisites\n* credentials: none referenced by the workflow itself\n* inventory: `alle test lab devices`\n* git repository: `device-configs` (must contain `configs/<location>/<device>.running.cfg`, written by the backup workflow)\n* nautobot: source `nautobot` (devices must have a location)\n* mattermost: source `mattermost`, team `manus`, channel `manus`\n* marker: a \"backup checked\" record written by a Store in DB step of the backup workflow, under the same storage key that is set in this workflow's Get Age of Backup step, keyed by device name\n\n## Gotchas\n* Nothing destructive: the workflow only reads git and Nautobot and sends messages.\n* Fan-out starts at \"Get from Nautobot\"; there is no fan-in, each device is handled on its own.\n* `too_old` compares the age of the last check (`checked_age_days`), not the age of the last change (`age_days`).\n* The threshold is 1 day. A device with a marker whose age is 0 or 1 day matches no route and is silently dropped (`unmatched`).\n* A device with no marker goes to `no_marker`. A device whose backup file is missing goes to `failure`, which sends the same \"could not be checked\" message as `no_marker`.\n* The marker storage key must match the Store in DB step of the backup workflow exactly, otherwise every device reports `no_marker`.\n* The git repository is refreshed before reading; a stale local copy is not allowed (`allow_stale_repository` is off), so an expired token or merge conflict fails the device.\n\n## Example\nFor a device `LAB-R1` at location `Hamburg` whose last backup check was 3 days ago:\n* Get Age of Backup reads `configs/Hamburg/LAB-R1.running.cfg`, finds a commit, and sets `checked_age_days` to 3.\n* Route on Attribute sends it to `too_old`.\n* Mattermost gets: \"The backup of LAB-R1 is 3 days old!\"\n\nA device with no marker record goes to `no_marker` and gets: \"The backup of LAB-R1 could not be checked: no backup file, no commit or no backup-check marker was found. See the run.\"",
   "canvas_nodes": [
     {
       "id": "get-nautobot-devices-1",
@@ -45,7 +45,18 @@
             "negate": false,
             "items": []
           },
-          "device_ids": []
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
         },
         "outcomeHandleSide": "bottom",
         "incomeHandleSide": "top"
@@ -261,7 +272,8 @@
       "measured": {
         "width": 320,
         "height": 128
-      }
+      },
+      "selected": false
     },
     {
       "id": "notify-mattermost-6",
@@ -305,7 +317,53 @@
       "measured": {
         "width": 320,
         "height": 128
-      }
+      },
+      "selected": false
+    },
+    {
+      "id": "note-7",
+      "type": "noteNode",
+      "position": {
+        "x": 420.8325353661072,
+        "y": -79.94386482355662
+      },
+      "zIndex": 1,
+      "width": 368,
+      "height": 306,
+      "style": {
+        "width": 368,
+        "height": 306
+      },
+      "data": {
+        "kind": "note",
+        "stepUuid": "ac7f47ed-a5b3-4232-b00b-e1fa619fb79c",
+        "title": "Add Note",
+        "overview": "Place a multiline Markdown note on the workflow canvas.",
+        "description": "Canvas decoration — a resizable note whose text is written in Markdown (headings, bold, italic, lists, code, links, tables), with configurable font, font size, text and paper color. Not executed at runtime and cannot be connected to other steps.\n",
+        "artifactType": "canvas_decoration",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [],
+        "pluginConfig": {
+          "text": "## Note\n\nThis workflow checks how old the config backups of the devices in a Nautobot inventory are. For each device it reads the date of the newest git commit that touched the device's backup file in the device-configs repository, and the age of the last backup check recorded by a \"backup checked\" marker. ",
+          "font_size": 14,
+          "font_family": "sans",
+          "color": "#0f172a",
+          "background_color": "#fef9c3",
+          "width": 368,
+          "height": 306
+        }
+      },
+      "measured": {
+        "width": 368,
+        "height": 306
+      },
+      "dragging": false,
+      "selected": false,
+      "resizing": false
     }
   ],
   "canvas_edges": [
@@ -358,7 +416,8 @@
       "sourceHandle": "too_old",
       "target": "notify-mattermost-5",
       "targetHandle": "input",
-      "id": "xy-edge__route-on-attribute-4too_old-notify-mattermost-5input"
+      "id": "xy-edge__route-on-attribute-4too_old-notify-mattermost-5input",
+      "selected": false
     },
     {
       "type": "waypoint",
@@ -370,7 +429,8 @@
       "sourceHandle": "no_marker",
       "target": "notify-mattermost-6",
       "targetHandle": "input",
-      "id": "xy-edge__route-on-attribute-4no_marker-notify-mattermost-6input"
+      "id": "xy-edge__route-on-attribute-4no_marker-notify-mattermost-6input",
+      "selected": false
     },
     {
       "type": "waypoint",
@@ -382,7 +442,8 @@
       "sourceHandle": "failure",
       "target": "notify-mattermost-6",
       "targetHandle": "input",
-      "id": "xy-edge__get-age-of-backup-3failure-notify-mattermost-6input"
+      "id": "xy-edge__get-age-of-backup-3failure-notify-mattermost-6input",
+      "selected": false
     }
   ],
   "canvas_groups": [],

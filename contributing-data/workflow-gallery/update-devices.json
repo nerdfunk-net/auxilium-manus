@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:23.080Z",
+  "exported_at": "2026-12-06T12:23:12.383Z",
   "name": "Update Devices",
   "description": "Update Devices in Nautobot",
   "folder": "Gallery",
@@ -11,7 +11,7 @@
       "id": "batfish-init-snapshot-4",
       "type": "workflowNode",
       "position": {
-        "x": 81.72801859930263,
+        "x": 79.04665054366473,
         "y": 5.114553636999375
       },
       "zIndex": 1,
@@ -364,7 +364,7 @@
       "id": "fan-in-9",
       "type": "workflowNode",
       "position": {
-        "x": 76.36528248802685,
+        "x": 79.04665054366473,
         "y": -180.030556646293
       },
       "zIndex": 1,
@@ -528,7 +528,8 @@
       "sourceHandle": "success",
       "target": "batfish-init-snapshot-4",
       "targetHandle": "input",
-      "id": "xy-edge__fan-in-9success-batfish-init-snapshot-4input"
+      "id": "xy-edge__fan-in-9success-batfish-init-snapshot-4input",
+      "selected": false
     },
     {
       "type": "waypoint",
@@ -553,7 +554,8 @@
       "sourceHandle": "success",
       "target": "notify-mattermost-8",
       "targetHandle": "input",
-      "id": "xy-edge__update-nautobot-device-10success-notify-mattermost-8input"
+      "id": "xy-edge__update-nautobot-device-10success-notify-mattermost-8input",
+      "selected": false
     }
   ],
   "canvas_groups": [],

@@ -1,11 +1,11 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:27.496Z",
-  "name": "PyATS Write Baseline",
-  "description": "PyATS Write Baseline",
+  "exported_at": "2026-12-06T13:03:42.831Z",
+  "name": "Write PyATS Baseline",
+  "description": "Write PyATS Baseline",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": "# PyATS Write Baseline\n\n## Purpose\nRecords a pre-change baseline of the network. It loads the devices of the Nautobot inventory `LAB`, runs a pyATS snapshot (all features) on each device with fan-out (up to 10 devices at a time), joins the results with Fan In, pulls the git repository, stores one JSON snapshot file per device, and then commits and pushes once. Use it before a change to capture the state you may need to compare against later.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (SSH, used by the pyATS testbed), 'pyats' and 'nautobot' (token), 'gitea' (token for the git repository)\n* inventory: 'LAB' (filter inventory, global scope)\n* git repository: 'gitea' (category device_configs)\n* nautobot: source 'nautobot'\n* pyats: source 'pyats'\n\n## Gotchas\n* Writes to git and pushes to the remote 'gitea' repository. The push cannot be undone from the canvas.\n* Fan-out starts at Get from Nautobot (one child per device, max 10 concurrent). Fan In (Fan In, fan-in) joins them before Git Pull.\n* Store Artifact (store-artifact) runs after Fan In so that the run creates one commit. Its own commit and push flags are off; Git Push (git-push) makes the single commit and push.\n* Store Artifact `content_source` is `pyats_snapshot`. This value is not in the step's documented list (running_config, startup_config, command_output, latest_command_output, rendered_template, merged_content, comparison_diff). Check it before running, because the file content depends on it.\n* Store Artifact `parsed_output_key` holds a secret placeholder instead of an output key. The field only applies when `content_source` is `rendered_template`, so it should be cleared or checked.\n* Store Artifact writes to `snapshots/` in the repository, one file per device, named `{device.name}_snapshot_baseline.json`.\n\n## Example\nFor a device named `LAB-SW1`, this run writes `snapshots/LAB-SW1_snapshot_baseline.json` into git repository 'gitea' and creates one commit with one push for the whole run. With N devices in inventory `LAB`, it writes N files in that single commit.",
+  "notes": "# Write PyATS Baseline\n\n## Purpose\nThis workflow takes the devices in the Nautobot inventory, collects a pyATS snapshot (all features) from each one, and writes the snapshots as baseline JSON files into a git repository, then commits and pushes them. Use it to record a known-good state of the network; use a different workflow if you only need a single device or a config backup.\n\nSteps in order: `Get from Nautobot (get-nautobot-devices)` loads the devices, `Add Testbed (add-pyats-testbed)` builds the pyATS testbed, `Get Snapshot (get-pyats-snapshot)` collects the snapshot, `Fan In (fan-in)` merges the per-device results, `Git Pull (git-pull)` updates the local repo, `Store Artifact (store-artifact)` writes the files under `snapshots/`, and `Git Push (git-push)` commits and pushes.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (ssh), 'pyats' (token)\n* inventory: 'LAB' (filter inventory)\n* git repository: git repository id 2 (named 'gitea' in the references list; confirm this is the intended baseline repo)\n* nautobot: the 'nautobot' source; pyATS source: 'pyats'\n\n## Gotchas\n* Fan-out starts at `Get from Nautobot (get-nautobot-devices)`: one run per device, up to 10 in parallel. `Fan In (fan-in)` ends it before the git steps.\n* Writes to git: `Store Artifact (store-artifact)` writes files only (pull, commit and push flags are off). `Git Push (git-push)` at the end commits and pushes the whole set of files in one commit (`commit {timestamp}`).\n* Files are written to `snapshots/` in the repo and named `{device.name}_snapshot_baseline.json`. An existing baseline file for a device is overwritten.\n* Nothing is removed from devices; the workflow only reads device state.\n\n## Example\nFor a device named `LAB-R1` in inventory `LAB`, this workflow writes:\n\n    snapshots/LAB-R1_snapshot_baseline.json\n\ninto the git repository, then makes one commit and pushes it. For N devices it writes N files and still makes one commit and one push.\n",
   "canvas_nodes": [
     {
       "id": "get-nautobot-devices-1",
@@ -335,6 +335,51 @@
       },
       "dragging": false,
       "selected": false
+    },
+    {
+      "id": "note-8",
+      "type": "noteNode",
+      "position": {
+        "x": 613.5473944591378,
+        "y": 825.9733102529223
+      },
+      "zIndex": 1,
+      "width": 361,
+      "height": 247,
+      "style": {
+        "width": 361,
+        "height": 247
+      },
+      "data": {
+        "kind": "note",
+        "stepUuid": "15ccd7e6-9777-4064-aaa2-a0ce11b32e46",
+        "title": "Add Note",
+        "overview": "Place a multiline Markdown note on the workflow canvas.",
+        "description": "Canvas decoration — a resizable note whose text is written in Markdown (headings, bold, italic, lists, code, links, tables), with configurable font, font size, text and paper color. Not executed at runtime and cannot be connected to other steps.\n",
+        "artifactType": "canvas_decoration",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [],
+        "pluginConfig": {
+          "text": "## Note\n\nThis workflow gets the config from a device and creates a PyATS Snapshot of the device. \n\n**Important**:\n\nThis examples uses ALL features. This approach takes time and may not work in your environment. Update the step and set the attributes to your need.",
+          "font_size": 14,
+          "font_family": "sans",
+          "color": "#0f172a",
+          "background_color": "#fef9c3",
+          "width": 361,
+          "height": 247
+        }
+      },
+      "measured": {
+        "width": 361,
+        "height": 247
+      },
+      "selected": false,
+      "dragging": false,
+      "resizing": false
     }
   ],
   "canvas_edges": [
