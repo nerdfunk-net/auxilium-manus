@@ -6,9 +6,16 @@ import {
   type EdgeProps,
   getBezierPath,
   getSmoothStepPath,
+  type Node,
+  useNodes,
   useReactFlow,
 } from "@xyflow/react";
-import { useCallback, useRef } from "react";
+import {
+  getSmartEdge,
+  pathfindingJumpPointNoDiagonal,
+  svgDrawSmoothStepLinePath,
+} from "@tisoap/react-flow-smart-edge";
+import { useCallback, useMemo, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -26,6 +33,19 @@ const END_LABEL_MIDPOINT_PULL = 0.2;
 
 /** Ensures debug labels always paint above node cards, regardless of DOM order. */
 const EDGE_LABEL_Z_INDEX = 1000;
+
+/** Only these node types block a smart edge; groups, labels, notes and the
+ * background are decoration or containers and must not be routed around. */
+const SMART_OBSTACLE_NODE_TYPES = new Set(["workflowNode", "funnelNode"]);
+
+const SMART_EDGE_OPTIONS = {
+  nodePadding: 20,
+  gridRatio: 10,
+  drawEdge: svgDrawSmoothStepLinePath(),
+  // Jump-point search returns only the corner points of an orthogonal route;
+  // the default (diagonal A*) returns every grid cell and draws a staircase.
+  generatePath: pathfindingJumpPointNoDiagonal,
+};
 
 function buildPath(
   sourceX: number,
@@ -63,6 +83,11 @@ export function WaypointEdge({
   // ── All hooks first — no conditional returns above this line ────────────
   const { setEdges, screenToFlowPosition } = useReactFlow();
   const draggingIndex = useRef<number | null>(null);
+  const allNodes = useNodes();
+  const obstacleNodes = useMemo(
+    () => allNodes.filter((node) => SMART_OBSTACLE_NODE_TYPES.has(node.type ?? "")),
+    [allNodes],
+  );
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent<SVGPathElement>) => {
@@ -222,10 +247,21 @@ export function WaypointEdge({
   // ── Bezier / step / smoothstep modes — React Flow computes the path ───────
   if (edgeStyleValue !== "straight") {
     const pathParams = { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition };
+    // Smart: A* around the other steps; falls back to smoothstep when no path exists.
+    const smart =
+      edgeStyleValue === "smart"
+        ? getSmartEdge({
+            ...pathParams,
+            nodes: obstacleNodes as Node[],
+            options: SMART_EDGE_OPTIONS,
+          })
+        : null;
     const [path] =
-      edgeStyleValue === "step"
+      smart && !(smart instanceof Error)
+        ? [smart.svgPathString]
+        : edgeStyleValue === "step"
         ? getSmoothStepPath({ ...pathParams, borderRadius: 0 })
-        : edgeStyleValue === "smoothstep"
+        : edgeStyleValue === "smoothstep" || edgeStyleValue === "smart"
           ? getSmoothStepPath(pathParams)
           : getBezierPath(pathParams);
 

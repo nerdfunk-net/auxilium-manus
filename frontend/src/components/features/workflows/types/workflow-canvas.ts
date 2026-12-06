@@ -85,7 +85,7 @@ export interface StepPayload {
  * in this app is a custom editable polyline (draggable bend points) rather
  * than React Flow's plain point-to-point straight line.
  */
-export type EdgeStyle = "straight" | "bezier" | "step" | "smoothstep";
+export type EdgeStyle = "straight" | "bezier" | "step" | "smoothstep" | "smart";
 
 /** Default edge path style for new connections and unset `edgeStyle`. */
 export const DEFAULT_EDGE_STYLE: EdgeStyle = "bezier";

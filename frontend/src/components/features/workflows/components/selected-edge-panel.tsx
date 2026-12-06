@@ -20,6 +20,7 @@ const EDGE_STYLE_OPTIONS: { value: EdgeStyle; label: string }[] = [
   { value: "bezier", label: "Bezier" },
   { value: "step", label: "Step" },
   { value: "smoothstep", label: "Smoothstep" },
+  { value: "smart", label: "Smart (avoids steps)" },
 ];
 
 const EDGE_STYLE_DESCRIPTIONS: Record<EdgeStyle, string> = {
@@ -30,6 +31,8 @@ const EDGE_STYLE_DESCRIPTIONS: Record<EdgeStyle, string> = {
     "Right-angle path with sharp corners, managed automatically. Bend points are inactive in this style.",
   smoothstep:
     "Right-angle path with rounded corners, managed automatically. Bend points are inactive in this style.",
+  smart:
+    "Right-angle path with rounded corners that routes around the other steps, managed automatically. Bend points are inactive in this style.",
 };
 
 interface SelectedEdgePanelProps {
