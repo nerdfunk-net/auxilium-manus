@@ -45,10 +45,10 @@ export function SchedulesWidget() {
   const visible = schedules.slice(0, MAX_VISIBLE_SCHEDULES);
 
   return (
-    <div className="flex h-full flex-col gap-2 overflow-y-auto">
+    <div className="flex h-full flex-col divide-y divide-border/60 overflow-y-auto">
       {visible.map((schedule) => (
         <div
-          className="flex items-start justify-between gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"
+          className="flex items-start justify-between gap-3 px-2 py-2.5 text-sm transition-colors hover:bg-muted/50"
           key={schedule.schedule_id}
         >
           <div className="min-w-0">
@@ -73,7 +73,7 @@ export function SchedulesWidget() {
         </div>
       ))}
       {schedules.length > MAX_VISIBLE_SCHEDULES ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="px-2 py-2.5 text-xs text-muted-foreground">
           +{schedules.length - MAX_VISIBLE_SCHEDULES} more
         </p>
       ) : null}

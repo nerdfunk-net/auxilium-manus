@@ -71,6 +71,15 @@ class WorkflowRun(Base):
     parent_run_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("workflow_runs.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # The schedule that fired this run (cron / one-time fire and "Run now"); NULL for runs
+    # started otherwise and for scheduled runs from before this column existed. SET NULL keeps
+    # the run when its schedule is deleted. Drives the schedule calendar (doc/SCHEDULES.md).
+    schedule_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("workflow_schedules.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     # Workflow ids of every run above this one, root first, copied from the parent when the run
     # is started. ``parent_run_id`` is cleared when a finished ancestor is deleted or purged, so
     # the recursion guard (no workflow twice in a chain, limited depth) reads this list instead.

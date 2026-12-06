@@ -18,6 +18,7 @@ from sqlalchemy.orm import sessionmaker
 from core.domain_exceptions import DomainError
 from core.models.change_requests import ChangeRequest
 from core.models.runs import WorkflowRun, WorkflowStepResult
+from core.models.schedules import WorkflowSchedule
 from core.models.users import User
 from core.models.workflows import Workflow
 from services.execution.run_service import RunService
@@ -41,6 +42,7 @@ class RunServiceDeleteTests(unittest.TestCase):
             tables=[
                 User.__table__,
                 Workflow.__table__,
+                WorkflowSchedule.__table__,
                 WorkflowRun.__table__,
                 WorkflowStepResult.__table__,
                 ChangeRequest.__table__,

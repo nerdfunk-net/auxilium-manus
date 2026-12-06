@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid as uuid_mod
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
@@ -78,6 +79,17 @@ class ScheduleRepository:
             (row.WorkflowSchedule, row.workflow_name, row.workflow_visibility)
             for row in self.db.execute(stmt)
         ]
+
+    def names_by_id(self, schedule_ids: Collection[int]) -> dict[int, str | None]:
+        """Operator labels of the given schedules (enabled or not); unknown ids are left out."""
+        if not schedule_ids:
+            return {}
+        rows = self.db.execute(
+            select(WorkflowSchedule.id, WorkflowSchedule.name).where(
+                WorkflowSchedule.id.in_(tuple(schedule_ids))
+            )
+        )
+        return {row[0]: row[1] for row in rows}
 
     def create(
         self,

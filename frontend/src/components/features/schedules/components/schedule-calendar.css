@@ -1,0 +1,104 @@
+/* FullCalendar themed with the app's CSS variables, so light and dark mode follow the app. */
+.manus-calendar {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: transparent;
+  --fc-neutral-bg-color: var(--muted);
+  --fc-today-bg-color: color-mix(in oklab, var(--chart-1) 8%, transparent);
+  --fc-now-indicator-color: var(--chart-6);
+  --fc-list-event-hover-bg-color: var(--muted);
+  --fc-button-bg-color: var(--card);
+  --fc-button-border-color: var(--border);
+  --fc-button-text-color: var(--foreground);
+  --fc-button-hover-bg-color: var(--muted);
+  --fc-button-hover-border-color: var(--border);
+  --fc-button-active-bg-color: var(--muted);
+  --fc-button-active-border-color: var(--foreground);
+  --fc-event-text-color: var(--foreground);
+  font-size: 0.8125rem;
+  color: var(--foreground);
+}
+
+.manus-calendar .fc-toolbar-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.manus-calendar .fc-button {
+  font-size: 0.75rem;
+  text-transform: capitalize;
+  box-shadow: none;
+}
+
+.manus-calendar .fc-button-primary:focus {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+.manus-calendar .fc-col-header-cell-cushion,
+.manus-calendar .fc-daygrid-day-number,
+.manus-calendar .fc-list-day-text,
+.manus-calendar .fc-list-day-side-text {
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.manus-calendar .fc-event {
+  cursor: pointer;
+  border-radius: 6px;
+  border-width: 1px;
+}
+
+/* Past runs: solid, coloured by status. */
+.manus-event--success {
+  --fc-event-bg-color: var(--success);
+  --fc-event-border-color: var(--success-border);
+  --fc-event-text-color: var(--success-foreground);
+}
+.manus-event--failed {
+  --fc-event-bg-color: var(--error);
+  --fc-event-border-color: var(--error-border);
+  --fc-event-text-color: var(--error-foreground);
+}
+.manus-event--running {
+  --fc-event-bg-color: var(--info);
+  --fc-event-border-color: var(--info-border);
+  --fc-event-text-color: var(--info-foreground);
+}
+.manus-event--neutral {
+  --fc-event-bg-color: var(--muted);
+  --fc-event-border-color: var(--border);
+  --fc-event-text-color: var(--muted-foreground);
+}
+
+/* Planned fires: dashed outline, they are only a point in time. */
+.manus-event--planned {
+  --fc-event-bg-color: transparent;
+  --fc-event-border-color: var(--chart-1);
+  --fc-event-text-color: var(--foreground);
+  border-style: dashed;
+}
+.manus-event--planned .fc-event-main {
+  color: var(--foreground);
+}
+
+.manus-calendar-legend-dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+.manus-calendar-legend-dot--success {
+  background: var(--success);
+  border-color: var(--success-border);
+}
+.manus-calendar-legend-dot--failed {
+  background: var(--error);
+  border-color: var(--error-border);
+}
+.manus-calendar-legend-dot--running {
+  background: var(--info);
+  border-color: var(--info-border);
+}
+.manus-calendar-legend-dot--planned {
+  border: 1px dashed var(--chart-1);
+}

@@ -21,6 +21,9 @@ vi.mock("./hooks/use-schedule-mutations", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./dialogs/schedule-editor-dialog", () => ({ ScheduleEditorDialog: () => null }));
+vi.mock("./components/schedule-calendar", () => ({
+  ScheduleCalendar: () => <div data-testid="schedule-calendar" />,
+}));
 
 afterEach(() => {
   cleanup();
@@ -28,6 +31,20 @@ afterEach(() => {
 });
 
 describe("SchedulesPage", () => {
+  it("opens the calendar from the Calendar tab and returns to the list", async () => {
+    h.state = { data: [], isLoading: false, error: null };
+    render(<SchedulesPage />);
+    expect(screen.queryByTestId("schedule-calendar")).toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Calendar" }));
+    expect(await screen.findByTestId("schedule-calendar")).toBeTruthy();
+    expect(screen.queryByText("No schedules yet.")).toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "List" }));
+    expect(screen.getByText("No schedules yet.")).toBeTruthy();
+    expect(screen.queryByTestId("schedule-calendar")).toBeNull();
+  });
+
   it("shows the empty state when the list loaded and is empty", () => {
     h.state = { data: [], isLoading: false, error: null };
     render(<SchedulesPage />);

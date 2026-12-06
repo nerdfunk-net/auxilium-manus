@@ -10,13 +10,16 @@ from sqlalchemy.orm import Session
 
 from core.models.schedules import WorkflowSchedule
 from models.dashboard import (
+    DashboardKpiWindow,
     DashboardNotificationItem,
     DashboardNotificationListResponse,
     DashboardRecentRunsResponse,
     DashboardRunItem,
+    DashboardRunKpisResponse,
     DashboardRunsBucket,
     DashboardRunsTimeseriesResponse,
     DashboardRunsWorkflow,
+    DashboardScheduleCalendarResponse,
     DashboardScheduleItem,
     DashboardScheduleListResponse,
     RunsGranularity,
@@ -27,6 +30,7 @@ from models.schedules import ScheduleType
 from repositories.notification_repository import NotificationRepository
 from repositories.run_repository import RunRepository
 from repositories.schedule_repository import ScheduleRepository
+from services.dashboard.schedule_calendar import build_schedule_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +146,43 @@ class DashboardService:
             for run, triggered_by_username, workflow_name in rows
         ]
         return DashboardRecentRunsResponse(runs=items)
+
+    def run_kpis(
+        self, user_id: int, range_: RunsRange, *, now: datetime | None = None
+    ) -> DashboardRunKpisResponse:
+        """Run counts of the last ``range_`` and of the equally long window before it."""
+        end = _as_utc(now) if now is not None else datetime.now(UTC)
+        span = _RANGE_SPAN[range_]
+        return DashboardRunKpisResponse(
+            range=range_,
+            current=self._kpi_window(user_id, end - span, end),
+            previous=self._kpi_window(user_id, end - 2 * span, end - span),
+            active_schedules=len(self._schedule_repo.list_enabled_with_workflow(user_id)),
+        )
+
+    def _kpi_window(self, user_id: int, since: datetime, until: datetime) -> DashboardKpiWindow:
+        by_status, workflows = self._run_repo.count_runs_in_window(
+            user_id, since=since, until=until
+        )
+        return DashboardKpiWindow(
+            total=sum(by_status.values()),
+            success=by_status.get("success", 0),
+            failed=by_status.get("failed", 0),
+            workflows=workflows,
+        )
+
+    def schedule_calendar(
+        self, user_id: int, start: datetime, end: datetime, *, now: datetime | None = None
+    ) -> DashboardScheduleCalendarResponse:
+        """Past scheduled runs (start and stop) and planned fires (start only) in [start, end]."""
+        return build_schedule_calendar(
+            self._run_repo,
+            self._schedule_repo,
+            user_id,
+            start,
+            end,
+            now if now is not None else datetime.now(UTC),
+        )
 
     def runs_timeseries(
         self,

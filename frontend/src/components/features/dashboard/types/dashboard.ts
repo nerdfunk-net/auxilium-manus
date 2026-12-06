@@ -1,7 +1,18 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 
-export type WidgetId = "schedules" | "recent-runs" | "notifications" | "job-statistics" | "runs-over-time";
+export type WidgetId =
+  | "schedules"
+  | "recent-runs"
+  | "notifications"
+  | "job-statistics"
+  | "runs-over-time"
+  | "schedule-calendar"
+  | "kpi-runs"
+  | "kpi-success-rate"
+  | "kpi-failed"
+  | "kpi-workflows"
+  | "kpi-schedules";
 
 export interface WidgetDefaultSize {
   w: number;
@@ -23,6 +34,8 @@ export interface WidgetDefinition {
   description: string;
   icon: LucideIcon;
   defaultSize: WidgetDefaultSize;
+  /** "tile": no header outside edit mode (KPI tiles). Default "card". */
+  variant?: "card" | "tile";
   component: ComponentType<WidgetComponentProps>;
 }
 

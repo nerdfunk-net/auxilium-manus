@@ -42,6 +42,7 @@ class RunRepository:
         run_inputs: dict[str, Any] | None = None,
         parent_run_id: int | None = None,
         ancestor_workflow_ids: list[int] | None = None,
+        schedule_id: int | None = None,
     ) -> WorkflowRun:
         run = WorkflowRun(
             uuid=str(uuid_mod.uuid4()),
@@ -53,6 +54,7 @@ class RunRepository:
             run_inputs=run_inputs or {},
             parent_run_id=parent_run_id,
             ancestor_workflow_ids=ancestor_workflow_ids,
+            schedule_id=schedule_id,
         )
         self.db.add(run)
         self.db.commit()
@@ -176,6 +178,42 @@ class RunRepository:
             .order_by(WorkflowRun.created_at)
         )
         return [(row[0], row[1], row[2]) for row in self.db.execute(stmt)]
+
+    def count_runs_in_window(
+        self, user_id: int, *, since: datetime, until: datetime
+    ) -> tuple[dict[str, int], int]:
+        """({status: runs}, distinct workflows) of the visible runs created in [since, until)."""
+        visible = or_(Workflow.visibility == "public", Workflow.creator_id == user_id)
+        in_window = (WorkflowRun.created_at >= since, WorkflowRun.created_at < until)
+        by_status = self.db.execute(
+            select(WorkflowRun.status, func.count(WorkflowRun.id))
+            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+            .where(visible, *in_window)
+            .group_by(WorkflowRun.status)
+        )
+        workflows = self.db.execute(
+            select(func.count(func.distinct(WorkflowRun.workflow_id)))
+            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+            .where(visible, *in_window)
+        ).scalar_one()
+        return {status: int(count) for status, count in by_status}, int(workflows)
+
+    def list_scheduled_runs_between(
+        self, user_id: int, *, since: datetime, until: datetime
+    ) -> list[tuple[WorkflowRun, str]]:
+        """Visible ``scheduled`` runs created in [since, until), oldest first, with workflow name.
+
+        Same visibility rule as ``list_recent_runs``.
+        """
+        stmt = (
+            select(WorkflowRun, Workflow.name.label("workflow_name"))
+            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+            .where(or_(Workflow.visibility == "public", Workflow.creator_id == user_id))
+            .where(WorkflowRun.trigger_type == "scheduled")
+            .where(WorkflowRun.created_at >= since, WorkflowRun.created_at < until)
+            .order_by(WorkflowRun.created_at, WorkflowRun.id)
+        )
+        return [(row.WorkflowRun, row.workflow_name) for row in self.db.execute(stmt)]
 
     def transition_run(
         self,

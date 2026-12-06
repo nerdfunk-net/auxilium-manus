@@ -125,6 +125,7 @@ export function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.schedules() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.recentRuns() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.runsTimeseries() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.scheduleCalendar() });
   };
 
   if (isLoading) {

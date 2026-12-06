@@ -1,21 +1,26 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.auth import get_current_user, require_permission
+from core.auth import get_current_user, require_all_permissions, require_permission
 from core.database import get_db
 from core.models.users import User
 from models.dashboard import (
     DashboardNotificationListResponse,
     DashboardRecentRunsResponse,
+    DashboardRunKpisResponse,
     DashboardRunsTimeseriesResponse,
+    DashboardScheduleCalendarResponse,
     DashboardScheduleListResponse,
     RunsGranularity,
     RunsRange,
 )
 from models.user_preferences import DashboardLayoutResponse, DashboardLayoutUpdate
 from services.dashboard.dashboard_service import DashboardService
+from services.dashboard.schedule_calendar import CalendarRangeError
 from services.users.user_preference_service import UserPreferenceService
 
 router = APIRouter(
@@ -100,3 +105,35 @@ def get_dashboard_runs_timeseries(
     service: DashboardService = Depends(_dashboard_service),
 ) -> DashboardRunsTimeseriesResponse:
     return service.runs_timeseries(current_user.id, granularity, range)
+
+
+@router.get(
+    "/run-kpis",
+    response_model=DashboardRunKpisResponse,
+    dependencies=[Depends(require_permission("workflow_runs", "read"))],
+)
+def get_dashboard_run_kpis(
+    range: RunsRange = Query("7d"),  # noqa: A002 - public query parameter name
+    current_user: User = Depends(get_current_user),
+    service: DashboardService = Depends(_dashboard_service),
+) -> DashboardRunKpisResponse:
+    return service.run_kpis(current_user.id, range)
+
+
+@router.get(
+    "/schedule-calendar",
+    response_model=DashboardScheduleCalendarResponse,
+    dependencies=[
+        Depends(require_all_permissions([("workflows", "read"), ("workflow_runs", "read")]))
+    ],
+)
+def get_dashboard_schedule_calendar(
+    start: datetime = Query(...),
+    end: datetime = Query(...),
+    current_user: User = Depends(get_current_user),
+    service: DashboardService = Depends(_dashboard_service),
+) -> DashboardScheduleCalendarResponse:
+    try:
+        return service.schedule_calendar(current_user.id, start, end)
+    except CalendarRangeError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

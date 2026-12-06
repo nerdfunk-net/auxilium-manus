@@ -30,7 +30,7 @@ function NotificationRow({ notification }: { notification: DashboardNotification
   ].filter(Boolean);
 
   return (
-    <div className="flex items-start justify-between gap-3 rounded-md border border-border/60 px-3 py-2 text-sm">
+    <div className="flex items-start justify-between gap-3 px-2 py-2.5 text-sm transition-colors hover:bg-muted/50">
       <div className="min-w-0">
         <p className="truncate font-medium">{notification.message}</p>
         <p className="truncate text-xs text-muted-foreground">{subtitleParts.join(" · ")}</p>
@@ -66,7 +66,7 @@ export function NotificationsWidget() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-2 overflow-y-auto">
+    <div className="flex h-full flex-col divide-y divide-border/60 overflow-y-auto">
       {notifications.map((notification) => (
         <NotificationRow key={notification.id} notification={notification} />
       ))}

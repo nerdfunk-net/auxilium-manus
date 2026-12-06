@@ -49,10 +49,10 @@ export function RecentRunsWidget() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-2 overflow-y-auto">
+    <div className="flex h-full flex-col divide-y divide-border/60 overflow-y-auto">
       {runs.map((run) => (
         <div
-          className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"
+          className="flex items-center justify-between gap-3 px-2 py-2.5 text-sm transition-colors hover:bg-muted/50"
           key={run.run_id}
         >
           <div className="flex min-w-0 items-center gap-2">
@@ -68,7 +68,7 @@ export function RecentRunsWidget() {
         </div>
       ))}
       <Link
-        className="text-xs font-medium text-primary hover:underline"
+        className="px-2 py-2.5 text-xs font-medium text-primary hover:underline"
         href="/workflows/runs"
       >
         View all runs

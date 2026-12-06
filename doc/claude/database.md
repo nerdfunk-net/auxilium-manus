@@ -28,6 +28,10 @@ run whose `start-workflow` step started it; `trigger_type` is then `workflow`.
 **`workflow_runs.ancestor_workflow_ids`** (nullable JSON list) holds the workflow ids of every run above
 it, root first. The recursion guard reads it because `parent_run_id` is cleared when an ancestor run is
 deleted or purged.
+**`workflow_runs.schedule_id`** (nullable FK to `workflow_schedules`, `ON DELETE SET NULL`, indexed) is the
+schedule that fired the run (`start_scheduled_run`: cron / one-time fire and "Run now"). It is `NULL` for
+runs started any other way and for scheduled runs from before the column existed. The schedule calendar
+(`doc/SCHEDULES.md`) uses it to name the schedule of a past run.
 
 ## Migration System
 

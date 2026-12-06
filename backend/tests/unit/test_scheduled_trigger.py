@@ -131,6 +131,18 @@ def test_dispatch_failure_marks_run_failed(db_factory, monkeypatch) -> None:
         assert "hunter2" not in (run.error_message or "")
 
 
+def test_fired_run_records_the_schedule_that_started_it(db_factory, monkeypatch) -> None:
+    # The schedule calendar attributes past runs to their schedule through this link.
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
+    sid, wid, _ = _seed(db_factory)
+    boom = MagicMock()
+    boom.run_no_wait.side_effect = RuntimeError("engine down")
+    with patch("hatchet.workflows.dispatch.resolve_dispatch_workflow", return_value=boom):
+        result = _fire(db_factory, sid, wid)
+    with db_factory() as db:
+        assert db.get(WorkflowRun, result["run_id"]).schedule_id == sid
+
+
 def _start(factory, sid: int, wid: int, uid: int, **kwargs):
     from services.execution.schedule_fire import start_scheduled_run
 

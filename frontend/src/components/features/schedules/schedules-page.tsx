@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { CalendarClock, FolderOpen, Loader2, Pencil, Play, PlayCircle, Plus, Trash2 } from "lucide-react";
 
@@ -16,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -30,6 +32,14 @@ import { ScheduleEditorDialog } from "./dialogs/schedule-editor-dialog";
 import { useSchedulesQuery } from "./hooks/use-schedules-query";
 import { useScheduleMutations } from "./hooks/use-schedule-mutations";
 import type { WorkflowSchedule } from "./types/schedule";
+
+// FullCalendar is large: load it only when the Calendar tab is opened.
+const ScheduleCalendar = dynamic(
+  () => import("./components/schedule-calendar").then((m) => m.ScheduleCalendar),
+  { ssr: false },
+);
+
+type ScheduleView = "list" | "calendar";
 
 function describeTiming(schedule: WorkflowSchedule): string {
   if (schedule.schedule_type === "once") {
@@ -66,6 +76,7 @@ export function SchedulesPage() {
   const builderIsDirty = useWorkflowBuilderStore((state) => state.isDirty);
   const requestWorkflowLoad = useWorkflowBuilderStore((state) => state.requestWorkflowLoad);
 
+  const [view, setView] = useState<ScheduleView>("list");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<WorkflowSchedule | null>(null);
   const [pendingDelete, setPendingDelete] = useState<WorkflowSchedule | null>(null);
@@ -146,7 +157,18 @@ export function SchedulesPage() {
           </Button>
         </div>
 
-        {isLoading ? (
+        <Tabs onValueChange={(value) => setView(value as ScheduleView)} value={view}>
+          <TabsList>
+            <TabsTrigger value="list">List</TabsTrigger>
+            <TabsTrigger value="calendar">Calendar</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {view === "calendar" ? (
+          <div className="h-[44rem] rounded-xl border bg-card p-4 shadow-sm">
+            <ScheduleCalendar />
+          </div>
+        ) : isLoading ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
             <Loader2 className="size-5 animate-spin" aria-hidden />
           </div>

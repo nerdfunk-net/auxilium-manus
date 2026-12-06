@@ -2,7 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Label, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 import {
   Select,
@@ -112,9 +112,30 @@ export function JobStatisticsWidget({ settings, onSettingsChange }: WidgetCompon
                   data={chartData}
                   dataKey="value"
                   nameKey="name"
-                  innerRadius="55%"
-                  outerRadius="80%"
-                />
+                  cornerRadius={4}
+                  innerRadius="62%"
+                  outerRadius="85%"
+                  paddingAngle={2}
+                  stroke="none"
+                >
+                  <Label
+                    content={({ viewBox }) => {
+                      if (!viewBox || !("cx" in viewBox)) return null;
+                      const { cx, cy } = viewBox;
+                      return (
+                        <text dominantBaseline="middle" textAnchor="middle" x={cx} y={cy}>
+                          <tspan className="fill-foreground text-3xl font-semibold" x={cx}>
+                            {pieData.total_count}
+                          </tspan>
+                          <tspan className="fill-muted-foreground text-xs" dy="1.8em" x={cx}>
+                            devices
+                          </tspan>
+                        </text>
+                      );
+                    }}
+                    position="center"
+                  />
+                </Pie>
                 <Tooltip />
                 <Legend />
               </PieChart>

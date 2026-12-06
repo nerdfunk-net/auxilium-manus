@@ -116,3 +116,23 @@ workflow builder's Properties panel.
 - The old in-builder `WorkflowSchedulePanel` (one schedule, no parameters) was
   removed; `WorkflowStaticAttributesPanel` stays — it *declares* the parameters
   the Schedules app then *fills*.
+
+## Schedule calendar
+
+A calendar of the schedules: the **Calendar** tab on `/schedules` and the dashboard card
+**Schedule Calendar** (`schedule-calendar`, added through "Add card", not part of the default layout).
+Both are the same component, `features/schedules/components/schedule-calendar.tsx` (FullCalendar 6,
+MIT, standard plugins only: day grid, time grid, list). Times are shown in the browser's time zone.
+
+- A run that **already happened** is an event with its real start (`started_at`, else `created_at`) and
+  stop (`finished_at`; none while it runs), coloured by status.
+- A run that **has not started** is an event at its scheduled start only (dashed outline, no end:
+  the run length is unknown). A `once` schedule gives its `run_at`; a `cron` schedule is expanded with
+  croniter in UTC. Disabled schedules and `once` schedules whose time has passed produce no planned
+  event (the run itself is shown instead).
+- Backend: `GET /dashboard/schedule-calendar?start=&end=` (`workflows:read` **and** `workflow_runs:read`;
+  range at most 100 days, otherwise 422), `services/dashboard/schedule_calendar.py`. Same visibility rule
+  as the other dashboard reads (public workflow or its creator). Planned occurrences are capped (500 per
+  schedule, 2000 in all) and the response says `truncated`.
+- Past runs are attributed to their schedule through `workflow_runs.schedule_id` (set when a schedule
+  fires, `doc/claude/database.md`); older scheduled runs have none and show the workflow name only.

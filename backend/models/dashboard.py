@@ -81,3 +81,45 @@ class DashboardRunsTimeseriesResponse(BaseModel):
     range_end: datetime
     workflows: list[DashboardRunsWorkflow]
     buckets: list[DashboardRunsBucket]
+
+
+class DashboardKpiWindow(BaseModel):
+    """Run counts of one time window. ``workflows`` is the number of distinct workflows run."""
+
+    total: int
+    success: int
+    failed: int
+    workflows: int
+
+
+class DashboardRunKpisResponse(BaseModel):
+    range: RunsRange
+    current: DashboardKpiWindow
+    previous: DashboardKpiWindow
+    active_schedules: int
+
+
+CalendarEventKind = Literal["run", "planned"]
+
+
+class DashboardCalendarEvent(BaseModel):
+    """A past run (real start and stop) or a planned fire (start only, the duration is unknown)."""
+
+    id: str
+    kind: CalendarEventKind
+    workflow_id: int
+    workflow_name: str
+    schedule_id: int | None
+    schedule_name: str | None
+    start: datetime
+    end: datetime | None
+    status: str | None
+    run_id: int | None
+
+
+class DashboardScheduleCalendarResponse(BaseModel):
+    range_start: datetime
+    range_end: datetime
+    # True when planned occurrences were cut at the cap (a very frequent cron over a long range).
+    truncated: bool
+    events: list[DashboardCalendarEvent]

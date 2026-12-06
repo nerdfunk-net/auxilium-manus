@@ -62,6 +62,7 @@ def start_scheduled_run(
         triggered_by_id=acting_user_id,
         trigger_type="scheduled",
         device_ids=[],
+        schedule_id=schedule.id,
     )
 
     # Pre-run gate (doc/ai_collaboration/PROCESS.md): a scheduled run has no operator to

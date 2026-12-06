@@ -72,3 +72,18 @@ export interface DashboardRunsTimeseriesResponse {
   workflows: DashboardRunsWorkflow[];
   buckets: DashboardRunsBucket[];
 }
+
+export interface DashboardKpiWindow {
+  total: number;
+  success: number;
+  failed: number;
+  /** Distinct workflows that ran in the window. */
+  workflows: number;
+}
+
+export interface DashboardRunKpisResponse {
+  range: RunsRange;
+  current: DashboardKpiWindow;
+  previous: DashboardKpiWindow;
+  active_schedules: number;
+}
