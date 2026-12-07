@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from core.mac_address import dotted_mac
 from workflow_steps.collect_client_data.parsing import (
     STATUS_NO_TEMPLATE,
     STATUS_NOT_SUPPORTED,
@@ -13,7 +14,6 @@ from workflow_steps.collect_client_data.parsing import (
     ArpEntry,
     MacEntry,
     classify_output,
-    normalise_mac,
     parse_arp,
     parse_mac_table,
     parse_vrf_names,
@@ -35,15 +35,15 @@ IOS_REFUSAL = "                ^\n% Invalid input detected at '^' marker.\n"
         ("  aabb.ccdd.eeff \n", "aabb.ccdd.eeff"),
     ],
 )
-def test_normalise_mac_accepts_common_formats(raw: str, expected: str) -> None:
-    assert normalise_mac(raw) == expected
+def test_dotted_mac_accepts_common_formats(raw: str, expected: str) -> None:
+    assert dotted_mac(raw) == expected
 
 
 @pytest.mark.parametrize(
     "raw", [None, "", "Incomplete", "aabb.ccdd", "gggg.hhhh.iiii", "aabb.ccdd.eeff.0011"]
 )
-def test_normalise_mac_rejects_invalid_values(raw: str | None) -> None:
-    assert normalise_mac(raw) is None
+def test_dotted_mac_rejects_invalid_values(raw: str | None) -> None:
+    assert dotted_mac(raw) is None
 
 
 @pytest.mark.parametrize(

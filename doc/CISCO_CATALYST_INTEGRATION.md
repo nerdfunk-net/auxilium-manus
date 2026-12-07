@@ -729,3 +729,6 @@ A missing `transitNetworks` API is an error for `list_catalyst_center_transits`,
 
 Transits: `list_catalyst_center_transits` reads `sda/transitNetworks` (`doc/AI_TOOL_CHAIN.md` §60.1); settings fields are unverified (no transit on the sandbox).
 
+## Live client lookup (Ask the Net, 2026-12-07)
+
+`CatalystCenterClientDataService.find_clients` (`services/catalyst_center/client_data_service.py`) reads `clients/query` for one MAC, IPv4 address or hostname over the last 30 minutes, views `Wired` and `Wireless` (`doc/AI_TOOL_CHAIN.md` §64). Key filters and the `Wireless` fields are **not verified** (no clients on the sandbox); a rejected filter falls back to a bounded scan.

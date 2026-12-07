@@ -100,3 +100,5 @@ the lab's DNS.**
   with Nautobot for a device (`DNS_PROMPT` asks for the comparison); a run with a real model; a check against the lab DNS
   (`AI_DNS_LOOKUP_ENABLED=true`, `AI_DNS_ALLOWED_SUFFIXES=local.zz`: "Which name belongs to 1.1.1.1?", "What IP does LAB.local.zz
   resolve to?", and a name outside the suffix must come back `not_allowed`).
+
+**Update 2026-12-07 (§64).** `where-is-this-host` now asks by the user's words: a client, a bare address or "now" asks Catalyst Center live (`find_catalyst_center_client`) before the stored client data; an explicit server asks ACI first. See `controllers.md` §64.

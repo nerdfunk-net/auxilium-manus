@@ -156,13 +156,11 @@ def test_the_table_is_consistent() -> None:
 
 
 def test_playbooks_come_with_a_tool_some_playbook_names() -> None:
-    """D5-c: no playbook names a Catalyst Center tool, where-is-this-host names the DNS tool."""
+    """D5-c: where-is-this-host names the DNS tool and the live Catalyst Center client tool."""
     catalyst_only = caps.assemble({"catalyst_reader": object()}, has_store=True, sharing=CONTENT)
-    with_dns = caps.assemble(
-        {"catalyst_reader": object(), "dns_resolver": object()}, has_store=True, sharing=CONTENT
-    )
+    with_dns = caps.assemble({"dns_resolver": object()}, has_store=True, sharing=CONTENT)
 
-    assert not catalyst_only.has("playbooks")
+    assert catalyst_only.has("playbooks")  # find_catalyst_center_client is in a playbook
     assert with_dns.has("playbooks")
     assert {"list_playbooks", "get_playbook"} <= {tool.name for tool in with_dns.tools}
 

@@ -88,3 +88,4 @@ Original status line and purpose, as written when the file was a log of one desi
 | 61 | Compare a file with Nautobot: `compare_file_with_nautobot` and the playbook `compare-file-with-nautobot` (2026-11-19) | `ai_toolchain/config-and-files.md` |
 | 62 | Per-user read budgets of the remaining readers (2026-12-01) | `ai_toolchain/platform.md` |
 | 63 | Reader contracts and import direction (2026-12-01) | `ai_toolchain/platform.md` |
+| 64 | Live client lookup: `find_catalyst_center_client` (2026-12-07) | `ai_toolchain/controllers.md` |

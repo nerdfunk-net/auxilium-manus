@@ -287,3 +287,44 @@ is a 500, `business/sda/transit*` a 404). **Row fields not verified live** (no t
 controller (use the Catalyst Center tools, not Nautobot), and the descriptions of `find_catalyst_center_device`,
 `list_catalyst_center_sites` and `list_catalyst_center_devices` carry the name; the help page says so too. No playbook mentions
 Catalyst Center, so none needed a change.
+
+## 64. Live client lookup: `find_catalyst_center_client` (2026-12-07)
+
+"Where is this client **now**?" The stored client data (`find_client`, §48) is only as new as its last collection: a computer switched on a
+minute ago is not in it. This tool asks Catalyst Center itself (`tools/catalyst_center_client_tools.py`), a pure read as the calling
+user. Built 2026-12-07 on `feature/catalyst-center-live-client-lookup`; **unit-tested only, not verified against a real controller**
+(the DevNet sandbox has no clients).
+
+* **Input.** One `address`: a MAC in any notation, an IPv4 address or a hostname, parsed by the same `classify_identifier` as `find_client`
+  (twelve hex digits are tried as a MAC, then as a hostname). IPv6 is refused with a message (the API filter is `ipv4Address`). A MAC is only
+  `aabbccddeeff`, `aa:bb:cc:dd:ee:ff`, `aa-bb-cc-dd-ee-ff` or `aabb.ccdd.eeff` (`core/mac_address.py`): an IPv4 address such as
+  `192.168.100.100` has twelve hex digits too and is no MAC (review of 2026-12-07; the same flaw sat in `find_client` and the ACI lookup).
+* **Service.** `CatalystCenterClientDataService.find_clients(key, value)` in the file of the workflow step's service (one `_query` for
+  both): `POST /dna/data/api/v1/clients/query`, views `Wired` **and** `Wireless`, window = the last 30 minutes (`LIVE_WINDOW_MINUTES`),
+  filters one key (`macAddress` in colon form, `ipv4Address`, lowercase `eq`) plus `connectionStatus eq connected`, and follows full pages
+  (up to 10). Every row is matched again locally, so a filter the controller ignores cannot return other clients. A **hostname is always
+  read as a scan** (an equality filter cannot say `pc1.*`, and its case rules are unknown) and matched as `find_client` does: a name with a
+  dot is the whole name, a short name also matches the first label of a fully qualified one (`pc1` finds `pc1.example.net`, never
+  `pc10.example.net` or `pc1.example.net.other`).
+* **Scan and completeness.** A hostname lookup, or a 400 for the key filter, reads the window page by page (10 pages of 500); the tool charges
+  `COST_CLIENT_SCAN` (4) more of `ai-catalyst-read` first (refused: a fixed sentence for that source). Whenever the last page read is still
+  full (a filtered or a scanned read) the answer carries `incomplete`, so a miss is not read as absence; the flags of every attempt count
+  (a MAC read that stopped early is not undone by a later hostname miss).
+* **Result.** Per match: `source_id`, `client_type` (Wired / Wireless), `mac_address`, `ip_addresses`, `hostname`, `vlan`, and the switch and
+  `port` (wired) or the access point, `ssid` and `site` (wireless). `CatalystCenterClient` got these optional fields; the step ignores them
+  and never copies the user a client authenticated as. An empty list is "not connected in the window", never "does not exist".
+* **Gating.** Inventory **and** addresses switches before any request (MAC and IP are the key and the answer); `sources.catalyst_center:read`
+  on every call by the reader; budget `ai-catalyst-read`, one slot per controller. No other permission, nothing is stored.
+* **No duplicated code.** `core/mac_address.py` is now the only place that parses a MAC (`mac_chars`, `mac_digits`, `colon_mac`, `dotted_mac`).
+  The ACI service, `interface_values`, the collect / CC client data steps, the client data repository and `classify_identifier` call it; the
+  former `normalize_mac` (ACI, interface values), `workflow_steps/common/mac_address.py` and the private regexes of the repository and
+  `client_data_tools.py` are gone.
+* **Playbook `where-is-this-host`** (step 6 there): a **client** question, a bare address or any "now" question asks Catalyst Center live
+  first, then the stored client data (a different switch or port means the client moved), Nautobot, Batfish, ACI, DNS; an explicit
+  **server** asks ACI first and Catalyst Center live last. The prompt blocks follow the same rule without naming the other family's tools
+  (G5).
+* **Tests.** `test_catalyst_center_client_data_service.py` (live block), `test_ai_catalyst_center_client_tools.py`, `test_core_mac_address.py`,
+  the playbook and prompt tests in `test_ai_playbooks.py`.
+* **To verify on a real 3.1+ controller:** that `macAddress` / `ipv4Address` / `hostname` filter (else the scan runs), the `Wireless` view
+  field names (`connection.ssid`, `location.siteHierarchy`, `hostname`, `type`), how soon a freshly started client appears (the 30 minute
+  window is a guess), that `connectionStatus eq connected` is valid with both views, the response `cursor` beyond 500 clients.

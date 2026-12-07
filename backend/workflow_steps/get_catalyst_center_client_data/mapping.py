@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from core.mac_address import dotted_mac
 from models.catalyst_center_facts import CatalystCenterClient
 from models.client_data import ClientIpRow, ClientMacRow
-from workflow_steps.common.mac_address import normalise_mac
 from workflow_steps.common.port_names import normalise_port
 
 
@@ -25,7 +25,7 @@ def map_clients(
     ip_rows: dict[tuple[str, str, str | None], ClientIpRow] = {}
     mac_rows: dict[tuple[str, str | None, str | None], ClientMacRow] = {}
     for client in clients:
-        mac = normalise_mac(client.mac_address)
+        mac = dotted_mac(client.mac_address)
         if mac is None:
             continue
         mac_row = ClientMacRow(

@@ -10,7 +10,6 @@ Only window functions are used, so the queries run on PostgreSQL and on SQLite (
 from __future__ import annotations
 
 import ipaddress
-import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
@@ -36,6 +35,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
+from core.mac_address import dotted_mac, mac_chars
 from core.models.client_data import (
     ClientDataCollection,
     ClientHostname,
@@ -46,8 +46,6 @@ from core.models.client_data import (
 )
 
 _LIKE_ESCAPE = "\\"
-_MAC_SEPARATORS = re.compile(r"[.:\-\s]")
-_MAC_DIGITS = re.compile(r"^[0-9a-f]{12}$")
 MAX_PAGE_SIZE = 500
 # A port that learned more distinct MACs than this is treated as an uplink (a trunk to another
 # switch), not as the place a host is plugged in.
@@ -99,10 +97,7 @@ def _canonical_ip(value: str) -> str:
 
 def _dotted_mac(value: str) -> str:
     """The stored notation (aabb.ccdd.eeff) for any full MAC notation; other input unchanged."""
-    digits = _MAC_SEPARATORS.sub("", value).lower()
-    if _MAC_DIGITS.match(digits):
-        return f"{digits[0:4]}.{digits[4:8]}.{digits[8:12]}"
-    return value.strip()
+    return dotted_mac(value) or value.strip()
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -229,7 +224,7 @@ def _predicates(
             dotted = _dotted_mac(mac_address)
             found["mac_address"] = lambda column: column == dotted
         else:
-            typed = _MAC_SEPARATORS.sub("", mac_address).lower()
+            typed = mac_chars(mac_address)
             # Stored as aabb.ccdd.eeff: compare without separators, so aa:bb:cc... also matches.
             found["mac_address"] = lambda column: _contains(func.replace(column, ".", ""), typed)
     return found

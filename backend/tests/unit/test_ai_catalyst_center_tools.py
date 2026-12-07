@@ -542,6 +542,7 @@ def _load(allowed: bool, rows: list[dict[str, Any]], resolve, cost: int = 1) -> 
         patch.object(reader_module.service_factory, "build_catalyst_center_border_service"),
         patch.object(reader_module.service_factory, "build_catalyst_center_health_service"),
         patch.object(reader_module.service_factory, "build_catalyst_center_site_health_service"),
+        patch.object(reader_module.service_factory, "build_catalyst_center_client_data_service"),
     ):
         try:
             return asyncio.run(reader.sources(cost=cost)), rbac

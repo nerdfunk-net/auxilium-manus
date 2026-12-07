@@ -22,6 +22,7 @@ import ipaddress
 import re
 from typing import Any, Protocol
 
+from core.mac_address import colon_mac
 from models.aci_endpoint import (
     AciEndpoint,
     AciEndpointAttachment,
@@ -48,7 +49,6 @@ _BD_DN = re.compile(r"^uni/tn-([^/]+)/BD-([^/]+)$")
 _ESG_DN = re.compile(r"^uni/tn-([^/]+)/ap-([^/]+)/esg-([^/]+)$")
 _EPOCH_YEAR = "1970-"
 
-_MAC_DIGITS = re.compile(r"^[0-9A-F]{12}$")
 _CEP_OF_IP = re.compile(r"^(uni/.+/cep-[0-9A-Fa-f:]{17})/ip-\[")
 _APP_EPG = re.compile(r"^uni/tn-([^/]+)/ap-([^/]+)/epg-([^/]+)/cep-")
 _EXTERNAL_EPG = re.compile(r"^uni/tn-([^/]+)/out-([^/]+)/instP-([^/]+)/cep-")
@@ -93,14 +93,6 @@ class AciEndpointClient(Protocol):
     ) -> Any: ...
 
 
-def normalize_mac(value: str) -> str | None:
-    """``0050.56aa.bb01`` / ``00-50-56-aa-bb-01`` / ``005056aabb01`` as ``00:50:56:AA:BB:01``."""
-    digits = re.sub(r"[:.\-]", "", value.strip()).upper()
-    if not _MAC_DIGITS.match(digits):
-        return None
-    return ":".join(digits[i : i + 2] for i in range(0, 12, 2))
-
-
 def _ipv4(value: str) -> str | None:
     try:
         return str(ipaddress.IPv4Address(value.strip()))
@@ -112,7 +104,7 @@ def is_endpoint_address(value: str) -> bool:
     """True for what ``find`` and ``history`` accept: an IPv4 address or a MAC in any notation.
 
     Public so a caller can refuse anything else before it spends a request (AT8-07)."""
-    return normalize_mac(value) is not None or _ipv4(value) is not None
+    return colon_mac(value) is not None or _ipv4(value) is not None
 
 
 class AciEndpointService:
@@ -162,7 +154,7 @@ class AciEndpointService:
         return tuple(histories)
 
     async def _rows_for(self, address: str) -> list[dict[str, Any]]:
-        mac = normalize_mac(address)
+        mac = colon_mac(address)
         if mac is not None:
             return await self._read_rows([f'eq(fvCEp.mac,"{mac}")'])
         ip = _ipv4(address)
@@ -328,7 +320,7 @@ def _endpoints(rows: list[dict[str, Any]]) -> tuple[AciEndpoint, ...]:
 def _endpoint(row: dict[str, Any]) -> AciEndpoint | None:
     attributes = row.get("attributes") or {}
     children = row.get("children") or {}
-    mac = normalize_mac(text(attributes.get("mac")) or "")
+    mac = colon_mac(text(attributes.get("mac")) or "")
     if mac is None:
         return None
     dn = text(attributes.get("dn")) or ""

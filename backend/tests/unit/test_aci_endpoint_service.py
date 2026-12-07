@@ -5,9 +5,10 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
+from core.mac_address import colon_mac
 from services.aci.common.exceptions import AciAPIError, AciValidationError
 from services.aci.credentials import AciCredentials
-from services.aci.endpoint_service import MAX_MATCHES, AciEndpointService, normalize_mac
+from services.aci.endpoint_service import MAX_MATCHES, AciEndpointService
 
 CREDS = AciCredentials(base_url="https://10.10.20.14", username="admin", password="pw")
 MAC = "00:50:56:AA:BB:01"
@@ -62,12 +63,12 @@ class NormalizeMacTests(unittest.TestCase):
     def test_the_common_spellings_become_the_apic_form(self) -> None:
         for raw in ("00:50:56:aa:bb:01", "0050.56aa.bb01", "00-50-56-AA-BB-01", "005056aabb01"):
             with self.subTest(raw=raw):
-                self.assertEqual(normalize_mac(raw), MAC)
+                self.assertEqual(colon_mac(raw), MAC)
 
     def test_anything_else_is_not_a_mac(self) -> None:
         for raw in ("", "10.1.1.5", "00:50:56:aa:bb", "zz:50:56:aa:bb:01", 'AA"),or(x'):
             with self.subTest(raw=raw):
-                self.assertIsNone(normalize_mac(raw))
+                self.assertIsNone(colon_mac(raw))
 
 
 class FindByIpTests(unittest.IsolatedAsyncioTestCase):
@@ -204,3 +205,13 @@ class ErrorTests(unittest.IsolatedAsyncioTestCase):
             await service(FakeClient(errors={"fvIp": AciAPIError("down", http_status=503)})).find(
                 "10.1.1.5"
             )
+
+
+class AddressShapedLikeAMacTests(unittest.IsolatedAsyncioTestCase):
+    async def test_an_ipv4_address_with_twelve_hex_digits_is_searched_as_an_ip(self) -> None:
+        client = FakeClient(ips=[])
+        for address in ("192.168.100.100", "192.168.180.200"):
+            await service(client).find(address)
+
+        self.assertEqual([name for name, _ in client.calls], ["fvIp", "fvIp"])
+        self.assertIn("192.168.100.100", client.calls[0][1]["query_filter"])

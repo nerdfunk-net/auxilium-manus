@@ -71,6 +71,9 @@ from services.ai_assistant.tools.bgp_learn_tools import build_bgp_learn_tools
 from services.ai_assistant.tools.catalyst_center_border_tools import (
     build_catalyst_center_border_tools,
 )
+from services.ai_assistant.tools.catalyst_center_client_tools import (
+    build_catalyst_center_client_tools,
+)
 from services.ai_assistant.tools.catalyst_center_fabric_tools import (
     build_catalyst_center_fabric_tools,
 )
@@ -258,6 +261,7 @@ def _catalyst_tools(_offer: Offer) -> Sequence[Tool]:
         *build_catalyst_center_health_tools(),
         *build_catalyst_center_vn_tools(),
         *build_catalyst_center_border_tools(),
+        *build_catalyst_center_client_tools(),
     )
 
 

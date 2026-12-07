@@ -15,10 +15,10 @@ from _ai_helpers import (
     toolbox,
 )
 
+from core.mac_address import colon_mac
 from models.aci_endpoint import AciEndpoint, AciEndpointAttachment
 from models.aci_subnets import AciSubnet
 from services.aci.common.exceptions import AciAPIError, AciAuthError, AciValidationError
-from services.aci.endpoint_service import normalize_mac
 from services.ai_assistant.aci_reader import BUDGET, AciSource
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.redaction import Redactor
@@ -69,7 +69,7 @@ class FakeEndpoints:
         self.calls.append(address)
         if self.error is not None:
             raise self.error
-        if normalize_mac(address) is None and address.count(".") != 3:
+        if colon_mac(address) is None and address.count(".") != 3:
             raise AciValidationError("Not an IPv4 or MAC address")
         return self.found
 
@@ -91,7 +91,7 @@ class FakeListing(FakeEndpoints):
     async def history(self, address: str):
         if self.error is not None:
             raise self.error
-        if normalize_mac(address) is None and address.count(".") != 3:
+        if colon_mac(address) is None and address.count(".") != 3:
             raise AciValidationError("Not an IPv4 or MAC address")
         return self.histories
 

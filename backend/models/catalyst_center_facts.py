@@ -183,6 +183,9 @@ class CatalystCenterClient(_Fact):
 
     ``ip_addresses`` holds every valid IPv4 / IPv6 address the controller reports for the client.
     ``vlan`` and ``port`` are the VLAN and the switch port the client is connected to.
+    The last four fields come from the live lookup (Ask the Net ``find_catalyst_center_client``):
+    ``client_type`` is ``Wired`` or ``Wireless`` (the connected device is then an access point and
+    ``ssid`` names the network); the workflow step reads wired clients and ignores them.
     """
 
     mac_address: str | None = None
@@ -191,6 +194,23 @@ class CatalystCenterClient(_Fact):
     port: str | None = None
     connected_device_id: str | None = None
     connected_device_name: str | None = None
+    client_type: str | None = None
+    hostname: str | None = None
+    ssid: str | None = None
+    site: str | None = None
+
+
+class CatalystCenterClientLookup(_Fact):
+    """The answer of one live lookup: the matching clients and how they were found.
+
+    ``scanned`` is ``True`` when the controller did not accept the key as a filter and the
+    clients of the window were read and matched here; ``complete`` is then ``False`` if the scan
+    stopped at its cap, so a miss is not proof the client is absent.
+    """
+
+    clients: tuple[CatalystCenterClient, ...] = ()
+    scanned: bool = False
+    complete: bool = True
 
 
 class CatalystCenterFabricSite(_Fact):

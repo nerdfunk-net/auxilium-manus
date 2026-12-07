@@ -35,6 +35,7 @@ TOOL_LABELS: dict[str, str] = {
     "get_bgp_session_status": "Checking BGP sessions",
     "get_catalyst_center_device_details": "Reading Catalyst Center device details",
     "get_catalyst_center_device_health": "Reading Catalyst Center device health",
+    "find_catalyst_center_client": "Looking the client up live in Catalyst Center",
     "get_client_data_coverage": "Checking client data coverage",
     "get_client_history": "Reading a client's history",
     "get_config_backup": "Reading a config backup",

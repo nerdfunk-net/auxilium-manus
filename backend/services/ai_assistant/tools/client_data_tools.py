@@ -17,6 +17,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from core.mac_address import mac_digits
 from services.ai_assistant.client_data_reader import ClientDataAccessError, ClientDataReader
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
@@ -27,12 +28,9 @@ from services.ai_assistant.tools.output import gate, no_access
 CLIENT_DATA_READER_KEY = "client_data_reader"
 
 _FETCH_ROWS = 50  # read this many observations, order them, then show the preview
-_MAC_DIGITS = re.compile(r"^[0-9a-f]{12}$")
-_MAC_SEPARATORS = re.compile(r"[.:\-]")
 _HOSTNAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]{0,253}[A-Za-z0-9])?$")
 _DIGITS_AND_DOTS = re.compile(r"^[0-9.]+$")
 
-_HEX_ONLY = re.compile(r"^[0-9a-fA-F]{12}$")
 _IP_PREFIX = r"^[0-9A-Fa-f:.]{1,45}$"
 
 _NO_PERMISSION = no_access(
@@ -165,18 +163,16 @@ def _is_ip(value: str) -> bool:
     return True
 
 
-def _classify(value: str) -> list[tuple[str, str]]:
+def classify_identifier(value: str) -> list[tuple[str, str]]:
     """The ways to read *value*, most likely first: a MAC, an IP address or a hostname.
 
     Twelve hex digits without a separator are a MAC in some tools and a valid hostname, so both
     are tried. Empty when it is none of them.
     """
-    separated = ":" in value or "-" in value or "." in value
-    if _MAC_DIGITS.match(_MAC_SEPARATORS.sub("", value).lower()) and (
-        separated or _HEX_ONLY.match(value)
-    ):
+    digits = mac_digits(value)
+    if digits is not None:
         candidates = [("mac_address", value)]
-        if _HEX_ONLY.match(value) and _HOSTNAME.match(value):
+        if value.lower() == digits and _HOSTNAME.match(value):
             candidates.append(("hostname", value))
         return candidates
     if _is_ip(value):
@@ -193,7 +189,7 @@ def _sort_key(row: dict[str, Any]) -> tuple[Any, ...]:
 async def _find_client(ctx: ToolContext, args: FindClientInput) -> ToolOutput:
     if (gate := _gate(ctx)) is not None:
         return gate
-    candidates = _classify(args.address)
+    candidates = classify_identifier(args.address)
     if not candidates:
         return ToolOutput(
             "Give a MAC address, an IPv4 or IPv6 address, or a hostname.", is_error=True

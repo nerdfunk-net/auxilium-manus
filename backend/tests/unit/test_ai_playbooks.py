@@ -695,7 +695,7 @@ def test_the_lint_verbs_come_from_the_known_tools() -> None:
     )
 
 
-def test_where_is_this_host_playbook_orders_sources_by_server_or_client() -> None:
+def test_where_is_this_host_playbook_orders_sources_by_server_or_client_and_now() -> None:
     from services.ai_assistant.tools.playbook_tools import known_general_tool_names
 
     result = pb.load_playbooks(
@@ -704,20 +704,29 @@ def test_where_is_this_host_playbook_orders_sources_by_server_or_client() -> Non
     (playbook,) = [p for p in result.playbooks if p.name == "where-is-this-host"]
     body = " ".join(playbook.body.split())
 
-    assert "**Server**" in body and "**ACI first**" in body
-    assert "Order: ACI, client data, Nautobot, Batfish, DNS." in body
-    assert "**client data first**" in body
-    assert "Order: client data, Nautobot, Batfish, ACI, DNS." in body
-    # Only the user's words decide; a bare address uses the client order.
+    assert "find_catalyst_center_client" in playbook.tools
+    assert "**ACI first**" in body
+    assert "Order: ACI, client data, Nautobot, Batfish, DNS, and Catalyst Center live last" in body
+    # Every source is asked, so no step may make the live lookup conditional on an earlier hit.
+    assert "only when no earlier source" not in body
+    assert "**Catalyst Center live first**" in body
+    assert "Order: Catalyst Center live (step 6), client data, Nautobot, Batfish, ACI, DNS." in body
+    # "Now" puts the live view first for every wording except an explicit server.
+    assert "for every wording except an explicit server" in body
     assert "Only the user's words decide" in body
+    # The live source is its own step, compared with the stored data, never "does not exist".
+    assert "6. **Catalyst Center live**" in body and "the client moved" in body
     assert "where is the server x" in playbook.when.lower()
-    assert "where is the client x" in playbook.when.lower()
+    assert "where is the client x now" in playbook.when.lower()
 
 
-def test_client_data_prompt_orders_aci_and_client_data_by_user_wording() -> None:
-    from services.ai_assistant.prompts import CLIENT_DATA_PROMPT
+def test_client_data_and_catalyst_prompts_order_the_live_view_by_user_wording() -> None:
+    from services.ai_assistant.prompts import CATALYST_PROMPT, CLIENT_DATA_PROMPT
 
-    text = " ".join(CLIENT_DATA_PROMPT.split())
-    assert "explicitly asks for a server" in text and "ask the ACI tools first" in text
-    assert "explicitly asks for a client" in text and "ask find_client first" in text
-    assert "find_aci_endpoint" not in text  # the prompt names only tools every session has
+    client = " ".join(CLIENT_DATA_PROMPT.split())
+    assert "a server: ACI first" in client and "the live controller view first" in client
+    # Each prompt names only tools its own session offers (G5): not each other's tools.
+    assert "find_catalyst_center_client" not in client and "find_aci_endpoint" not in client
+    catalyst = " ".join(CATALYST_PROMPT.split())
+    assert "find_catalyst_center_client" in catalyst and "find_client" not in catalyst
+    assert "live, unlike the stored client data" in catalyst

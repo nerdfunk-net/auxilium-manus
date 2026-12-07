@@ -352,9 +352,9 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     id: "catalyst-center",
     title: "Cisco Catalyst Center (controller)",
     summary:
-      "Reads Cisco Catalyst Center (also called DNAC or DNA Center), the network controller: the devices and their facts, the sites and which devices belong to a site, the health of devices and sites, and the SD-Access fabric (overlay and underlay, virtual networks, the handoffs of the border nodes to the legacy network and the transits). For a question about one device the assistant looks at Nautobot first, then checks Catalyst Center with the name, or with the IP address or serial number Nautobot shows. A device Catalyst Center does not know is reported as documented in Nautobot but not managed there. The data is the controller's last collected view, not a live command, and the scores are the controller's own numbers.",
+      "Reads Cisco Catalyst Center (also called DNAC or DNA Center), the network controller: the devices and their facts, the sites and which devices belong to a site, the health of devices and sites, and the SD-Access fabric (overlay and underlay, virtual networks, the handoffs of the border nodes to the legacy network and the transits). For a question about one device the assistant looks at Nautobot first, then checks Catalyst Center with the name, or with the IP address or serial number Nautobot shows. A device Catalyst Center does not know is reported as documented in Nautobot but not managed there. The device data is the controller's last collected view, not a live command, and the scores are the controller's own numbers; the client lookup is the controller's current view of connected clients.",
     requirement:
-      "Needs permission to read Catalyst Center sources and the inventory opt-in. If no Catalyst Center source is configured, the assistant tells you an administrator must add one. Addresses, serial numbers and the neighbour addresses of a handoff need the addresses opt-in, interface descriptions the content opt-in. The SD-Access tools answer that the controller has no SD-Access API when it has none.",
+      "Needs permission to read Catalyst Center sources and the inventory opt-in (the client lookup also needs the addresses opt-in). If no Catalyst Center source is configured, the assistant tells you an administrator must add one. Addresses, serial numbers and the neighbour addresses of a handoff need the addresses opt-in, interface descriptions the content opt-in. The SD-Access tools answer that the controller has no SD-Access API when it has none.",
     tools: [
       {
         name: "find_catalyst_center_device",
@@ -363,6 +363,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         questions: [
           "Is LAB managed by Catalyst Center?",
           "Which Catalyst Center device has the serial number FOC1234ABCD?",
+        ],
+      },
+      {
+        name: "find_catalyst_center_client",
+        description:
+          "Finds where a client (PC, laptop, phone) is connected right now, from the live view of Catalyst Center: wired clients with switch and port, wireless clients with access point and SSID. Give a MAC address, an IPv4 address or a hostname. Unlike the stored client data it shows a client that just started.",
+        questions: [
+          "Where is the client 192.168.180.2 right now?",
+          "Is the laptop with the MAC address aabb.cc00.0100 on the network?",
         ],
       },
       {

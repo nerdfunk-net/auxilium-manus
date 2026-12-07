@@ -1299,4 +1299,5 @@ Record the result in the section, as §42 and §47 do.
 | §57 SD-Access fabric (`controllers.md`) | field names, paging and `/sda/*` paths on 2.3.7.x and 3.x; fabric-site membership as the underlay set |
 | §58 Catalyst Center health (`controllers.md`) | score scales; underlay subtraction assumes `fabricDevices.networkDeviceId` equals the membership `instanceUuid` |
 | §59-§60 virtual networks, border handoffs, transits (`controllers.md`) | row fields not verified on a live fabric (the sandbox has none) |
+| §64 live client lookup (`controllers.md`) | everything against a real controller: key filters (`macAddress`, `ipv4Address`, `hostname`), `Wireless` view fields, the 30 minute window, `connectionStatus` with both views, cursor beyond 500 clients; a real-model run of "where is the client X now" |
 | §61 file comparison (`config-and-files.md`) | the Download CSV button and "Try again" in a browser; the "CSV files" repository option; fields other than `serial` and the `contains` mode on real data; `software_version`; the 5000-device cap |

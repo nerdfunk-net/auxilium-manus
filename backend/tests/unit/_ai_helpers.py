@@ -93,9 +93,10 @@ def catalyst_source(
     health: Any = None,
     site_health: Any = None,
     border: Any = None,
+    clients: Any = None,
 ) -> CatalystSource:
     """A Catalyst Center source of fakes; services a test does not use stay ``None``."""
-    return CatalystSource(source_id, devices, details, fabric, health, site_health, border)
+    return CatalystSource(source_id, devices, details, fabric, health, site_health, border, clients)
 
 
 def tool_context(

@@ -28,6 +28,7 @@ from services.ai_assistant.controller_reader import (
 )
 from services.auth.rbac_service import RBACService
 from services.catalyst_center.border_service import CatalystCenterBorderService
+from services.catalyst_center.client_data_service import CatalystCenterClientDataService
 from services.catalyst_center.details_service import CatalystCenterDetailsService
 from services.catalyst_center.device_service import CatalystCenterDeviceService
 from services.catalyst_center.fabric_service import CatalystCenterFabricService
@@ -58,6 +59,7 @@ class CatalystSource:
     health: CatalystCenterHealthService
     site_health: CatalystCenterSiteHealthService
     border: CatalystCenterBorderService
+    clients: CatalystCenterClientDataService
 
 
 # A name miss reads the whole inventory (up to 5 000 devices) and a site-less device list up to
@@ -102,6 +104,7 @@ def _make_source(source_id: str, credentials: Any) -> CatalystSource:
         health=service_factory.build_catalyst_center_health_service(credentials),
         border=service_factory.build_catalyst_center_border_service(credentials),
         site_health=service_factory.build_catalyst_center_site_health_service(credentials),
+        clients=service_factory.build_catalyst_center_client_data_service(credentials),
     )
 
 

@@ -186,6 +186,8 @@ and report a missing source to the user. The user's inventory switch gates every
 addresses and serials (and lookups by them) and the neighbour addresses of a border handoff, the content switch interface descriptions
 (`doc/AI_TOOL_CHAIN.md` §42, §57-§60). Nothing is written to the controller.
 
+**Ask the Net live client lookup** (`find_catalyst_center_client`, `doc/AI_TOOL_CHAIN.md` §64). Needs `sources.catalyst_center:read` (checked on every call; the seeded `viewer` role does not hold it) and the user's inventory **and** addresses switches (checked before any request); one `ai-catalyst-read` slot per controller, four more if the controller cannot filter on the key and the window is scanned. Nothing is written or stored.
+
 **Ask the Net ping and traceroute** (`propose_ping_traceroute`, `doc/AI_TOOL_CHAIN.md` §51). A proposal on the device-command path: operator switch `AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, the content opt-in and the user's click; the commands come from a reviewed per-platform list, IPv4 literal targets only.
 
 **Client data** (`client_data:read`). The REST API (`GET /client-data`, `/client-data/history`, `/client-data/devices`) and the Ask the Net

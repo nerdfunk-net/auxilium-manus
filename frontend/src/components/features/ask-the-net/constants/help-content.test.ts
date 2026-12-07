@@ -169,6 +169,7 @@ describe("Ask the Net help: Catalyst Center", () => {
   it("lists every Catalyst Center tool", () => {
     expect(names).toEqual([
       "find_catalyst_center_device",
+      "find_catalyst_center_client",
       "get_catalyst_center_device_details",
       "list_catalyst_center_sites",
       "list_catalyst_center_devices",

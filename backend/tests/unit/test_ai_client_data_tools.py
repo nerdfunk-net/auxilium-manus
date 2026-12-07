@@ -629,3 +629,10 @@ def test_coverage_shows_the_neighbour_table_with_its_own_age() -> None:
     assert (swb["neighbor_status"], swb["neighbor_age_seconds"]) == ("skipped", None)
     assert "neighbour" in data["note"]
     assert data["summary"]["neighbours_not_collected"] == 1
+
+
+def test_an_ip_address_with_twelve_hex_digits_is_an_ip_address_not_a_mac() -> None:
+    from services.ai_assistant.tools.client_data_tools import classify_identifier
+
+    for address in ("192.168.100.100", "192.168.180.200", "1111:2222:3333::", "::ffff:10.20.30.40"):
+        assert classify_identifier(address) == [("ip_address", address)], address

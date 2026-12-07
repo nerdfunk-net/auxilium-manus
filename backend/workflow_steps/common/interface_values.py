@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
+from core.mac_address import colon_mac
+
 logger = logging.getLogger(__name__)
 
 
@@ -73,20 +75,9 @@ def infer_interface_type_from_name(name: str) -> str:
 # Each normalizer returns the Nautobot form, or None for "blank or not understood" (the caller
 # then leaves the field out, so an existing Nautobot value is never overwritten with junk).
 
-_MAC_DIGITS = re.compile(r"^[0-9a-f]{12}$")
 _SPEED = re.compile(r"^(\d+(?:\.\d+)?)\s*([kmgt]?)(?:bit|b)?(?:/s|ps)?$", re.IGNORECASE)
 _SPEED_FACTOR_KBPS = {"": 1, "k": 1, "m": 1_000, "g": 1_000_000, "t": 1_000_000_000}
 _DUPLEX_VALUES = ("full", "half", "auto")
-
-
-def normalize_mac(value: Any) -> str | None:
-    """``aabb.cc00.0100`` / ``aa-bb-...`` / ``aabbcc000100`` -> ``AA:BB:CC:00:01:00``."""
-    if not isinstance(value, str):
-        return None
-    digits = re.sub(r"[.:\-\s]", "", value).lower()
-    if not _MAC_DIGITS.match(digits):
-        return None
-    return ":".join(digits[i : i + 2] for i in range(0, 12, 2)).upper()
 
 
 def normalize_speed_kbps(value: Any) -> int | None:
@@ -146,7 +137,7 @@ def lower_text(value: Any) -> str | None:
 # values through this table so they all accept and produce the same forms.
 _FIELD_NORMALIZERS: Mapping[str, Any] = MappingProxyType(
     {
-        "mac_address": normalize_mac,
+        "mac_address": colon_mac,
         "speed": normalize_speed_kbps,
         "duplex": normalize_duplex,
         "mtu": normalize_mtu,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from core.mac_address import colon_mac
 from services.workflow_context.secret_fields import SEALED_MARKER
 from workflow_steps.common.interface_payload import (
     build_interfaces_from_config,
@@ -13,7 +14,6 @@ from workflow_steps.common.interface_payload import (
 from workflow_steps.common.interface_values import (
     infer_interface_type_from_name,
     normalize_duplex,
-    normalize_mac,
     normalize_mtu,
     normalize_speed_kbps,
 )
@@ -466,9 +466,7 @@ class InterfacesFromNautobotBagTests(unittest.TestCase):
             },
             default_prefix_length="/24",
         )
-        self.assertEqual(
-            interfaces[0]["tagged_vlans"], ["3542814a-d33f-4cc3-bfdd-eb3a35945b31"]
-        )
+        self.assertEqual(interfaces[0]["tagged_vlans"], ["3542814a-d33f-4cc3-bfdd-eb3a35945b31"])
 
     def test_tagged_vlans_omitted_when_missing(self) -> None:
         interfaces = interfaces_from_nautobot_bag(
@@ -495,11 +493,11 @@ class InterfacesFromNautobotBagTests(unittest.TestCase):
 class NormalizerTests(unittest.TestCase):
     def test_mac_formats(self) -> None:
         for raw in ("aabb.cc00.0100", "AA:BB:CC:00:01:00", "aa-bb-cc-00-01-00", "aabbcc000100"):
-            self.assertEqual(normalize_mac(raw), "AA:BB:CC:00:01:00", raw)
+            self.assertEqual(colon_mac(raw), "AA:BB:CC:00:01:00", raw)
 
     def test_mac_invalid_or_empty_is_none(self) -> None:
         for raw in ("", None, "  ", "aabb.cc00", "zzzz.zzzz.zzzz", 12, "aabb.cc00.0100.0000"):
-            self.assertIsNone(normalize_mac(raw), raw)
+            self.assertIsNone(colon_mac(raw), raw)
 
     def test_speed_to_kbps(self) -> None:
         cases = {
@@ -604,8 +602,13 @@ class ConfigAndBagNewFieldTests(unittest.TestCase):
 
 class InterfacesFromParsedListTests(unittest.TestCase):
     ROWS = [
-        {"interface": "Ethernet0/0", "mac_address": "aabb.cc00.0100", "mtu": "1500",
-         "speed": "10000 Kbit", "duplex": ""},
+        {
+            "interface": "Ethernet0/0",
+            "mac_address": "aabb.cc00.0100",
+            "mtu": "1500",
+            "speed": "10000 Kbit",
+            "duplex": "",
+        },
         {"interface": "Loopback0", "mac_address": "", "mtu": "1514", "speed": "", "duplex": ""},
         {"interface": "", "mac_address": "aabb.cc00.0999"},
         "not a row",
@@ -623,8 +626,12 @@ class InterfacesFromParsedListTests(unittest.TestCase):
         self.assertEqual(
             result,
             [
-                {"name": "Ethernet0/0", "mac_address": "AA:BB:CC:00:01:00", "mtu": 1500,
-                 "speed": 10000},
+                {
+                    "name": "Ethernet0/0",
+                    "mac_address": "AA:BB:CC:00:01:00",
+                    "mtu": 1500,
+                    "speed": 10000,
+                },
                 {"name": "Loopback0", "mtu": 1514},
             ],
         )

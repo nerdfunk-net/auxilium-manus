@@ -25,6 +25,7 @@ EXPECTED: dict[str, tuple[DataClass, bool]] = {
     "find_aci_contracts_between": (DataClass.INVENTORY, True),
     "find_aci_device": (DataClass.INVENTORY, True),
     "find_aci_endpoint": (DataClass.INVENTORY, True),
+    "find_catalyst_center_client": (DataClass.INVENTORY, True),
     "find_catalyst_center_device": (DataClass.INVENTORY, True),
     "find_client": (DataClass.INVENTORY, False),
     "get_aci_contract": (DataClass.INVENTORY, True),

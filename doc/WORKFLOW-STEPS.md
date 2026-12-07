@@ -2705,7 +2705,7 @@ The table is organised by **what the step needs**. Every module has a docstring 
 | write a property-lookup or combined-facts step | `common/batfish_properties.py`, `common/batfish_combined_facts.py` | `run_property_step`, `run_combined_facts_step` |
 | **Client data, neighbours, notifications** | | |
 | store client data (MAC / IP tables) | `common/client_data_store.py` | `store_collection`, `with_summary` |
-| normalise MAC addresses and port names for client data | `common/mac_address.py`, `common/port_names.py` | `normalise_mac`, `normalise_port` |
+| normalise port names for client data (MAC addresses: `core/mac_address.py`, the one parser of every MAC) | `common/port_names.py` | `normalise_port` |
 | read LLDP / CDP capabilities | `common/neighbor_capabilities.py` | `parse_capabilities` |
 | write notification and statistics rows | `common/notification_context.py` | `write_notifications`, `write_statistics` |
 

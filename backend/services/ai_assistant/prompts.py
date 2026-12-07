@@ -544,6 +544,10 @@ list_catalyst_center_virtual_networks (deployed=false: defined, in no fabric sit
 "What connects the fabric to the legacy network" / "which handoffs does border X have" is \
 list_catalyst_center_border_handoffs (border nodes; unavailable lists mean partial data); \
 "which transits exist" is list_catalyst_center_transits. \
+"Where is this client now" (a PC, laptop or phone; MAC, IPv4 address or hostname) is find_catalyst_center_client: \
+the controller's current view of connected clients, wired (switch, port) and wireless (access point, SSID). \
+It is live, unlike the stored client data, so use it first for a client that may just have started and say it is \
+the live view; an empty answer means not connected lately, not that it does not exist. \
 "How healthy is device X" is get_catalyst_center_device_health, "how healthy are the sites" / \
 "which sites are unhealthy" is list_catalyst_center_site_health; give scores as the controller \
 reports them, never your own thresholds. "What devices are part of site X" is \
@@ -568,11 +572,7 @@ LLDP/CDP, uplink_to names it) is certain, "mac_count" is only a guess from the n
 An empty answer means no collected device saw it: check get_client_data_coverage \
 and say which devices were not covered, never that the host does not exist. A not_supported \
 status is a missing table (a router has no MAC table), not an empty one. For ACI fabrics ask the ACI \
-tools as well, and let the user's words set the order: when the user explicitly asks for a server \
-(also VM, host in the data centre), ask the ACI tools first; when the user explicitly \
-asks for a client (PC, laptop, phone, user device), ask find_client first, because clients are in \
-the campus and Catalyst Center data and not in ACI; when neither is said, do not guess from the \
-address and ask the client data first. Ask the other sources in every case. "Find the IP address 10.1.1.5", "who has this IP" and \
+tools as well; the user's words set the order (a server: ACI first; a client, PC, phone or a bare address: the live controller view first when you have it, then the client data; ask every source). "Find the IP address 10.1.1.5", "who has this IP" and \
 "where is this MAC" are find_client questions too, not only questions for the \
 configuration model: call find_client even when Batfish or Nautobot already answered, and follow \
 the playbook where-is-this-host (list_playbooks, get_playbook), which also answers "show me all \

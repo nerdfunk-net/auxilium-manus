@@ -16,6 +16,7 @@ from typing import Any
 
 from ntc_templates.parse import ParsingException, parse_output
 
+from core.mac_address import dotted_mac
 from models.client_data import CollectionStatus
 from services.network.netmiko.output_check import find_cli_error
 from services.parsing.neighbors import TableKind, classify_neighbor_table, neighbor_fields
@@ -27,7 +28,6 @@ from workflow_steps.collect_client_data.commands import (
     CMD_VRF_LIST,
     NEIGHBOR_COMMANDS,
 )
-from workflow_steps.common.mac_address import normalise_mac
 from workflow_steps.common.neighbor_capabilities import (
     INFRASTRUCTURE_CAPABILITIES,
     parse_capabilities,
@@ -164,7 +164,7 @@ def parse_arp(rows: list[dict[str, Any]], *, vrf: str | None) -> list[ArpEntry]:
         entries.append(
             ArpEntry(
                 ip_address=ip,
-                mac_address=normalise_mac(_text(row.get("mac_address"))),
+                mac_address=dotted_mac(_text(row.get("mac_address"))),
                 interface=interface,
                 vrf=vrf,
                 vlan=svi_vlan(interface),
@@ -193,7 +193,7 @@ def parse_mac_table(rows: list[dict[str, Any]]) -> list[MacEntry]:
     """MAC address table rows (IOS and NX-OS field names) -> entries. Invalid MACs are skipped."""
     entries: list[MacEntry] = []
     for row in rows:
-        mac = normalise_mac(_text(row.get("destination_address") or row.get("mac_address")))
+        mac = dotted_mac(_text(row.get("destination_address") or row.get("mac_address")))
         if mac is None:
             continue
         entries.append(MacEntry(mac_address=mac, vlan=_vlan(row.get("vlan_id")), port=_port(row)))

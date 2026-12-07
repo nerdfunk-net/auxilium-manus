@@ -142,6 +142,7 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "find_aci_contracts_between",
             "find_aci_device",
             "find_aci_endpoint",
+            "find_catalyst_center_client",
             "find_catalyst_center_device",
             "find_client",
             "get_aci_contract",

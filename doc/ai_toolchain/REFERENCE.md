@@ -155,7 +155,7 @@ The rest of the rules for a budget (what a call costs, what is not metered) are
 
 <!-- BEGIN GENERATED: tool-catalogue (scripts/gen_ai_tool_catalogue.py) -->
 
-133 tools; a tool offered on two surfaces is listed under each.
+134 tools; a tool offered on two surfaces is listed under each.
 
 #### Ask the Net: `batfish`
 
@@ -288,6 +288,7 @@ Offered with: `sources.catalyst_center:read`.
 | `list_catalyst_center_virtual_networks` | List the SD-Access virtual networks of Cisco Catalyst Center: the layer 3 networks (VRFs such as INFRA_VN, DEFAULT_VN) with the fabric sites each is deployed to (deployed=false: defined but in no fabric site), and their layer 2 VLANs (name, VLAN id, traffic type, fabric site). | Needs the inventory data switch. |
 | `list_catalyst_center_border_handoffs` | List the SD-Access border nodes of Cisco Catalyst Center and what each hands off to the outside (legacy) network: layer 3 handoffs to IP transits (interface, virtual network, VLAN, IP pool, local/remote address), layer 3 handoffs to SD-Access transits (internet, multicast) and layer 2 handoffs (interface, internal/external VLAN). | Needs the inventory data switch; neighbour addresses and management IPs also need the addresses switch. |
 | `list_catalyst_center_transits` | List the SD-Access transit networks of Cisco Catalyst Center: IP transits (to the legacy or WAN side; routing protocol and AS number) and SD-Access transits that connect fabrics (multicast over transit, control plane devices). | Needs the inventory data switch. |
+| `find_catalyst_center_client` | Where is a client connected RIGHT NOW, from Cisco Catalyst Center (the live view of the controller, wired and wireless; also called DNAC). | Needs the inventory and the addresses data switches. |
 
 #### Ask the Net: `aci`
 
