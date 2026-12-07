@@ -204,7 +204,8 @@ and what a step did. Ask the Net could not see runs. It now can, with the same t
 **What is shared.** `build_general_session(readers={"run_reader": ...})` adds `RUN_VIEWER_TOOLS` (`get_run`, `get_step_result`,
 `get_artifact`, `list_run_events`, `get_run_workflow`) from `tools/run_tools.py` and the same `DbRunReader`
 (`run_reader.py`). `run_viewer_extras()` builds the per-request state for both surfaces; `RUN_ANALYSIS_RULES` in
-`prompts.py` (failure vocabulary, `not_shared` handling) is one text used by `RUN_VIEWER_PROMPT` and `RUN_EXPLAIN_PROMPT`.
+`prompts/runs.py` (failure vocabulary, `not_shared` handling) is the text of `RUN_VIEWER_PROMPT`; `RUN_EXPLAIN_PROMPT`
+uses a shorter subset of the same fragments (`_RUN_EXPLAIN_RULES`: the Ask the Net base prompt already states the rest).
 The gates are unchanged and need no new `DataClass` or operator token: device names need the inventory opt-in
 (otherwise `device-N`); error text, run inputs, command output, parsed values, events and artifacts need the content
 opt-in; failure records and statuses are metadata. `get_artifact` takes `artifact_id` as a UUID, as the REST route

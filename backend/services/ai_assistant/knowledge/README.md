@@ -31,7 +31,7 @@ Rule of thumb for where new text goes:
 The model does not see these files by default. The flow is:
 
 1. The app sends the model a list of tools, including `get_workflow_recipes` and its description.
-2. The system prompt (`WORKFLOW_EDITOR_PROMPT` in `services/ai_assistant/prompts.py`) tells the model
+2. The system prompt (`WORKFLOW_EDITOR_PROMPT` in `services/ai_assistant/prompts/editors.py`) tells the model
    to read the recipes when a request resembles a common task.
 3. The model asks for the tool; the app runs it (`_get_recipes` in
    `services/ai_assistant/tools/workflow_tools.py`) and returns the file's text as the tool result.
@@ -133,7 +133,7 @@ Work from the cheapest cause to the most expensive:
    during the turn. If not, the model decided the request did not match.
 2. **Strengthen the trigger.** The model chooses from the tool description in
    `WORKFLOW_EDITOR_TOOLS` (`workflow_tools.py`) and the sentence in `WORKFLOW_EDITOR_PROMPT`
-   (`prompts.py`). Add the missing topic to the description, for example a new recipe family.
+   (`prompts/editors.py`). Add the missing topic to the description, for example a new recipe family.
 3. **Was it read but not followed?** Make the recipe more explicit: put the phrase in its heading
    exactly as users write it, and state the concrete config values.
 4. **Smaller models follow long files less reliably.** If the file has grown, split rarely used
@@ -146,7 +146,8 @@ Work from the cheapest cause to the most expensive:
 2. In the matching tools module, load it with `load_knowledge("<file name without .md>")` (never build a
    path yourself), add an async function returning `ToolOutput(text)`, and register a `Tool("name", "description", NoInput,
    fn)` in the surface's tool tuple (for example `WORKFLOW_EDITOR_TOOLS`).
-3. Mention it in the surface prompt in `prompts.py` if the model should read it proactively.
+3. Mention it in the surface prompt (the matching module in `prompts/`) if the model should read it
+   proactively.
 4. Add its activity label to `TOOL_LABELS` in `services/ai_assistant/tool_labels.py` (the panel shows
    what the backend sends; guard `tests/unit/test_ai_tool_labels.py`).
 5. Add the tool to the expected set in `tests/unit/test_ai_workflow_tools.py` (or the matching test
