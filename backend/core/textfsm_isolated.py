@@ -8,6 +8,7 @@ timeout, the same shape as ``core.regex_isolated``.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import tempfile
@@ -91,16 +92,20 @@ async def run_textfsm(
             request["cpu_seconds"] = limits.cpu_seconds
             timeout = limits.timeout_seconds
         # The parent owns the directory, so it is removed even when the child is killed.
-        with tempfile.TemporaryDirectory(prefix="manus-textfsm-") as directory:
+        directory = tempfile.TemporaryDirectory(prefix="manus-textfsm-")
+        try:
             if templates is not None:
-                _write_templates(directory, templates)
-                request["template_dir"] = directory
+                # In a thread: a full template set is a thousand files.
+                await asyncio.to_thread(_write_templates, directory.name, templates)
+                request["template_dir"] = directory.name
             stdout = await run_child(
                 _WORKER,
                 json.dumps(request).encode(),
                 timeout=timeout,
                 max_response_bytes=limits.max_response_bytes if limits else MAX_RESPONSE_BYTES,
             )
+        finally:
+            await asyncio.to_thread(directory.cleanup)
     if stdout is None:
         return TextfsmOutcome(ok=False, error=STOPPED)
     return _decode(stdout, len(items))

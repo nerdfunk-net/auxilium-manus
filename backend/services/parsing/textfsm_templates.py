@@ -34,10 +34,13 @@ logger = logging.getLogger(__name__)
 CATEGORY = "templates"
 INDEX_NAME = "index"
 SUBDIRECTORY = "templates"
-MAX_TEMPLATE_FILES = 500
+# Room for a full copy of ntc-templates (about 1,000 files, 1.2 MB) and the user's own on top.
+MAX_TEMPLATE_FILES = 5_000
 MAX_FILE_BYTES = 256_000
-MAX_TOTAL_BYTES = 4_000_000
+MAX_TOTAL_BYTES = 10_000_000
 
+# "Any host" as written in an index; ".*^" is a row of the stock ntc-templates index.
+_ANY_HOST = frozenset({"", ".*", ".*^"})
 _PLAIN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 NO_NTC_MATCH = "TextFSM did not match this command's output (no template found)"
@@ -102,7 +105,7 @@ def _template_names(index_text: str) -> list[str]:
             raise CustomTemplatesError("A line of the TextFSM index has the wrong column count")
         # As in ntc-templates and Netmiko, the parser never knows the device's name: a row
         # written for one host would silently apply to every device.
-        if host is not None and columns[host].strip() not in ("", ".*"):
+        if host is not None and columns[host].strip() not in _ANY_HOST:
             raise CustomTemplatesError("The Hostname column of the TextFSM index must be '.*'")
         for name in columns[position].strip().split(":"):
             if not _PLAIN_NAME.match(name):

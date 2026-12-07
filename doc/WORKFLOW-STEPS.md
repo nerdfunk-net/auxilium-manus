@@ -1712,9 +1712,12 @@ cisco_ios_show_widget.textfsm  # beside the index; plain file names only
 ```
 
 - Only your own entries are needed. A command without one is parsed with ntc-templates, as before.
+- A full copy of the ntc-templates directory works too (up to 5,000 files), but then every command is "yours":
+  a later ntc-templates upgrade no longer reaches those commands. **The first matching index line wins**, so put
+  your own lines above the copied ones.
 - A matching entry is authoritative: if it yields no rows or is invalid, the command reports that and
   ntc-templates is **not** tried. `cisco_xe` order: custom xe, custom ios, ntc xe, ntc ios.
-- The `Hostname` column must be `.*` (or empty). As in ntc-templates and Netmiko the parser does not know the
+- The `Hostname` column must be `.*` (or empty, or the stock index's `.*^`). As in ntc-templates and Netmiko the parser does not know the
   device's name, so a row written for one host would apply to all; it is refused instead.
 - Nothing is pulled while parsing: press **Sync** on Settings → Git Repositories after a push.
 - A configured but unusable repository (no `index`, a missing file, a symlink) **fails the step** with the

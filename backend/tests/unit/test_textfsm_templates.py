@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+import ntc_templates
 import pytest
 
 from services.parsing import textfsm_templates as tt
@@ -199,3 +200,20 @@ def test_a_template_that_gets_its_child_killed_loses_its_own_command_only(monkey
 
     assert widget.rows == [{"widget": "abc"}] and version.rows == [{"custom_host": "router1"}]
     assert slow.rows is None and slow.error and slow.custom
+
+
+def test_a_copy_of_the_whole_ntc_templates_set_loads_and_parses() -> None:
+    """Users start from the stock directory: no cap or index rule may refuse it."""
+    stock = Path(ntc_templates.__file__).parent / "templates"
+
+    files = tt.read_templates(stock)
+    [item] = asyncio.run(
+        tt.parse_cli_outputs(
+            tt.CustomTemplates(repository="stock", files=files),
+            "cisco_ios",
+            [("show version", SHOW_VERSION)],
+        )
+    )
+
+    assert len(files) > 900
+    assert item.custom and item.rows[0]["hostname"] == "router1"
