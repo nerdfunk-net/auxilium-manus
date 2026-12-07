@@ -568,7 +568,11 @@ LLDP/CDP, uplink_to names it) is certain, "mac_count" is only a guess from the n
 An empty answer means no collected device saw it: check get_client_data_coverage \
 and say which devices were not covered, never that the host does not exist. A not_supported \
 status is a missing table (a router has no MAC table), not an empty one. For ACI fabrics ask the ACI \
-tools as well. "Find the IP address 10.1.1.5", "who has this IP" and \
+tools as well, and let the user's words set the order: when the user explicitly asks for a server \
+(also VM, host in the data centre), ask the ACI tools first; when the user explicitly \
+asks for a client (PC, laptop, phone, user device), ask find_client first, because clients are in \
+the campus and Catalyst Center data and not in ACI; when neither is said, do not guess from the \
+address and ask the client data first. Ask the other sources in every case. "Find the IP address 10.1.1.5", "who has this IP" and \
 "where is this MAC" are find_client questions too, not only questions for the \
 configuration model: call find_client even when Batfish or Nautobot already answered, and follow \
 the playbook where-is-this-host (list_playbooks, get_playbook), which also answers "show me all \

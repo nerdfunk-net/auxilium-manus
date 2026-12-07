@@ -1,7 +1,7 @@
 ---
 name: where-is-this-host
 title: Where is this host, and everything we know about it (MAC, IP address or hostname)
-when: "all information about the IP address X; what data do you have from X; everything about X; what information do you have about X; tell me about the client X; where is this MAC; where is 10.1.1.5; which switch and port is host X on; where was this address last seen; find a host by MAC, IP or hostname; who has this IP; find the IP address X; is this address in use"
+when: "all information about the IP address X; everything about X; tell me about the client X; where is this MAC; where is 10.1.1.5; which switch and port is host X on; find a host by MAC, IP or hostname; who has this IP; find the IP address X; is this address in use; where is the server X; where is the client X"
 tools: [find_client, list_clients, get_client_data_coverage, get_client_history, list_ip_addresses, list_devices, list_prefixes, list_batfish_networks, list_batfish_snapshots, get_ip_owners, find_aci_endpoint, list_aci_subnets, get_dns_lookup]
 scope: read-only
 ---
@@ -16,29 +16,52 @@ reads. Both kinds of question follow the same steps and end in the same table. C
 read, not the live network, so every answer needs its age.
 
 ## The order and why
-Always ask the sources in this order: client data, Nautobot, Batfish, ACI, DNS. Client data shows
-what was seen on the network. Nautobot documents devices and addresses. Batfish adds the addresses
-configured in its snapshot. Nautobot and Batfish describe **devices**; end hosts (PCs, phones,
-servers, printers, access points) are not in the model and often not documented. So "Find the IP
-address X" is not finished by "X is not configured on any device" or "Nautobot lists X as
-unassigned": that only says no documented device owns it. The address can still be in use by a
+Decide first what kind of host the user means, from the words of the question:
+
+- **Server** (the user says server, VM, virtual machine, host in the data centre, application,
+  database, hypervisor): **ACI first**. Servers sit in the data centre fabric, so `find_aci_endpoint`
+  is the most likely source. Order: ACI, client data, Nautobot, Batfish, DNS.
+- **Client** (the user says client, PC, laptop, workstation, phone, user device, wireless client,
+  printer, camera): **client data first**. Clients sit on campus access switches and in Catalyst
+  Center, not in ACI. Client data holds the rows of both collection steps (ARP and MAC tables over
+  SSH, and Catalyst Center clients), so `find_client` is the Catalyst Center and campus source.
+  Order: client data, Nautobot, Batfish, ACI, DNS.
+- **Not said** (a bare MAC, IP address or hostname, "everything about X"): do not guess from the
+  address. Use the client order. If a source finds the host in the other world (a "client" learned
+  by ACI, a "server" in the client data), report it and say that the user's wording and the data
+  differ.
+
+Only the user's words decide. Do not infer the kind from the address range, the VLAN or a name
+found on the way. The sources are the same in every order and all of them are asked: the order only
+decides which is asked first and which row comes first in the report. A source that finds the host
+does not make the others unnecessary.
+
+Client data shows what was seen on the network. Nautobot documents devices and addresses. Batfish
+adds the addresses configured in its snapshot. Nautobot and Batfish describe **devices**; end hosts
+(PCs, phones, servers, printers, access points) are not in the model and often not documented. So
+"Find the IP address X" is not finished by "X is not configured on any device" or "Nautobot lists X
+as unassigned": that only says no documented device owns it. The address can still be in use by a
 host, and only the ARP and MAC tables (`find_client`) or the fabric (`find_aci_endpoint`) show
-that. If Nautobot says unassigned and `find_client` finds it, say the address is in use but not
-documented. If Nautobot has it and `find_client` also saw it, say where it was seen. Report each
-source separately, so that you can report both sources and where they differ.
+that. If Nautobot says unassigned and `find_client` or ACI finds it, say the address is in use but
+not documented. If Nautobot has it and another source also saw it, say where it was seen. Report
+each source separately, so that you can report both sources and where they differ.
 
 ## Inputs to collect
 - One identifier: a MAC in any notation, an IPv4 or IPv6 address, or a hostname.
+- Whether the user said **server** or **client** (see "The order and why"). Do not ask for it; if
+  the question does not say, use the client order.
 - Optional: a device or site the user already suspects.
 - Nothing else: do not ask for a network or snapshot, choose them as written below.
 
 ## Steps
+The steps are numbered as for a client (1 client data, 2 Nautobot, 3 Batfish, 4 ACI, 5 DNS). For a
+**server**, do step 4 (ACI) first, then steps 1, 2, 3 and 5 in that order; nothing else changes.
 A source that is missing, not allowed for this user or returns nothing does not stop the playbook:
 write one line about it and continue with the next. Call independent tools of one step in the same
-turn. For a MAC or a hostname, use the IP address that step 1 found for the steps that need an IP
-address (2 to 5); if none was found, say those steps were skipped.
+turn. For a MAC or a hostname, use the IP address that the first source found for the steps that need an IP
+address (the other sources); if none was found, say those steps were skipped.
 
-1. **Client data first.** Call `find_client` with the identifier. Report `likely_location` (device,
+1. **Client data** (first for a client, second for a server). Call `find_client` with the identifier. Report `likely_location` (device,
    port, VLAN, VRF, IP, hostname, MAC) and quote its age (`age_seconds`, and `ip_age_seconds` when
    the IP came from an ARP collection of a different age). The other rows are switches that saw the
    MAC on an uplink: the host is behind them, so do not name them as its location. If `rows` is
@@ -60,7 +83,7 @@ address (2 to 5); if none was found, say those steps were skipped.
    interface, VRF and mask that own it, whether it is active, and whether more than one interface
    owns it (a duplicate). Always give the snapshot name and its age. No owner means "no device in
    the snapshot is configured with it".
-4. **ACI.** Call `find_aci_endpoint` with the IP address or MAC: it is the fabric's current view of
+4. **ACI** (first for a server, fourth for a client). Call `find_aci_endpoint` with the IP address or MAC: it is the fabric's current view of
    the endpoint (tenant, application profile, EPG, learned port). If it finds nothing, call
    `list_aci_subnets` with `contains_ip` = the IP address to see whether a bridge domain subnet
    covers it. If the tool says no ACI source is configured, or the user has no access, write
@@ -108,7 +131,8 @@ One line first: the identifier and which sources were asked. Then one table with
 | Source | Result | Age / basis |
 |---|---|---|
 
-One row per source in the order of the steps: Client data, Nautobot, Batfish, ACI, DNS. `Result` is
+One row per source in the order they were asked (client: Client data, Nautobot, Batfish, ACI, DNS;
+server: ACI, Client data, Nautobot, Batfish, DNS). `Result` is
 one short line (for example "seen on switch1 Gi1/0/5, VLAN 180, MAC aabb.cc00.0100, hostname pc1",
 or "no data"). `Age / basis` is the age of the observation, the snapshot name and age,
 "documented", "live now", or the reason the source gave nothing ("no ACI source configured"). After

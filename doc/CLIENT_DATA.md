@@ -247,6 +247,10 @@ queries: `doc/AI_TOOL_CHAIN.md` §48. They need `client_data:read` (checked on e
 "Where is this address" goes through the playbook `where-is-this-host`, which asks `find_client` and, where an ACI source is
 configured, `find_aci_endpoint` separately and reports each source with its own age (the client data is stored, the fabric is live). The
 merged tool `find_host` that did both in one call was removed on 2026-12-01 (one route per question).
+The order follows the user's words (2026-12-07): an explicit **server** question asks ACI first, an explicit **client**
+question asks the client data first (which holds the Catalyst Center rows of `get-catalyst-center-client-data` too), and a bare address
+uses the client order. All sources are asked in every case; only the order and the report rows change. There is still no live Catalyst
+Center client lookup tool (open, needs a controller to verify the Clients API filter).
 
 ## Open
 

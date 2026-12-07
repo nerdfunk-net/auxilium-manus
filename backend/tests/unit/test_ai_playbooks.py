@@ -693,3 +693,31 @@ def test_the_lint_verbs_come_from_the_known_tools() -> None:
         pb.parse_playbook(_text(body=prose), file_stem="demo", source="local", known_tools=known),
         pb.Playbook,
     )
+
+
+def test_where_is_this_host_playbook_orders_sources_by_server_or_client() -> None:
+    from services.ai_assistant.tools.playbook_tools import known_general_tool_names
+
+    result = pb.load_playbooks(
+        known_tools=known_general_tool_names(), local_dir=Path("/nonexistent/playbooks")
+    )
+    (playbook,) = [p for p in result.playbooks if p.name == "where-is-this-host"]
+    body = " ".join(playbook.body.split())
+
+    assert "**Server**" in body and "**ACI first**" in body
+    assert "Order: ACI, client data, Nautobot, Batfish, DNS." in body
+    assert "**client data first**" in body
+    assert "Order: client data, Nautobot, Batfish, ACI, DNS." in body
+    # Only the user's words decide; a bare address uses the client order.
+    assert "Only the user's words decide" in body
+    assert "where is the server x" in playbook.when.lower()
+    assert "where is the client x" in playbook.when.lower()
+
+
+def test_client_data_prompt_orders_aci_and_client_data_by_user_wording() -> None:
+    from services.ai_assistant.prompts import CLIENT_DATA_PROMPT
+
+    text = " ".join(CLIENT_DATA_PROMPT.split())
+    assert "explicitly asks for a server" in text and "ask the ACI tools first" in text
+    assert "explicitly asks for a client" in text and "ask find_client first" in text
+    assert "find_aci_endpoint" not in text  # the prompt names only tools every session has
