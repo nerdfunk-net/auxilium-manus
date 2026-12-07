@@ -1703,6 +1703,33 @@ removed, 300 characters), because run results are read by Ask the Net. Because o
 step that needs structured command output should declare `requires_parsed:
 [<parsed_output_key>]` rather than assuming the capability.
 
+**Custom TextFSM templates.** One active Git repository of category `templates` ("Templates") holds the
+user's own templates (`services/parsing/textfsm_templates.py`):
+
+```
+index                          # Template, Hostname, Platform, Command  (or templates/index)
+cisco_ios_show_widget.textfsm  # beside the index; plain file names only
+```
+
+- Only your own entries are needed. A command without one is parsed with ntc-templates, as before.
+- A matching entry is authoritative: if it yields no rows or is invalid, the command reports that and
+  ntc-templates is **not** tried. `cisco_xe` order: custom xe, custom ios, ntc xe, ntc ios.
+- The `Hostname` column must be `.*` (or empty). As in ntc-templates and Netmiko the parser does not know the
+  device's name, so a row written for one host would apply to all; it is refused instead.
+- Nothing is pulled while parsing: press **Sync** on Settings → Git Repositories after a push.
+- A configured but unusable repository (no `index`, a missing file, a symlink) **fails the step** with the
+  reason, instead of silently parsing with ntc-templates.
+- Overrides apply everywhere TextFSM runs: `run-command`, `run-catalyst-center-command`,
+  `collect-client-data`, `discover-network`, the template editor preview and Ask the Net. The two fixed-schema
+  steps (and the Ask the Net neighbour / interface tools) read ntc column names, so an override of a command
+  they use **must keep those column names**. `collect-client-data` and `discover-network` check this
+  (`CommandResult.custom_commands`): rows they cannot read count as unparsable, so a device is failed
+  (`unparsable_output`, `cdp_template_failed`) and its stored data is kept rather than replaced by nothing.
+- A new step that parses CLI output passes `aload_custom_templates()` (once per step, never per device)
+  to `NetmikoService(custom_templates=...)`, or calls `parse_cli_outputs`.
+- The templates' regular expressions are user-written, so custom templates run in a killable child process,
+  one per command: a template that gets its child killed loses that command only.
+
 **Do not build a second bridge from raw/parsed command output into `device.parsed`.**
 **Untrusted data in templates.** Data from Nautobot, CSV, git and run inputs is untrusted input to
 device command lines. `render-jinja-template` rejects, per device, any `{{ value }}` that contains a
@@ -2581,7 +2608,8 @@ closed again (`DeviceSessionPool.close_host`) before the next level starts. Code
 - **Outcomes.** A neighbour that cannot be reached never fails the step; it is listed with its reason. A device that is
   reached but has CDP off (or no table) is still *visited* (`cdp_status` says why). A **seed** that cannot be visited
   leaves through `failure` (`unreachable`, `login_failed`, `unsupported_platform`, and for a reached seed without a
-  CDP table `cdp_not_enabled`, `cdp_not_supported` or `cdp_no_output`; its `parsed.<node id>.discovery.cdp_status` is
+  CDP table `cdp_not_enabled`, `cdp_not_supported`, `cdp_no_output` or `cdp_template_failed` (a custom TextFSM
+  template, see "Custom TextFSM templates"); its `parsed.<node id>.discovery.cdp_status` is
   kept, and the crawl record is on both exits). A seed given twice (same address, or the same host name) is visited once and the duplicate
   follows its twin: it passes through on `success` (`discovery.skipped: duplicate_seed`) when the twin did, and fails with
   the twin's code and `FailureInfo` when the twin failed.

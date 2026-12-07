@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 import service_factory
 from models.workflow_context import Capability, DeviceContext
 from services.network.pyats.platform import UnsupportedPlatformError, resolve_pyats_os
+from services.parsing.textfsm_templates import NO_NTC_MATCH
 from services.pyats.common.exceptions import PyATSAPIError, PyATSValidationError
 from services.pyats.genie_parse import cap_shim_text, command_answers, device_payload
 from services.pyats.source_config_service import (
@@ -27,6 +28,7 @@ def enrich_with_textfsm(
     raw_outputs_by_device: dict[str, dict[str, str | None]],
     parsed_output_key: str,
     run_id: Any,
+    parse_errors: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, DeviceContext]:
     """Normalize netmiko's TextFSM output into the same inline shape Genie
     enrichment uses (``parsed.<parsed_output_key>.<command> = {"parsed", "error"}``),
@@ -51,7 +53,7 @@ def enrich_with_textfsm(
             if output is None:
                 parsed_entry[command] = {
                     "parsed": None,
-                    "error": "TextFSM did not match this command's output (no template found)",
+                    "error": (parse_errors or {}).get(device_id, {}).get(command, NO_NTC_MATCH),
                 }
                 error_count += 1
                 continue

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import service_factory
@@ -27,6 +27,7 @@ from services.catalyst_center.common.exceptions import (
 )
 from services.catalyst_center.common.output import clean_command_output
 from services.catalyst_center.credentials import CatalystCenterCredentials
+from services.parsing.textfsm_templates import CustomTemplates, aload_custom_templates
 from workflow_steps.common.controller_sources import CATALYST_CENTER
 from workflow_steps.common.device_outcomes import (
     build_outcomes,
@@ -65,6 +66,7 @@ class _ParsedConfig:
     parser_mode: str
     parsed_output_key: str
     network_driver_override: str | None
+    templates: CustomTemplates | None = None
 
 
 def _parse_commands(raw: Any) -> tuple[str, ...]:
@@ -165,7 +167,9 @@ async def _record_device(
                 content=cleaned, kind="command_output", device_id=device_id, run_id=run_id
             )
         if ok and parsed.parser_mode == "textfsm":
-            parsed_entry[command] = parse_with_textfsm(cleaned, command=command, platform=platform)
+            parsed_entry[command] = await parse_with_textfsm(
+                cleaned, command=command, platform=platform, templates=parsed.templates
+            )
         if not ok:
             reason = result.status.value if result is not None else "no output returned"
             problems.append(f"'{command}': {reason}")
@@ -310,6 +314,8 @@ async def execute(
     if not context.devices:
         return [StepOutcome(name="success", context=context)]
 
+    if parsed.parser_mode == "textfsm":
+        parsed = replace(parsed, templates=await aload_custom_templates())
     prepared = CATALYST_CENTER.prepare_targets(context, run, step_id=_STEP_ID, node_id=node_id)
     split, credentials = prepared.split, prepared.credentials
 

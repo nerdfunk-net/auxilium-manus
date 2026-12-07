@@ -29,6 +29,7 @@ from models.workflow_context import (
 )
 from services.artifacts import ArtifactService
 from services.network.netmiko.service import NetmikoService
+from services.parsing.textfsm_templates import aload_custom_templates
 from workflow_steps.collect_client_data.collector import (
     CollectionError,
     DeviceCollection,
@@ -256,7 +257,7 @@ async def execute(
     db = require_session(run, STEP_ID)
     username, password = resolve_ssh_credential(db, reference, acting_user_id=run.triggered_by_id)
     credentials = (username, password, reference)
-    netmiko = NetmikoService(pool=device_sessions)
+    netmiko = NetmikoService(pool=device_sessions, custom_templates=await aload_custom_templates())
     duplicates = find_duplicate_keys(
         (device_id, d.name) for device_id, d in context.devices.items()
     )

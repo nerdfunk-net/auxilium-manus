@@ -122,6 +122,10 @@ class CommandResult:
     # ``command_outputs``); every other output is the device's raw text, also when
     # ``use_textfsm`` was asked for and no template matched.
     structured_commands: list[str] = field(default_factory=list)
+    # Command -> why the user's own TextFSM template gave no rows (custom templates only).
+    parse_errors: dict[str, str] = field(default_factory=dict)
+    # Commands the user's own TextFSM template handled: its columns are not guaranteed.
+    custom_commands: list[str] = field(default_factory=list)
 
 
 @dataclass

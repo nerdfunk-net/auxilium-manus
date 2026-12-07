@@ -398,6 +398,10 @@ command (no allow-list); `get_configs` returns a parsed model, not the raw text,
 "Run `show version` on LAB.local.zz and parse it with TextFSM" (or Genie). Two additions to §29, both built 2026-11-03
 and **not run live** (unit tests only; see "Open").
 
+**Custom templates** (2026-12-07): with a `templates` git repository, TextFSM here uses the user's own templates first
+(`doc/WORKFLOW-STEPS.md` "Custom TextFSM templates"; loaded in `services/ai_assistant/parse_service.py`, so the parser itself still reads no database).
+An unusable repository gives the model a fixed error text, never a file name of the repository.
+
 * **Parser on the proposal.** `propose_device_command` takes `parser: none | textfsm | genie` (default `none`). The
   parser is shown on the card and **signed in the token** (`device_token`, field `p`, closed set `TOKEN_PARSERS`; a
   token without it means `none`). The confirm body cannot choose it (`extra="forbid"`, pinned by a test). `genie` is

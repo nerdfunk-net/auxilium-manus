@@ -14,6 +14,7 @@ from models.workflow_context import DeviceContext, StepOutcome, WorkflowContext
 from services.artifacts import ArtifactService
 from services.network.netmiko.service import NetmikoService
 from services.network.netmiko.session_pool import DeviceSessionPool
+from services.parsing.textfsm_templates import aload_custom_templates
 from workflow_steps.common.credential_resolver import resolve_ssh_credential
 from workflow_steps.common.device_outcomes import build_outcomes
 from workflow_steps.common.run_logging import log_run_id
@@ -79,7 +80,9 @@ async def execute(
     username, password = resolve_ssh_credential(
         db, parsed.credential_reference, acting_user_id=run.triggered_by_id
     )
-    netmiko = NetmikoService(pool=device_sessions)
+    templates = await aload_custom_templates() if parsed.parser_mode == "textfsm" else None
+    netmiko = NetmikoService(pool=device_sessions, custom_templates=templates)
+    parse_errors: dict[str, dict[str, str]] = {}
     total = len(context.devices)
     _log_start(log_run_id(run), total, parsed)
     if parsed.execution_mode == "config_mode":
@@ -110,6 +113,7 @@ async def execute(
         password=password,
         netmiko=netmiko,
         artifact_service=artifact_service,
+        parse_errors=parse_errors,
     )
 
     if parsed.parser_mode == "textfsm":
@@ -118,6 +122,7 @@ async def execute(
             raw_outputs_by_device=raw_outputs_by_device,
             parsed_output_key=parsed.parsed_output_key,
             run_id=log_run_id(run),
+            parse_errors=parse_errors,
         )
     elif parsed.parser_mode == "genie":
         success_devices = await enrich_with_genie(

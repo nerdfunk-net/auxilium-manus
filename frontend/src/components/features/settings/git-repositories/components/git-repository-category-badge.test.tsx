@@ -13,6 +13,11 @@ describe("GitRepositoryCategoryBadge", () => {
     expect(screen.getByText("CSV exports")).toBeTruthy();
   });
 
+  it("shows the templates category", () => {
+    render(<GitRepositoryCategoryBadge category="templates" />);
+    expect(screen.getByText("Templates")).toBeTruthy();
+  });
+
   it("keeps showing an unknown category as it is", () => {
     render(<GitRepositoryCategoryBadge category="something_new" />);
     expect(screen.getByText("something_new")).toBeTruthy();

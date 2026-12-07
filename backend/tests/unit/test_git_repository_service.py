@@ -44,6 +44,35 @@ class GitRepositoryServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._create()
 
+    def test_only_one_templates_repository_can_be_active(self) -> None:
+        first = self._create(name="a", category="templates")
+        with self.assertRaisesRegex(ValueError, "Only one repository"):
+            self._create(name="b", category="templates")
+        inactive = self._create(name="c", category="templates", is_active=False)
+        other = self._create(name="d")
+
+        with self.assertRaisesRegex(ValueError, "Only one repository"):
+            self.service.update_repository(inactive, {"is_active": True})
+        with self.assertRaisesRegex(ValueError, "Only one repository"):
+            self.service.update_repository(other, {"category": "templates"})
+        # the active one may be edited, and handing over works
+        self.assertTrue(self.service.update_repository(first, {"is_active": True}))
+        self.assertTrue(self.service.update_repository(first, {"is_active": False}))
+        self.assertTrue(self.service.update_repository(inactive, {"is_active": True}))
+
+    def test_the_database_refuses_a_second_active_templates_repository(self) -> None:
+        # Two concurrent creates both pass the check before the write.
+        self.service._check_single_templates = lambda *a, **k: None
+        self._create(name="a", category="templates")
+        with self.assertRaisesRegex(ValueError, "Only one repository"):
+            self._create(name="b", category="templates")
+        # the session stays usable, and inactive duplicates are fine
+        inactive = self._create(name="c", category="templates", is_active=False)
+        with self.assertRaisesRegex(ValueError, "Only one repository"):
+            self.service.update_repository(inactive, {"is_active": True})
+        self._create(name="d")
+        self._create(name="e")
+
     def test_get_repository_missing_returns_none(self) -> None:
         self.assertIsNone(self.service.get_repository(999))
 

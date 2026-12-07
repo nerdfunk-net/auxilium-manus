@@ -10,6 +10,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    and_,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -62,3 +63,15 @@ class GitRepository(Base):
         Index("idx_git_repos_category", "category"),
         Index("idx_git_repos_active", "is_active"),
     )
+
+
+# The parsers read exactly one templates repository; the service check alone would let two
+# concurrent creates both pass.
+_ACTIVE_TEMPLATES = and_(GitRepository.category == "templates", GitRepository.is_active)
+Index(
+    "uq_git_repos_active_templates",
+    GitRepository.category,
+    unique=True,
+    postgresql_where=_ACTIVE_TEMPLATES,
+    sqlite_where=_ACTIVE_TEMPLATES,
+)

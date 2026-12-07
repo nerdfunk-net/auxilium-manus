@@ -249,6 +249,15 @@ export function GitRepositoryDialog({
                   </Select>
                 )}
               />
+              {category === "templates" ? (
+                <p className="text-xs text-muted-foreground">
+                  Your own TextFSM templates: an <code>index</code> file (ntc-templates
+                  format) at the root or in <code>templates/</code>, with the{" "}
+                  <code>.textfsm</code> files beside it. They win over ntc-templates.
+                  Press Sync after you push a change. Only one such repository can be
+                  active.
+                </p>
+              ) : null}
             </div>
 
             <div className="space-y-2">

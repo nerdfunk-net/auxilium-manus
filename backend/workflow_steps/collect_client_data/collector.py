@@ -125,9 +125,14 @@ async def _send(
 
 
 def _classify(
-    outputs: dict[str, str], command: str, device_type: str
+    sent: CommandResult, command: str, device_type: str
 ) -> tuple[CollectionStatus, list[dict[str, Any]]]:
-    result = classify_output(outputs.get(command, ""), platform=device_type, command=command)
+    result = classify_output(
+        sent.command_outputs.get(command, ""),
+        platform=device_type,
+        command=command,
+        custom=command in sent.custom_commands,
+    )
     return result.status, result.rows
 
 
@@ -151,7 +156,7 @@ async def _collect_vrf_arp(
     for vrf in vrfs:
         command = arp_in_vrf(vrf)
         result = await _send(netmiko, target, [command], options)
-        status, raw_rows = _classify(result.command_outputs, command, target.device_type)
+        status, raw_rows = _classify(result, command, target.device_type)
         if status != STATUS_OK:
             # One VRF the device cannot show must not discard the others.
             logger.debug("per-VRF ARP not usable status=%s", status)
@@ -166,7 +171,7 @@ async def _collect_vrf_arp(
 
 
 def _collect_neighbors(
-    outputs: dict[str, str], device_type: str
+    sent: CommandResult, device_type: str
 ) -> tuple[CollectionStatus, list[ClientNeighborRow]]:
     """LLDP and CDP neighbours of the ports, each with the port-channel its port belongs to.
 
@@ -176,14 +181,14 @@ def _collect_neighbors(
     statuses: list[CollectionStatus] = []
     entries: list[NeighborEntry] = []
     for command, protocol in ((CMD_LLDP, "lldp"), (CMD_CDP, "cdp")):
-        status, raw_rows = _classify(outputs, command, device_type)
+        status, raw_rows = _classify(sent, command, device_type)
         statuses.append(status)
         if status == STATUS_OK:
             entries.extend(parse_neighbors(raw_rows, protocol, device_type))
     combined = combine_neighbor_statuses(tuple(statuses))
     if combined != STATUS_OK:
         return combined, []
-    channel_status, raw_channels = _classify(outputs, channel_command(device_type), device_type)
+    channel_status, raw_channels = _classify(sent, channel_command(device_type), device_type)
     channels = parse_channels(raw_channels, device_type) if channel_status == STATUS_OK else {}
     if channel_status != STATUS_OK:
         logger.debug("port-channel table not usable status=%s", channel_status)
@@ -215,8 +220,25 @@ def _to_ip_rows(raw_rows: list[dict[str, Any]], vrf: str | None) -> list[ClientI
     ]
 
 
+_UNREADABLE_COLUMNS = (
+    "The custom TextFSM template for this command does not give the columns this step reads"
+)
+
+
+def _template_reasons(sent: CommandResult, statuses: dict[str, CollectionStatus]) -> str:
+    """Why the user's own templates are to blame, as a suffix of the failure message."""
+    return "".join(
+        f". {command}: {sent.parse_errors.get(command, _UNREADABLE_COLUMNS)}"
+        for command, status in statuses.items()
+        if status == STATUS_NO_TEMPLATE and command in sent.custom_commands
+    )
+
+
 def _require_something(
-    options: CollectOptions, arp_status: CollectionStatus, mac_status: CollectionStatus
+    options: CollectOptions,
+    arp_status: CollectionStatus,
+    mac_status: CollectionStatus,
+    sent: CommandResult,
 ) -> None:
     """Fail the device rather than store an empty or wrong collection.
 
@@ -232,7 +254,8 @@ def _require_something(
         raise CollectionError(
             "unparsable_output",
             f"The device output could not be read as a table (arp: {arp_status}, "
-            f"mac: {mac_status})",
+            f"mac: {mac_status})"
+            + _template_reasons(sent, {CMD_ARP: arp_status, CMD_MAC_TABLE: mac_status}),
             FailureInfo(phase="command", kind="invalid_response"),
         )
     if requested and all(status == STATUS_NOT_SUPPORTED for status in requested):
@@ -270,25 +293,25 @@ class _Tables:
 
 
 def _read_tables(
-    outputs: dict[str, str], target: DeviceTarget, options: CollectOptions, max_rows: int
+    sent: CommandResult, target: DeviceTarget, options: CollectOptions, max_rows: int
 ) -> _Tables:
     """Classify and parse the ARP, MAC and VRF-list outputs (the row cap is checked per table)."""
     tables = _Tables()
     if options.collect_ip_address:
-        tables.arp_status, raw_rows = _classify(outputs, CMD_ARP, target.device_type)
+        tables.arp_status, raw_rows = _classify(sent, CMD_ARP, target.device_type)
         _enforce_row_cap(len(raw_rows), 0, max_rows)  # before parsing an oversized table
         tables.ip_rows = _to_ip_rows(raw_rows, None)
     if options.collect_mac_address:
-        tables.mac_status, raw_rows = _classify(outputs, CMD_MAC_TABLE, target.device_type)
+        tables.mac_status, raw_rows = _classify(sent, CMD_MAC_TABLE, target.device_type)
         _enforce_row_cap(0, len(raw_rows), max_rows)
         tables.mac_rows = [
             ClientMacRow(mac_address=e.mac_address, vlan=e.vlan, port=e.port)
             for e in parse_mac_table(raw_rows)
         ]
     if options.collect_vrfs:
-        tables.vrf_status, _ = _classify(outputs, CMD_VRF_LIST, target.device_type)
+        tables.vrf_status, _ = _classify(sent, CMD_VRF_LIST, target.device_type)
         if tables.vrf_status == STATUS_OK:
-            tables.vrfs = parse_vrf_names(outputs.get(CMD_VRF_LIST, ""))
+            tables.vrfs = parse_vrf_names(sent.command_outputs.get(CMD_VRF_LIST, ""))
             # Found but not (yet) read; replaced when the per-VRF ARP runs.
             tables.vrf_results = [VrfResult(name=n, status=STATUS_SKIPPED) for n in tables.vrfs]
     return tables
@@ -302,15 +325,14 @@ async def collect_from_device(
     A table above *max_rows* fails the device (``too_many_rows``) before any DNS lookup.
     """
     first = await _send(netmiko, target, phase_one_commands(options, target.device_type), options)
-    outputs = first.command_outputs
-    tables = _read_tables(outputs, target, options, max_rows)
+    tables = _read_tables(first, target, options, max_rows)
 
     neighbor_status: CollectionStatus = STATUS_SKIPPED
     neighbor_rows: list[ClientNeighborRow] = []
     if options.collect_neighbors:
-        neighbor_status, neighbor_rows = _collect_neighbors(outputs, target.device_type)
+        neighbor_status, neighbor_rows = _collect_neighbors(first, target.device_type)
 
-    _require_something(options, tables.arp_status, tables.mac_status)
+    _require_something(options, tables.arp_status, tables.mac_status, first)
 
     vrf_results = tables.vrf_results
     if tables.vrfs and tables.arp_status == STATUS_OK:

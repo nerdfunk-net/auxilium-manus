@@ -24,6 +24,7 @@ from models.workflow_context import (
 )
 from services.artifacts import ArtifactService
 from services.network.netmiko.service import NetmikoService
+from services.parsing.textfsm_templates import aload_custom_templates
 from workflow_steps.common.credential_resolver import resolve_ssh_credential
 from workflow_steps.common.device_outcomes import build_outcomes, mark_device_failed
 from workflow_steps.common.device_type import connection_device_type
@@ -76,6 +77,8 @@ _MESSAGES = {
     "cdp_not_enabled": "CDP is not enabled on the device",
     "cdp_not_supported": "The device refused the CDP command",
     "cdp_no_output": "The device returned no CDP table (empty or unrecognised output)",
+    "cdp_template_failed": "The custom TextFSM template for 'show cdp neighbors detail' could "
+    "not read the output or lacks columns the walk needs",
     "out_of_scope": "The address is outside the permitted prefixes or not allowed",
     "unsupported_platform": "Discover Network supports Cisco IOS, IOS-XE and NX-OS devices only",
     "missing_host": "The device has no hostname or primary IP",
@@ -87,6 +90,7 @@ _CDP_PROBLEM_CODES = {
     CdpStatus.NOT_ENABLED.value: "cdp_not_enabled",
     CdpStatus.NOT_SUPPORTED.value: "cdp_not_supported",
     CdpStatus.UNPARSEABLE.value: "cdp_no_output",
+    CdpStatus.TEMPLATE_FAILED.value: "cdp_template_failed",
 }
 
 
@@ -174,7 +178,10 @@ def _make_visit(
             await pool.close_host(target.host)
         if not result.success:
             raise VisitError(_visit_code(result.failure), result.failure)
-        parsed = classify_cdp_output(result.command_outputs.get(CDP_COMMAND, result.output or ""))
+        parsed = classify_cdp_output(
+            result.command_outputs.get(CDP_COMMAND, result.output or ""),
+            custom=CDP_COMMAND in result.custom_commands,
+        )
         return Reading(parsed.neighbors, parsed.status.value)
 
     return visit
@@ -344,8 +351,9 @@ async def execute(
         override=options.network_driver_override,
         host_policy=check_discovered_host,
     )
+    templates = await aload_custom_templates()
     visit = _make_visit(
-        netmiko=NetmikoService(pool=device_sessions),
+        netmiko=NetmikoService(pool=device_sessions, custom_templates=templates),
         pool=device_sessions,
         credentials=(username, password, reference),
         options=options,

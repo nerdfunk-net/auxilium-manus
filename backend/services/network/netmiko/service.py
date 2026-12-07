@@ -9,6 +9,7 @@ doc/WORKFLOW-STEPS.md "Device sessions".
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
 from services.network.netmiko.connection import (
     DEFAULT_CONFIG_READ_TIMEOUT,
@@ -20,18 +21,54 @@ from services.network.netmiko.connection import (
     NetmikoConnectionError,
     NetmikoDeviceSession,
     RetryPolicy,
+    serialize_command_output,
 )
 from services.network.netmiko.platform import resolve_netmiko_device_type
 from services.network.netmiko.session_pool import DeviceSessionPool
+from services.parsing.textfsm_templates import (
+    NO_NTC_MATCH,
+    CustomTemplates,
+    parse_cli_outputs,
+)
 
 logger = logging.getLogger(__name__)
+
+
+async def _parse_result(
+    result: CommandResult, commands: list[str], device_type: str, templates: CustomTemplates
+) -> CommandResult:
+    """``result`` (raw text) with every parsable output replaced by its rows as JSON."""
+    items = [(c, result.command_outputs[c]) for c in commands if c in result.command_outputs]
+    parsed = await parse_cli_outputs(templates, device_type, items)
+    outputs = dict(result.command_outputs)
+    structured: list[str] = []
+    errors: dict[str, str] = {}
+    for (command, _), entry in zip(items, parsed, strict=True):
+        if entry.rows is not None:
+            outputs[command] = serialize_command_output(entry.rows)
+            structured.append(command)
+        elif entry.error and entry.error != NO_NTC_MATCH:
+            errors[command] = entry.error
+    return replace(
+        result,
+        command_outputs=outputs,
+        output="\n".join(outputs[command] for command, _ in items),
+        structured_commands=structured,
+        parse_errors=errors,
+        custom_commands=[c for (c, _), entry in zip(items, parsed, strict=True) if entry.custom],
+    )
 
 
 class NetmikoService:
     """Run Netmiko operations against a run-segment-scoped DeviceSessionPool."""
 
-    def __init__(self, *, pool: DeviceSessionPool) -> None:
+    def __init__(
+        self, *, pool: DeviceSessionPool, custom_templates: CustomTemplates | None = None
+    ) -> None:
+        """``custom_templates``: the user's TextFSM templates. With them ``use_textfsm`` reads
+        raw text from the device and parses it here; the result looks the same to the caller."""
         self._pool = pool
+        self._custom_templates = custom_templates
 
     async def send_command(
         self,
@@ -81,20 +118,26 @@ class NetmikoService:
             platform=platform,
         )
 
+        # An interrupted command is never parsed (as without custom templates).
+        templates = self._custom_templates if use_textfsm and not interrupt_on_timeout else None
+        if templates is not None and auto_confirm_prompts:
+            raise ValueError(
+                "send_commands: use_textfsm and auto_confirm_prompts are mutually exclusive"
+            )
         # Passed only when set, so a caller that does not use it is unchanged.
         extra = {"interrupt_on_timeout": True} if interrupt_on_timeout else {}
 
         def _op(session: NetmikoDeviceSession) -> CommandResult:
             return session.send_commands(
                 commands,
-                use_textfsm=use_textfsm,
+                use_textfsm=use_textfsm and templates is None,
                 read_timeout=read_timeout or DEFAULT_READ_TIMEOUT,
                 auto_confirm_prompts=auto_confirm_prompts,
                 fail_on_cli_error=fail_on_cli_error,
                 **extra,
             )
 
-        return await self._pool.run_on_device(
+        result = await self._pool.run_on_device(
             host=host,
             device_type=resolved_device_type,
             credential_reference=credential_reference,
@@ -103,6 +146,9 @@ class NetmikoService:
             op=_op,
             retry=retry,
         )
+        if templates is None:
+            return result
+        return await _parse_result(result, commands, resolved_device_type, templates)
 
     async def deploy_config(
         self,

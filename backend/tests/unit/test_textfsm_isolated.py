@@ -7,6 +7,7 @@ import asyncio
 import pytest
 
 from core import textfsm_isolated as ti
+from tests.unit._textfsm_helpers import FILES
 
 SHOW_VERSION = (
     "Cisco IOS Software, Version 15.2(4)M, RELEASE SOFTWARE (fc2)\nrouter1 uptime is 1 day\n"
@@ -112,3 +113,79 @@ def test_one_slow_template_match_only_spoils_its_own_item() -> None:
     answers = tw.parse_items("cisco_ios", [["show version", SHOW_VERSION]], item_seconds=5)
 
     assert answers[0]["error"] is None
+
+
+def test_a_custom_template_overrides_the_command() -> None:
+    [item] = _run("cisco_ios", [("show version", SHOW_VERSION)], templates=FILES).items
+
+    assert item.error is None and item.rows == [{"custom_host": "router1"}]
+
+
+def test_a_command_without_a_custom_entry_is_left_to_the_caller() -> None:
+    [item] = _run("cisco_ios", [("show ip arp", "x")], templates=FILES).items
+
+    assert item.rows is None and item.error == ti.NO_TEMPLATE
+
+
+def test_cisco_xe_uses_the_custom_cisco_ios_entry() -> None:
+    [item] = _run("cisco_xe", [("show version", SHOW_VERSION)], templates=FILES).items
+
+    assert item.rows == [{"custom_host": "router1"}]
+
+
+def test_a_custom_cisco_xe_entry_wins_over_the_cisco_ios_one() -> None:
+    files = {
+        **FILES,
+        "index": FILES["index"] + "xe.textfsm, .*, cisco_xe, show version\n",
+        "xe.textfsm": "Value XE_HOST (\\S+)\n\nStart\n  ^${XE_HOST}\\s+uptime -> Record\n",
+    }
+
+    [item] = _run("cisco_xe", [("show version", SHOW_VERSION)], templates=files).items
+
+    assert item.rows == [{"xe_host": "router1"}]
+
+
+def test_a_custom_entry_that_matches_nothing_is_reported_not_skipped() -> None:
+    [item] = _run("cisco_ios", [("show version", "nothing")], templates=FILES).items
+
+    assert item.rows is None and item.error == ti.CUSTOM_NO_MATCH
+
+
+def test_a_broken_custom_template_is_reported_for_its_command_only() -> None:
+    files = {**FILES, "cisco_ios_show_version.textfsm": "Value BROKEN (\n\nStart\n"}
+
+    version, widget = _run(
+        "cisco_ios",
+        [("show version", SHOW_VERSION), ("show widget", "widget abc")],
+        templates=files,
+    ).items
+
+    assert version.error == ti.BAD_TEMPLATE
+    assert widget.rows == [{"widget": "abc"}]
+
+
+def test_a_changed_index_is_seen_by_the_next_call() -> None:
+    before = {**FILES, "index": "Template, Hostname, Platform, Command\n"}
+
+    [first] = _run("cisco_ios", [("show widget", "widget abc")], templates=before).items
+    [second] = _run("cisco_ios", [("show widget", "widget abc")], templates=FILES).items
+
+    assert first.error == ti.NO_TEMPLATE and second.rows == [{"widget": "abc"}]
+
+
+def test_a_cisco_xe_entry_without_rows_falls_through_to_the_cisco_ios_one() -> None:
+    files = {
+        **FILES,
+        "index": FILES["index"] + "xe.textfsm, .*, cisco_xe, show version\n",
+        "xe.textfsm": "Value XE_HOST (\\S+)\n\nStart\n  ^nomatch ${XE_HOST} -> Record\n",
+    }
+
+    [item] = _run("cisco_xe", [("show version", SHOW_VERSION)], templates=files).items
+
+    assert item.rows == [{"custom_host": "router1"}]
+
+
+@pytest.mark.parametrize("name", ["../escape", "a/b", ".."])
+def test_a_template_name_that_is_not_plain_is_never_written(name) -> None:
+    with pytest.raises(ValueError, match="plain file name"):
+        _run("cisco_ios", [("show version", "x")], templates={name: "x"})

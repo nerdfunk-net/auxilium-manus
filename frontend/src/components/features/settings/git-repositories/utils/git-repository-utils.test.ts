@@ -9,6 +9,10 @@ describe("GIT_CATEGORIES", () => {
     expect(values).toContain("csv_exports");
   });
 
+  it("offers the custom TextFSM templates category", () => {
+    expect(gitCategoryLabel("templates")).toMatch(/TextFSM/);
+  });
+
   it("has unique values and a label for each", () => {
     const values = GIT_CATEGORIES.map((entry) => entry.value);
     expect(new Set(values).size).toBe(values.length);

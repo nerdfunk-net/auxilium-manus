@@ -67,6 +67,17 @@ import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def _no_templates_repository(monkeypatch, request):
+    """Parsing steps look up the ``templates`` git repository in the database. Unit tests have
+    none; a test of the feature sets its own. Integration tests keep the real lookup."""
+    if "integration" in request.node.path.parts:
+        return
+    from services.parsing import textfsm_templates
+
+    monkeypatch.setattr(textfsm_templates, "find_repository", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def _isolated_user_rate_limiters(monkeypatch):
     """Per-user rate-limit buckets (S9) are process-global and, with a reachable dev Redis,
     would also persist across tests and runs. Reset them and point them at an unreachable

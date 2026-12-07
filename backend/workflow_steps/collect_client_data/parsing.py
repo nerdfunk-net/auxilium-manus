@@ -20,6 +20,7 @@ from core.mac_address import dotted_mac
 from models.client_data import CollectionStatus
 from services.network.netmiko.output_check import find_cli_error
 from services.parsing.neighbors import TableKind, classify_neighbor_table, neighbor_fields
+from services.parsing.textfsm_templates import has_columns
 from workflow_steps.collect_client_data.commands import (
     CMD_ARP,
     CMD_CHANNELS_IOS,
@@ -307,8 +308,57 @@ def _classify_neighbor_output(raw: str, *, platform: str, command: str) -> Outpu
     return OutputClass(STATUS_NO_TEMPLATE)
 
 
-def classify_output(raw: str, *, platform: str, command: str) -> OutputClass:
-    """Classify one command's output: parsed rows, an empty table, a refusal or no template."""
+# The ntc-templates columns this step reads, one name of each group (IOS / NX-OS spellings).
+_NEIGHBOR_COLUMNS = (("neighbor_name", "neighbor"), ("local_interface",), ("capabilities",))
+_CHANNEL_COLUMNS = (("bundle_name",), ("member_interface",))
+_REQUIRED_COLUMNS: dict[str, tuple[tuple[str, ...], ...]] = {
+    CMD_ARP: (("ip_address",), ("mac_address",), ("interface",)),
+    CMD_MAC_TABLE: (
+        ("destination_address", "mac_address"),
+        ("vlan_id",),
+        ("destination_port", "ports"),
+    ),
+    CMD_VRF_LIST: (("name",),),
+    CMD_CHANNELS_IOS: _CHANNEL_COLUMNS,
+    CMD_CHANNELS_NXOS: _CHANNEL_COLUMNS,
+    **dict.fromkeys(NEIGHBOR_COMMANDS, _NEIGHBOR_COLUMNS),
+}
+
+
+def _custom_rows_usable(rows: list[dict[str, Any]], *, platform: str, command: str) -> bool:
+    """Whether rows of the user's own template give this step what it reads from them.
+
+    A table under other column names would parse to nothing and be stored as an empty
+    collection over the device's good data.
+    """
+    base = _base_command(command)
+    if not has_columns(rows, _REQUIRED_COLUMNS.get(base, ())):
+        return False
+    if base == CMD_ARP:
+        return any(parse_arp([row], vrf=None) for row in rows)
+    if base == CMD_MAC_TABLE:
+        return any(parse_mac_table([row]) for row in rows)
+    if base == CMD_VRF_LIST:
+        return any(_vrf_names_from_rows(rows))
+    if base in NEIGHBOR_COMMANDS:
+        return any(e.neighbor_name for row in rows for e in parse_neighbors([row], "", platform))
+    return True
+
+
+def classify_output(raw: str, *, platform: str, command: str, custom: bool = False) -> OutputClass:
+    """Classify one command's output: parsed rows, an empty table, a refusal or no template.
+
+    ``custom``: the user's own template handled the command; rows this step cannot read then
+    count as no template.
+    """
+    result = _classify(raw, platform=platform, command=command)
+    if custom and result.rows:
+        if not _custom_rows_usable(result.rows, platform=platform, command=command):
+            return OutputClass(STATUS_NO_TEMPLATE)
+    return result
+
+
+def _classify(raw: str, *, platform: str, command: str) -> OutputClass:
     if command in NEIGHBOR_COMMANDS:
         return _classify_neighbor_output(raw, platform=platform, command=command)
     if not raw.strip():

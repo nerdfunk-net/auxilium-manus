@@ -212,16 +212,14 @@ async def test_client_data_sqlalchemy_error_keeps_only_the_class_name() -> None:
 async def test_command_a_parser_that_raises_fails_only_that_device() -> None:
     results = _ok_results("a", "b")
 
-    def parse(cleaned: str, *, command: str, platform: Any) -> Any:
+    async def parse(cleaned: str, **_: Any) -> Any:
         if "IOS" in cleaned and not parse.calls:  # type: ignore[attr-defined]
             parse.calls += 1  # type: ignore[attr-defined]
             raise ValueError("template exploded")
         return []
 
     parse.calls = 0  # type: ignore[attr-defined]
-    with patch(
-        "workflow_steps.run_catalyst_center_command.executor.parse_with_textfsm", parse
-    ):
+    with patch("workflow_steps.run_catalyst_center_command.executor.parse_with_textfsm", parse):
         with (
             _CommandHarness(run_commands=results),
             patch_object_session(),

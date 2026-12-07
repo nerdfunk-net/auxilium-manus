@@ -12,6 +12,8 @@ export const GIT_CATEGORIES = [
   { value: "csv_exports", label: "CSV exports (read by Ask the Net)" },
   { value: "cicd_pipeline", label: "CI/CD Pipeline" },
   { value: "batfish", label: "Batfish" },
+  // The user's own TextFSM templates; at most one such repository can be active.
+  { value: "templates", label: "Templates (custom TextFSM)" },
 ] as const;
 
 export function gitCategoryLabel(category: string): string {

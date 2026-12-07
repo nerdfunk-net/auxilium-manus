@@ -156,10 +156,10 @@ async def test_a_parser_bug_on_one_seed_fails_it_and_keeps_the_other() -> None:
         "workflow_steps.discover_network.executor", fromlist=["classify_cdp_output"]
     ).classify_cdp_output
 
-    def classify(raw: str) -> Any:
+    def classify(raw: str, **kwargs: Any) -> Any:
         if "boom" in raw:
             raise TypeError(SECRET)
-        return real(raw)
+        return real(raw, **kwargs)
 
     netmiko = _Netmiko({"10.1.0.1": json.dumps([]), "10.1.0.2": "boom"})
     devices = {"a": _device("a", "A", "10.1.0.1"), "b": _device("b", "B", "10.1.0.2")}

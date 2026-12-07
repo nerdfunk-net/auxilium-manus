@@ -109,6 +109,13 @@ export function RunCommandHelpPanel() {
           Settings → Sources).
         </p>
         <p>
+          Your own TextFSM templates: add a Git repository of category{" "}
+          <strong>Templates</strong> under Settings → Git Repositories, with an{" "}
+          <HelpCode>index</HelpCode> file in the ntc-templates format. A matching
+          entry wins over ntc-templates; every other command is parsed as before.
+          Press Sync there after you push a change.
+        </p>
+        <p>
           Whichever you pick, the parsed result lands in the <strong>same place</strong>{" "}
           on each device — <HelpCode>parsed.&lt;parsed_output_key&gt;.&quot;&lt;command&gt;&quot;</HelpCode>
           , nested as <HelpCode>{"{parsed, error}"}</HelpCode> — so downstream steps

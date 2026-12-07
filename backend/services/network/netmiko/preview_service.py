@@ -34,6 +34,7 @@ from services.network.cisco_config_parsing import (
 from services.network.netmiko.connection import NetmikoConnectionError
 from services.network.netmiko.service import NetmikoService
 from services.network.netmiko.session_pool import DeviceSessionPool
+from services.parsing.textfsm_templates import CustomTemplatesError, aload_custom_templates
 
 logger = logging.getLogger(__name__)
 
@@ -107,9 +108,14 @@ class NetmikoPreviewService:
             payload.credential_id, acting_user_id=acting_user_id
         )
 
+        try:
+            templates = await aload_custom_templates() if payload.use_textfsm else None
+        except CustomTemplatesError as exc:
+            raise ValidationFailedError(str(exc)) from exc
+
         pool = DeviceSessionPool(max_workers=1, enabled=False)
         try:
-            netmiko = NetmikoService(pool=pool)
+            netmiko = NetmikoService(pool=pool, custom_templates=templates)
             result = await netmiko.send_commands(
                 host=host,
                 network_driver=payload.network_driver,

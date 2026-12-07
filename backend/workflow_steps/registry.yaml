@@ -7346,7 +7346,7 @@ plugins:
       not_infrastructure, out_of_scope, unsupported_platform, limit_reached, unreachable or
       login_failed. A dead neighbour never fails the step; a seed that cannot be visited
       (unreachable, login_failed, unsupported_platform, cdp_not_enabled, cdp_not_supported,
-      cdp_no_output) leaves through the failure outcome, with the crawl record on both exits. The success outcome carries the seeds and every device that was logged
+      cdp_no_output, cdp_template_failed) leaves through the failure outcome, with the crawl record on both exits. The success outcome carries the seeds and every device that was logged
       into (as new devices with their management IP as primary_ip4, so a following
       Exists in Nautobot step with the interface_ip strategy (any interface address; a CDP management address is often a loopback, not the primary IP) can tell which ones Nautobot does
       not know). Each device has parsed.<node id>.discovery (depth, discovered_from, cdp_status,

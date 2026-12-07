@@ -13,6 +13,7 @@ const CATEGORY_SHORT_LABELS: Record<string, string> = {
   csv_exports: "CSV exports",
   cicd_pipeline: "CI/CD Pipeline",
   batfish: "Batfish",
+  templates: "Templates",
 };
 
 export function GitRepositoryCategoryBadge({

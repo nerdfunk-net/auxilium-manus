@@ -29,8 +29,14 @@ from services.ai_assistant.results.store import (
     StoredResult,
     put_or_none,
 )
+from services.parsing.textfsm_templates import (
+    CustomTemplatesError,
+    aload_custom_templates,
+)
 
 logger = logging.getLogger(__name__)
+
+TEMPLATES_UNUSABLE = "The custom TextFSM templates repository is unusable; the user should check it"
 
 PARSED_KIND = "parsed_output"
 # Parsing may include a call to the pyATS shim; the whole parse is bounded here.
@@ -95,15 +101,13 @@ async def parse_stored_text(
         outputs = [pair for pair in outputs if pair[0] == only_command]
     try:
         entries = await asyncio.wait_for(
-            parse_outputs(
-                parser=parser,
-                outputs=outputs,
-                network_driver=network_driver,
-                platform=platform,
-                genie=genie,
-            ),
+            _parse(parser, outputs, network_driver, platform, genie),
             timeout=PARSE_TIMEOUT_SECONDS,
         )
+    except CustomTemplatesError:
+        # Fixed text: the details name files of the repository and belong to the log.
+        logger.warning("The custom TextFSM templates are unusable", exc_info=True)
+        entries = [ParsedCommand(command, None, TEMPLATES_UNUSABLE) for command, _ in outputs]
     except TimeoutError:
         entries = [ParsedCommand(command, None, PARSE_TIMED_OUT) for command, _ in outputs]
     except Exception:  # a parse problem must never fail a run that already succeeded
@@ -114,6 +118,24 @@ async def parse_stored_text(
         handle = await _store_rows(user_id, store, parser, entries, source_handle, partial)
     return ParseOutcome(
         entries=tuple(entries), handle=handle, text=render_text(entries), partial=partial
+    )
+
+
+async def _parse(
+    parser: str,
+    outputs: list[tuple[str, str]],
+    network_driver: str | None,
+    platform: str | None,
+    genie: GenieParser | None,
+) -> list[ParsedCommand]:
+    templates = await aload_custom_templates() if parser == "textfsm" else None
+    return await parse_outputs(
+        parser=parser,
+        outputs=outputs,
+        network_driver=network_driver,
+        platform=platform,
+        genie=genie,
+        templates=templates,
     )
 
 

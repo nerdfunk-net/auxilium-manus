@@ -53,6 +53,8 @@ class _ExecJob:
     password: str
     netmiko: NetmikoService
     artifact_service: ArtifactService
+    # Per device: command -> why a custom TextFSM template gave no rows.
+    parse_errors: dict[str, dict[str, str]]
 
     @property
     def use_textfsm(self) -> bool:
@@ -159,6 +161,8 @@ async def _run_on_device(
         recorded = device.model_copy(update={"command_results": command_results})
         return Fail("command_failed", "Command execution failed", result.failure, device=recorded)
     raw_outputs[device_id] = outputs
+    if result.parse_errors:
+        job.parse_errors[device_id] = dict(result.parse_errors)
     return device.model_copy(update={"status": DeviceStatus.OK, "command_results": command_results})
 
 
@@ -172,6 +176,7 @@ async def run_exec_mode(
     password: str,
     netmiko: NetmikoService,
     artifact_service: ArtifactService,
+    parse_errors: dict[str, dict[str, str]] | None = None,
 ) -> tuple[dict[str, DeviceContext], dict[str, DeviceContext], _RawOutputs]:
     """Run ``parsed.commands`` on every device; return (success, failed, raw outputs)."""
     job = _ExecJob(
@@ -183,6 +188,7 @@ async def run_exec_mode(
         password=password,
         netmiko=netmiko,
         artifact_service=artifact_service,
+        parse_errors=parse_errors if parse_errors is not None else {},
     )
     raw_outputs: _RawOutputs = {}
 

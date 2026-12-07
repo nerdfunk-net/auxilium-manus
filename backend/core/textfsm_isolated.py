@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,8 @@ MAX_RESPONSE_BYTES = 20_000_000
 # Fixed codes the worker returns per item.
 NO_TEMPLATE = "no_template"
 NO_MATCH = "no_match"
+CUSTOM_NO_MATCH = "custom_no_match"
+BAD_TEMPLATE = "bad_template"
 FAILED = "failed"
 TIMEOUT = "timeout"
 
@@ -34,6 +37,20 @@ STOPPED = "The TextFSM parser was stopped: it used too much time or memory"
 BUSY = "The TextFSM parser is busy; try again in a moment"
 
 _SLOTS = ChildSlots(MAX_CONCURRENT_JOBS)
+
+
+@dataclass(frozen=True)
+class TextfsmLimits:
+    item_seconds: float
+    cpu_seconds: int
+    timeout_seconds: float
+    max_response_bytes: int
+
+
+# A workflow step parses whole ARP / MAC tables and nobody waits in a request for it.
+STEP_LIMITS = TextfsmLimits(
+    item_seconds=60, cpu_seconds=180, timeout_seconds=240, max_response_bytes=200_000_000
+)
 
 
 @dataclass(frozen=True)
@@ -53,22 +70,47 @@ async def run_textfsm(
     platform: str,
     items: Sequence[tuple[str, str]],
     *,
+    templates: Mapping[str, str] | None = None,
+    limits: TextfsmLimits | None = None,
+    slots: ChildSlots | None = None,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
-    wait_seconds: float = 1.0,
+    wait_seconds: float | None = 1.0,
 ) -> TextfsmOutcome:
-    """Parse each ``(command, output)`` with the ntc-templates of ``platform``, in a child."""
-    async with _SLOTS.hold(wait_seconds=wait_seconds) as got:
+    """Parse each ``(command, output)`` of ``platform`` in a child.
+
+    Without ``templates`` the ntc-templates are used. With them (file name -> text, including
+    ``index``) only those are, and ``NO_TEMPLATE`` means "not overridden". ``wait_seconds=None``
+    waits for a free slot instead of answering ``BUSY``.
+    """
+    async with (slots or _SLOTS).hold(wait_seconds=wait_seconds) as got:
         if not got:
             return TextfsmOutcome(ok=False, error=BUSY)
-        payload = json.dumps(
-            {"platform": platform, "items": [list(item) for item in items]}
-        ).encode()
-        stdout = await run_child(
-            _WORKER, payload, timeout=timeout, max_response_bytes=MAX_RESPONSE_BYTES
-        )
+        request: dict[str, Any] = {"platform": platform, "items": [list(i) for i in items]}
+        if limits is not None:
+            request["item_seconds"] = limits.item_seconds
+            request["cpu_seconds"] = limits.cpu_seconds
+            timeout = limits.timeout_seconds
+        # The parent owns the directory, so it is removed even when the child is killed.
+        with tempfile.TemporaryDirectory(prefix="manus-textfsm-") as directory:
+            if templates is not None:
+                _write_templates(directory, templates)
+                request["template_dir"] = directory
+            stdout = await run_child(
+                _WORKER,
+                json.dumps(request).encode(),
+                timeout=timeout,
+                max_response_bytes=limits.max_response_bytes if limits else MAX_RESPONSE_BYTES,
+            )
     if stdout is None:
         return TextfsmOutcome(ok=False, error=STOPPED)
     return _decode(stdout, len(items))
+
+
+def _write_templates(directory: str, templates: Mapping[str, str]) -> None:
+    for name, text in templates.items():
+        if name in (".", "..") or Path(name).name != name:
+            raise ValueError("a template name must be a plain file name")
+        Path(directory, name).write_text(text, encoding="utf-8")
 
 
 def _decode(stdout: bytes, expected: int) -> TextfsmOutcome:

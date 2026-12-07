@@ -20,6 +20,7 @@ from services.parsing.neighbors import (
     neighbor_fields,
 )
 from services.parsing.text import INVISIBLE
+from services.parsing.textfsm_templates import has_columns
 from workflow_steps.common.neighbor_capabilities import (
     INFRASTRUCTURE_CAPABILITIES,
     parse_capabilities,
@@ -43,6 +44,17 @@ class CdpStatus(StrEnum):
     NOT_ENABLED = "not_enabled"
     NOT_SUPPORTED = "not_supported"
     UNPARSEABLE = "unparseable"
+    TEMPLATE_FAILED = "template_failed"  # the user's own TextFSM template, not the device
+
+
+# The ntc-templates columns the walk needs, one name of each group.
+_REQUIRED_COLUMNS = (
+    ("neighbor_name", "neighbor"),
+    ("mgmt_address", "management_ip", "interface_ip"),
+    ("platform",),
+    ("local_interface",),
+    ("capabilities",),
+)
 
 
 @dataclass(frozen=True)
@@ -114,16 +126,24 @@ def _neighbor(row: dict[str, Any]) -> Neighbor | None:
     )
 
 
-def classify_cdp_output(raw: str) -> CdpResult:
+def classify_cdp_output(raw: str, *, custom: bool = False) -> CdpResult:
     """The neighbours in one ``show cdp neighbors detail`` output, or why there are none.
 
     Blank or unrecognised output is ``UNPARSEABLE`` and never "no neighbours": a dropped session
     prints nothing too, and an empty answer would end the walk silently.
+
+    ``custom``: the user's own template handled the command. Output it could not read, or rows
+    without the columns the walk needs, are ``TEMPLATE_FAILED``.
     """
     table = classify_neighbor_table(raw)
     if table.kind is TableKind.ROWS:
         neighbors = tuple(n for row in table.rows if (n := _neighbor(row)) is not None)
+        if custom and table.rows:
+            if not neighbors or not has_columns(table.rows, _REQUIRED_COLUMNS):
+                return CdpResult(CdpStatus.TEMPLATE_FAILED)
         return CdpResult(CdpStatus.OK, neighbors)
+    if custom and table.kind is TableKind.UNPARSEABLE and raw.strip():
+        return CdpResult(CdpStatus.TEMPLATE_FAILED)
     return CdpResult(_STATUS_BY_KIND[table.kind])
 
 

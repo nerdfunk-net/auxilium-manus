@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy.exc import IntegrityError
+
 from core.config import settings
 from core.crypto import EncryptionService
 from core.models import GitRepository
@@ -40,6 +42,18 @@ def _check_config_paths(category: Any, data: dict[str, Any]) -> None:
         raise ValueError("config path templates are only allowed for device_configs repositories")
 
 
+_ONE_TEMPLATES_REPOSITORY = (
+    "Only one repository of category 'templates' can be active (the custom TextFSM templates)"
+)
+
+
+def _is_second_templates(exc: IntegrityError) -> bool:
+    """The partial unique index refused a second active templates repository (a race the
+    check before the write cannot see). PostgreSQL names the index, SQLite the column."""
+    text = str(exc.orig)
+    return "uq_git_repos_active_templates" in text or text.endswith("git_repositories.category")
+
+
 class GitRepositoryService:
     """CRUD service for Git repositories in PostgreSQL.
 
@@ -63,6 +77,8 @@ class GitRepositoryService:
 
             _validate_transport(repo_data["url"], repo_data.get("verify_ssl", True))
             _check_config_paths(repo_data["category"], repo_data)
+            if repo_data.get("is_active", True):
+                self._check_single_templates(repo_data["category"], repo_id=None)
 
             webhook_secret = repo_data.get("webhook_secret")
             new_repo = self._repo.create(
@@ -90,6 +106,9 @@ class GitRepositoryService:
             logger.info("Created git repository: %s (ID: %s)", repo_data["name"], new_repo.id)
             return new_repo.id
         except ValueError:
+            raise
+        except IntegrityError as e:
+            self._raise_templates_conflict(e)
             raise
         except Exception as e:
             logger.error("Error creating git repository: %s", e)
@@ -160,6 +179,12 @@ class GitRepositoryService:
 
             self._apply_config_path_rules(repo_id, update_kwargs)
 
+            if "category" in update_kwargs or update_kwargs.get("is_active"):
+                stored = self.get_repository(repo_id) or {}
+                if update_kwargs.get("is_active", stored.get("is_active")):
+                    category = update_kwargs.get("category", stored.get("category"))
+                    self._check_single_templates(category, repo_id=repo_id)
+
             if "name" in update_kwargs:
                 existing = self._repo.get_by_name(update_kwargs["name"], db=self._db)
                 if existing and existing.id != repo_id:
@@ -173,9 +198,26 @@ class GitRepositoryService:
             return True
         except ValueError:
             raise
+        except IntegrityError as e:
+            self._raise_templates_conflict(e)
+            raise
         except Exception as e:
             logger.error("Error updating git repository %s: %s", repo_id, e)
             raise
+
+    def _raise_templates_conflict(self, exc: IntegrityError) -> None:
+        if self._db is not None:
+            self._db.rollback()
+        if _is_second_templates(exc):
+            raise ValueError(_ONE_TEMPLATES_REPOSITORY) from exc
+
+    def _check_single_templates(self, category: Any, *, repo_id: int | None) -> None:
+        """The parsers read exactly one ``templates`` repository: refuse a second active one."""
+        if getattr(category, "value", category) != "templates":
+            return
+        others = self.get_repositories(category="templates", active_only=True)
+        if any(other["id"] != repo_id for other in others):
+            raise ValueError(_ONE_TEMPLATES_REPOSITORY)
 
     def _apply_config_path_rules(self, repo_id: int, update_kwargs: dict[str, Any]) -> None:
         """Keep "config path templates only on device_configs" true after the update.

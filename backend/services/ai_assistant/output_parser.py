@@ -20,6 +20,7 @@ from typing import Any, Protocol
 
 from core import textfsm_isolated
 from services.network.pyats.platform import UnsupportedPlatformError, resolve_pyats_os
+from services.parsing.textfsm_templates import CustomTemplates, parse_overrides
 
 PARSERS = ("textfsm", "genie")
 
@@ -117,11 +118,30 @@ _TEXTFSM_ERRORS = {
 
 
 async def parse_textfsm(
-    network_driver: str | None, outputs: Sequence[tuple[str, str]]
+    network_driver: str | None,
+    outputs: Sequence[tuple[str, str]],
+    templates: CustomTemplates | None = None,
 ) -> list[ParsedCommand]:
-    """TextFSM (``ntc_templates``) for each ``(command, output)``, in a killable child process."""
+    """TextFSM for each ``(command, output)``, in a killable child process: the user's custom
+    ``templates`` first, ``ntc_templates`` for every command without a custom entry."""
     if not network_driver:
         return [ParsedCommand(command, None, UNKNOWN_DEVICE_TYPE) for command, _ in outputs]
+    if templates is None:
+        return await _parse_ntc(network_driver, outputs)
+    overrides = await parse_overrides(templates, network_driver, outputs, interactive=True)
+    rest = [pair for pair, override in zip(outputs, overrides, strict=True) if override is None]
+    from_ntc = iter(await _parse_ntc(network_driver, rest) if rest else [])
+    return [
+        next(from_ntc)
+        if override is None
+        else ParsedCommand(command, override.rows, override.error)
+        for (command, _), override in zip(outputs, overrides, strict=True)
+    ]
+
+
+async def _parse_ntc(
+    network_driver: str, outputs: Sequence[tuple[str, str]]
+) -> list[ParsedCommand]:
     outcome = await textfsm_isolated.run_textfsm(network_driver, outputs)
     if not outcome.ok:
         return [
@@ -142,6 +162,7 @@ async def parse_outputs(
     network_driver: str | None,
     platform: str | None,
     genie: GenieParser | None,
+    templates: CustomTemplates | None = None,
 ) -> list[ParsedCommand]:
     """Parse every ``(command, output)`` with ``parser`` (``textfsm`` or ``genie``).
 
@@ -151,7 +172,7 @@ async def parse_outputs(
     if parser not in PARSERS:
         raise ValueError(f"unknown parser: {parser!r}")
     if parser == "textfsm":
-        return await parse_textfsm(network_driver or platform, outputs)
+        return await parse_textfsm(network_driver or platform, outputs, templates)
     if genie is None:
         return [ParsedCommand(command, None, GENIE_NOT_AVAILABLE) for command, _ in outputs]
     try:
