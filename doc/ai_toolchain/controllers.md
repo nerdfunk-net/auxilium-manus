@@ -285,8 +285,8 @@ is a 500, `business/sda/transit*` a 404). **Row fields not verified live** (no t
 
 **Names.** Users also say DNAC, DNA Center or Cisco DNA Center for Catalyst Center. `CATALYST_PROMPT` tells the model they mean the same
 controller (use the Catalyst Center tools, not Nautobot), and the descriptions of `find_catalyst_center_device`,
-`list_catalyst_center_sites` and `list_catalyst_center_devices` carry the name; the help page says so too. No playbook mentions
-Catalyst Center, so none needed a change.
+`list_catalyst_center_sites` and `list_catalyst_center_devices` carry the name; the help page says so too. No playbook mentioned
+Catalyst Center then; since §64 (2026-12-07) `where-is-this-host` names `find_catalyst_center_client`.
 
 ## 64. Live client lookup: `find_catalyst_center_client` (2026-12-07)
 

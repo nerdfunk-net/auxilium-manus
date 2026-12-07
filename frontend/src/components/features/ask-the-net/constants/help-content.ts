@@ -80,9 +80,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       {
         name: "where-is-this-host (playbook)",
         description:
-          "Everything we know about an IP address, MAC address or host name, asked in a fixed order: client data (where it was seen), Nautobot, Batfish, ACI and DNS. One table shows what each source says and how old it is.",
+          "Everything we know about an IP address, MAC address or host name from Catalyst Center (live), the stored client data (where it was seen), Nautobot, Batfish, ACI and DNS. The order follows your words: for a client, or when you ask where it is now, Catalyst Center is asked first; for a server, ACI is. One table shows what each source says and how old it is.",
         questions: [
           "Show me all informations about the IP address 192.168.180.2",
+          "Where is the client 192.168.180.2 right now?",
+          "Where do I find the server 192.168.178.1?",
           "What data do you have from 192.168.180.2",
           "Where is the MAC address AA:BB:CC:00:01:00?",
         ],
