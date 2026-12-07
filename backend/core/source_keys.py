@@ -4,7 +4,7 @@ import re
 from typing import Literal
 
 SourceType = Literal[
-    "nautobot", "ise", "pyats", "mattermost", "batfish", "catalyst_center", "aci", "agent"
+    "nautobot", "ise", "pyats", "mattermost", "batfish", "catalyst_center", "aci", "agent", "ttp"
 ]
 
 SOURCE_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
@@ -16,6 +16,7 @@ BATFISH_KEY_PREFIX = "sources.batfish."
 CATALYST_CENTER_KEY_PREFIX = "sources.catalyst_center."
 ACI_KEY_PREFIX = "sources.aci."
 AGENT_KEY_PREFIX = "sources.agent."
+TTP_KEY_PREFIX = "sources.ttp."
 
 _PREFIX_BY_TYPE: dict[SourceType, str] = {
     "nautobot": NAUTOBOT_KEY_PREFIX,
@@ -26,6 +27,7 @@ _PREFIX_BY_TYPE: dict[SourceType, str] = {
     "catalyst_center": CATALYST_CENTER_KEY_PREFIX,
     "aci": ACI_KEY_PREFIX,
     "agent": AGENT_KEY_PREFIX,
+    "ttp": TTP_KEY_PREFIX,
 }
 _TYPE_BY_PREFIX: dict[str, SourceType] = {
     prefix: source_type for source_type, prefix in _PREFIX_BY_TYPE.items()

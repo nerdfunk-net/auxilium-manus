@@ -1,0 +1,58 @@
+# Auxilium Manus — TTP shim (optional)
+#
+# Parses command output with TTP templates. TTP lives HERE and nowhere in the application
+# because a TTP template is code (it runs Python): see doc/TTP_INTEGRATION.md.
+#
+# Everything below is part of that boundary. The container has no volumes, no secrets but its
+# own token, a read-only filesystem, no capabilities and no way out of its network.
+#
+# Prerequisite and start:
+#   cp .env.example .env   # set TTP_SHIM_TOKEN (openssl rand -hex 32)
+#   docker compose up -d --build
+#
+# Application in Docker: attach manus-web and manus-worker to `manus-ttp`
+# (docker/docker-compose.integrations.example.yml); source URL http://ttp-shim:8101
+#
+# Application on the host (development): add the override, which publishes the port and with it
+# gives the container outbound network access:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#   source URL http://localhost:8101 (needs ALLOW_LOOPBACK_SOURCE_URLS=true in backend/.env)
+
+services:
+  ttp-shim:
+    build:
+      context: ../../ttp-shim
+      dockerfile: Dockerfile
+    container_name: ttp-shim
+    environment:
+      TTP_SHIM_TOKEN: "${TTP_SHIM_TOKEN:?Set TTP_SHIM_TOKEN in docker/ttp/.env}"
+      TTP_SHIM_MAX_CONCURRENT_JOBS: 4
+      TTP_SHIM_JOB_TIMEOUT_SECONDS: 60
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      # NET_RAW is part of ALL; named because the compose tests look for it.
+      - ALL
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 128
+    healthcheck:
+      # env -i: the check's own processes do not carry the token.
+      test: ["CMD", "env", "-i", "/usr/local/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8101/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - ttp
+
+networks:
+  ttp:
+    name: manus-ttp
+    # No route out: a template that tries to send the output it parses gets nowhere.
+    internal: true

@@ -184,6 +184,7 @@ _SOURCE_ID_FIELDS: dict[str, str] = {
     "mattermost_source_id": "mattermost",
     "batfish_source_id": "batfish",
     "pyats_source_id": "pyats",
+    "ttp_source_id": "ttp",
 }
 
 

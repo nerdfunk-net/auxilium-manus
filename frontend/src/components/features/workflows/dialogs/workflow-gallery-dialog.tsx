@@ -28,7 +28,7 @@ import { WorkflowImportReferenceRemap } from "./workflow-import-reference-remap"
 import { executeWorkflowImportSave } from "./workflow-import-save";
 
 const GALLERY_FOLDER = "Gallery";
-const SOURCE_TYPES = ["nautobot", "mattermost", "batfish", "pyats"] as const;
+const SOURCE_TYPES = ["nautobot", "mattermost", "batfish", "pyats", "ttp"] as const;
 
 interface WorkflowGalleryDialogProps {
   open: boolean;

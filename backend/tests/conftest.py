@@ -72,9 +72,9 @@ def _no_templates_repository(monkeypatch, request):
     none; a test of the feature sets its own. Integration tests keep the real lookup."""
     if "integration" in request.node.path.parts:
         return
-    from services.parsing import textfsm_templates
+    from services.parsing import templates_repository
 
-    monkeypatch.setattr(textfsm_templates, "find_repository", lambda: None)
+    monkeypatch.setattr(templates_repository, "find_repository", lambda: None)
 
 
 @pytest.fixture(autouse=True)

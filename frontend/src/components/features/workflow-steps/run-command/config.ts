@@ -1,6 +1,12 @@
 import { parseRetryBackoffSeconds } from "@/components/features/workflow-steps/shared/retry-backoff-fields";
 
 import { pyatsSourceIdFromConfig, PYATS_SOURCE_ID_KEY } from "../shared/pyats-source-config";
+import {
+  TTP_SOURCE_ID_KEY,
+  TTP_TEMPLATE_KEY,
+  ttpSourceIdFromConfig,
+  ttpTemplateFromConfig,
+} from "../shared/ttp-source-config";
 
 const DEFAULT_COMMANDS = ["show version"];
 const DEFAULT_PARSED_OUTPUT_KEY = "parsed";
@@ -8,11 +14,12 @@ export const DEFAULT_READ_TIMEOUT = 60;
 export const MIN_READ_TIMEOUT = 5;
 export const MAX_READ_TIMEOUT = 600;
 
-export type ParserMode = "none" | "textfsm" | "genie";
+export type ParserMode = "none" | "textfsm" | "ttp" | "genie";
 
 export const PARSER_MODE_OPTIONS: { value: ParserMode; label: string }[] = [
   { value: "none", label: "None (raw text only)" },
   { value: "textfsm", label: "TextFSM (netmiko/ntc-templates)" },
+  { value: "ttp", label: "TTP (your templates)" },
   { value: "genie", label: "Genie (pyATS)" },
 ];
 
@@ -40,7 +47,9 @@ export function parseCommands(config: Record<string, unknown>): string[] {
 }
 
 export function parseParserMode(config: Record<string, unknown>): ParserMode {
-  return config.parser === "textfsm" || config.parser === "genie" ? config.parser : "none";
+  return config.parser === "textfsm" || config.parser === "ttp" || config.parser === "genie"
+    ? config.parser
+    : "none";
 }
 
 export function parseParsedOutputKey(config: Record<string, unknown>): string {
@@ -66,6 +75,8 @@ export function buildRunCommandConfig(
         ? config.network_driver_override
         : "",
     [PYATS_SOURCE_ID_KEY]: pyatsSourceIdFromConfig(config),
+    [TTP_SOURCE_ID_KEY]: ttpSourceIdFromConfig(config),
+    [TTP_TEMPLATE_KEY]: ttpTemplateFromConfig(config),
     parsed_output_key: parseParsedOutputKey(config),
     execution_mode: config.execution_mode === "config_mode" ? "config_mode" : "exec_mode",
     write_config_after_execution: config.write_config_after_execution === true,

@@ -9,6 +9,7 @@ import { useCatalystCenterSourcesMutations } from "@/hooks/queries/use-catalyst-
 import { useISESourcesMutations } from "@/hooks/queries/use-ise-sources-mutations";
 import { useMattermostSourcesMutations } from "@/hooks/queries/use-mattermost-sources-mutations";
 import { usePyATSSourcesMutations } from "@/hooks/queries/use-pyats-sources-mutations";
+import { useTtpSourcesMutations } from "@/hooks/queries/use-ttp-sources-mutations";
 import { useSettingsMutations } from "@/hooks/queries/use-settings-mutations";
 
 import type {
@@ -27,6 +28,8 @@ import type {
   NautobotSourceValue,
   PyATSSourceCreatePayload,
   PyATSSourceUpdatePayload,
+  TtpSourceCreatePayload,
+  TtpSourceUpdatePayload,
 } from "../types/settings-api";
 export type SourcesDialogState =
   | { type: "closed" }
@@ -35,6 +38,7 @@ export type SourcesDialogState =
   | { type: "catalyst_center"; mode: "create" | "edit"; sourceId?: string }
   | { type: "aci"; mode: "create" | "edit"; sourceId?: string }
   | { type: "pyats"; mode: "create" | "edit"; sourceId?: string }
+  | { type: "ttp"; mode: "create" | "edit"; sourceId?: string }
   | { type: "mattermost"; mode: "create" | "edit"; sourceId?: string }
   | { type: "batfish"; mode: "create" | "edit"; sourceId?: string }
   | { type: "agent"; mode: "create" | "edit"; sourceId?: string }
@@ -46,6 +50,7 @@ export type SourcesDialogState =
         | "catalyst_center"
         | "aci"
         | "pyats"
+        | "ttp"
         | "mattermost"
         | "batfish"
         | "agent";
@@ -94,6 +99,11 @@ export function useSourcesSettingsSave({
     updateSource: { mutateAsync: updatePyatsSourceAsync, isPending: updatePyatsSourceIsPending },
     deleteSource: { mutateAsync: deletePyatsSourceAsync, isPending: deletePyatsSourceIsPending },
   } = usePyATSSourcesMutations();
+  const {
+    createSource: { mutateAsync: createTtpSourceAsync, isPending: createTtpSourceIsPending },
+    updateSource: { mutateAsync: updateTtpSourceAsync, isPending: updateTtpSourceIsPending },
+    deleteSource: { mutateAsync: deleteTtpSourceAsync, isPending: deleteTtpSourceIsPending },
+  } = useTtpSourcesMutations();
 
   const {
     createSource: { mutateAsync: createMattermostSourceAsync, isPending: createMattermostSourceIsPending },
@@ -182,6 +192,22 @@ export function useSourcesSettingsSave({
     [updateAciSourceAsync, setDialog],
   );
 
+  const saveTtp = useCallback(
+    async (values: TtpSourceCreatePayload) => {
+      await createTtpSourceAsync(values);
+      setDialog({ type: "closed" });
+    },
+    [createTtpSourceAsync, setDialog],
+  );
+
+  const updateTtp = useCallback(
+    async (sourceId: string, values: TtpSourceUpdatePayload) => {
+      await updateTtpSourceAsync({ sourceId, data: values });
+      setDialog({ type: "closed" });
+    },
+    [updateTtpSourceAsync, setDialog],
+  );
+
   const savePyats = useCallback(
     async (values: PyATSSourceCreatePayload) => {
       await createPyatsSourceAsync(values);
@@ -256,6 +282,8 @@ export function useSourcesSettingsSave({
       await deleteCatalystCenterSourceAsync(dialog.sourceId);
     } else if (dialog.sourceType === "aci") {
       await deleteAciSourceAsync(dialog.sourceId);
+    } else if (dialog.sourceType === "ttp") {
+      await deleteTtpSourceAsync(dialog.sourceId);
     } else if (dialog.sourceType === "pyats") {
       await deletePyatsSourceAsync(dialog.sourceId);
     } else if (dialog.sourceType === "mattermost") {
@@ -275,6 +303,7 @@ export function useSourcesSettingsSave({
     deleteCatalystCenterSourceAsync,
     deleteAciSourceAsync,
     deletePyatsSourceAsync,
+    deleteTtpSourceAsync,
     deleteMattermostSourceAsync,
     deleteBatfishSourceAsync,
     deleteAgentSourceAsync,
@@ -292,6 +321,8 @@ export function useSourcesSettingsSave({
       updateAci,
       savePyats,
       updatePyats,
+      saveTtp,
+      updateTtp,
       saveMattermost,
       updateMattermost,
       saveBatfish,
@@ -308,6 +339,8 @@ export function useSourcesSettingsSave({
       updateAciSourceIsPending,
       createPyatsSourceIsPending,
       updatePyatsSourceIsPending,
+      createTtpSourceIsPending,
+      updateTtpSourceIsPending,
       createMattermostSourceIsPending,
       updateMattermostSourceIsPending,
       createBatfishSourceIsPending,
@@ -318,6 +351,7 @@ export function useSourcesSettingsSave({
       deleteCatalystCenterSourceIsPending,
       deleteAciSourceIsPending,
       deletePyatsSourceIsPending,
+      deleteTtpSourceIsPending,
       deleteMattermostSourceIsPending,
       deleteBatfishSourceIsPending,
       deleteAgentSourceIsPending,
@@ -333,6 +367,8 @@ export function useSourcesSettingsSave({
       updateAci,
       savePyats,
       updatePyats,
+      saveTtp,
+      updateTtp,
       saveMattermost,
       updateMattermost,
       saveBatfish,
@@ -349,6 +385,8 @@ export function useSourcesSettingsSave({
       updateAciSourceIsPending,
       createPyatsSourceIsPending,
       updatePyatsSourceIsPending,
+      createTtpSourceIsPending,
+      updateTtpSourceIsPending,
       createMattermostSourceIsPending,
       updateMattermostSourceIsPending,
       createBatfishSourceIsPending,
@@ -359,6 +397,7 @@ export function useSourcesSettingsSave({
       deleteCatalystCenterSourceIsPending,
       deleteAciSourceIsPending,
       deletePyatsSourceIsPending,
+      deleteTtpSourceIsPending,
       deleteMattermostSourceIsPending,
       deleteBatfishSourceIsPending,
       deleteAgentSourceIsPending,

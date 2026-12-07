@@ -9,6 +9,7 @@ import { useBatfishSourcesQuery } from "@/hooks/queries/use-batfish-sources-quer
 import { useGitRepositoriesQuery } from "@/hooks/queries/use-git-repositories-query";
 import { useMattermostSourcesQuery } from "@/hooks/queries/use-mattermost-sources-query";
 import { usePyATSSourcesQuery } from "@/hooks/queries/use-pyats-sources-query";
+import { useTtpSourcesQuery } from "@/hooks/queries/use-ttp-sources-query";
 import { useAuthStore } from "@/lib/auth-store";
 
 import type { WorkflowExportCredentialRef } from "../types/workflow-export";
@@ -47,7 +48,7 @@ interface UseWorkflowImportRemapArgs {
 
 const EMPTY_ARRAY: never[] = [];
 
-const SOURCE_TYPES: SourceRemapType[] = ["nautobot", "mattermost", "batfish", "pyats"];
+const SOURCE_TYPES: SourceRemapType[] = ["nautobot", "mattermost", "batfish", "pyats", "ttp"];
 
 /**
  * Shared remap state (credentials, git repositories, and the four
@@ -93,6 +94,11 @@ export function useWorkflowImportRemap({
     isLoading: pyatsLoading,
     isError: pyatsFailed,
   } = usePyATSSourcesQuery({ enabled });
+  const {
+    data: ttpData,
+    isLoading: ttpLoading,
+    isError: ttpFailed,
+  } = useTtpSourcesQuery({ enabled });
 
   const visibleCredentials = useMemo(
     () => credentialsData?.credentials ?? EMPTY_ARRAY,
@@ -118,12 +124,12 @@ export function useWorkflowImportRemap({
   );
   const [sourceRemapValues, setSourceRemapValues] = useState<
     Record<SourceRemapType, Record<string, string>>
-  >({ nautobot: {}, mattermost: {}, batfish: {}, pyats: {} });
+  >({ nautobot: {}, mattermost: {}, batfish: {}, pyats: {}, ttp: {} });
 
   const resetRemapState = useCallback(() => {
     setCredentialRemap({});
     setGitRepositoryRemap({});
-    setSourceRemapValues({ nautobot: {}, mattermost: {}, batfish: {}, pyats: {} });
+    setSourceRemapValues({ nautobot: {}, mattermost: {}, batfish: {}, pyats: {}, ttp: {} });
   }, []);
 
   const onCredentialRemapChange = useCallback((oldName: string, newName: string) => {
@@ -187,8 +193,9 @@ export function useWorkflowImportRemap({
       mattermost: (mattermostData?.sources ?? EMPTY_ARRAY).map((s) => s.source_id),
       batfish: (batfishData?.sources ?? EMPTY_ARRAY).map((s) => s.source_id),
       pyats: (pyatsData?.sources ?? EMPTY_ARRAY).map((s) => s.source_id),
+      ttp: (ttpData?.sources ?? EMPTY_ARRAY).map((s) => s.source_id),
     }),
-    [nautobotSources, mattermostData, batfishData, pyatsData],
+    [nautobotSources, mattermostData, batfishData, pyatsData, ttpData],
   );
 
   const sourceLoading: Record<SourceRemapType, boolean> = useMemo(
@@ -197,8 +204,9 @@ export function useWorkflowImportRemap({
       mattermost: mattermostLoading,
       batfish: batfishLoading,
       pyats: pyatsLoading,
+      ttp: ttpLoading,
     }),
-    [nautobotLoading, mattermostLoading, batfishLoading, pyatsLoading],
+    [nautobotLoading, mattermostLoading, batfishLoading, pyatsLoading, ttpLoading],
   );
 
   const sourceFailed: Record<SourceRemapType, boolean> = useMemo(
@@ -207,8 +215,9 @@ export function useWorkflowImportRemap({
       mattermost: mattermostFailed,
       batfish: batfishFailed,
       pyats: pyatsFailed,
+      ttp: ttpFailed,
     }),
-    [nautobotFailed, mattermostFailed, batfishFailed, pyatsFailed],
+    [nautobotFailed, mattermostFailed, batfishFailed, pyatsFailed, ttpFailed],
   );
 
   const sourceSections: Record<SourceRemapType, SourceRemapSection> = useMemo(() => {
@@ -236,6 +245,7 @@ export function useWorkflowImportRemap({
       mattermost: build("mattermost"),
       batfish: build("batfish"),
       pyats: build("pyats"),
+      ttp: build("ttp"),
     };
   }, [
     enabled,
@@ -253,7 +263,8 @@ export function useWorkflowImportRemap({
     nautobotLoading ||
     mattermostLoading ||
     batfishLoading ||
-    pyatsLoading;
+    pyatsLoading ||
+    ttpLoading;
 
   const hasAnyRequirements =
     credentialRequirements.length > 0 ||

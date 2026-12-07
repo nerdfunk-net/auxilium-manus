@@ -190,6 +190,12 @@ cd docker/hatchet && docker compose down -v
 - Database migrations run automatically on backend startup.
 - Hatchet Docker containers only manage job scheduling. All actual workflow execution happens in the worker processes on your machine.
 
+## Parser templates (optional)
+
+To parse command output with your own **TextFSM** or **TTP** templates, you keep them in a git
+repository and add it under Settings → Git Repositories. TTP also needs its own container
+(`docker/ttp/`). Step by step, with examples: [How to add templates](doc/HOWTO_ADD_TEMPLATES.md).
+
 ## Docker / production deployment
 
 For a fully containerized deployment (application image + Hatchet, including an

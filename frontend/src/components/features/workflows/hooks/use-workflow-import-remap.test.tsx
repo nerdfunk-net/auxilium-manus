@@ -14,6 +14,7 @@ const queries = vi.hoisted(() => ({
   mattermost: { data: undefined, isLoading: false } as Loadable<unknown>,
   batfish: { data: undefined, isLoading: false } as Loadable<unknown>,
   pyats: { data: undefined, isLoading: false } as Loadable<unknown>,
+  ttp: { data: undefined, isLoading: false } as Loadable<unknown>,
 }));
 
 // Each mocked query hook records the options it was called with.
@@ -24,6 +25,7 @@ const calls = vi.hoisted(() => ({
   mattermost: vi.fn(),
   batfish: vi.fn(),
   pyats: vi.fn(),
+  ttp: vi.fn(),
 }));
 
 vi.mock(
@@ -47,6 +49,9 @@ vi.mock("@/hooks/queries/use-batfish-sources-query", () => ({
 vi.mock("@/hooks/queries/use-pyats-sources-query", () => ({
   usePyATSSourcesQuery: (options: unknown) => (calls.pyats(options), queries.pyats),
 }));
+vi.mock("@/hooks/queries/use-ttp-sources-query", () => ({
+  useTtpSourcesQuery: (options: unknown) => (calls.ttp(options), queries.ttp),
+}));
 
 const idle = { data: undefined, isLoading: false, isError: false };
 
@@ -58,6 +63,7 @@ beforeEach(() => {
   queries.mattermost = { ...idle };
   queries.batfish = { ...idle };
   queries.pyats = { ...idle };
+  queries.ttp = { ...idle };
   useAuthStore.setState({ user: { username: "me" } as never });
 });
 
@@ -330,6 +336,7 @@ describe("canProceed", () => {
     ["mattermost", { mattermost_source_id: "mm" }, "mattermost"],
     ["batfish", { batfish_source_id: "bf" }, "batfish"],
     ["pyats", { pyats_source_id: "py" }, "pyats"],
+    ["ttp", { ttp_source_id: "tt" }, "ttp"],
   ] as const)("waits for the %s list when the workflow references it", (_name, config, query) => {
     if (query === "nautobot") {
       queries.nautobot = { sources: [], isLoading: true, isError: false };

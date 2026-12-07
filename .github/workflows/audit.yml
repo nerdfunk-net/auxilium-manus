@@ -23,6 +23,19 @@ jobs:
         # Keep the ignore list identical to the audit job in backend-ci.yml.
         run: pip-audit -r requirements.txt -r requirements-dev.txt --ignore-vuln PYSEC-2026-2858
 
+  ttp-shim-pip-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ttp-shim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12" # the version of ttp-shim/Dockerfile
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit -r requirements.txt
+
   textfsm-pin:
     # textfsm 2.1.1 ships a top-level tests/ package that shadows backend/tests, so it is pinned.
     # Fails (red) when a newer release is clean, i.e. when the pin can be raised.

@@ -20,6 +20,7 @@ from services.nautobot.credentials import NautobotCredentials
 from services.pyats.source_config_service import PyATSSourceConfigService
 from services.settings.settings_service import SettingsService
 from services.sources.nautobot.persistence_service import InventoryService
+from services.ttp.source_config_service import TtpSourceConfigService
 
 
 def get_inventory_service(
@@ -50,6 +51,12 @@ def get_pyats_source_config_service(
     db: Session = Depends(get_db),
 ) -> PyATSSourceConfigService:
     return service_factory.build_pyats_source_config_service(db)
+
+
+def get_ttp_source_config_service(
+    db: Session = Depends(get_db),
+) -> TtpSourceConfigService:
+    return service_factory.build_ttp_source_config_service(db)
 
 
 def get_agent_source_config_service(

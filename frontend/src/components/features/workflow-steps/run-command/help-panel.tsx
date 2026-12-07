@@ -116,6 +116,13 @@ export function RunCommandHelpPanel() {
           Press Sync there after you push a change.
         </p>
         <p>
+          <HelpCode>ttp</HelpCode> parses with one of your TTP templates: put it in the{" "}
+          <HelpCode>ttp/</HelpCode> folder of the same repository, add a TTP source under
+          Settings → Sources, and pick the template in this step. A TTP template can run
+          Python, so it runs only in the separate TTP shim container. Use templates you
+          trust.
+        </p>
+        <p>
           Whichever you pick, the parsed result lands in the <strong>same place</strong>{" "}
           on each device — <HelpCode>parsed.&lt;parsed_output_key&gt;.&quot;&lt;command&gt;&quot;</HelpCode>
           , nested as <HelpCode>{"{parsed, error}"}</HelpCode> — so downstream steps

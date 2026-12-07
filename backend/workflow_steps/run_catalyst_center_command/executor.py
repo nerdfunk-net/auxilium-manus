@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -38,7 +39,9 @@ from workflow_steps.common.fact_entries import parse_output_key_config
 from workflow_steps.common.partial_outcomes import (
     device_error_from_exception,
 )
+from workflow_steps.common.run_session import require_session
 from workflow_steps.common.step_flags import parse_int_flag
+from workflow_steps.common.ttp_parse import TtpConfig, TtpRun, parse_ttp_config, ttp_run
 from workflow_steps.run_catalyst_center_command.config import get_config
 from workflow_steps.run_catalyst_center_command.textfsm_parse import parse_with_textfsm
 
@@ -56,7 +59,7 @@ DEVICES_PER_REQUEST = 20
 MAX_COMMANDS = 20
 MAX_PARALLEL_REQUESTS = 3
 _SUMMARY_PREVIEW_CHARS = 80
-_PARSER_MODES = frozenset({"none", "textfsm"})
+_PARSER_MODES = frozenset({"none", "textfsm", "ttp"})
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,8 @@ class _ParsedConfig:
     parsed_output_key: str
     network_driver_override: str | None
     templates: CustomTemplates | None = None
+    ttp: TtpConfig | None = None
+    ttp_run: TtpRun | None = None  # opened by execute()
 
 
 def _parse_commands(raw: Any) -> tuple[str, ...]:
@@ -115,6 +120,7 @@ def _parse_config(config: dict[str, Any]) -> _ParsedConfig:
         if parser_mode != "none"
         else "",
         network_driver_override=str(config.get("network_driver_override") or "").strip() or None,
+        ttp=parse_ttp_config(config, step_id=_STEP_ID) if parser_mode == "ttp" else None,
     )
 
 
@@ -156,6 +162,7 @@ async def _record_device(
     step_results: list[CommandResult] = []
     problems: list[str] = []
     parsed_entry: dict[str, Any] = {}
+    ttp_outputs: dict[str, str] = {}
     platform = parsed.network_driver_override or device.network_driver
     for command in commands:
         result = results.get(command)
@@ -173,6 +180,8 @@ async def _record_device(
         if not ok:
             reason = result.status.value if result is not None else "no output returned"
             problems.append(f"'{command}': {reason}")
+        if ok and parsed.ttp_run is not None:
+            ttp_outputs[command] = cleaned
         step_results.append(
             CommandResult(
                 node_id=node_id,
@@ -196,6 +205,8 @@ async def _record_device(
         )
         return failed, False
     update: dict[str, Any] = {"status": DeviceStatus.OK, "command_results": command_results}
+    if parsed.ttp_run is not None:
+        parsed_entry = await parsed.ttp_run.parse(ttp_outputs)
     if parsed.parser_mode != "none":
         update["parsed"] = {**device.parsed, parsed.parsed_output_key: parsed_entry}
         update["capabilities"] = device.capabilities | {Capability.PARSED}
@@ -330,21 +341,25 @@ async def execute(
     )
 
     gate = asyncio.Semaphore(MAX_PARALLEL_REQUESTS)
-    chunk_results = await asyncio.gather(
-        *[
-            _run_chunk(
-                chunk=chunk,
-                credentials=credentials[source_id],
-                parsed=parsed,
-                node_id=node_id,
-                run_id=context.run_id,
-                artifact_service=artifact_service,
-                gate=gate,
-            )
-            for source_id, devices in split.by_source.items()
-            for chunk in _chunks(devices)
-        ]
-    )
+    async with AsyncExitStack() as stack:
+        if parsed.ttp:
+            run_ttp = ttp_run(require_session(run, _STEP_ID), parsed.ttp, step_id=_STEP_ID)
+            parsed = replace(parsed, ttp_run=await stack.enter_async_context(run_ttp))
+        chunk_results = await asyncio.gather(
+            *[
+                _run_chunk(
+                    chunk=chunk,
+                    credentials=credentials[source_id],
+                    parsed=parsed,
+                    node_id=node_id,
+                    run_id=context.run_id,
+                    artifact_service=artifact_service,
+                    gate=gate,
+                )
+                for source_id, devices in split.by_source.items()
+                for chunk in _chunks(devices)
+            ]
+        )
 
     succeeded: dict[str, DeviceContext] = {}
     failed: dict[str, DeviceContext] = dict(split.rejected)

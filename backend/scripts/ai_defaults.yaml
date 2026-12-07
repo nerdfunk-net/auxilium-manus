@@ -56,6 +56,7 @@ sources:
   mattermost_source_id: mattermost
   batfish_source_id: batfish
   pyats_source_id: pyats
+  ttp_source_id: ttp
 
 inventories:
   safe_default: LAB

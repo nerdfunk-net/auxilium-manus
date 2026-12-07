@@ -35,6 +35,7 @@ import { ISESourceDialog } from "../dialogs/ise-source-dialog";
 import { MattermostSourceDialog } from "../dialogs/mattermost-source-dialog";
 import { NautobotSourceDialog } from "../dialogs/nautobot-source-dialog";
 import { PyATSSourceDialog } from "../dialogs/pyats-source-dialog";
+import { TtpSourceDialog } from "../dialogs/ttp-source-dialog";
 import { useSourcesSettings } from "../hooks/use-sources-settings";
 import { SourceListSection } from "./source-list-section";
 
@@ -58,7 +59,7 @@ export function SourcesSettingsCanvas() {
             <div>
               <p className="text-sm font-semibold">Sources</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Add multiple Nautobot, Cisco ISE, Cisco Catalyst Center, Cisco ACI, pyATS, and
+                Add multiple Nautobot, Cisco ISE, Cisco Catalyst Center, Cisco ACI, pyATS, TTP, and
                 agent connections. Each
                 instance needs a unique source ID for workflow step references
                 (e.g.{" "}
@@ -223,6 +224,32 @@ export function SourcesSettingsCanvas() {
             />
 
             <SourceListSection
+              title="TTP"
+              description="TTP shim for parsing command output with your templates"
+              icon={FlaskConical}
+              isLoading={sources.isTtpLoading}
+              emptyLabel="No TTP sources yet."
+              addLabel="Add TTP"
+              items={sources.ttp.map((item) => ({
+                sourceId: item.source_id,
+                summary: item.url,
+                detail: item.verify_ssl ? undefined : "TLS verification disabled",
+              }))}
+              onAdd={() => sources.setDialog({ type: "ttp", mode: "create" })}
+              onEdit={(sourceId) =>
+                sources.setDialog({ type: "ttp", mode: "edit", sourceId })
+              }
+              onDelete={(sourceId) =>
+                sources.setDialog({
+                  type: "delete",
+                  sourceType: "ttp",
+                  sourceId,
+                  key: "",
+                })
+              }
+            />
+
+            <SourceListSection
               title="Mattermost"
               description="Chat notifications for workflow runs"
               icon={MessageSquare}
@@ -360,6 +387,17 @@ export function SourcesSettingsCanvas() {
         onClose={() => sources.setDialog({ type: "closed" })}
         onCreate={sources.savePyats}
         onUpdate={sources.updatePyats}
+      />
+
+      <TtpSourceDialog
+        open={sources.ttpDialogOpen !== null}
+        mode={sources.ttpDialogOpen?.mode ?? "create"}
+        initialValue={sources.editingTtpValue}
+        existingSourceIds={sources.existingTtpIds}
+        isSaving={sources.createTtpSourceIsPending || sources.updateTtpSourceIsPending}
+        onClose={() => sources.setDialog({ type: "closed" })}
+        onCreate={sources.saveTtp}
+        onUpdate={sources.updateTtp}
       />
 
       <MattermostSourceDialog

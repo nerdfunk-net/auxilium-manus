@@ -17,6 +17,8 @@ import type {
   PluginConfigPanelProps,
   PluginUIComponent,
 } from "@/components/features/workflows/types/plugin-ui";
+import { TtpFields } from "../shared/ttp-fields";
+import { ttpSourceIdFromConfig, ttpTemplateFromConfig } from "../shared/ttp-source-config";
 import { RunCatalystCenterCommandHelpPanel } from "./help-panel";
 
 const DEFAULT_TIMEOUT = 300;
@@ -29,12 +31,13 @@ const DEFAULT_PARSED_OUTPUT_KEY = "parsed";
 const PARSER_OPTIONS = [
   { value: "none", label: "None (raw text)" },
   { value: "textfsm", label: "TextFSM" },
+  { value: "ttp", label: "TTP (your templates)" },
 ] as const;
 
 type ParserMode = (typeof PARSER_OPTIONS)[number]["value"];
 
 function parseParserMode(config: Record<string, unknown>): ParserMode {
-  return config.parser === "textfsm" ? "textfsm" : "none";
+  return config.parser === "textfsm" || config.parser === "ttp" ? config.parser : "none";
 }
 
 function parseString(config: Record<string, unknown>, key: string, fallback: string): string {
@@ -108,6 +111,13 @@ function RunCatalystCenterCommandConfigPanel({
   const handleParsedOutputKeyChange = useCallback(
     (value: string) => {
       onChange({ ...config, parsed_output_key: value });
+    },
+    [config, onChange],
+  );
+
+  const handlePatch = useCallback(
+    (patch: Record<string, unknown>) => {
+      onChange({ ...config, ...patch });
     },
     [config, onChange],
   );
@@ -209,7 +219,15 @@ function RunCatalystCenterCommandConfigPanel({
         </Select>
       </div>
 
-      {parserMode === "textfsm" ? (
+      {parserMode === "ttp" ? (
+        <TtpFields
+          sourceId={ttpSourceIdFromConfig(config)}
+          template={ttpTemplateFromConfig(config)}
+          onPatch={handlePatch}
+        />
+      ) : null}
+
+      {parserMode !== "none" ? (
         <>
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5">
@@ -230,24 +248,26 @@ function RunCatalystCenterCommandConfigPanel({
             </p>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-xs font-medium">network_driver_override</span>
-              <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
-                string
-              </Badge>
+          {parserMode === "textfsm" ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-xs font-medium">network_driver_override</span>
+                <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
+                  string
+                </Badge>
+              </div>
+              <Input
+                value={driverOverride}
+                onChange={(event) => handleDriverOverrideChange(event.target.value)}
+                placeholder="cisco_xe"
+                aria-label="Network driver override"
+                className="h-8 font-mono text-xs"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Only needed when a device has no network driver.
+              </p>
             </div>
-            <Input
-              value={driverOverride}
-              onChange={(event) => handleDriverOverrideChange(event.target.value)}
-              placeholder="cisco_xe"
-              aria-label="Network driver override"
-              className="h-8 font-mono text-xs"
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Only needed when a device has no network driver.
-            </p>
-          </div>
+          ) : null}
         </>
       ) : null}
     </div>

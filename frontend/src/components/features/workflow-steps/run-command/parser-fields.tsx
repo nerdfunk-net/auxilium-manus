@@ -13,6 +13,7 @@ import { FieldHeader } from "../shared/field-header";
 import { PyATSSourceSelectDialog } from "../shared/pyats-source-select-dialog";
 import { PYATS_SOURCE_ID_KEY } from "../shared/pyats-source-config";
 import { SourceRow } from "../shared/source-row";
+import { TtpFields } from "../shared/ttp-fields";
 import { PARSER_MODE_OPTIONS, type ParserMode } from "./config";
 
 interface ParserFieldsProps {
@@ -20,6 +21,9 @@ interface ParserFieldsProps {
   parserMode: ParserMode;
   hasPyatsSource: boolean;
   pyatsSourceId: string;
+  hasTtpSource: boolean;
+  ttpSourceId: string;
+  ttpTemplate: string;
   parsedOutputKey: string;
   onPatch: (patch: Record<string, unknown>) => void;
 }
@@ -29,6 +33,9 @@ export function ParserFields({
   parserMode,
   hasPyatsSource,
   pyatsSourceId,
+  hasTtpSource,
+  ttpSourceId,
+  ttpTemplate,
   parsedOutputKey,
   onPatch,
 }: ParserFieldsProps) {
@@ -54,13 +61,15 @@ export function ParserFields({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {PARSER_MODE_OPTIONS.filter((option) => option.value !== "genie" || hasPyatsSource).map(
-            (option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ),
-          )}
+          {PARSER_MODE_OPTIONS.filter(
+            (option) =>
+              (option.value !== "genie" || hasPyatsSource) &&
+              (option.value !== "ttp" || hasTtpSource || parserMode === "ttp"),
+          ).map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
       <p className="text-[11px] text-muted-foreground">
@@ -85,6 +94,10 @@ export function ParserFields({
                 onSave={(newSourceId) => onPatch({ [PYATS_SOURCE_ID_KEY]: newSourceId })}
               />
             </div>
+          )}
+
+          {parserMode === "ttp" && (
+            <TtpFields sourceId={ttpSourceId} template={ttpTemplate} onPatch={onPatch} />
           )}
 
           <div className="space-y-1.5">

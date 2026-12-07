@@ -196,6 +196,11 @@ export const queryKeys = {
     all: ["sources-pyats"] as const,
     list: () => [...queryKeys.sourcesPyats.all, "list"] as const,
   },
+  sourcesTtp: {
+    all: ["sources-ttp"] as const,
+    list: () => [...queryKeys.sourcesTtp.all, "list"] as const,
+    templates: () => [...queryKeys.sourcesTtp.all, "templates"] as const,
+  },
   sourcesMattermost: {
     all: ["sources-mattermost"] as const,
     list: () => [...queryKeys.sourcesMattermost.all, "list"] as const,

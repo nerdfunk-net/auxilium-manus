@@ -45,6 +45,9 @@ DEFAULT_PERMISSIONS: list[tuple[str, str, str]] = [
     ("sources.pyats", "read", "View pyATS shim sources"),
     ("sources.pyats", "write", "Create or update pyATS shim sources"),
     ("sources.pyats", "delete", "Delete pyATS shim sources"),
+    ("sources.ttp", "read", "View TTP shim sources and TTP template names"),
+    ("sources.ttp", "write", "Create or update TTP shim sources"),
+    ("sources.ttp", "delete", "Delete TTP shim sources"),
     ("sources.batfish", "read", "View Batfish sources and list networks/snapshots"),
     ("sources.batfish", "write", "Create or update Batfish sources"),
     ("sources.batfish", "delete", "Delete Batfish sources"),
@@ -159,6 +162,7 @@ AI_ASSISTANT_PERMISSIONS: list[tuple[str, str]] = [
     ("sources.mattermost", "read"),
     ("sources.batfish", "read"),
     ("sources.pyats", "read"),
+    ("sources.ttp", "read"),
     ("templates", "read"),
     ("templates", "write"),
     # No templates:delete -- ai_template_apply.py never exposes a delete verb;

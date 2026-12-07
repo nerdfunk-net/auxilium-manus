@@ -9,8 +9,10 @@ import type {
 import { parseRetryBackoffSeconds } from "@/components/features/workflow-steps/shared/retry-backoff-fields";
 import { SshCredentialField } from "@/components/features/workflow-steps/shared/ssh-credential-field";
 import { usePyATSSourcesQuery } from "@/hooks/queries/use-pyats-sources-query";
+import { useTtpSourcesQuery } from "@/hooks/queries/use-ttp-sources-query";
 
 import { pyatsSourceIdFromConfig } from "../shared/pyats-source-config";
+import { ttpSourceIdFromConfig, ttpTemplateFromConfig } from "../shared/ttp-source-config";
 import { CommandListField } from "./command-list-field";
 import {
   buildRunCommandConfig,
@@ -48,6 +50,8 @@ function RunCommandConfigPanel({ config, onChange }: PluginConfigPanelProps) {
   const parsedOutputKey = useMemo(() => parseParsedOutputKey(config), [config]);
   const { data: pyatsSourcesData } = usePyATSSourcesQuery();
   const hasPyatsSource = (pyatsSourcesData?.sources.length ?? 0) > 0;
+  const { data: ttpSourcesData } = useTtpSourcesQuery();
+  const hasTtpSource = (ttpSourcesData?.sources.length ?? 0) > 0;
 
   // Eagerly correct a stale parser value the moment locking turns on, so a
   // workflow is never saved with e.g. parser: "textfsm" sitting under a
@@ -116,6 +120,9 @@ function RunCommandConfigPanel({ config, onChange }: PluginConfigPanelProps) {
         parserMode={parserMode}
         hasPyatsSource={hasPyatsSource}
         pyatsSourceId={pyatsSourceId}
+        hasTtpSource={hasTtpSource}
+        ttpSourceId={ttpSourceIdFromConfig(config)}
+        ttpTemplate={ttpTemplateFromConfig(config)}
         parsedOutputKey={parsedOutputKey}
         onPatch={patchConfig}
       />

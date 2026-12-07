@@ -11,6 +11,7 @@ const queries = vi.hoisted(() => ({
   catalyst: { data: undefined, isLoading: false } as Loadable,
   aci: { data: undefined, isLoading: false } as Loadable,
   pyats: { data: undefined, isLoading: false } as Loadable,
+  ttp: { data: undefined, isLoading: false } as Loadable,
   mattermost: { data: undefined, isLoading: false } as Loadable,
   batfish: { data: undefined, isLoading: false } as Loadable,
   agent: { data: undefined, isLoading: false } as Loadable,
@@ -27,7 +28,9 @@ const saveHandlers = vi.hoisted(() => ({
     saveAci: vi.fn(),
     updateAci: vi.fn(),
     savePyats: vi.fn(),
+    saveTtp: vi.fn(),
     updatePyats: vi.fn(),
+    updateTtp: vi.fn(),
     saveMattermost: vi.fn(),
     updateMattermost: vi.fn(),
     saveBatfish: vi.fn(),
@@ -43,7 +46,9 @@ const saveHandlers = vi.hoisted(() => ({
     createAciSourceIsPending: false,
     updateAciSourceIsPending: false,
     createPyatsSourceIsPending: false,
+    createTtpSourceIsPending: false,
     updatePyatsSourceIsPending: false,
+    updateTtpSourceIsPending: false,
     createMattermostSourceIsPending: false,
     updateMattermostSourceIsPending: false,
     createBatfishSourceIsPending: false,
@@ -54,6 +59,7 @@ const saveHandlers = vi.hoisted(() => ({
     deleteCatalystCenterSourceIsPending: false,
     deleteAciSourceIsPending: false,
     deletePyatsSourceIsPending: false,
+    deleteTtpSourceIsPending: false,
     deleteMattermostSourceIsPending: false,
     deleteBatfishSourceIsPending: false,
     deleteAgentSourceIsPending: false,
@@ -71,6 +77,7 @@ vi.mock("@/hooks/queries/use-catalyst-center-sources-query", () => ({
 }));
 vi.mock("@/hooks/queries/use-aci-sources-query", () => ({ useAciSourcesQuery: () => queries.aci }));
 vi.mock("@/hooks/queries/use-pyats-sources-query", () => ({ usePyATSSourcesQuery: () => queries.pyats }));
+vi.mock("@/hooks/queries/use-ttp-sources-query", () => ({ useTtpSourcesQuery: () => queries.ttp }));
 vi.mock("@/hooks/queries/use-mattermost-sources-query", () => ({
   useMattermostSourcesQuery: () => queries.mattermost,
 }));
@@ -92,6 +99,7 @@ beforeEach(() => {
   queries.catalyst = { ...idle };
   queries.aci = { ...idle };
   queries.pyats = { ...idle };
+  queries.ttp = { ...idle };
   queries.mattermost = { ...idle };
   queries.batfish = { ...idle };
   queries.agent = { ...idle };
@@ -230,6 +238,7 @@ describe("dialog state", () => {
     ["catalyst_center", "catalystCenterDialogOpen"],
     ["aci", "aciDialogOpen"],
     ["pyats", "pyatsDialogOpen"],
+    ["ttp", "ttpDialogOpen"],
     ["mattermost", "mattermostDialogOpen"],
     ["batfish", "batfishDialogOpen"],
     ["agent", "agentDialogOpen"],
@@ -292,6 +301,7 @@ describe("the source being edited", () => {
     ["catalyst_center", "catalyst", "editingCatalystCenterValue"],
     ["aci", "aci", "editingAciValue"],
     ["pyats", "pyats", "editingPyatsValue"],
+    ["ttp", "ttp", "editingTtpValue"],
     ["mattermost", "mattermost", "editingMattermostValue"],
   ] as const)("is the mapped %s source in edit mode", (type, queryName, field) => {
     queries[queryName] = { data: { sources: [httpSource("one"), httpSource("two")] }, isLoading: false };
@@ -345,7 +355,7 @@ describe("the source being edited", () => {
 
 describe("isDeletePending", () => {
   const del = (
-    sourceType: "nautobot" | "ise" | "catalyst_center" | "aci" | "pyats" | "mattermost" | "batfish" | "agent",
+    sourceType: "nautobot" | "ise" | "catalyst_center" | "aci" | "pyats" | "ttp" | "mattermost" | "batfish" | "agent",
   ) =>
     ({ type: "delete", sourceType, sourceId: "x", key: "sources.nautobot.x" }) as const;
 
@@ -354,6 +364,7 @@ describe("isDeletePending", () => {
     ["catalyst_center", "deleteCatalystCenterSourceIsPending"],
     ["aci", "deleteAciSourceIsPending"],
     ["pyats", "deletePyatsSourceIsPending"],
+    ["ttp", "deleteTtpSourceIsPending"],
     ["mattermost", "deleteMattermostSourceIsPending"],
     ["batfish", "deleteBatfishSourceIsPending"],
     ["agent", "deleteAgentSourceIsPending"],

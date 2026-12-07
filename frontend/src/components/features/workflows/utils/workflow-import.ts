@@ -81,13 +81,14 @@ export interface SourceRemapRequirement {
   sourceId: string;
 }
 
-export type SourceRemapType = "nautobot" | "mattermost" | "batfish" | "pyats";
+export type SourceRemapType = "nautobot" | "mattermost" | "batfish" | "pyats" | "ttp";
 
 export const SOURCE_CONFIG_KEY_BY_TYPE: Record<SourceRemapType, string> = {
   nautobot: "nautobot_source_id",
   mattermost: "mattermost_source_id",
   batfish: "batfish_source_id",
   pyats: "pyats_source_id",
+  ttp: "ttp_source_id",
 };
 
 /**

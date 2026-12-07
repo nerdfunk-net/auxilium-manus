@@ -1704,7 +1704,8 @@ step that needs structured command output should declare `requires_parsed:
 [<parsed_output_key>]` rather than assuming the capability.
 
 **Custom TextFSM templates.** One active Git repository of category `templates` ("Templates") holds the
-user's own templates (`services/parsing/textfsm_templates.py`):
+user's own templates (`services/parsing/textfsm_templates.py`; the user guide is `doc/HOWTO_ADD_TEMPLATES.md`,
+keep it in step):
 
 ```
 index                          # Template, Hostname, Platform, Command  (or templates/index)
@@ -1721,7 +1722,8 @@ cisco_ios_show_widget.textfsm  # beside the index; plain file names only
   device's name, so a row written for one host would apply to all; it is refused instead.
 - Nothing is pulled while parsing: press **Sync** on Settings → Git Repositories after a push.
 - A configured but unusable repository (no `index`, a missing file, a symlink) **fails the step** with the
-  reason, instead of silently parsing with ntc-templates.
+  reason, instead of silently parsing with ntc-templates. Exception: a repository with a `ttp/` folder and no
+  `index` simply has no TextFSM templates.
 - Overrides apply everywhere TextFSM runs: `run-command`, `run-catalyst-center-command`,
   `collect-client-data`, `discover-network`, the template editor preview and Ask the Net. The two fixed-schema
   steps (and the Ask the Net neighbour / interface tools) read ntc column names, so an override of a command
@@ -1732,6 +1734,10 @@ cisco_ios_show_widget.textfsm  # beside the index; plain file names only
   to `NetmikoService(custom_templates=...)`, or calls `parse_cli_outputs`.
 - The templates' regular expressions are user-written, so custom templates run in a killable child process,
   one per command: a template that gets its child killed loses that command only.
+
+**TTP templates.** `parser: ttp` (`run-command`, `run-catalyst-center-command`) parses with a template of the same
+repository's `ttp/` folder, in a separate container: `doc/TTP_INTEGRATION.md`. Use `common/ttp_parse.py`; never
+import or run TTP in the application.
 
 **Do not build a second bridge from raw/parsed command output into `device.parsed`.**
 **Untrusted data in templates.** Data from Nautobot, CSV, git and run inputs is untrusted input to
@@ -2685,6 +2691,7 @@ The table is organised by **what the step needs**. Every module has a docstring 
 | parse a typed list of locations / pyATS features | `common/location_list.py`, `common/pyats_features.py` | `split_locations`, `parse_feature_list` |
 | **Run plumbing** | | |
 | get the database session | `common/run_session.py` | `require_session` (guard 4) |
+| parse command output with a TTP template (`parser: ttp`) | `common/ttp_parse.py` | `parse_ttp_config`, `ttp_run`, `TtpRun.parse` |
 | write the run id into log lines | `common/run_logging.py` | `log_run_id` |
 | record an outbound API call for the run viewer | `common/request_record.py` | `append_request_record` |
 | emit fan-out metadata from an inventory step | `common/fan_out.py` | `inventory_metadata`, `build_fan_out_metadata` |

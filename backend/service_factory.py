@@ -69,6 +69,7 @@ from services.pyats.client import PyATSShimService
 from services.pyats.source_config_service import PyATSSourceConfigService
 from services.sources.nautobot.persistence_service import InventoryService
 from services.sources.nautobot.source_service import NautobotSourceService
+from services.ttp.source_config_service import TtpSourceConfigService
 
 logger = logging.getLogger(__name__)
 
@@ -253,6 +254,10 @@ def set_pyats_app_service(service: PyATSShimService) -> None:
 
 def build_pyats_source_config_service(db: Session) -> PyATSSourceConfigService:
     return PyATSSourceConfigService(db)
+
+
+def build_ttp_source_config_service(db: Session) -> TtpSourceConfigService:
+    return TtpSourceConfigService(db)
 
 
 def get_batfish_app_service() -> BatfishService:

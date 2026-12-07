@@ -44,6 +44,7 @@ export const SETTINGS_SECTIONS: {
       hasPermission(user, "sources.catalyst_center", "read") ||
       hasPermission(user, "sources.aci", "read") ||
       hasPermission(user, "sources.pyats", "read") ||
+      hasPermission(user, "sources.ttp", "read") ||
       hasPermission(user, "sources.nautobot", "read"),
   },
   {

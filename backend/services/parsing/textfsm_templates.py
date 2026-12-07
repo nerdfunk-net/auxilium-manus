@@ -23,15 +23,12 @@ from typing import Any
 from netmiko.utilities import get_structured_data_textfsm
 
 from core import textfsm_isolated
-from core.database import get_db_session
 from core.isolated_process import STEP_CHILD_SLOTS
-from services.git.repository_service import GitRepositoryService
 from services.git.safe_read import SafeReadError, read_text_under
-from services.git.tree_scope import git_work_tree
+from services.parsing.templates_repository import CustomTemplatesError, templates_checkout
 
 logger = logging.getLogger(__name__)
 
-CATEGORY = "templates"
 INDEX_NAME = "index"
 SUBDIRECTORY = "templates"
 # Room for a full copy of ntc-templates (about 1,000 files, 1.2 MB) and the user's own on top.
@@ -53,10 +50,6 @@ _ERRORS = {
 _FAILED = "The custom TextFSM template failed on this output"
 
 
-class CustomTemplatesError(ValueError):
-    """The templates repository is configured but unusable. The message is safe to show."""
-
-
 @dataclass(frozen=True)
 class CustomTemplates:
     repository: str
@@ -74,20 +67,6 @@ def has_columns(rows: Sequence[Mapping[str, Any]], groups: Sequence[Sequence[str
     """Whether the table has one column of every group. All rows of a TextFSM table share
     their columns, so the first one answers for all."""
     return bool(rows) and all(any(name in rows[0] for name in group) for group in groups)
-
-
-def find_repository() -> dict[str, Any] | None:
-    """The one active ``templates`` repository, or ``None``."""
-    db = get_db_session()
-    try:
-        found = GitRepositoryService(db).get_repositories(category=CATEGORY, active_only=True)
-    finally:
-        db.close()
-    if len(found) > 1:
-        raise CustomTemplatesError(
-            "More than one Git repository of category 'templates' is active; keep one"
-        )
-    return found[0] if found else None
 
 
 def _template_names(index_text: str) -> list[str]:
@@ -130,14 +109,21 @@ def _read(root: Path, relative: str) -> str:
     return text
 
 
-def _find_index(root: Path) -> str:
+def _index_prefix(root: Path) -> str | None:
     """The directory prefix of the index: the repository root, else ``templates/``."""
     for prefix in ("", f"{SUBDIRECTORY}/"):
         if (root / f"{prefix}{INDEX_NAME}").is_file():
             return prefix
-    raise CustomTemplatesError(
-        f"The templates repository has no '{INDEX_NAME}' file (root or {SUBDIRECTORY}/)"
-    )
+    return None
+
+
+def _find_index(root: Path) -> str:
+    prefix = _index_prefix(root)
+    if prefix is None:
+        raise CustomTemplatesError(
+            f"The templates repository has no '{INDEX_NAME}' file (root or {SUBDIRECTORY}/)"
+        )
+    return prefix
 
 
 def read_templates(root: Path) -> dict[str, str]:
@@ -153,22 +139,15 @@ def read_templates(root: Path) -> dict[str, str]:
 
 
 def load_custom_templates() -> CustomTemplates | None:
-    """``None`` without a templates repository. Call once per step, not per device."""
-    repository = find_repository()
-    if repository is None:
-        return None
-    name = str(repository.get("name"))
-    try:
-        # ``never``: the user decides when to sync. A missing clone is still made.
-        with git_work_tree(repository, sync="never") as tree:
-            files = read_templates(tree.path)
-    except CustomTemplatesError:
-        raise
-    except Exception as exc:  # clone, lock or URL problem: the details go to the log only
-        logger.warning("The templates repository could not be opened", exc_info=True)
-        raise CustomTemplatesError(
-            f"The templates repository '{name}' could not be opened; try Sync"
-        ) from exc
+    """``None`` without custom TextFSM templates. Call once per step, not per device."""
+    with templates_checkout() as checkout:
+        if checkout is None:
+            return None
+        name, root = checkout
+        # A repository that only holds TTP templates has no TextFSM ones: not an error.
+        if (root / "ttp").is_dir() and _index_prefix(root) is None:
+            return None
+        files = read_templates(root)
     return CustomTemplates(repository=name, files=files)
 
 

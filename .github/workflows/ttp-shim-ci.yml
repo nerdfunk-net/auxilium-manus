@@ -1,0 +1,34 @@
+name: ttp-shim-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ttp-shim/**"
+      - ".github/workflows/ttp-shim-ci.yml"
+  pull_request:
+    paths:
+      - "ttp-shim/**"
+      - ".github/workflows/ttp-shim-ci.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: ttp-shim
+
+concurrency:
+  group: ttp-shim-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12" # the version of ttp-shim/Dockerfile
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q

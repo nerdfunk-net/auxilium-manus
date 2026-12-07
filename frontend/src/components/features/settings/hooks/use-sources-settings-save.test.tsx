@@ -15,6 +15,7 @@ const m = vi.hoisted(() => {
     catalyst: source(),
     aci: source(),
     pyats: source(),
+    ttp: source(),
     mattermost: source(),
     batfish: source(),
     agent: source(),
@@ -40,6 +41,9 @@ vi.mock("@/hooks/queries/use-aci-sources-mutations", () => ({
 vi.mock("@/hooks/queries/use-pyats-sources-mutations", () => ({
   usePyATSSourcesMutations: () => fresh(m.pyats),
 }));
+vi.mock("@/hooks/queries/use-ttp-sources-mutations", () => ({
+  useTtpSourcesMutations: () => fresh(m.ttp),
+}));
 vi.mock("@/hooks/queries/use-mattermost-sources-mutations", () => ({
   useMattermostSourcesMutations: () => fresh(m.mattermost),
 }));
@@ -60,7 +64,7 @@ function setup(dialog: SourcesDialogState = CLOSED, nautobotById = NAUTOBOT_BY_I
 
 beforeEach(() => {
   setDialog.mockReset();
-  const groups = [m.settings, m.ise, m.catalyst, m.aci, m.pyats, m.mattermost, m.batfish, m.agent];
+  const groups = [m.settings, m.ise, m.catalyst, m.aci, m.pyats, m.ttp, m.mattermost, m.batfish, m.agent];
   for (const group of groups) {
     for (const mutation of Object.values(group)) {
       mutation.mutateAsync = fn();
@@ -117,6 +121,7 @@ describe.each([
   ["CatalystCenter", "catalyst", "saveCatalystCenter", "updateCatalystCenter"],
   ["Aci", "aci", "saveAci", "updateAci"],
   ["Pyats", "pyats", "savePyats", "updatePyats"],
+  ["Ttp", "ttp", "saveTtp", "updateTtp"],
   ["Mattermost", "mattermost", "saveMattermost", "updateMattermost"],
   ["Batfish", "batfish", "saveBatfish", "updateBatfish"],
   ["Agent", "agent", "saveAgent", "updateAgent"],
@@ -154,6 +159,7 @@ describe("confirmDelete", () => {
     ["catalyst_center", "catalyst"],
     ["aci", "aci"],
     ["pyats", "pyats"],
+    ["ttp", "ttp"],
     ["mattermost", "mattermost"],
     ["batfish", "batfish"],
     ["agent", "agent"],
@@ -195,8 +201,8 @@ describe("useSourcesSettingsSave stability", () => {
   const FLAGS = [
     ["settings", "upsertSetting", "upsertSettingIsPending"],
     ["settings", "deleteSetting", "deleteSettingIsPending"],
-    ...(["ise", "catalyst", "aci", "pyats", "mattermost", "batfish", "agent"] as const).flatMap((group) => {
-      const type = { ise: "Ise", catalyst: "CatalystCenter", aci: "Aci", pyats: "Pyats", mattermost: "Mattermost", batfish: "Batfish", agent: "Agent" }[group];
+    ...(["ise", "catalyst", "aci", "pyats", "ttp", "mattermost", "batfish", "agent"] as const).flatMap((group) => {
+      const type = { ise: "Ise", catalyst: "CatalystCenter", aci: "Aci", pyats: "Pyats", ttp: "Ttp", mattermost: "Mattermost", batfish: "Batfish", agent: "Agent" }[group];
       return (["create", "update", "delete"] as const).map(
         (verb) => [group, `${verb}Source`, `${verb}${type}SourceIsPending`] as const,
       );

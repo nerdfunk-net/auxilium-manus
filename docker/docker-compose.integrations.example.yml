@@ -1,6 +1,6 @@
 # Attach the application containers to the private networks of the optional integrations you run.
 #
-# Each optional stack (docker/pyats, batfish, openbao, mattermost, litellm-proxy) creates its own
+# Each optional stack (docker/pyats, ttp, batfish, openbao, mattermost, litellm-proxy) creates its own
 # network (manus-pyats, manus-batfish, ...) shared only with its consumers. Copy this file, delete
 # the integrations you do not run (an unknown external network makes `docker compose up` fail),
 # and start the application with both files:
@@ -15,15 +15,19 @@ services:
     networks:
       - manus-openbao      # credential writes (management role) and Settings -> OpenBao
       - manus-litellm      # AI assistant through the proxy
+      - manus-ttp          # test-connection of a TTP source
   manus-worker:
     networks:
       - manus-pyats
+      - manus-ttp
       - manus-batfish
       - manus-openbao
       - manus-mattermost
 
 networks:
   manus-pyats:
+    external: true
+  manus-ttp:
     external: true
   manus-batfish:
     external: true

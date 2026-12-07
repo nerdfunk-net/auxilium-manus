@@ -102,6 +102,11 @@ viewer has none (`doc/CISCO_ACI_INTEGRATION.md`). The user's inventory switch ga
 addresses switch gates management addresses and serials (and lookups by them) and the endpoint and subnet tools as a whole; the content
 switch gates descriptions. Each call is charged to the per-user bucket `ai-aci-read` (20 per minute), its cost once per APIC it reads.
 
+**TTP sources.** `sources.ttp` (`read` / `write` / `delete`) follows the same rules: writes are admin-only (P3), the
+seeded `viewer` role has no `read`, and `test-connection` needs `write` and is rate limited. `read` also lists the TTP
+template file names (never their text). A TTP template is code and runs only in the `ttp-shim` container; whoever can
+push to the Templates repository decides what runs there (`doc/TTP_INTEGRATION.md`).
+
 **Agent sources.** `sources.agent` (`read` / `write` / `delete`) follows the same rules: writes are admin-only
 (P3), the seeded `viewer` role has no `read`, and `POST /sources/agent/test-connection` needs `write` and is
 rate limited. The shared secret is a global `shared_secret` credential referenced by id; no response or query

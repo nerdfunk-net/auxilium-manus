@@ -43,7 +43,8 @@ def _check_config_paths(category: Any, data: dict[str, Any]) -> None:
 
 
 _ONE_TEMPLATES_REPOSITORY = (
-    "Only one repository of category 'templates' can be active (the custom TextFSM templates)"
+    "Only one repository of category 'templates' can be active. It holds both kinds: put TTP "
+    "templates in a 'ttp/' folder of the existing Templates repository."
 )
 
 

@@ -48,6 +48,14 @@ updates:
     groups:
       pyats-shim-minor-patch:
         update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /ttp-shim
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      ttp-shim-minor-patch:
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /frontend
     schedule:

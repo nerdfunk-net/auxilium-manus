@@ -67,6 +67,7 @@ _SOURCE_FIELD_TYPE = {
     "mattermost_source_id": "mattermost",
     "batfish_source_id": "batfish",
     "pyats_source_id": "pyats",
+    "ttp_source_id": "ttp",
     "ise_source_id": "ise",
 }
 

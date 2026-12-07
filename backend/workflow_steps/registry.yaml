@@ -628,7 +628,8 @@ plugins:
         - name: parser
           description: >
             "none" (default) keeps raw text only; "textfsm" also parses each command with
-            ntc-templates. The result lands inline at the same place Run Command uses --
+            ntc-templates (and your own TextFSM templates); "ttp" parses each command with
+            the TTP template named in ttp_template, in the TTP shim. The result lands inline at the same place Run Command uses --
             parsed.<parsed_output_key>.<command> = {parsed, error} -- so downstream steps
             never need to know which step produced it. Non-fatal per command: a command with
             no matching template gets {parsed: null, error: ...} and does not fail the device.
@@ -651,6 +652,21 @@ plugins:
           data_type: string
           required: false
           example: cisco_xe
+        - name: ttp_source_id
+          description: >
+            ID of a TTP source configured under Settings → Sources. Required when parser
+            is "ttp".
+          data_type: string
+          required: false
+          example: lab-ttp
+        - name: ttp_template
+          description: >
+            File name of a TTP template in the ttp/ folder of the Templates git repository
+            (.ttp or .txt). It is applied to the output of every command of this step.
+            Required when parser is "ttp".
+          data_type: string
+          required: false
+          example: interfaces.ttp
 
   - id: get-catalyst-center-configs
     name: Get Config from Catalyst Center
@@ -4449,7 +4465,8 @@ plugins:
         - name: parser
           description: >
             Which parser (if any) normalizes command output into structured data:
-            "none" (default, raw text only), "textfsm" (netmiko/ntc-templates), or
+            "none" (default, raw text only), "textfsm" (netmiko/ntc-templates), "ttp"
+            (the template named in ttp_template, run in the TTP shim), or
             "genie" (via the pyATS shim — only available when a pyATS source is
             configured under Settings → Sources). Whichever is selected, the parsed
             result lands inline at the same location — parsed.<parsed_output_key>.
@@ -4473,6 +4490,21 @@ plugins:
           data_type: string
           required: false
           example: lab-pyats
+        - name: ttp_source_id
+          description: >
+            ID of a TTP source configured under Settings → Sources. Required when parser
+            is "ttp".
+          data_type: string
+          required: false
+          example: lab-ttp
+        - name: ttp_template
+          description: >
+            File name of a TTP template in the ttp/ folder of the Templates git repository
+            (.ttp or .txt). It is applied to the output of every command of this step.
+            Required when parser is "ttp".
+          data_type: string
+          required: false
+          example: interfaces.ttp
         - name: parsed_output_key
           description: >
             Unique key for this step's parsed output on each device (used by

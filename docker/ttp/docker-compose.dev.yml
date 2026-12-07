@@ -1,0 +1,14 @@
+# Development only: the backend runs on the host and needs a published port. Docker cannot
+# publish a port from an internal network, so this adds an ordinary one, and with it the
+# container CAN reach the network. See doc/TTP_INTEGRATION.md.
+services:
+  ttp-shim:
+    ports:
+      - "127.0.0.1:8101:8101"
+    networks:
+      - ttp
+      - published
+
+networks:
+  published:
+    name: manus-ttp-dev

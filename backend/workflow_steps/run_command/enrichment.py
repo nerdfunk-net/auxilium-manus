@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -18,6 +19,7 @@ from services.pyats.source_config_service import (
     PyATSSourceConfigService,
     PyATSSourceNotFoundError,
 )
+from workflow_steps.common.ttp_parse import TtpRun
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +78,37 @@ def enrich_with_textfsm(
         ok_count,
         error_count,
     )
+    return enriched
+
+
+async def enrich_with_ttp(
+    *,
+    success_devices: dict[str, DeviceContext],
+    raw_outputs_by_device: dict[str, dict[str, str | None]],
+    parsed_output_key: str,
+    ttp: TtpRun,
+    run_id: Any,
+) -> dict[str, DeviceContext]:
+    """TTP-parse each device's raw output in the shim; same inline shape as the other parsers.
+
+    Non-fatal per command, as Genie: the device's commands already succeeded.
+    """
+    outputs = {
+        device_id: {c: o for c, o in (raw_outputs_by_device.get(device_id) or {}).items() if o}
+        for device_id in success_devices
+    }
+    wanted = [device_id for device_id, commands in outputs.items() if commands]
+    entries = await asyncio.gather(*(ttp.parse(outputs[device_id]) for device_id in wanted))
+    enriched = dict(success_devices)
+    for device_id, parsed_entry in zip(wanted, entries, strict=True):
+        device = enriched[device_id]
+        enriched[device_id] = device.model_copy(
+            update={
+                "parsed": {**device.parsed, parsed_output_key: parsed_entry},
+                "capabilities": device.capabilities | {Capability.PARSED},
+            }
+        )
+    logger.info("run-command ttp parsing finished run_id=%s devices=%d", run_id, len(wanted))
     return enriched
 
 

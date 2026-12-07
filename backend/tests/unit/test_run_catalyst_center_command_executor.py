@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from models.catalyst_center import CatalystCenterCommandResult, CatalystCenterCommandStatus
@@ -288,3 +289,45 @@ class TextFsmParserTests(unittest.IsolatedAsyncioTestCase):
                         {"commands": ["show x"], **extra}, make_context([_driver_device("a")])
                     )
                 h.source_config.resolve_credentials.assert_not_called()
+
+
+class TtpParserTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ttp_parses_the_successful_commands_in_the_shim(self) -> None:
+        sent: list[dict[str, str]] = []
+
+        class Run:
+            async def parse(self, outputs):
+                sent.append(dict(outputs))
+                return {c: {"parsed": {"ok": True}, "error": None} for c in outputs}
+
+        @asynccontextmanager
+        async def open_run(db, config, *, step_id):
+            self.assertEqual((config.source_id, config.template), ("lab", "a.ttp"))
+            yield Run()
+
+        run_commands = AsyncMock(
+            return_value=(_result("a", "show clock", "show clock\n15:22:13\nsw1#"),)
+        )
+        config = {
+            "commands": ["show clock"],
+            "parser": "ttp",
+            "ttp_source_id": "lab",
+            "ttp_template": "a.ttp",
+            "parsed_output_key": "out",
+        }
+        with _Harness(run_commands), patch(f"{MODULE}.ttp_run", open_run):
+            outcomes = await _run(config, make_context([_device("a")]))
+
+        self.assertEqual(sent[0], {"show clock": "15:22:13"})
+        device = outcomes[0].context.devices["a"]
+        self.assertEqual(device.parsed["out"]["show clock"]["parsed"], {"ok": True})
+        self.assertIn(Capability.PARSED, device.capabilities)
+
+    async def test_ttp_without_a_template_is_a_config_error(self) -> None:
+        with _Harness() as h:
+            with self.assertRaisesRegex(ValueError, "ttp_template"):
+                await _run(
+                    {"commands": ["show clock"], "parser": "ttp", "ttp_source_id": "lab"},
+                    make_context([_device("a")]),
+                )
+            h.source_config.resolve_credentials.assert_not_called()

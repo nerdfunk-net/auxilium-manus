@@ -69,6 +69,7 @@ from routers.sources.nautobot import (
     nautobot_source_ops_router,
 )
 from routers.sources.pyats import pyats_source_crud_router, pyats_source_ops_router
+from routers.sources.ttp import ttp_source_crud_router, ttp_source_ops_router
 from routers.statistics import router as statistics_router
 from routers.system import router as system_router
 from routers.templates import router as templates_router
@@ -212,6 +213,8 @@ app.include_router(aci_source_ops_router, prefix=settings.api_prefix)
 app.include_router(catalyst_center_source_ops_router, prefix=settings.api_prefix)
 app.include_router(pyats_source_crud_router, prefix=settings.api_prefix)
 app.include_router(pyats_source_ops_router, prefix=settings.api_prefix)
+app.include_router(ttp_source_crud_router, prefix=settings.api_prefix)
+app.include_router(ttp_source_ops_router, prefix=settings.api_prefix)
 app.include_router(agent_source_crud_router, prefix=settings.api_prefix)
 app.include_router(agent_source_ops_router, prefix=settings.api_prefix)
 app.include_router(batfish_source_crud_router, prefix=settings.api_prefix)

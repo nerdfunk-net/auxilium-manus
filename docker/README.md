@@ -11,6 +11,8 @@ PostgreSQL and Redis are bundled in the application `docker-compose.yml`. Hatche
 
 **Optional:** `docker/pyats/` runs Cisco pyATS/Genie in its own container behind a thin HTTP shim, for pyATS-backed workflow steps and the pyATS source under Settings → Sources. See `docker/pyats/README.md` and `doc/PYATS_INTEGRATION.md`.
 
+**Optional:** `docker/ttp/` parses command output with TTP templates. TTP runs in its own locked-down container because a TTP template is code. See `docker/ttp/README.md` and `doc/TTP_INTEGRATION.md`.
+
 ## Quick start (development)
 
 ### 1. Create Docker networks
@@ -141,8 +143,8 @@ The workers have no health check (the image's web check does not apply to them).
 
 ### Optional integrations
 
-`docker/pyats`, `batfish`, `openbao`, `mattermost` and `litellm-proxy` each create their own
-private network (`manus-pyats`, `manus-batfish`, `manus-openbao`, `manus-mattermost`,
+`docker/pyats`, `ttp`, `batfish`, `openbao`, `mattermost` and `litellm-proxy` each create their own
+private network (`manus-pyats`, `manus-ttp`, `manus-batfish`, `manus-openbao`, `manus-mattermost`,
 `manus-litellm`), shared only with the containers that use them. Attach the consumers once with
 `docker network connect manus-pyats manus-worker`, or copy
 `docker-compose.integrations.example.yml`, keep the integrations you run and start the app with
@@ -212,6 +214,7 @@ See [README-ALL-IN-ONE.md](./README-ALL-IN-ONE.md) for the full air-gap guide. I
 | `.env.example` | Required secrets template — copy to `.env` before `docker compose up` |
 | `hatchet/docker-compose.yml` | Hatchet stack (engine, dashboard, dependencies) |
 | `pyats/docker-compose.yml` | Optional pyATS shim stack (see `pyats/README.md`) |
+| `ttp/docker-compose.yml` | Optional TTP shim stack (see `ttp/README.md`) |
 | `prepare-all-in-one.sh` | Build and export air-gap image |
 | `deploy-all-in-one.sh` | Load and run image in air-gap environment |
 | `validate-all-in-one.sh` | Post-deployment health checks |

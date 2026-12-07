@@ -132,8 +132,8 @@ def effective_produces(
     # ``run_fact_step`` stamps PARSED on every such device.
     if step_type in ("run-command", "run-catalyst-center-command"):
         # The registry lists ``produces: [parsed]``, but the executor only
-        # stamps Capability.PARSED when ``parser`` is "textfsm" or "genie" —
-        # and both are documented non-fatal per command (a command with no
+        # stamps Capability.PARSED when ``parser`` is "textfsm", "ttp" or "genie" —
+        # and all are documented non-fatal per command (a command with no
         # matching TextFSM template, or no Genie parser, just gets
         # {"parsed": None, "error": ...} instead of failing the device). So a
         # plain / parsed run-command guarantees nothing on the capability

@@ -190,6 +190,18 @@ export interface PyATSTestConnectionResponse {
   message: string;
 }
 
+/** The TTP source is the same shape as pyATS: a shim URL and a token credential. */
+export type TtpSourceResponse = PyATSSourceResponse;
+export type TtpSourceListResponse = PyATSSourceListResponse;
+export type TtpSourceCreatePayload = PyATSSourceCreatePayload;
+export type TtpSourceUpdatePayload = PyATSSourceUpdatePayload;
+export type TtpTestConnectionResponse = PyATSTestConnectionResponse;
+
+export interface TtpTemplateListResponse {
+  templates: string[];
+  problem: string | null;
+}
+
 export interface MattermostSourceResponse {
   source_id: string;
   url: string;

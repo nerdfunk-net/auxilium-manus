@@ -50,6 +50,7 @@ LITELLM_MASTER_KEY=ci-litellm-master
 MATTERMOST_IMAGE_TAG=ci
 OPENBAO_DEV_ROOT_TOKEN=ci-openbao-token
 PYATS_SHIM_TOKEN=ci-pyats-token
+TTP_SHIM_TOKEN=ci-ttp-token
 EOF
 
 failures=0
@@ -77,6 +78,8 @@ ensure_env_file litellm-proxy
 check "${work}/optional.env" litellm-proxy docker-compose.yml
 check "${work}/optional.env" mattermost docker-compose.yml
 check "${work}/optional.env" pyats docker-compose.yml
+check "${work}/optional.env" ttp docker-compose.yml
+check "${work}/optional.env" ttp docker-compose.yml docker-compose.dev.yml
 
 if [ "${failures}" -ne 0 ]; then
   echo "${failures} compose configuration(s) are invalid" >&2

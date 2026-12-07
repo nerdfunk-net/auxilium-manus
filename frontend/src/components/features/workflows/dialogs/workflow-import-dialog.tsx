@@ -338,7 +338,7 @@ export function WorkflowImportDialog({
             ) : null}
 
             {importFile &&
-              (["nautobot", "mattermost", "batfish", "pyats"] as const).map(
+              (["nautobot", "mattermost", "batfish", "pyats", "ttp"] as const).map(
                 (sourceType) => {
                   const section = remap.sources[sourceType];
                   if (section.requirements.length === 0) return null;

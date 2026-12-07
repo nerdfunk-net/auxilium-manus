@@ -10,6 +10,8 @@ def get_config() -> dict:
         "parser": "none",
         "network_driver_override": "",
         "pyats_source_id": "",
+        "ttp_source_id": "",
+        "ttp_template": "",
         "parsed_output_key": "parsed",
         "execution_mode": "exec_mode",
         "write_config_after_execution": False,

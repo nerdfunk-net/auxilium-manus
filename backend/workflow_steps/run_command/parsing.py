@@ -11,6 +11,7 @@ from workflow_steps.common.read_timeout import parse_read_timeout
 from workflow_steps.common.retry_config import parse_retry_backoff_seconds
 from workflow_steps.common.run_param_reference import credential_reference
 from workflow_steps.common.step_flags import parse_bool_flag, parse_output_key
+from workflow_steps.common.ttp_parse import TtpConfig, parse_ttp_config
 from workflow_steps.run_command.config import get_config
 from workflow_steps.run_command.constants import STEP_ID
 
@@ -38,13 +39,13 @@ def _parse_commands(config: dict[str, Any]) -> list[str]:
     return commands
 
 
-_PARSER_MODES = frozenset({"none", "textfsm", "genie"})
+_PARSER_MODES = frozenset({"none", "textfsm", "genie", "ttp"})
 
 
 def _parse_parser_mode(config: dict[str, Any]) -> str:
     """Which parser (if any) normalizes this step's command output.
 
-    "textfsm" and "genie" are mutually exclusive: whichever is selected, the
+    "textfsm", "ttp" and "genie" are mutually exclusive: whichever is selected, the
     result lands inline at ``parsed.<parsed_output_key>.<command>`` in the same
     ``{"parsed": ..., "error": ...}`` shape (see ``enrich_with_textfsm`` /
     ``enrich_with_genie``), so a downstream step never needs to know which
@@ -90,6 +91,22 @@ def _validate_write_config_scope(
         )
 
 
+def _parse_parser_settings(
+    config: dict[str, Any], parser_mode: str
+) -> tuple[str, TtpConfig | None, str]:
+    """What the chosen parser needs: the pyATS source, the TTP settings and the output key."""
+    pyats_source_id = str(config.get("pyats_source_id") or "").strip()
+    if parser_mode == "genie" and not pyats_source_id:
+        raise ValueError("run-command: pyats_source_id is required when parser is 'genie'")
+    ttp = parse_ttp_config(config, step_id=STEP_ID) if parser_mode == "ttp" else None
+    parsed_output_key = ""
+    if parser_mode != "none":
+        parsed_output_key = parse_output_key(
+            config.get("parsed_output_key") or get_config()["parsed_output_key"]
+        )
+    return pyats_source_id, ttp, parsed_output_key
+
+
 @dataclass(frozen=True)
 class ParsedRunCommandConfig:
     credential_reference: str
@@ -97,6 +114,7 @@ class ParsedRunCommandConfig:
     parser_mode: str
     network_driver_override: str | None
     pyats_source_id: str
+    ttp: TtpConfig | None
     parsed_output_key: str
     execution_mode: str
     write_config_after_execution: bool
@@ -127,21 +145,14 @@ def parse_run_command_config(
         write_config_after_execution=write_config_after_execution,
     )
 
-    pyats_source_id = str(config.get("pyats_source_id") or "").strip()
-    if parser_mode == "genie" and not pyats_source_id:
-        raise ValueError("run-command: pyats_source_id is required when parser is 'genie'")
-
-    parsed_output_key = ""
-    if parser_mode != "none":
-        parsed_output_key = parse_output_key(
-            config.get("parsed_output_key") or get_config()["parsed_output_key"]
-        )
+    pyats_source_id, ttp, parsed_output_key = _parse_parser_settings(config, parser_mode)
 
     return ParsedRunCommandConfig(
         commands=commands,
         parser_mode=parser_mode,
         network_driver_override=str(config.get("network_driver_override") or "").strip() or None,
         pyats_source_id=pyats_source_id,
+        ttp=ttp,
         parsed_output_key=parsed_output_key,
         execution_mode=execution_mode,
         write_config_after_execution=write_config_after_execution,

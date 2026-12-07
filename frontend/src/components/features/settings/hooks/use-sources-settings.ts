@@ -9,6 +9,7 @@ import { useCatalystCenterSourcesQuery } from "@/hooks/queries/use-catalyst-cent
 import { useISESourcesQuery } from "@/hooks/queries/use-ise-sources-query";
 import { useMattermostSourcesQuery } from "@/hooks/queries/use-mattermost-sources-query";
 import { usePyATSSourcesQuery } from "@/hooks/queries/use-pyats-sources-query";
+import { useTtpSourcesQuery } from "@/hooks/queries/use-ttp-sources-query";
 import { useSettingsListQuery } from "@/hooks/queries/use-settings-query";
 
 import { SOURCES_KEY_PREFIX } from "../constants/setting-keys";
@@ -70,6 +71,17 @@ export function useSourcesSettings() {
   const existingPyatsIds = useMemo(
     () => pyats.map((item) => item.source_id),
     [pyats],
+  );
+
+  const { data: ttpData, isLoading: isTtpLoading } = useTtpSourcesQuery();
+  const ttp = useMemo(() => ttpData?.sources ?? [], [ttpData]);
+  const ttpById = useMemo(
+    () => new Map(ttp.map((item) => [item.source_id, item])),
+    [ttp],
+  );
+  const existingTtpIds = useMemo(
+    () => ttp.map((item) => item.source_id),
+    [ttp],
   );
 
   const { data: mattermostData, isLoading: isMattermostLoading } =
@@ -137,6 +149,7 @@ export function useSourcesSettings() {
     dialog.type === "catalyst_center" ? dialog : null;
   const aciDialogOpen = dialog.type === "aci" ? dialog : null;
   const pyatsDialogOpen = dialog.type === "pyats" ? dialog : null;
+  const ttpDialogOpen = dialog.type === "ttp" ? dialog : null;
   const mattermostDialogOpen = dialog.type === "mattermost" ? dialog : null;
   const batfishDialogOpen = dialog.type === "batfish" ? dialog : null;
   const agentDialogOpen = dialog.type === "agent" ? dialog : null;
@@ -214,6 +227,23 @@ export function useSourcesSettings() {
       credentialId: editingPyats.credential_id,
     };
   }, [pyatsDialogOpen, pyatsById]);
+
+  const editingTtpValue = useMemo(() => {
+    if (ttpDialogOpen?.mode !== "edit" || !ttpDialogOpen.sourceId) {
+      return null;
+    }
+    const editingTtp = ttpById.get(ttpDialogOpen.sourceId) ?? null;
+    if (!editingTtp) {
+      return null;
+    }
+    return {
+      sourceId: editingTtp.source_id,
+      url: editingTtp.url,
+      verifySsl: editingTtp.verify_ssl,
+      timeout: editingTtp.timeout,
+      credentialId: editingTtp.credential_id,
+    };
+  }, [ttpDialogOpen, ttpById]);
   const editingMattermostValue = useMemo(() => {
     if (mattermostDialogOpen?.mode !== "edit" || !mattermostDialogOpen.sourceId) {
       return null;
@@ -274,6 +304,8 @@ export function useSourcesSettings() {
         ? saveHandlers.deleteAciSourceIsPending
         : deleteDialogOpen?.sourceType === "pyats"
         ? saveHandlers.deletePyatsSourceIsPending
+        : deleteDialogOpen?.sourceType === "ttp"
+        ? saveHandlers.deleteTtpSourceIsPending
         : deleteDialogOpen?.sourceType === "mattermost"
           ? saveHandlers.deleteMattermostSourceIsPending
           : deleteDialogOpen?.sourceType === "batfish"
@@ -292,6 +324,7 @@ export function useSourcesSettings() {
       catalystCenter,
       aci,
       pyats,
+      ttp,
       mattermost,
       batfish,
       agent,
@@ -299,6 +332,7 @@ export function useSourcesSettings() {
       isCatalystCenterLoading,
       isAciLoading,
       isPyatsLoading,
+      isTtpLoading,
       isMattermostLoading,
       isBatfishLoading,
       isAgentLoading,
@@ -307,6 +341,7 @@ export function useSourcesSettings() {
       existingCatalystCenterIds,
       existingAciIds,
       existingPyatsIds,
+      existingTtpIds,
       existingMattermostIds,
       existingBatfishIds,
       existingAgentIds,
@@ -318,7 +353,9 @@ export function useSourcesSettings() {
       saveAci: saveHandlers.saveAci,
       updateAci: saveHandlers.updateAci,
       savePyats: saveHandlers.savePyats,
+      saveTtp: saveHandlers.saveTtp,
       updatePyats: saveHandlers.updatePyats,
+      updateTtp: saveHandlers.updateTtp,
       saveMattermost: saveHandlers.saveMattermost,
       updateMattermost: saveHandlers.updateMattermost,
       saveBatfish: saveHandlers.saveBatfish,
@@ -331,6 +368,7 @@ export function useSourcesSettings() {
       catalystCenterDialogOpen,
       aciDialogOpen,
       pyatsDialogOpen,
+      ttpDialogOpen,
       mattermostDialogOpen,
       batfishDialogOpen,
       agentDialogOpen,
@@ -340,6 +378,7 @@ export function useSourcesSettings() {
       editingCatalystCenterValue,
       editingAciValue,
       editingPyatsValue,
+      editingTtpValue,
       editingMattermostValue,
       editingBatfishValue,
       editingAgentValue,
@@ -354,7 +393,9 @@ export function useSourcesSettings() {
       createAciSourceIsPending: saveHandlers.createAciSourceIsPending,
       updateAciSourceIsPending: saveHandlers.updateAciSourceIsPending,
       createPyatsSourceIsPending: saveHandlers.createPyatsSourceIsPending,
+      createTtpSourceIsPending: saveHandlers.createTtpSourceIsPending,
       updatePyatsSourceIsPending: saveHandlers.updatePyatsSourceIsPending,
+      updateTtpSourceIsPending: saveHandlers.updateTtpSourceIsPending,
       createMattermostSourceIsPending: saveHandlers.createMattermostSourceIsPending,
       updateMattermostSourceIsPending: saveHandlers.updateMattermostSourceIsPending,
       createBatfishSourceIsPending: saveHandlers.createBatfishSourceIsPending,
@@ -370,6 +411,7 @@ export function useSourcesSettings() {
       catalystCenter,
       aci,
       pyats,
+      ttp,
       mattermost,
       batfish,
       agent,
@@ -377,6 +419,7 @@ export function useSourcesSettings() {
       isCatalystCenterLoading,
       isAciLoading,
       isPyatsLoading,
+      isTtpLoading,
       isMattermostLoading,
       isBatfishLoading,
       isAgentLoading,
@@ -385,6 +428,7 @@ export function useSourcesSettings() {
       existingCatalystCenterIds,
       existingAciIds,
       existingPyatsIds,
+      existingTtpIds,
       existingMattermostIds,
       existingBatfishIds,
       existingAgentIds,
@@ -394,6 +438,7 @@ export function useSourcesSettings() {
       catalystCenterDialogOpen,
       aciDialogOpen,
       pyatsDialogOpen,
+      ttpDialogOpen,
       mattermostDialogOpen,
       batfishDialogOpen,
       agentDialogOpen,
@@ -403,6 +448,7 @@ export function useSourcesSettings() {
       editingCatalystCenterValue,
       editingAciValue,
       editingPyatsValue,
+      editingTtpValue,
       editingMattermostValue,
       editingBatfishValue,
       editingAgentValue,

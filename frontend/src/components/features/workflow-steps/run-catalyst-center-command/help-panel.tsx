@@ -47,6 +47,15 @@ export function RunCatalystCenterCommandHelpPanel() {
         </p>
       </HelpSection>
 
+      <HelpSection title="Parsing with TTP">
+        <p>
+          Set <HelpCode>parser</HelpCode> to <HelpCode>ttp</HelpCode>, pick a TTP source
+          and a template from the <HelpCode>ttp/</HelpCode> folder of your Templates git
+          repository. The template is applied to every command of the step and runs only
+          in the separate TTP shim container, because a TTP template can run Python.
+        </p>
+      </HelpSection>
+
       <HelpSection title="Parsing with TextFSM">
         <p>
           Set <HelpCode>parser</HelpCode> to <HelpCode>textfsm</HelpCode> to

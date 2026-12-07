@@ -26,6 +26,7 @@ SOURCE_CREDENTIAL_TYPES: dict[str, frozenset[str]] = {
     "nautobot": frozenset({"token"}),
     "mattermost": frozenset({"token"}),
     "pyats": frozenset({"token"}),
+    "ttp": frozenset({"token"}),
     "ise": frozenset({"generic"}),
     "catalyst_center": frozenset({"generic"}),
     "aci": frozenset({"generic"}),

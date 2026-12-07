@@ -10,11 +10,12 @@ from types import SimpleNamespace
 import ntc_templates
 import pytest
 
+from services.parsing import templates_repository as repo
 from services.parsing import textfsm_templates as tt
 from tests.unit._textfsm_helpers import FILES, SHOW_VERSION
 
 # The autouse fixture in conftest replaces find_repository; keep the real one for its own tests.
-_REAL_FIND_REPOSITORY = tt.find_repository
+_REAL_FIND_REPOSITORY = repo.find_repository
 TEMPLATES = tt.CustomTemplates(repository="mine", files=FILES)
 
 
@@ -34,8 +35,8 @@ def _checkout(monkeypatch, root: Path) -> list[str]:
         syncs.append(sync)
         yield SimpleNamespace(path=root)
 
-    monkeypatch.setattr(tt, "git_work_tree", work_tree)
-    monkeypatch.setattr(tt, "find_repository", lambda: {"id": 1, "name": "mine"})
+    monkeypatch.setattr(repo, "git_work_tree", work_tree)
+    monkeypatch.setattr(repo, "find_repository", lambda: {"id": 1, "name": "mine"})
     return syncs
 
 
@@ -93,8 +94,8 @@ def test_a_checkout_problem_gives_no_internal_text(monkeypatch) -> None:
         raise RuntimeError("fatal: https://token@host/secret")
         yield
 
-    monkeypatch.setattr(tt, "git_work_tree", broken)
-    monkeypatch.setattr(tt, "find_repository", lambda: {"id": 1, "name": "mine"})
+    monkeypatch.setattr(repo, "git_work_tree", broken)
+    monkeypatch.setattr(repo, "find_repository", lambda: {"id": 1, "name": "mine"})
 
     with pytest.raises(tt.CustomTemplatesError) as caught:
         tt.load_custom_templates()
@@ -115,8 +116,8 @@ def test_find_repository_takes_the_one_active_templates_repository(
             asked.append((category, active_only))
             return rows
 
-    monkeypatch.setattr(tt, "GitRepositoryService", Service)
-    monkeypatch.setattr(tt, "get_db_session", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(repo, "GitRepositoryService", Service)
+    monkeypatch.setattr(repo, "get_db_session", lambda: SimpleNamespace(close=lambda: None))
 
     assert _REAL_FIND_REPOSITORY() == expected
     assert asked == [("templates", True)]
@@ -129,8 +130,8 @@ def test_two_active_repositories_are_refused(monkeypatch) -> None:
         def get_repositories(self, category, active_only):
             return [{}, {}]
 
-    monkeypatch.setattr(tt, "GitRepositoryService", Service)
-    monkeypatch.setattr(tt, "get_db_session", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(repo, "GitRepositoryService", Service)
+    monkeypatch.setattr(repo, "get_db_session", lambda: SimpleNamespace(close=lambda: None))
 
     with pytest.raises(tt.CustomTemplatesError, match="More than one"):
         _REAL_FIND_REPOSITORY()
@@ -217,3 +218,9 @@ def test_a_copy_of_the_whole_ntc_templates_set_loads_and_parses() -> None:
 
     assert len(files) > 900
     assert item.custom and item.rows[0]["hostname"] == "router1"
+
+
+def test_a_repository_with_only_ttp_templates_has_no_textfsm_ones(monkeypatch, tmp_path) -> None:
+    _checkout(monkeypatch, _write(tmp_path, {"ttp/a.ttp": "x"}))
+
+    assert tt.load_custom_templates() is None

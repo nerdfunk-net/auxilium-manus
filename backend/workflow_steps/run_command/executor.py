@@ -7,7 +7,10 @@ TextFSM/Genie normalisation in ``enrichment``. This module resolves credentials 
 from __future__ import annotations
 
 import logging
+from contextlib import AsyncExitStack
 from typing import Any
+
+from sqlalchemy.orm import Session
 
 from core.models.runs import WorkflowRun
 from models.workflow_context import DeviceContext, StepOutcome, WorkflowContext
@@ -19,9 +22,14 @@ from workflow_steps.common.credential_resolver import resolve_ssh_credential
 from workflow_steps.common.device_outcomes import build_outcomes
 from workflow_steps.common.run_logging import log_run_id
 from workflow_steps.common.run_session import require_session
+from workflow_steps.common.ttp_parse import TtpRun, ttp_run
 from workflow_steps.run_command.config_mode import run_config_mode
 from workflow_steps.run_command.constants import STEP_ID
-from workflow_steps.run_command.enrichment import enrich_with_genie, enrich_with_textfsm
+from workflow_steps.run_command.enrichment import (
+    enrich_with_genie,
+    enrich_with_textfsm,
+    enrich_with_ttp,
+)
 from workflow_steps.run_command.exec_mode import run_exec_mode
 from workflow_steps.run_command.parsing import ParsedRunCommandConfig, parse_run_command_config
 
@@ -59,6 +67,46 @@ def _log_start(run_id: Any, total: int, parsed: ParsedRunCommandConfig) -> None:
         parsed.auto_confirm_prompts,
         parsed.dry_run,
     )
+
+
+async def _enrich(
+    *,
+    parsed: ParsedRunCommandConfig,
+    success_devices: dict[str, DeviceContext],
+    raw_outputs_by_device: dict[str, dict[str, str | None]],
+    parse_errors: dict[str, dict[str, str]],
+    ttp: TtpRun | None,
+    db: Session,
+    run_id: Any,
+) -> dict[str, DeviceContext]:
+    """Add the parsed output of the chosen parser (if any) to the successful devices."""
+    if parsed.parser_mode == "textfsm":
+        return enrich_with_textfsm(
+            success_devices=success_devices,
+            raw_outputs_by_device=raw_outputs_by_device,
+            parsed_output_key=parsed.parsed_output_key,
+            run_id=run_id,
+            parse_errors=parse_errors,
+        )
+    if ttp is not None:
+        return await enrich_with_ttp(
+            success_devices=success_devices,
+            raw_outputs_by_device=raw_outputs_by_device,
+            parsed_output_key=parsed.parsed_output_key,
+            ttp=ttp,
+            run_id=run_id,
+        )
+    if parsed.parser_mode == "genie":
+        return await enrich_with_genie(
+            success_devices=success_devices,
+            raw_outputs_by_device=raw_outputs_by_device,
+            pyats_source_id=parsed.pyats_source_id,
+            parsed_output_key=parsed.parsed_output_key,
+            network_driver_override=parsed.network_driver_override,
+            db=db,
+            run_id=run_id,
+        )
+    return success_devices
 
 
 async def execute(
@@ -104,33 +152,30 @@ async def execute(
         )
         return _outcomes(context, success_devices, failed_devices, len(parsed.commands))
 
-    success_devices, failed_devices, raw_outputs_by_device = await run_exec_mode(
-        context=context,
-        node_id=node_id,
-        run_id=log_run_id(run),
-        parsed=parsed,
-        username=username,
-        password=password,
-        netmiko=netmiko,
-        artifact_service=artifact_service,
-        parse_errors=parse_errors,
-    )
-
-    if parsed.parser_mode == "textfsm":
-        success_devices = enrich_with_textfsm(
-            success_devices=success_devices,
-            raw_outputs_by_device=raw_outputs_by_device,
-            parsed_output_key=parsed.parsed_output_key,
+    async with AsyncExitStack() as stack:
+        # Before any device is contacted: a wrong source or template fails at once.
+        ttp = (
+            await stack.enter_async_context(ttp_run(db, parsed.ttp, step_id=STEP_ID))
+            if parsed.ttp
+            else None
+        )
+        success_devices, failed_devices, raw_outputs_by_device = await run_exec_mode(
+            context=context,
+            node_id=node_id,
             run_id=log_run_id(run),
+            parsed=parsed,
+            username=username,
+            password=password,
+            netmiko=netmiko,
+            artifact_service=artifact_service,
             parse_errors=parse_errors,
         )
-    elif parsed.parser_mode == "genie":
-        success_devices = await enrich_with_genie(
+        success_devices = await _enrich(
+            parsed=parsed,
             success_devices=success_devices,
             raw_outputs_by_device=raw_outputs_by_device,
-            pyats_source_id=parsed.pyats_source_id,
-            parsed_output_key=parsed.parsed_output_key,
-            network_driver_override=parsed.network_driver_override,
+            parse_errors=parse_errors,
+            ttp=ttp,
             db=db,
             run_id=log_run_id(run),
         )
