@@ -123,3 +123,17 @@ class DashboardScheduleCalendarResponse(BaseModel):
     # True when planned occurrences were cut at the cap (a very frequent cron over a long range).
     truncated: bool
     events: list[DashboardCalendarEvent]
+
+
+class DashboardRunsStatusBucket(BaseModel):
+    bucket_start: datetime
+    # Always has the keys success, failed, cancelled and active (pending / running / paused).
+    counts: dict[str, int]
+
+
+class DashboardRunsStatusTimeseriesResponse(BaseModel):
+    granularity: RunsGranularity
+    range: RunsRange
+    range_start: datetime
+    range_end: datetime
+    buckets: list[DashboardRunsStatusBucket]

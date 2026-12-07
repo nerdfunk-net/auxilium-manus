@@ -12,17 +12,10 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type {
-  RunsGranularity,
-  RunsRange,
-} from "@/components/features/dashboard/types/dashboard-api";
+  RunsChartControls,
+  parseGranularity,
+  parseRange,
+} from "@/components/features/dashboard/components/runs-chart-controls";
 import type { WidgetComponentProps } from "@/components/features/dashboard/types/dashboard";
 import {
   buildChartConfig,
@@ -31,28 +24,6 @@ import {
   totalRuns,
 } from "@/components/features/dashboard/widgets/runs-over-time-utils";
 import { useDashboardRunsTimeseriesQuery } from "@/hooks/queries/use-dashboard-runs-timeseries-query";
-
-const GRANULARITIES: readonly { value: RunsGranularity; label: string }[] = [
-  { value: "hour", label: "Hour" },
-  { value: "day", label: "Day" },
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-];
-
-const RANGES: readonly { value: RunsRange; label: string }[] = [
-  { value: "24h", label: "Last 24 hours" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "90d", label: "Last 90 days" },
-];
-
-function parseGranularity(value: unknown): RunsGranularity {
-  return GRANULARITIES.some((g) => g.value === value) ? (value as RunsGranularity) : "day";
-}
-
-function parseRange(value: unknown): RunsRange {
-  return RANGES.some((r) => r.value === value) ? (value as RunsRange) : "30d";
-}
 
 export function RunsOverTimeWidget({ settings, onSettingsChange }: WidgetComponentProps) {
   const granularity = parseGranularity(settings?.granularity);
@@ -64,32 +35,12 @@ export function RunsOverTimeWidget({ settings, onSettingsChange }: WidgetCompone
 
   return (
     <div className="flex h-full flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <Tabs
-          onValueChange={(value) => onSettingsChange?.({ granularity: value })}
-          value={granularity}
-        >
-          <TabsList>
-            {GRANULARITIES.map((g) => (
-              <TabsTrigger key={g.value} value={g.value}>
-                {g.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <Select onValueChange={(value) => onSettingsChange?.({ range: value })} value={range}>
-          <SelectTrigger aria-label="Time range" className="h-8 w-40 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {RANGES.map((r) => (
-              <SelectItem key={r.value} value={r.value}>
-                {r.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <RunsChartControls
+        granularity={granularity}
+        onGranularityChange={(value) => onSettingsChange?.({ granularity: value })}
+        onRangeChange={(value) => onSettingsChange?.({ range: value })}
+        range={range}
+      />
 
       {isLoading ? (
         <div className="flex flex-1 items-center justify-center text-muted-foreground">

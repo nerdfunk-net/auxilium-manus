@@ -7,8 +7,9 @@ import {
   CalendarClock,
   CalendarDays,
   CheckCircle2,
-  History,
   Hash,
+  History,
+  LineChart,
   PieChart,
   XCircle,
 } from "lucide-react";
@@ -56,12 +57,21 @@ const ScheduleCalendarWidget = dynamic(
   { ssr: false },
 );
 
+const RunsByStatusWidget = dynamic(
+  () =>
+    import("@/components/features/dashboard/widgets/runs-by-status-widget").then(
+      (m) => m.RunsByStatusWidget,
+    ),
+  { ssr: false },
+);
+
 export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
   schedules: {
     id: "schedules",
     title: "Schedules",
     description: "Active workflow schedules and next run times",
     icon: CalendarClock,
+    category: "planning",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
     component: SchedulesWidget,
   },
@@ -70,6 +80,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     title: "Recent Runs",
     description: "Recent workflow run history",
     icon: History,
+    category: "activity",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
     component: RecentRunsWidget,
   },
@@ -78,6 +89,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     title: "Notifications",
     description: "Recent notifications from workflow runs",
     icon: Bell,
+    category: "activity",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
     component: NotificationsWidget,
   },
@@ -86,6 +98,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     title: "Job Statistics",
     description: "Per-job device success/failure breakdown for the latest run",
     icon: PieChart,
+    category: "charts",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
     component: JobStatisticsWidget,
   },
@@ -95,14 +108,25 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     description:
       "Workflow runs per hour, day, week or month, one colour per workflow",
     icon: BarChart3,
+    category: "charts",
     defaultSize: { w: 10, h: 7, minW: 4, minH: 5 },
     component: RunsOverTimeWidget,
+  },
+  "runs-by-status": {
+    id: "runs-by-status",
+    title: "Runs by Status",
+    description: "Succeeded, failed, cancelled and running workflow runs over time",
+    icon: LineChart,
+    category: "charts",
+    defaultSize: { w: 10, h: 7, minW: 4, minH: 5 },
+    component: RunsByStatusWidget,
   },
   "schedule-calendar": {
     id: "schedule-calendar",
     title: "Schedule Calendar",
     description: "Past scheduled runs with start and stop, and planned runs by start time",
     icon: CalendarDays,
+    category: "planning",
     defaultSize: { w: 10, h: 10, minW: 5, minH: 7 },
     component: ScheduleCalendarWidget,
   },
@@ -112,6 +136,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     description:
       "Number of runs in the last 7 days, compared with the 7 days before",
     icon: Hash,
+    category: "kpis",
     variant: "tile",
     defaultSize: KPI_TILE_SIZE,
     component: KpiRunsWidget,
@@ -121,6 +146,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     title: "Success Rate",
     description: "Share of finished runs that succeeded, last 7 days",
     icon: CheckCircle2,
+    category: "kpis",
     variant: "tile",
     defaultSize: KPI_TILE_SIZE,
     component: KpiSuccessRateWidget,
@@ -131,6 +157,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     description:
       "Failed runs in the last 7 days, compared with the 7 days before",
     icon: XCircle,
+    category: "kpis",
     variant: "tile",
     defaultSize: KPI_TILE_SIZE,
     component: KpiFailedWidget,
@@ -140,6 +167,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     title: "Active Workflows",
     description: "Distinct workflows that ran in the last 7 days",
     icon: Activity,
+    category: "kpis",
     variant: "tile",
     defaultSize: KPI_TILE_SIZE,
     component: KpiWorkflowsWidget,
@@ -149,6 +177,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     title: "Active Schedules",
     description: "Number of enabled schedules",
     icon: CalendarClock,
+    category: "kpis",
     variant: "tile",
     defaultSize: KPI_TILE_SIZE,
     component: KpiSchedulesWidget,

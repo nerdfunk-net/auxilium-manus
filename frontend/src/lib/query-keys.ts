@@ -15,6 +15,10 @@ export const queryKeys = {
       start && end
         ? ([...queryKeys.dashboard.all, "schedule-calendar", start, end] as const)
         : ([...queryKeys.dashboard.all, "schedule-calendar"] as const),
+    runsStatusTimeseries: (granularity?: string, range?: string) =>
+      granularity && range
+        ? ([...queryKeys.dashboard.all, "runs-status-timeseries", granularity, range] as const)
+        : ([...queryKeys.dashboard.all, "runs-status-timeseries"] as const),
     runKpis: (range?: string) =>
       range
         ? ([...queryKeys.dashboard.all, "run-kpis", range] as const)

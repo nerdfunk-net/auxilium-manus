@@ -12,6 +12,7 @@ from models.dashboard import (
     DashboardNotificationListResponse,
     DashboardRecentRunsResponse,
     DashboardRunKpisResponse,
+    DashboardRunsStatusTimeseriesResponse,
     DashboardRunsTimeseriesResponse,
     DashboardScheduleCalendarResponse,
     DashboardScheduleListResponse,
@@ -137,3 +138,17 @@ def get_dashboard_schedule_calendar(
         return service.schedule_calendar(current_user.id, start, end)
     except CalendarRangeError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.get(
+    "/runs-status-timeseries",
+    response_model=DashboardRunsStatusTimeseriesResponse,
+    dependencies=[Depends(require_permission("workflow_runs", "read"))],
+)
+def get_dashboard_runs_status_timeseries(
+    granularity: RunsGranularity = Query("day"),
+    range: RunsRange = Query("30d"),  # noqa: A002 - public query parameter name
+    current_user: User = Depends(get_current_user),
+    service: DashboardService = Depends(_dashboard_service),
+) -> DashboardRunsStatusTimeseriesResponse:
+    return service.runs_status_timeseries(current_user.id, granularity, range)

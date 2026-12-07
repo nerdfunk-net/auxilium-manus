@@ -1,12 +1,15 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 
+import type { WidgetCategory } from "@/components/features/dashboard/constants/widget-categories";
+
 export type WidgetId =
   | "schedules"
   | "recent-runs"
   | "notifications"
   | "job-statistics"
   | "runs-over-time"
+  | "runs-by-status"
   | "schedule-calendar"
   | "kpi-runs"
   | "kpi-success-rate"
@@ -33,6 +36,7 @@ export interface WidgetDefinition {
   title: string;
   description: string;
   icon: LucideIcon;
+  category: WidgetCategory;
   defaultSize: WidgetDefaultSize;
   /** "tile": no header outside edit mode (KPI tiles). Default "card". */
   variant?: "card" | "tile";

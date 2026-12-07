@@ -179,6 +179,18 @@ class RunRepository:
         )
         return [(row[0], row[1], row[2]) for row in self.db.execute(stmt)]
 
+    def list_run_statuses_since(
+        self, user_id: int, *, since: datetime, until: datetime
+    ) -> list[tuple[str, datetime]]:
+        """(status, created_at) of every visible run in [since, until); same visibility rule."""
+        stmt = (
+            select(WorkflowRun.status, WorkflowRun.created_at)
+            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+            .where(or_(Workflow.visibility == "public", Workflow.creator_id == user_id))
+            .where(WorkflowRun.created_at >= since, WorkflowRun.created_at < until)
+        )
+        return [(row[0], row[1]) for row in self.db.execute(stmt)]
+
     def count_runs_in_window(
         self, user_id: int, *, since: datetime, until: datetime
     ) -> tuple[dict[str, int], int]:

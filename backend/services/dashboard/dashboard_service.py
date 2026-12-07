@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import cast
 
 from croniter import CroniterError, croniter
@@ -17,6 +17,8 @@ from models.dashboard import (
     DashboardRunItem,
     DashboardRunKpisResponse,
     DashboardRunsBucket,
+    DashboardRunsStatusBucket,
+    DashboardRunsStatusTimeseriesResponse,
     DashboardRunsTimeseriesResponse,
     DashboardRunsWorkflow,
     DashboardScheduleCalendarResponse,
@@ -31,53 +33,24 @@ from repositories.notification_repository import NotificationRepository
 from repositories.run_repository import RunRepository
 from repositories.schedule_repository import ScheduleRepository
 from services.dashboard.schedule_calendar import build_schedule_calendar
+from services.dashboard.time_buckets import RANGE_SPAN as _RANGE_SPAN
+from services.dashboard.time_buckets import as_utc as _as_utc
+from services.dashboard.time_buckets import bucket_start as _bucket_start
+from services.dashboard.time_buckets import next_bucket as _next_bucket
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_RECENT_RUNS_LIMIT = 20
 DEFAULT_NOTIFICATIONS_LIMIT = 10
 
+# Series of the runs-by-status chart; any status that is not a finished one counts as active.
+FINISHED_STATUSES = ("success", "failed", "cancelled")
+ACTIVE_STATUS = "active"
+
 # Chart colours come from a fixed 8-colour palette: 7 named series + "Other".
 MAX_NAMED_SERIES = 7
 OTHER_SERIES_ID = 0
 OTHER_SERIES_NAME = "Other"
-_RANGE_SPAN: dict[str, timedelta] = {
-    "24h": timedelta(hours=24),
-    "7d": timedelta(days=7),
-    "30d": timedelta(days=30),
-    "90d": timedelta(days=90),
-}
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
-
-def _bucket_start(moment: datetime, granularity: RunsGranularity) -> datetime:
-    """Start of the UTC hour / day / ISO week (Monday) / month containing ``moment``."""
-    utc = _as_utc(moment)
-    hour = utc.replace(minute=0, second=0, microsecond=0)
-    if granularity == "hour":
-        return hour
-    day = hour.replace(hour=0)
-    if granularity == "day":
-        return day
-    if granularity == "week":
-        return day - timedelta(days=day.weekday())
-    return day.replace(day=1)
-
-
-def _next_bucket(start: datetime, granularity: RunsGranularity) -> datetime:
-    if granularity == "hour":
-        return start + timedelta(hours=1)
-    if granularity == "day":
-        return start + timedelta(days=1)
-    if granularity == "week":
-        return start + timedelta(weeks=1)
-    year, month = (start.year + 1, 1) if start.month == 12 else (start.year, start.month + 1)
-    return start.replace(year=year, month=month)
-
-
 def _compute_next_run(schedule: WorkflowSchedule) -> datetime | None:
     if schedule.schedule_type == "once":
         return schedule.run_at
@@ -182,6 +155,40 @@ class DashboardService:
             start,
             end,
             now if now is not None else datetime.now(UTC),
+        )
+
+    def runs_status_timeseries(
+        self,
+        user_id: int,
+        granularity: RunsGranularity,
+        range_: RunsRange,
+        *,
+        now: datetime | None = None,
+    ) -> DashboardRunsStatusTimeseriesResponse:
+        """Runs per time bucket split by outcome (success / failed / cancelled / active)."""
+        end = _as_utc(now) if now is not None else datetime.now(UTC)
+        first = _bucket_start(end - _RANGE_SPAN[range_], granularity)
+        rows = self._run_repo.list_run_statuses_since(user_id, since=first, until=end)
+
+        series = (*FINISHED_STATUSES, ACTIVE_STATUS)
+        per_bucket: dict[datetime, dict[str, int]] = {}
+        cursor = first
+        while cursor <= end:
+            per_bucket[cursor] = dict.fromkeys(series, 0)
+            cursor = _next_bucket(cursor, granularity)
+        for status, created_at in rows:
+            bucket = per_bucket.get(_bucket_start(created_at, granularity))
+            if bucket is not None:
+                bucket[status if status in FINISHED_STATUSES else ACTIVE_STATUS] += 1
+        return DashboardRunsStatusTimeseriesResponse(
+            granularity=granularity,
+            range=range_,
+            range_start=first,
+            range_end=end,
+            buckets=[
+                DashboardRunsStatusBucket(bucket_start=start, counts=counts)
+                for start, counts in per_bucket.items()
+            ],
         )
 
     def runs_timeseries(

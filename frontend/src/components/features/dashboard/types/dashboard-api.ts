@@ -87,3 +87,18 @@ export interface DashboardRunKpisResponse {
   previous: DashboardKpiWindow;
   active_schedules: number;
 }
+
+export type RunsStatusSeries = "success" | "failed" | "cancelled" | "active";
+
+export interface DashboardRunsStatusBucket {
+  bucket_start: string;
+  counts: Record<RunsStatusSeries, number>;
+}
+
+export interface DashboardRunsStatusTimeseriesResponse {
+  granularity: RunsGranularity;
+  range: RunsRange;
+  range_start: string;
+  range_end: string;
+  buckets: DashboardRunsStatusBucket[];
+}
