@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:53:24.212Z",
+  "exported_at": "2026-12-07T06:35:49.783Z",
   "name": "Check Backup Age",
   "description": "Check Backup Age",
   "folder": "Gallery",
@@ -168,7 +168,7 @@
       "type": "workflowNode",
       "position": {
         "x": 46.52476681489088,
-        "y": 288.89125156391395
+        "y": 301.0923303757562
       },
       "zIndex": 1,
       "data": {
@@ -234,8 +234,8 @@
       "id": "notify-mattermost-5",
       "type": "workflowNode",
       "position": {
-        "x": -68.44269623852942,
-        "y": 500.60628630125416
+        "x": -123.42657622985818,
+        "y": 500.52045901314364
       },
       "zIndex": 1,
       "data": {
@@ -273,14 +273,15 @@
         "width": 320,
         "height": 128
       },
-      "selected": false
+      "selected": false,
+      "dragging": false
     },
     {
       "id": "notify-mattermost-6",
       "type": "workflowNode",
       "position": {
-        "x": 440,
-        "y": 500.60628630125416
+        "x": 239.13174189537142,
+        "y": 500.52045901314364
       },
       "zIndex": 1,
       "data": {
@@ -318,7 +319,8 @@
         "width": 320,
         "height": 128
       },
-      "selected": false
+      "selected": false,
+      "dragging": false
     },
     {
       "id": "note-7",
@@ -423,7 +425,7 @@
       "type": "waypoint",
       "zIndex": 0,
       "data": {
-        "edgeStyle": "bezier"
+        "edgeStyle": "straight"
       },
       "source": "route-on-attribute-4",
       "sourceHandle": "no_marker",
@@ -436,14 +438,14 @@
       "type": "waypoint",
       "zIndex": 0,
       "data": {
-        "edgeStyle": "bezier"
+        "edgeStyle": "smart"
       },
       "source": "get-age-of-backup-3",
       "sourceHandle": "failure",
       "target": "notify-mattermost-6",
       "targetHandle": "input",
       "id": "xy-edge__get-age-of-backup-3failure-notify-mattermost-6input",
-      "selected": false
+      "selected": true
     }
   ],
   "canvas_groups": [],
