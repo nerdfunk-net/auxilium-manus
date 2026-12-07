@@ -189,6 +189,9 @@ python scripts/check_dead_symbols.py   # no dead symbol in services/ai_assistant
 5. Add sidebar link in `/components/layout/app-sidebar.tsx`
 6. Use query hooks in components (NOT manual `useState + useEffect`)
 
+Dashboard cards (the `/dashboard` grid, its Add card panel, the `/dashboard/*` endpoints): read
+`doc/DASHBOARD.md` first; it has the card checklist.
+
 Dashboard routes share `DashboardShell` with `AppSidebar`. Settings sections use
 `/settings/[section]`. Workflow runs live at `/workflows/runs`. Timed runs live at
 `/schedules` (see `doc/SCHEDULES.md`). Staged changes live at `/change-requests`

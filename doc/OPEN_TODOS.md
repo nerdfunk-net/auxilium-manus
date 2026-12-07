@@ -299,6 +299,15 @@ neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and witho
   (unsaved canvas) does not: it reads the stored workflow and writes nothing (2026-10-19).
 - **No undo/redo in the builder.** A product decision, not a defect.
 
+## Dashboard (`/dashboard`, `doc/DASHBOARD.md`)
+
+Redesigned 2026-12-07 (KPI tiles, Runs over Time, Runs by Status, Schedule Calendar, Add card panel). Open:
+
+- **KPI window is fixed at 7 days** (`useKpis()` in `widgets/kpi-widgets.tsx`); the endpoint already takes `range`. Make it a card setting.
+- **Chart hour labels are UTC** (buckets are UTC); a timezone parameter would fix it for hourly views. The calendar already uses the browser's time zone.
+- **Not built:** KPI sparklines, run duration trend, top failing workflows / devices, schedule heatmap.
+- **Older scheduled runs have no `schedule_id`**, so the calendar shows them by workflow name only (`doc/SCHEDULES.md`).
+
 ## Route to Agent (`route-to-agent`, `/agent`)
 
 Built 2026-10-22 (`doc/AGENT_INTEGRATION.md`); committed and on `main` (checked 2026-12-05: the step, `get-from-agent` and all three agents).

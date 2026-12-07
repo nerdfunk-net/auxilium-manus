@@ -19,7 +19,8 @@ npx shadcn@latest add {component}  # button, dialog, table, form, etc.
 **DON'T:**
 - ❌ Build UI from scratch when Shadcn exists
 - ❌ Use arbitrary colors or inline styles
-- ❌ Mix other UI libraries
+- ❌ Mix other UI libraries (deliberate exceptions: Recharts for charts through `components/ui/chart.tsx`,
+  FullCalendar for the schedule calendar, React Flow for the canvas; add no other without a decision)
 - ❌ Use `alert()` or `confirm()` (use Dialog/AlertDialog)
 
 ### Common UI Patterns

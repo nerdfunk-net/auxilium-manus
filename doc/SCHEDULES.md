@@ -108,7 +108,9 @@ workflow builder's Properties panel.
 
 - Route stub: `frontend/src/app/(dashboard)/schedules/page.tsx`.
 - Feature: `frontend/src/components/features/schedules/` —
-  `schedules-page.tsx` (list + enable toggle + run now + delete), `dialogs/schedule-editor-dialog.tsx`
+  `schedules-page.tsx` (List / Calendar tabs; the list has enable toggle + run now + delete),
+  `components/schedule-calendar.tsx` (the Calendar tab and the dashboard card, see "Schedule calendar"),
+  `dialogs/schedule-event-dialog.tsx` (event details), `dialogs/schedule-editor-dialog.tsx`
   (workflow picker → `ScheduleParameterFields` → `ScheduleTimingFields` +
   concurrency limit), hooks `use-schedules-query.ts` / `use-schedule-mutations.ts`.
 - Reuses `useSavedInventoriesQuery`, `useCredentialsQuery` (filtered to

@@ -330,7 +330,8 @@ the worker process when triggered:
    between the tick firing and this task running (avoids running a stale
    config — cron replays a fixed input payload, it doesn't call back into the
    app to check first).
-2. Creates a fresh `WorkflowRun` row (`trigger_type="scheduled"`).
+2. Creates a fresh `WorkflowRun` row (`trigger_type="scheduled"`, `schedule_id` = the schedule that fired;
+   the schedule calendar reads it, `doc/SCHEDULES.md`).
 3. Marks the schedule triggered — disabling it if `schedule_type == "once"`
    (a one-time trigger is consumed on fire; a cron keeps repeating).
 4. Resolves `run_inputs` by merging the **schedule's own `run_inputs`** with
