@@ -6,9 +6,12 @@ import logging
 from typing import Any
 
 from services.nautobot.client import NautobotService
+from services.nautobot.common.rest import rest_query
 from services.nautobot.credentials import NautobotCredentials
 
 logger = logging.getLogger(__name__)
+
+_CHOICE_FIELD_TYPES = frozenset({"select", "multi-select"})
 
 
 class NautobotSourceMetadataService:
@@ -19,16 +22,19 @@ class NautobotSourceMetadataService:
         self._credentials = credentials
         self._custom_fields_cache: list[dict[str, Any]] | None = None
 
-    async def get_custom_fields(self) -> list[dict[str, Any]]:
+    async def get_custom_fields(self, *, strict: bool = False) -> list[dict[str, Any]]:
+        """The device custom fields. A failed read is ``[]``, or raised with ``strict``."""
         if self._custom_fields_cache is not None:
             return self._custom_fields_cache
 
         try:
             response = await self._nautobot.rest_request(
-                "extras/custom-fields/?content_types=dcim.device",
+                "extras/custom-fields/?content_types=dcim.device&limit=0",
                 self._credentials,
             )
             if not response or "results" not in response:
+                if strict:
+                    raise RuntimeError("Invalid REST response for custom fields")
                 logger.error("Invalid REST response for custom fields")
                 return []
 
@@ -54,6 +60,8 @@ class NautobotSourceMetadataService:
             self._custom_fields_cache = transformed_fields
             return self._custom_fields_cache
         except Exception as exc:
+            if strict:
+                raise
             logger.error("Error getting custom fields: %s", exc)
             return []
 
@@ -75,10 +83,10 @@ class NautobotSourceMetadataService:
         custom_fields = await self.get_custom_fields()
         cf_info = next((cf for cf in custom_fields if cf.get("name") == cf_key), None)
 
-        if cf_info and cf_info.get("type") == "select":
+        if cf_info and cf_info.get("type") in _CHOICE_FIELD_TYPES:
             try:
                 choices_response = await self._nautobot.rest_request(
-                    f"extras/custom-field-choices/?custom_field={cf_key}",
+                    f"extras/custom-field-choices/?{rest_query(custom_field=cf_key, limit=0)}",
                     self._credentials,
                 )
                 if choices_response and "results" in choices_response:

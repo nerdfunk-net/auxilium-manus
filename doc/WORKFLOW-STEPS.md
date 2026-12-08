@@ -1171,6 +1171,13 @@ from Nautobot. Outcomes `success` / `failure`, `requires: [identity]`, `produces
 - **Default interface type** (`set-default-attributes`, `interface_type`): sets `type` on every interface of the
   `nautobot` bag that has none and changes nothing else on it (with `overwrite` it also replaces an existing
   type). It creates no interfaces and is not stored in the bag (`common/attribute_defaults.py`).
+- **Tags and custom fields** (`set-default-attributes`, manual mode): the editor lists the device tags and custom
+  fields of the Nautobot source in `nautobot_source_id` (editor only; a run never reads it or calls Nautobot).
+  Custom field values keep their type in the bag (git YAML too): list, boolean, number, JSON object. The editor
+  converts typed text to the field's type on Save; a value saved earlier as text stays text until the dialog is
+  saved again. `{nautobot.origin}` on a custom field, and `custom_fields_source: nautobot_origin`, send the value
+  with its type; `{nautobot.custom_fields.x}` keeps a list. Other expressions resolve to text, and one that hits a
+  list of several items fails the device (unless it has a `default`). A sealed secret anywhere in a value fails it.
 - **Git defaults file** (`set-default-attributes`, mode `git`): `filename_pattern` (below the optional
   `directory`) must match **exactly one** file; several matches fail the step and name them (repository-relative,
   at most five), no match fails it too. The step is device-only (it has no `type` key).

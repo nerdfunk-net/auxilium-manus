@@ -21,6 +21,16 @@ import type {
 
 import { GitRepositorySelectDialog } from "@/components/features/workflow-steps/shared/git-repository-select-dialog";
 import { GitRepositoryValue } from "@/components/features/workflow-steps/shared/git-repository-value";
+import {
+  NAUTOBOT_SOURCE_ID_KEY,
+  nautobotSourceIdFromConfig,
+} from "@/components/features/workflow-steps/shared/nautobot-source-config";
+import { NautobotSourceSelectDialog } from "@/components/features/workflow-steps/shared/nautobot-source-select-dialog";
+import {
+  NautobotSourceStatus,
+  SourceRow,
+} from "@/components/features/workflow-steps/shared/source-row";
+import { useNautobotSourceCredentials } from "@/hooks/queries/use-nautobot-source-credentials";
 
 import {
   countConfiguredFields,
@@ -42,6 +52,17 @@ function SetDefaultAttributesConfigPanel({ config, onChange }: PluginConfigPanel
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [repositoryOpen, setRepositoryOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
+
+  const sourceId = useMemo(() => nautobotSourceIdFromConfig(config), [config]);
+  const credentials = useNautobotSourceCredentials({ sourceId });
+
+  const handleSourceChange = useCallback(
+    (nextSourceId: string) => {
+      onChange({ ...config, [NAUTOBOT_SOURCE_ID_KEY]: nextSourceId });
+    },
+    [config, onChange],
+  );
 
   const handleModeChange = useCallback(
     (value: string) => {
@@ -110,6 +131,22 @@ function SetDefaultAttributesConfigPanel({ config, onChange }: PluginConfigPanel
 
       {mode === "manual" ? (
         <div className="space-y-1.5 border-t pt-3">
+          <SourceRow
+            label={NAUTOBOT_SOURCE_ID_KEY}
+            badge="nautobot"
+            sourceId={sourceId}
+            onOpen={() => setSourceOpen(true)}
+            status={
+              <NautobotSourceStatus
+                isReady={credentials.isReady}
+                isLoading={credentials.isLoading}
+                url={credentials.url}
+              />
+            }
+          />
+          <p className="pb-2 text-[11px] text-muted-foreground">
+            Only used here, to list the tags and custom fields you can pick.
+          </p>
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-xs font-medium">attributes</span>
             <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
@@ -183,6 +220,13 @@ function SetDefaultAttributesConfigPanel({ config, onChange }: PluginConfigPanel
         value={config}
         onClose={() => setDialogOpen(false)}
         onChange={handleAttributesSave}
+      />
+
+      <NautobotSourceSelectDialog
+        open={sourceOpen}
+        selectedSourceId={sourceId}
+        onClose={() => setSourceOpen(false)}
+        onSave={handleSourceChange}
       />
 
       <GitRepositorySelectDialog

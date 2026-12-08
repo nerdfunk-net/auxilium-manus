@@ -29,11 +29,17 @@ logger = logging.getLogger(__name__)
 _STEP_ID = "set-default-attributes"
 
 
-def _enabled_value(spec: Any) -> str | None:
+def _enabled_value(spec: Any) -> Any:
+    """The value of a ticked field with its type kept; ``None`` when unticked or empty.
+
+    ``normalize_defaults_block`` decides what each field makes of the type.
+    """
     if not isinstance(spec, dict) or not spec.get("enabled"):
         return None
-    value = str(spec.get("value") or "").strip()
-    return value or None
+    value = spec.get("value")
+    if isinstance(value, str):
+        return value.strip() or None
+    return None if value in ([], {}) else value
 
 
 def _defaults_from_manual_config(attributes: dict[str, Any]) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:31:43.659Z",
+  "exported_at": "2026-12-08T19:56:46.968Z",
   "name": "Onboarding",
   "description": "Onboarding",
   "folder": "Gallery",
@@ -289,7 +289,7 @@
       "type": "workflowNode",
       "position": {
         "x": 908.4675403454897,
-        "y": -167.97233010397196
+        "y": -167.89822006931462
       },
       "zIndex": 1,
       "data": {
@@ -416,65 +416,6 @@
       "selected": false
     },
     {
-      "id": "update-attribute-13",
-      "type": "workflowNode",
-      "position": {
-        "x": 1288.2172745098837,
-        "y": -167.97233010397196
-      },
-      "zIndex": 1,
-      "data": {
-        "kind": "update-attribute",
-        "stepUuid": "8b5a0baf-ab39-4c8a-bf3b-6c818946dfe4",
-        "title": "Set Location",
-        "overview": "Set or transform device attributes in the workflow.",
-        "description": "Set or transform one or more in-workflow device attributes using a fixed value or a regular expression with capture groups.\n",
-        "artifactType": "control_flow",
-        "requires": [
-          "identity"
-        ],
-        "requiresParsed": [],
-        "produces": [
-          "attributes"
-        ],
-        "producesParsed": [],
-        "consumes": [],
-        "outcomes": [
-          {
-            "name": "success"
-          }
-        ],
-        "pluginConfig": {
-          "attributes": [
-            {
-              "id": "325f8d58-544d-41fb-be6b-a4189ae42ca4",
-              "mode": "regex",
-              "destination_path": "nautobot.location",
-              "fixed_value": "",
-              "source_path": "parsed.parsed.show version.parsed[0].hostname",
-              "pattern": "^R(\\d+)\\w+.*$",
-              "destination_template": "\\1",
-              "template": "",
-              "regex_flags": {
-                "case_insensitive": false,
-                "multiline": false,
-                "dotall": false
-              }
-            }
-          ]
-        },
-        "outcomeHandleSide": "right",
-        "isGroupExitPoint": true,
-        "groupExitHandle": "success"
-      },
-      "measured": {
-        "width": 320,
-        "height": 128
-      },
-      "dragging": false,
-      "selected": false
-    },
-    {
       "id": "funnel-14",
       "type": "funnelNode",
       "position": {
@@ -508,7 +449,7 @@
       "type": "workflowNode",
       "position": {
         "x": 528.5606865913511,
-        "y": -167.97233010397196
+        "y": -167.89822006931462
       },
       "zIndex": 1,
       "data": {
@@ -545,7 +486,7 @@
               "value": ""
             },
             "location": {
-              "enabled": true,
+              "enabled": false,
               "value": "City A"
             },
             "platform": {
@@ -569,8 +510,10 @@
               "value": ""
             },
             "tags": {
-              "enabled": false,
-              "value": ""
+              "enabled": true,
+              "value": [
+                "Production"
+              ]
             },
             "device_type": {
               "enabled": true,
@@ -593,16 +536,26 @@
               "enabled": false,
               "value": ""
             },
-            "custom_fields": {},
+            "custom_fields": {
+              "net": {
+                "enabled": true,
+                "value": "lab"
+              },
+              "snmp_credentials": {
+                "enabled": true,
+                "value": "snmp-id-1"
+              }
+            },
             "interfaces": []
-          }
+          },
+          "nautobot_source_id": "nautobot"
         }
       },
       "measured": {
         "width": 320,
         "height": 128
       },
-      "selected": false,
+      "selected": true,
       "dragging": false
     },
     {
@@ -1498,7 +1451,7 @@
             "custom_fields": {}
           },
           "nautobot_source_id": "nautobot",
-          "custom_fields_source": "manual",
+          "custom_fields_source": "nautobot_origin",
           "interfaces": [],
           "interfaces_source": "nautobot_origin",
           "virtual_chassis": {
@@ -1515,7 +1468,8 @@
           "default_prefix_length": "/24",
           "dry_run": false,
           "refresh_attributes_after_create": true
-        }
+        },
+        "disabled": false
       },
       "measured": {
         "width": 320,
@@ -1560,7 +1514,8 @@
           "team_name": "manus",
           "channel_name": "manus",
           "message": "Device {device.name} was onboarded successfully."
-        }
+        },
+        "disabled": false
       },
       "measured": {
         "width": 320,
@@ -1607,7 +1562,8 @@
           "network": "",
           "snapshot": "",
           "output_key": "parsed"
-        }
+        },
+        "disabled": false
       },
       "measured": {
         "width": 320,
@@ -1662,6 +1618,69 @@
       "selected": false,
       "dragging": false,
       "parentId": "background-19"
+    },
+    {
+      "id": "update-attribute-24",
+      "type": "workflowNode",
+      "position": {
+        "x": 1301,
+        "y": -167.89822006931462
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "update-attribute",
+        "stepUuid": "8e186aa6-0597-40ef-a11a-26e9a46f0749",
+        "title": "Set Location",
+        "overview": "Set or transform device attributes in the workflow.",
+        "description": "Set or transform one or more in-workflow device attributes using a fixed value, a regular expression with capture groups, or a template that combines several attributes.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "attributes": [
+            {
+              "id": "0fe0bb73-aa1d-4004-ada0-675bee0e3aa8",
+              "mode": "regex",
+              "destination_path": "nautobot.location.name",
+              "fixed_value": "",
+              "source_path": "run_input.location",
+              "pattern": "(.*)",
+              "destination_template": "\\1",
+              "template": "",
+              "regex_flags": {
+                "case_insensitive": false,
+                "multiline": false,
+                "dotall": false
+              }
+            }
+          ]
+        },
+        "isGroupExitPoint": true,
+        "groupExitHandles": [
+          "success"
+        ]
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
     }
   ],
   "canvas_edges": [
@@ -1736,19 +1755,6 @@
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "update-attribute-9",
-      "sourceHandle": "success",
-      "target": "update-attribute-13",
-      "targetHandle": "input",
-      "id": "xy-edge__update-attribute-9success-update-attribute-13input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
       "source": "run-command-12",
       "sourceHandle": "success",
       "target": "funnel-14",
@@ -1780,19 +1786,6 @@
       "target": "set-default-attributes-15",
       "targetHandle": "input",
       "id": "xy-edge__funnel-14output-set-default-attributes-15input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "update-attribute-13",
-      "sourceHandle": "success",
-      "target": "fan-in-9",
-      "targetHandle": "input",
-      "id": "xy-edge__update-attribute-13success-fan-in-9input",
       "selected": false
     },
     {
@@ -1898,6 +1891,32 @@
       "targetHandle": "input",
       "id": "xy-edge__exists-in-nautobot-24non_existing-add-to-nautobot-23input",
       "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "update-attribute-9",
+      "sourceHandle": "success",
+      "target": "update-attribute-24",
+      "targetHandle": "input",
+      "id": "xy-edge__update-attribute-9success-update-attribute-24input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "source": "update-attribute-24",
+      "sourceHandle": "success",
+      "target": "fan-in-9",
+      "targetHandle": "input",
+      "id": "xy-edge__update-attribute-24success-fan-in-9input",
+      "selected": false
     }
   ],
   "canvas_groups": [
@@ -1906,8 +1925,8 @@
       "title": "Set Nautobot Attributes",
       "nodeIds": [
         "update-attribute-9",
-        "update-attribute-13",
-        "set-default-attributes-15"
+        "set-default-attributes-15",
+        "update-attribute-24"
       ],
       "entryNodeId": "set-default-attributes-15",
       "exitNodeId": "update-attribute-13",
@@ -1926,6 +1945,13 @@
       "ref_kind": null,
       "default": null,
       "required": true
+    },
+    {
+      "name": "location",
+      "type": "string",
+      "ref_kind": null,
+      "default": "unknown",
+      "required": false
     }
   ],
   "credential_references": [

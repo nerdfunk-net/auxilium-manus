@@ -207,8 +207,8 @@ class NautobotSourceService:
             self.device_query_service.invalidate_cache()
         return count
 
-    async def get_custom_fields(self) -> list[dict[str, Any]]:
-        return await self.metadata_service.get_custom_fields()
+    async def get_custom_fields(self, *, strict: bool = False) -> list[dict[str, Any]]:
+        return await self.metadata_service.get_custom_fields(strict=strict)
 
     async def get_field_values(self, field_name: str) -> list[dict[str, str]]:
         return await self.metadata_service.get_field_values(field_name)

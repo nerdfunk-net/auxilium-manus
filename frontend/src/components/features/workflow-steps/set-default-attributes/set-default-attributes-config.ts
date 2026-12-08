@@ -1,11 +1,12 @@
 import type {
   AttributeFieldSpec,
   AttributesConfig,
-  CustomFieldRow,
+  CustomFieldSpec,
   DefaultsMode,
   DeviceTypeDefaultSpec,
   GitDefaultsConfig,
   InterfaceDefaultSpec,
+  ListFieldSpec,
 } from "./types";
 
 const EMPTY_FIELD_SPEC: AttributeFieldSpec = { enabled: false, value: "" };
@@ -34,6 +35,41 @@ function parseFieldSpec(raw: unknown): AttributeFieldSpec {
   return EMPTY_FIELD_SPEC;
 }
 
+function stringList(raw: unknown[]): string[] {
+  return raw.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+}
+
+/** An older single-box value: comma or semicolon separated. */
+export function splitList(text: string): string[] {
+  return text
+    .split(/[,;]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** Tags saved before they were picked from a list are one comma-separated string. */
+function parseTagsSpec(raw: unknown): ListFieldSpec {
+  const record = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const value = Array.isArray(record.value)
+    ? stringList(record.value)
+    : typeof record.value === "string"
+      ? splitList(record.value)
+      : [];
+  return { enabled: record.enabled === true, value };
+}
+
+function parseCustomFieldSpec(raw: unknown): CustomFieldSpec {
+  const record = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const value = (record.value ?? "") as CustomFieldSpec["value"];
+  return { enabled: record.enabled === true, value };
+}
+
+export function hasCustomFieldValue({ value }: CustomFieldSpec): boolean {
+  if (typeof value === "string") return value.trim() !== "";
+  if (typeof value === "object") return Object.keys(value).length > 0;
+  return true;
+}
+
 function parseDeviceTypeSpec(raw: unknown): DeviceTypeDefaultSpec {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const record = raw as Record<string, unknown>;
@@ -46,15 +82,15 @@ function parseDeviceTypeSpec(raw: unknown): DeviceTypeDefaultSpec {
   return EMPTY_DEVICE_TYPE_SPEC;
 }
 
-function parseCustomFields(raw: unknown): Record<string, AttributeFieldSpec> {
+function parseCustomFields(raw: unknown): Record<string, CustomFieldSpec> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return {};
   }
-  const result: Record<string, AttributeFieldSpec> = {};
+  const result: Record<string, CustomFieldSpec> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const name = key.trim();
     if (!name) continue;
-    result[name] = parseFieldSpec(value);
+    result[name] = parseCustomFieldSpec(value);
   }
   return result;
 }
@@ -92,7 +128,7 @@ export function parseAttributesConfig(config: Record<string, unknown>): Attribut
     software_version: parseFieldSpec(record.software_version),
     serial: parseFieldSpec(record.serial),
     asset_tag: parseFieldSpec(record.asset_tag),
-    tags: parseFieldSpec(record.tags),
+    tags: parseTagsSpec(record.tags),
     device_type: parseDeviceTypeSpec(record.device_type),
     rack: parseFieldSpec(record.rack),
     face: parseFieldSpec(record.face),
@@ -127,7 +163,6 @@ const SCALAR_KEYS: Array<keyof AttributesConfig> = [
   "software_version",
   "serial",
   "asset_tag",
-  "tags",
   "rack",
   "face",
   "position",
@@ -148,8 +183,11 @@ export function countConfiguredFields(attributes: AttributesConfig): number {
   ) {
     count += 1;
   }
+  if (attributes.tags.enabled && attributes.tags.value.length > 0) {
+    count += 1;
+  }
   count += Object.values(attributes.custom_fields).filter(
-    (spec) => spec.enabled && spec.value.trim(),
+    (spec) => spec.enabled && hasCustomFieldValue(spec),
   ).length;
   count += attributes.interfaces.filter((iface) => iface.name.trim()).length;
   return count;
@@ -164,23 +202,13 @@ export function patchFieldSpec(
   return { ...attributes, [key]: { ...current, ...patch } };
 }
 
-export function customFieldRowsFromConfig(attributes: AttributesConfig): CustomFieldRow[] {
-  return Object.entries(attributes.custom_fields).map(([name, spec]) => ({
-    id: crypto.randomUUID(),
-    name,
-    enabled: spec.enabled,
-    value: spec.value,
-  }));
-}
-
-export function customFieldsToConfig(rows: CustomFieldRow[]): Record<string, AttributeFieldSpec> {
-  const result: Record<string, AttributeFieldSpec> = {};
-  for (const row of rows) {
-    const name = row.name.trim();
-    if (!name) continue;
-    result[name] = { enabled: row.enabled, value: row.value };
-  }
-  return result;
+/** Drops fields that were neither ticked nor given a value. */
+export function customFieldsToConfig(
+  fields: Record<string, CustomFieldSpec>,
+): Record<string, CustomFieldSpec> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, spec]) => spec.enabled || hasCustomFieldValue(spec)),
+  );
 }
 
 export function newInterfaceRow(): InterfaceDefaultSpec {

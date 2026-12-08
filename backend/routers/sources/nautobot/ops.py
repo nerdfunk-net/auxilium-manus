@@ -346,7 +346,7 @@ async def get_custom_fields(
 ) -> dict:
     try:
         source_service = _build_source_service(credentials)
-        custom_fields = await source_service.get_custom_fields()
+        custom_fields = await source_service.get_custom_fields(strict=True)
         return {"custom_fields": custom_fields}
     except Exception as exc:
         raise_internal_server_error(logger, "Failed to get custom fields: ", exc)

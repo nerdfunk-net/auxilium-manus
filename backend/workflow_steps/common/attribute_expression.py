@@ -21,6 +21,11 @@ BRACE_EXPRESSION = re.compile(
 )
 
 
+def clean_string_list(items: list[Any]) -> list[str]:
+    """The items as stripped strings, without ``None`` and blank entries."""
+    return [str(item).strip() for item in items if item is not None and str(item).strip()]
+
+
 def stringify_resolved(value: Any) -> str | None:
     if value is None:
         return None

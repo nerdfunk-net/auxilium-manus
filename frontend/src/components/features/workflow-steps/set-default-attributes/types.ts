@@ -5,6 +5,28 @@ export interface AttributeFieldSpec {
   value: string;
 }
 
+/** A pick-several value: tags. */
+export interface ListFieldSpec {
+  enabled: boolean;
+  value: string[];
+}
+
+/**
+ * A custom field value with the type Nautobot expects: text, a number or boolean, a list
+ * (multi-select, JSON array) or a JSON object. A text input holds a string until Save.
+ */
+export type CustomFieldValueType =
+  | string
+  | number
+  | boolean
+  | unknown[]
+  | { [key: string]: unknown };
+
+export interface CustomFieldSpec {
+  enabled: boolean;
+  value: CustomFieldValueType;
+}
+
 export interface DeviceTypeDefaultSpec {
   enabled: boolean;
   model: string;
@@ -29,14 +51,14 @@ export interface AttributesConfig {
   software_version: AttributeFieldSpec;
   serial: AttributeFieldSpec;
   asset_tag: AttributeFieldSpec;
-  tags: AttributeFieldSpec;
+  tags: ListFieldSpec;
   device_type: DeviceTypeDefaultSpec;
   rack: AttributeFieldSpec;
   face: AttributeFieldSpec;
   position: AttributeFieldSpec;
   /** Type for every interface in the bag that has none; no other interface field is touched. */
   interface_type: AttributeFieldSpec;
-  custom_fields: Record<string, AttributeFieldSpec>;
+  custom_fields: Record<string, CustomFieldSpec>;
   interfaces: InterfaceDefaultSpec[];
 }
 
@@ -44,13 +66,6 @@ export interface GitDefaultsConfig {
   git_repository_id: number | null;
   filename_pattern: string;
   directory: string;
-}
-
-export interface CustomFieldRow {
-  id: string;
-  name: string;
-  enabled: boolean;
-  value: string;
 }
 
 type ScalarAttributeKey =
@@ -62,7 +77,6 @@ type ScalarAttributeKey =
   | "software_version"
   | "serial"
   | "asset_tag"
-  | "tags"
   | "rack"
   | "face"
   | "position";
@@ -83,7 +97,6 @@ export const OPTIONAL_ATTRIBUTE_FIELD_DEFINITIONS = [
   { key: "software_version", label: "Software version", placeholder: "17.9.1" },
   { key: "serial", label: "Serial number", placeholder: "" },
   { key: "asset_tag", label: "Asset tag", placeholder: "AST-0001" },
-  { key: "tags", label: "Tags", placeholder: "production, lab" },
 ] as const satisfies ReadonlyArray<FieldDefinition>;
 
 /** All-or-nothing rack placement group, same pattern as Add to Nautobot. */

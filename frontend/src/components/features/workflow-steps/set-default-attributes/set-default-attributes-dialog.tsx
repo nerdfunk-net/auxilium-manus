@@ -15,22 +15,24 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NautobotCustomFieldRow,
-  NautobotOptionalFieldRow,
-} from "@/components/features/workflow-steps/shared/nautobot-field-rows";
+import { useInventoryCustomFieldsQuery } from "@/hooks/queries/use-inventory-custom-fields-query";
+import { NautobotOptionalFieldRow } from "@/components/features/workflow-steps/shared/nautobot-field-rows";
+import { nautobotSourceIdFromConfig } from "@/components/features/workflow-steps/shared/nautobot-source-config";
+
+import { coerceCustomFields } from "./custom-field-coercion";
+import { CustomFieldsSection } from "./custom-fields-section";
 
 import {
-  customFieldRowsFromConfig,
   customFieldsToConfig,
   newInterfaceRow,
   parseAttributesConfig,
   patchFieldSpec,
 } from "./set-default-attributes-config";
+import { TagsSection } from "./tags-section";
 import type {
   AttributeFieldSpec,
   AttributesConfig,
-  CustomFieldRow,
+  CustomFieldSpec,
   InterfaceDefaultSpec,
 } from "./types";
 import { OPTIONAL_ATTRIBUTE_FIELD_DEFINITIONS, RACK_FIELD_DEFINITIONS } from "./types";
@@ -60,9 +62,9 @@ function SetDefaultAttributesDialogForm({
 }: Omit<SetDefaultAttributesDialogProps, "open">) {
   const initial = useMemo(() => parseAttributesConfig(value), [value]);
   const [draft, setDraft] = useState<AttributesConfig>(initial);
-  const [customFieldRows, setCustomFieldRows] = useState<CustomFieldRow[]>(() =>
-    customFieldRowsFromConfig(initial),
-  );
+  const sourceId = nautobotSourceIdFromConfig(value);
+  const customFields = useInventoryCustomFieldsQuery({ sourceId, enabled: true });
+  const [errors, setErrors] = useState<string[]>([]);
 
   const patchScalar = (key: keyof AttributesConfig, patch: Partial<AttributeFieldSpec>) => {
     setDraft((current) => patchFieldSpec(current, key, patch));
@@ -90,25 +92,32 @@ function SetDefaultAttributesDialogForm({
     }));
   };
 
-  const patchCustomFieldRow = (id: string, patch: Partial<CustomFieldRow>) => {
-    setCustomFieldRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
-  };
-
-  const addCustomFieldRow = () => {
-    setCustomFieldRows((rows) => [
-      ...rows,
-      { id: crypto.randomUUID(), name: "", enabled: true, value: "" },
-    ]);
-  };
-
-  const removeCustomFieldRow = (id: string) => {
-    setCustomFieldRows((rows) => rows.filter((row) => row.id !== id));
+  const setCustomField = (name: string, spec: CustomFieldSpec | null) => {
+    setErrors([]);
+    setDraft((current) => {
+      const others = Object.fromEntries(
+        Object.entries(current.custom_fields).filter(([key]) => key !== name),
+      );
+      return {
+        ...current,
+        custom_fields: spec ? { ...current.custom_fields, [name]: spec } : others,
+      };
+    });
   };
 
   const handleSave = () => {
+    const typed = coerceCustomFields(
+      draft.custom_fields,
+      customFields.data?.custom_fields ?? [],
+      initial.custom_fields,
+    );
+    if (typed.errors.length > 0) {
+      setErrors(typed.errors);
+      return;
+    }
     onChange({
       ...draft,
-      custom_fields: customFieldsToConfig(customFieldRows),
+      custom_fields: customFieldsToConfig(typed.fields),
       interfaces: draft.interfaces.filter((iface) => iface.name.trim()),
     });
     onClose();
@@ -196,35 +205,17 @@ function SetDefaultAttributesDialogForm({
           </div>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-xs font-medium">custom_fields</span>
-            <Button
-              className="h-7 bg-step text-step-foreground hover:bg-step-hover"
-              size="sm"
-              type="button"
-              onClick={addCustomFieldRow}
-            >
-              <Plus className="mr-1 size-3.5" />
-              Add
-            </Button>
-          </div>
-          {customFieldRows.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground">No custom fields configured.</p>
-          ) : (
-            <div className="space-y-2">
-              {customFieldRows.map((row) => (
-                <NautobotCustomFieldRow
-                  key={row.id}
-                  row={row}
-                  valuePlaceholder="lab"
-                  onChange={(patch) => patchCustomFieldRow(row.id, patch)}
-                  onRemove={() => removeCustomFieldRow(row.id)}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+        <TagsSection
+          sourceId={sourceId}
+          spec={draft.tags}
+          onChange={(tags) => setDraft((current) => ({ ...current, tags }))}
+        />
+
+        <CustomFieldsSection
+          sourceId={sourceId}
+          values={draft.custom_fields}
+          onChange={setCustomField}
+        />
 
         <section className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm">
           <div className="flex items-center justify-between gap-2">
@@ -335,6 +326,12 @@ function SetDefaultAttributesDialogForm({
           )}
         </section>
       </div>
+
+      {errors.length > 0 ? (
+        <p className="border-t bg-card px-4 py-2 text-xs text-destructive" role="alert">
+          {errors.join(" ")}
+        </p>
+      ) : null}
 
       <DialogFooter className="border-t bg-card px-4 py-3">
         <Button type="button" variant="outline" onClick={onClose}>

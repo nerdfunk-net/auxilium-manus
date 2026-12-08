@@ -155,7 +155,9 @@ class AddDeviceRequest(BaseModel):
     serial: str | None = Field(None, description="Serial number")
     asset_tag: str | None = Field(None, description="Asset tag")
     tags: list[str] | None = Field(None, description="Tag names or UUIDs")
-    custom_fields: dict[str, str] | None = Field(None, description="Custom field values")
+    custom_fields: dict[str, Any] | None = Field(
+        None, description="Custom field values, typed as the Nautobot field expects"
+    )
 
     rack: str | None = Field(None, description="Rack name or UUID")
     face: str | None = Field(None, description="Rack face: front or rear")

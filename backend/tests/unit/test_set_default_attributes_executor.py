@@ -451,5 +451,100 @@ class SetDefaultAttributesGitModeTests(unittest.IsolatedAsyncioTestCase):
                 )
 
 
+
+class SetDefaultAttributesListValueTests(unittest.IsolatedAsyncioTestCase):
+    """Tags and multi-select custom fields are picked as lists and stay lists."""
+
+    async def _bags(
+        self, attributes: dict, devices: dict[str, DeviceContext], *, overwrite: bool = False
+    ) -> dict[str, dict]:
+        outcomes = await execute(
+            config={**get_config(), "overwrite": overwrite, "attributes": attributes},
+            context=_context(devices),
+            run=_run(),
+            artifact_service=MagicMock(),
+            node_id="node-1",
+            device_sessions=MagicMock(),
+        )
+        return {
+            key: device.attribute_bags["nautobot"]
+            for key, device in outcomes[0].context.devices.items()
+        }
+
+    async def test_selected_tags_are_applied_whole_even_with_a_comma_in_a_name(self) -> None:
+        attributes = {"tags": {"enabled": True, "value": ["prod", "a, b", " "]}}
+        bags = await self._bags(attributes, {"dev-1": _device("dev-1")})
+        self.assertEqual(bags["dev-1"]["tags"], ["prod", "a, b"])
+
+    async def test_a_multi_select_custom_field_stays_a_list(self) -> None:
+        attributes = {"custom_fields": {"zones": {"enabled": True, "value": ["dmz", "lan"]}}}
+        bags = await self._bags(
+            attributes, {"dev-1": _device("dev-1"), "dev-2": _device("dev-2")}
+        )
+        self.assertEqual(bags["dev-1"]["custom_fields"], {"zones": ["dmz", "lan"]})
+        self.assertIsNot(
+            bags["dev-1"]["custom_fields"]["zones"], bags["dev-2"]["custom_fields"]["zones"]
+        )
+
+    async def test_an_empty_selection_applies_nothing(self) -> None:
+        attributes = {
+            "tags": {"enabled": True, "value": []},
+            "custom_fields": {"zones": {"enabled": True, "value": []}},
+        }
+        outcomes = await execute(
+            config={**get_config(), "attributes": attributes},
+            context=_context({"dev-1": _device("dev-1")}),
+            run=_run(),
+            artifact_service=MagicMock(),
+            node_id="node-1",
+            device_sessions=MagicMock(),
+        )
+        self.assertNotIn("nautobot", outcomes[0].context.devices["dev-1"].attribute_bags)
+
+    async def test_overwrite_decides_whether_an_existing_selection_is_replaced(self) -> None:
+        attributes = {"custom_fields": {"zones": {"enabled": True, "value": ["lan"]}}}
+        existing = {"custom_fields": {"zones": ["dmz"]}}
+        for overwrite, expected in ((False, ["dmz"]), (True, ["lan"])):
+            with self.subTest(overwrite=overwrite):
+                bags = await self._bags(
+                    attributes,
+                    {"dev-1": _device("dev-1", nautobot_bag=existing)},
+                    overwrite=overwrite,
+                )
+                self.assertEqual(bags["dev-1"]["custom_fields"]["zones"], expected)
+
+
+
+class SetDefaultAttributesNativeValueTests(unittest.IsolatedAsyncioTestCase):
+    async def _custom_fields(self, config: dict) -> dict:
+        outcomes = await execute(
+            config=config,
+            context=_context({"dev-1": _device("dev-1")}),
+            run=_run(),
+            artifact_service=MagicMock(),
+            node_id="node-1",
+            device_sessions=MagicMock(),
+        )
+        return outcomes[0].context.devices["dev-1"].attribute_bags["nautobot"]["custom_fields"]
+
+    _VALUES = {"flag": False, "count": 0, "levels": [1, 2], "doc": {"a": 1}}
+
+    async def test_manual_values_keep_their_type(self) -> None:
+        specs = {name: {"enabled": True, "value": v} for name, v in self._VALUES.items()}
+        got = await self._custom_fields({**get_config(), "attributes": {"custom_fields": specs}})
+        self.assertEqual(got, self._VALUES)
+        self.assertIs(got["flag"], False)
+
+    async def test_git_values_keep_their_type(self) -> None:
+        config = {**get_config(), "mode": "git",
+                  "git": {"git_repository_id": 1, "filename_pattern": "*.yaml"}}
+        with patch(
+            "workflow_steps.set_default_attributes.executor.load_yaml_from_git_source",
+            return_value={"devices": {"custom_fields": dict(self._VALUES)}},
+        ):
+            got = await self._custom_fields(config)
+        self.assertEqual(got, self._VALUES)
+
+
 if __name__ == "__main__":
     unittest.main()

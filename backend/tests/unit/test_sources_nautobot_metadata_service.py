@@ -116,5 +116,34 @@ class GetFieldValuesTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+
+class CustomFieldChoiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_multi_select_returns_choices_and_asks_for_every_page(self) -> None:
+        responses = [
+            {"results": [{"key": "zones", "label": "Zones", "type": {"value": "multi-select"}}]},
+            {"results": [{"value": "lan"}, {"value": "dmz"}]},
+        ]
+        svc = _service(rest_side_effect=responses)
+        vals = await svc.get_field_values("cf_zones")
+        self.assertEqual([v["value"] for v in vals], ["dmz", "lan"])
+        endpoints = [call.args[0] for call in svc._nautobot.rest_request.await_args_list]
+        self.assertEqual(
+            endpoints,
+            [
+                "extras/custom-fields/?content_types=dcim.device&limit=0",
+                "extras/custom-field-choices/?custom_field=zones&limit=0",
+            ],
+        )
+
+
+
+class StrictCustomFieldsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_failed_read_is_raised_not_answered_with_an_empty_list(self) -> None:
+        with self.assertRaises(RuntimeError):
+            await _service(rest_side_effect=RuntimeError("boom")).get_custom_fields(strict=True)
+        with self.assertRaises(RuntimeError):
+            await _service(rest_return={"nope": 1}).get_custom_fields(strict=True)
+
+
 if __name__ == "__main__":
     unittest.main()

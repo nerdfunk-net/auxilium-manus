@@ -12,6 +12,8 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from workflow_steps.common.attribute_expression import clean_string_list
+
 NAMED_REFERENCE_KEYS = ("role", "status", "location", "platform", "secrets_group", "rack")
 SCALAR_KEYS = ("software_version", "serial", "asset_tag", "face", "position", "interface_type")
 # Not a bag key: it sets ``type`` on the bag's interfaces (``_apply_default_interface_type``).
@@ -87,7 +89,8 @@ def _merge_custom_fields(existing: Any, defaults: Any, *, overwrite: bool) -> di
         return merged
     for key, value in defaults.items():
         if overwrite or _is_empty(merged.get(key)):
-            merged[key] = value
+            # Copy: a multi-select list must not be shared between devices.
+            merged[key] = copy.deepcopy(value)
     return merged
 
 
@@ -149,13 +152,40 @@ def _named_reference_default(value: Any) -> dict[str, Any] | None:
 
 def _tags_default(value: Any) -> list[str] | None:
     if isinstance(value, list):
-        tags = [str(item).strip() for item in value if str(item).strip()]
-        return tags or None
+        return clean_string_list(value) or None
     text = str(value).strip() if value is not None else ""
     if not text:
         return None
     tags = [part.strip() for part in text.replace(";", ",").split(",") if part.strip()]
     return tags or None
+
+
+def _custom_field_default(value: Any) -> Any:
+    """One default value with its type kept; ``None`` when empty.
+
+    Only a list of strings (a multi-select) is tidied. A JSON array or object stays as written.
+    """
+    if value is None:
+        return None
+    if isinstance(value, list):
+        if all(isinstance(item, str) for item in value):
+            return clean_string_list(value) or None
+        return value
+    if isinstance(value, (bool, int, float, dict)):
+        return None if value == {} else value
+    # Text, and YAML types without a JSON form such as dates.
+    return str(value).strip() or None
+
+
+def _custom_fields_default(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    return {
+        key: normalized
+        for name, field_value in value.items()
+        if (key := str(name).strip())
+        and (normalized := _custom_field_default(field_value)) is not None
+    }
 
 
 def _device_type_default(value: Any) -> dict[str, Any] | None:
@@ -254,15 +284,9 @@ def normalize_defaults_block(raw: dict[str, Any] | None) -> dict[str, Any]:
             if text:
                 defaults[key] = text
 
-    custom_fields = raw.get("custom_fields")
-    if isinstance(custom_fields, dict):
-        cleaned = {
-            str(name).strip(): str(field_value).strip()
-            for name, field_value in custom_fields.items()
-            if str(name).strip() and field_value is not None and str(field_value).strip()
-        }
-        if cleaned:
-            defaults["custom_fields"] = cleaned
+    custom_fields = _custom_fields_default(raw.get("custom_fields"))
+    if custom_fields:
+        defaults["custom_fields"] = custom_fields
 
     interfaces = raw.get("interfaces")
     if isinstance(interfaces, list):

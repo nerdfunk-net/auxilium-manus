@@ -37,7 +37,6 @@ LEGACY_LONG_FUNCTIONS: dict[str, int] = {
     "workflow_steps/collect_client_data/collector.py": 1,
     "workflow_steps/collect_client_data/executor.py": 2,
     "workflow_steps/collect_statistics/executor.py": 1,
-    "workflow_steps/common/attribute_defaults.py": 1,
     "workflow_steps/common/attribute_merge.py": 1,
     "workflow_steps/common/attribute_write.py": 1,
     "workflow_steps/common/batfish_combined_facts.py": 2,

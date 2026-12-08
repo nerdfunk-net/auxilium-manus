@@ -3,6 +3,7 @@ expressions against the device context."""
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Any
 
@@ -10,8 +11,9 @@ from models.workflow_context import DeviceContext
 from services.workflow_context.attribute_path import (
     AttributeState,
     resolve_device_attribute_state,
+    resolve_device_value,
 )
-from services.workflow_context.secret_fields import REDACTED_PLACEHOLDER
+from services.workflow_context.secret_fields import REDACTED_PLACEHOLDER, contains_sealed_secret
 from workflow_steps.common.attribute_expression import (
     BRACE_EXPRESSION,
     resolve_path_value,
@@ -80,13 +82,26 @@ def _tags_value(value: Any) -> list[str] | str | None:
     return tags or None
 
 
-def _custom_fields_value(value: Any) -> dict[str, str] | None:
+def _custom_field_value(name: str, value: Any) -> Any:
+    """One custom field value with the type it has, or ``None`` when there is nothing to send.
+
+    Booleans, numbers, lists (multi-select, JSON arrays) and JSON objects are not turned into
+    text: Nautobot would reject them, or store the text as the value of a JSON field.
+    """
+    if contains_sealed_secret(value):
+        raise ValueError(f"field {name!r} points to a secret, which this step does not copy")
+    if value is None or (isinstance(value, str) and not value.strip()) or value == []:
+        return None
+    return copy.deepcopy(value)
+
+
+def _custom_fields_value(value: Any) -> dict[str, Any] | None:
     if not isinstance(value, dict) or not value:
         return None
     cleaned = {
-        str(key): str(item)
+        str(key): normalized
         for key, item in value.items()
-        if str(key).strip() and item is not None and str(item).strip()
+        if str(key).strip() and (normalized := _custom_field_value(str(key), item)) is not None
     }
     return cleaned or None
 
@@ -368,6 +383,44 @@ def _resolve_without_secrets(
     return resolved
 
 
+_CUSTOM_FIELD_PATH = "nautobot.custom_fields."
+
+
+def _resolve_custom_field(
+    *, device: DeviceContext, name: str, expression: str, run_id: str | None
+) -> Any:
+    """Resolve one custom field expression.
+
+    Expressions resolve to text. A value taken from a Nautobot custom field is the exception:
+    ``{nautobot.origin}`` keeps its type, and ``{nautobot.custom_fields.x}`` keeps a list.
+    A list from any other path fails the device rather than being left out.
+    """
+    match = BRACE_EXPRESSION.match(expression.strip())
+    path = match.group("path").strip() if match else ""
+    if path == "nautobot.origin" or path.startswith(_CUSTOM_FIELD_PATH):
+        source = name if path == "nautobot.origin" else path.removeprefix(_CUSTOM_FIELD_PATH)
+        custom_fields = device.attribute_bags.get("nautobot", {}).get("custom_fields")
+        value = custom_fields.get(source) if isinstance(custom_fields, dict) else None
+        if path == "nautobot.origin" or isinstance(value, list):
+            native = _custom_field_value(name, value)
+            if native is not None:
+                return native
+    elif match and match.group("default") is None:
+        value = resolve_device_value(device, path, run_id=run_id)
+        if isinstance(value, list) and len(value) > 1:
+            raise ValueError(
+                f"field {name!r} resolves to a list; only a Nautobot custom field passes one on"
+            )
+    return _resolve_without_secrets(
+        device=device,
+        field_key="custom_fields",
+        label=name,
+        raw_value=expression,
+        run_id=run_id,
+        custom_field_name=name,
+    )
+
+
 def build_resolved_update_data(
     *,
     device: DeviceContext,
@@ -404,7 +457,7 @@ def build_resolved_update_data(
 
     raw_custom_fields = raw_fields.get("custom_fields")
     if isinstance(raw_custom_fields, dict):
-        custom_fields: dict[str, str] = {}
+        custom_fields: dict[str, Any] = {}
         for cf_name, cf_raw in raw_custom_fields.items():
             name = str(cf_name).strip()
             if not name:
@@ -412,13 +465,8 @@ def build_resolved_update_data(
             enabled, value_expr = normalize_field_spec(cf_raw)
             if not enabled:
                 continue
-            resolved = _resolve_without_secrets(
-                device=device,
-                field_key="custom_fields",
-                label=name,
-                raw_value=value_expr,
-                run_id=run_id,
-                custom_field_name=name,
+            resolved = _resolve_custom_field(
+                device=device, name=name, expression=value_expr, run_id=run_id
             )
             if resolved is not None:
                 custom_fields[name] = resolved

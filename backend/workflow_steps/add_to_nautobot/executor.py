@@ -80,7 +80,7 @@ class _ParsedConfig:
     virtual_chassis_name: str | None = None
 
 
-def _all_custom_fields_from_bag(device: DeviceContext) -> dict[str, str] | None:
+def _all_custom_fields_from_bag(device: DeviceContext) -> dict[str, Any] | None:
     bag = device.attribute_bags.get("nautobot") or {}
     extracted = extract_update_fields_from_nautobot_bag({"custom_fields": bag.get("custom_fields")})
     return extracted.get("custom_fields")

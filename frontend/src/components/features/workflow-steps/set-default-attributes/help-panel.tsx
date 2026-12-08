@@ -107,14 +107,25 @@ export function SetDefaultAttributesHelpPanel() {
 
       <HelpSection title="Attributes (manual mode)">
         <p>
-          Role, Status, Location, Platform, Software version, Serial, Asset tag, and
-          Tags are simple checkbox + value rows — only checked rows with a value are
+          Role, Status, Location, Platform, Software version, Serial, and Asset tag are
+          simple checkbox + value rows — only checked rows with a value are
           applied. Device Type sets model and manufacturer name together. Rack, Face,
-          and Position default a rack placement. Custom Fields and Interfaces work the
-          same way as Add to Nautobot&apos;s equivalents, except Interfaces takes a
-          comma-separated list of{" "}
+          and Position default a rack placement. Interfaces work the same way as Add to
+          Nautobot&apos;s equivalent, except that they take a comma-separated list of{" "}
           <span className="font-medium text-foreground">IP addresses</span> per
           interface (a real device interface can have more than one).
+        </p>
+        <p>
+          <span className="font-medium text-foreground">Tags</span> and{" "}
+          <span className="font-medium text-foreground">Custom Fields</span> are read from
+          the <HelpCode>nautobot_source_id</HelpCode> chosen in the step panel. Tick one or
+          more device tags. Every device custom field is listed; tick the ones to set.
+          Selection fields offer their choices (multi-select fields several of them),
+          boolean fields true or false. Integer and JSON fields are checked on Save and
+          written as a number or as JSON; other types take text. While the fields cannot
+          be loaded, saved values are read-only. A saved value that Nautobot no longer returns is kept and
+          marked &quot;not in Nautobot&quot; until you remove it. The source is not used
+          when the workflow runs.
         </p>
         <p>
           <span className="font-medium text-foreground">Type for interfaces without one</span>{" "}
