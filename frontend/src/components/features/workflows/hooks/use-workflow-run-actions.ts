@@ -12,6 +12,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 import type { StaticAttributeDef, WorkflowResponse } from "../types/workflow-persistence";
 import type { WorkflowValidationResult } from "../types/workflow-validation";
+import { computeAskAttributeConfigs } from "../utils/ask-attributes";
 import type { CanvasNodeLike } from "../utils/device-param-hints";
 import {
   mergeRunInputAttributes,
@@ -67,6 +68,14 @@ export function useWorkflowRunActions({
     null,
   );
 
+  // Also "Run saved version": the questions must be pre-filled from the saved steps,
+  // or unsaved canvas values would be submitted as answers.
+  const [savedRunNodes, setSavedRunNodes] = useState<CanvasNodeLike[] | null>(null);
+  const runAskConfigs = useMemo(
+    () => computeAskAttributeConfigs(savedRunNodes ?? allNodes),
+    [savedRunNodes, allNodes],
+  );
+
   // useMutation returns a new object every render; only `mutateAsync` is stable.
   const { mutateAsync: triggerRunAsync, isPending: isTriggeringRun } =
     useTriggerRunMutation(workflowId);
@@ -83,7 +92,7 @@ export function useWorkflowRunActions({
   // between target resolution and dispatch — see doc/WORKFLOW-STEPS.md
   // "Static attributes".
   const dispatchRun = useCallback(
-    async (targetId: number, runInputs: Record<string, string | number | boolean>) => {
+    async (targetId: number, runInputs: Record<string, unknown>) => {
       try {
         const run = await triggerRunAsync({
           device_ids: [],
@@ -216,16 +225,18 @@ export function useWorkflowRunActions({
     if (!open) {
       setPendingRunTargetId(null);
       setSavedRunAttributes(null);
+      setSavedRunNodes(null);
     }
   }, []);
 
   const handleRunInputsSubmit = useCallback(
-    async (values: Record<string, string | number | boolean>) => {
+    async (values: Record<string, unknown>) => {
       if (pendingRunTargetId == null) return;
       setIsRunInputsDialogOpen(false);
       await dispatchRun(pendingRunTargetId, values);
       setPendingRunTargetId(null);
       setSavedRunAttributes(null);
+      setSavedRunNodes(null);
     },
     [pendingRunTargetId, dispatchRun],
   );
@@ -313,6 +324,7 @@ export function useWorkflowRunActions({
       return;
     }
     setSavedRunAttributes(attributes);
+    setSavedRunNodes((saved.canvas_nodes ?? []) as unknown as CanvasNodeLike[]);
     setPendingRunTargetId(workflowId);
     setIsRunInputsDialogOpen(true);
   }, [workflowId, queryClient, apiCall, markError, dispatchRun, passesServerValidation]);
@@ -325,6 +337,7 @@ export function useWorkflowRunActions({
       setIsRunInputsDialogOpen: handleRunInputsDialogOpenChange,
       pendingRunTargetId,
       runInputAttributes,
+      runAskConfigs,
       handleRun,
       handleSaveAndRun,
       handleRunSavedVersion,
@@ -339,6 +352,7 @@ export function useWorkflowRunActions({
       handleRunInputsDialogOpenChange,
       pendingRunTargetId,
       runInputAttributes,
+      runAskConfigs,
       handleRun,
       handleSaveAndRun,
       handleRunSavedVersion,

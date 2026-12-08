@@ -20,6 +20,10 @@ from workflow_steps.common.run_logging import log_run_id
 from workflow_steps.common.step_flags import parse_bool_flag
 from workflow_steps.set_default_attributes.config import get_config
 from workflow_steps.set_default_attributes.git_source import load_yaml_from_git_source
+from workflow_steps.set_default_attributes.run_answers import (
+    apply_run_answers,
+    split_run_answers,
+)
 
 if TYPE_CHECKING:
     from services.network.netmiko.session_pool import DeviceSessionPool
@@ -118,8 +122,15 @@ async def execute(
     overwrite = parse_bool_flag(config, "overwrite", default=False)
     mode = str(config.get("mode") or get_config()["mode"]).strip().lower()
 
+    raw_answers: dict[str, Any] = {}
     if mode == "manual":
-        raw_defaults = _defaults_from_manual_config(_mapping(config, "attributes"))
+        attributes = _mapping(config, "attributes")
+        raw_defaults, raw_answers = split_run_answers(
+            attributes=attributes,
+            run_inputs=run.run_inputs,
+            node_id=node_id,
+            saved=_defaults_from_manual_config(attributes),
+        )
     elif mode == "git":
         raw_defaults = await asyncio.get_running_loop().run_in_executor(
             None, lambda: _defaults_from_git(config)
@@ -128,6 +139,7 @@ async def execute(
         raise ValueError(f"{_STEP_ID}: mode must be 'manual' or 'git', got {mode!r}")
 
     defaults = normalize_defaults_block(raw_defaults)
+    answers = normalize_defaults_block(raw_answers)
 
     logger.info(
         "%s started run_id=%s node_id=%s mode=%s overwrite=%s devices=%d",
@@ -139,7 +151,7 @@ async def execute(
         len(context.devices),
     )
 
-    if not context.devices or not defaults:
+    if not context.devices or not (defaults or answers):
         logger.info("%s finished (no-op) run_id=%s", _STEP_ID, log_run_id(run))
         return [StepOutcome(name="success", context=context)]
 
@@ -147,6 +159,7 @@ async def execute(
     for device_id, device in context.devices.items():
         existing_bag = device.attribute_bags.get("nautobot")
         merged_bag = merge_nautobot_defaults(existing_bag, defaults, overwrite=overwrite)
+        merged_bag = apply_run_answers(merged_bag, answers)
         updated_devices[device_id] = device.model_copy(
             update={
                 "attribute_bags": {**device.attribute_bags, "nautobot": merged_bag},

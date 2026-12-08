@@ -16,6 +16,7 @@ export interface DeviceParamConfig {
 /** Nodes loaded from the canvas or from a persisted workflow's
  * ``canvas_nodes`` — only ``data.kind`` / ``data.pluginConfig`` are read. */
 export interface CanvasNodeLike {
+  id?: string;
   data?: {
     kind?: string;
     title?: string;

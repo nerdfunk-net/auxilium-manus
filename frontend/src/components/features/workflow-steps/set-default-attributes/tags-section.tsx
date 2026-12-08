@@ -3,9 +3,11 @@
 import { useMemo } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { AskAtRunToggle } from "@/components/features/workflow-steps/shared/ask-at-run-toggle";
 import { useGetNautobotDevicesFieldValuesQuery } from "@/hooks/queries/use-get-nautobot-devices-field-values-query";
 
 import { NautobotListHint } from "./nautobot-list-hint";
+import { askPatch } from "./set-default-attributes-config";
 import type { ListFieldSpec } from "./types";
 import { ValueChecklist } from "./value-checklist";
 
@@ -28,9 +30,20 @@ export function TagsSection({ sourceId, spec, onChange }: TagsSectionProps) {
         <Checkbox
           aria-label="Enable tags"
           checked={spec.enabled}
-          onCheckedChange={(checked) => onChange({ ...spec, enabled: checked === true })}
+          onCheckedChange={(checked) =>
+            onChange(
+              checked === true
+                ? { ...spec, enabled: true }
+                : { ...spec, enabled: false, ask: undefined },
+            )
+          }
         />
         <span className="font-mono text-xs font-medium">tags</span>
+        <AskAtRunToggle
+          field="tags"
+          checked={spec.ask === true}
+          onChange={(ask) => onChange({ ...spec, ...askPatch(ask) })}
+        />
       </div>
       <NautobotListHint
         sourceId={sourceId}

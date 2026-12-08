@@ -28,6 +28,10 @@ import { buildCronExpression } from "@/components/features/workflows/utils/sched
 
 import { computeDeviceParamConfigs } from "@/components/features/workflows/utils/device-param-hints";
 import { mergeRunInputAttributes } from "@/components/features/workflows/utils/run-input-attributes";
+import {
+  computeAskAttributeConfigs,
+  scheduleAnswers,
+} from "@/components/features/workflows/utils/ask-attributes";
 
 import { ScheduleParameterFields } from "../components/schedule-parameter-fields";
 import {
@@ -75,6 +79,11 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
   );
   const deviceParamConfigs = useMemo(
     () => computeDeviceParamConfigs(workflowQuery.data?.canvas_nodes ?? []),
+    [workflowQuery.data?.canvas_nodes],
+  );
+
+  const askConfigs = useMemo(
+    () => computeAskAttributeConfigs(workflowQuery.data?.canvas_nodes ?? []),
     [workflowQuery.data?.canvas_nodes],
   );
 
@@ -129,6 +138,12 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
     const timingPayload = buildTimingPayload();
     if (!timingPayload) return;
 
+    const { inputs, problem } = scheduleAnswers(paramValues, askConfigs, { isNew: !isEdit });
+    if (problem) {
+      toast({ description: problem, variant: "destructive" });
+      return;
+    }
+
     const limit = Number(concurrencyLimit);
     const concurrency_limit = Number.isFinite(limit) && limit >= 1 ? limit : 1;
 
@@ -136,7 +151,7 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
       // The API returns a secret input as this placeholder; echoing it back would
       // overwrite the stored secret, so omit it and let the backend keep the sealed value.
       const editedInputs = Object.fromEntries(
-        Object.entries(paramValues).filter(([, v]) => v !== REDACTED_PLACEHOLDER),
+        Object.entries(inputs).filter(([, v]) => v !== REDACTED_PLACEHOLDER),
       );
       const data: WorkflowScheduleUpdate = {
         name: name.trim() || null,
@@ -156,7 +171,7 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
       workflow_id: workflowId as number,
       name: name.trim() || null,
       enabled,
-      run_inputs: paramValues,
+      run_inputs: inputs,
       concurrency_limit,
       ...timingPayload,
     };
@@ -278,6 +293,8 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
                   attributes={runInputAttributes}
                   values={paramValues}
                   deviceParamConfigs={deviceParamConfigs}
+                  askConfigs={askConfigs}
+                  keepsUnstored={isEdit}
                   onChange={setParamValues}
                 />
               )}

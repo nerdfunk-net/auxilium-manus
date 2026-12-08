@@ -96,7 +96,7 @@ export interface WorkflowRunSummary {
   debug_message: string | null;
   approval_state: ApprovalState | null;
   device_ids: string[] | null;
-  run_inputs: Record<string, string | number | boolean> | null;
+  run_inputs: Record<string, unknown> | null;
   /** The run whose Run Workflow step started this one, if any. */
   parent_run_id?: number | null;
   started_at: string | null;
@@ -155,5 +155,5 @@ export interface WorkflowRunProgress {
 export interface TriggerRunRequest {
   device_ids: string[];
   trigger_type: "manual";
-  run_inputs?: Record<string, string | number | boolean>;
+  run_inputs?: Record<string, unknown>;
 }

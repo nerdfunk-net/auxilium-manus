@@ -3,6 +3,8 @@ import type { CustomField } from "@/components/features/inventory/types/device-s
 import { splitList } from "./set-default-attributes-config";
 import type { CustomFieldSpec, CustomFieldValueType } from "./types";
 
+const REDACTED_PLACEHOLDER = "***REDACTED***";
+
 type Coerced = { value: CustomFieldValueType } | { problem: string };
 
 function coerceValue(
@@ -10,7 +12,10 @@ function coerceValue(
   value: CustomFieldValueType,
   saved: CustomFieldValueType | undefined,
 ): Coerced {
-  if (typeof value !== "string" || value.trim() === "") return { value };
+  // A stored value the API showed redacted is echoed back; the server restores it.
+  if (typeof value !== "string" || value.trim() === "" || value === REDACTED_PLACEHOLDER) {
+    return { value };
+  }
   const text = value.trim();
 
   if (type === "multi-select") return { value: splitList(text) };

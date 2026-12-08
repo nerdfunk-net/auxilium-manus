@@ -19,6 +19,7 @@ from services.workflow.child_run_inputs import (
     validate_start_workflow_secret_inputs,
 )
 from services.workflow.workflow_service import WorkflowService
+from workflow_steps.start_workflow.executor import _inspect_target
 
 ATTRS = [
     {"name": "tacacs_key", "type": "secret", "default": None, "required": True},
@@ -48,6 +49,21 @@ class SecretInputsGivenTests(unittest.TestCase):
         self.assertEqual(secret_inputs_given({"a": 1}, None), [])
         self.assertEqual(secret_inputs_given(None, ATTRS), [])
         self.assertEqual(secret_inputs_given({"a": 1}, ["junk", {"no": "name"}]), [])
+
+
+class AttributesInputTests(unittest.TestCase):
+    """The "Ask at run" answers come from a person, never from a calling workflow's step."""
+
+    _ATTRS = [{"name": "set-default-attributes-1", "type": "attributes", "required": False}]
+    _GIVEN = {"set-default-attributes-1": {"role": "edge"}}
+
+    def test_saving_a_step_that_gives_them_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValidationFailedError, "set-default-attributes-1"):
+            validate_start_workflow_secret_inputs([_node(self._GIVEN)], lambda wid: self._ATTRS)
+
+    def test_starting_the_child_with_them_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "set-default-attributes-1"):
+            _inspect_target("Child", [], self._ATTRS, self._GIVEN, "")
 
 
 class ValidateOnSaveTests(unittest.TestCase):

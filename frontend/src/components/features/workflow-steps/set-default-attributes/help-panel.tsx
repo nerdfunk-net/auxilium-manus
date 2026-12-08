@@ -152,6 +152,19 @@ export function SetDefaultAttributesHelpPanel() {
         </p>
       </HelpWarning>
 
+      <HelpSection title="Ask at run">
+        <p>
+          In manual mode any field except the interfaces list can be set to{" "}
+          <span className="font-medium text-foreground">Ask at run</span>. The Run dialog
+          and the schedule editor then ask for it, pre-filled with the saved value. An
+          answer replaces the device&apos;s value even with Overwrite off; a blank answer
+          leaves the device as it is. Answers apply to all devices of the run. A run that
+          brings no answers (Run Workflow step, Ask the Net) uses the saved values, following
+          Overwrite. So does an existing schedule until you change one of these fields on it.
+          Roles, locations, tags and the like are answered by name, not by id.
+        </p>
+      </HelpSection>
+
       <HelpSection title="Outcomes">
         <ul className="list-disc space-y-1 pl-4">
           <li>

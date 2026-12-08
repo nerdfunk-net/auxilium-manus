@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from models.workflows import StaticAttributeDef
+from services.execution.attribute_answers import answer_problem
 from services.workflow_context.secret_fields import is_sealed_secret, seal_secret
 
 
@@ -100,6 +101,12 @@ def _coerce(
             return sealer(value)
         errors.append(f"{attr.name}: expected a non-empty secret")
         return None
+    if attr.type == "attributes":
+        problem = answer_problem(value)
+        if problem:
+            errors.append(f"{attr.name}: {problem}")
+            return None
+        return value
     errors.append(f"{attr.name}: unsupported type {attr.type!r}")
     return None
 

@@ -40,6 +40,38 @@ def secret_inputs_given(run_inputs: Any, static_attributes: Any) -> list[str]:
     return sorted(name for name in run_inputs if name in secret_names)
 
 
+def answer_inputs_given(run_inputs: Any, static_attributes: Any) -> list[str]:
+    """Names of declared ``attributes`` inputs ("Ask at run") that ``run_inputs`` supplies."""
+    if not isinstance(run_inputs, dict) or not isinstance(static_attributes, list):
+        return []
+    names = {
+        attr.get("name")
+        for attr in static_attributes
+        if isinstance(attr, dict) and attr.get("type") == "attributes"
+    }
+    return sorted(name for name in run_inputs if name in names)
+
+
+def answer_input_message(step_name: str, target_name: str, names: Iterable[str]) -> str:
+    listed = ", ".join(repr(name) for name in names)
+    return (
+        f"Run Workflow step {step_name!r}: input(s) {listed} of workflow {target_name!r} are "
+        "answered by the person who starts a run (Ask at run) and cannot be set in a step. "
+        "Remove them; the started workflow uses its saved values."
+    )
+
+
+def refused_input_message(
+    step_name: str, target_name: str, run_inputs: Any, static_attributes: Any
+) -> str | None:
+    """Why a step may not give these inputs, or ``None``."""
+    secrets = secret_inputs_given(run_inputs, static_attributes)
+    if secrets:
+        return secret_input_message(step_name, target_name, secrets)
+    answers = answer_inputs_given(run_inputs, static_attributes)
+    return answer_input_message(step_name, target_name, answers) if answers else None
+
+
 def secret_input_message(step_name: str, target_name: str, names: Iterable[str]) -> str:
     """Never contains a value, only names."""
     listed = ", ".join(repr(name) for name in names)
@@ -57,7 +89,8 @@ def validate_start_workflow_secret_inputs(
     *,
     target_names: Callable[[int], str] | None = None,
 ) -> None:
-    """Raise HTTP 400 when a start-workflow node gives a value for a secret input of its target.
+    """Raise HTTP 400 when a start-workflow node gives a value a step may not give: a secret, or
+    the "Ask at run" answers.
 
     ``lookup`` returns the target's declared inputs, or None for an unknown workflow (reported at
     run time, not here).
@@ -72,12 +105,14 @@ def validate_start_workflow_secret_inputs(
         workflow_id = _workflow_id(config.get("workflow_id"))
         if workflow_id is None:
             continue
-        offending = secret_inputs_given(config.get("run_inputs"), lookup(workflow_id))
-        if offending:
-            target = (
-                target_names(workflow_id)
-                if target_names
-                else str(config.get("workflow_name") or workflow_id)
-            )
-            step_name = str(data.get("title") or node.get("id") or START_WORKFLOW_KIND)
-            raise ValidationFailedError(secret_input_message(step_name, target, offending))
+        target = (
+            target_names(workflow_id)
+            if target_names
+            else str(config.get("workflow_name") or workflow_id)
+        )
+        step_name = str(data.get("title") or node.get("id") or START_WORKFLOW_KIND)
+        message = refused_input_message(
+            step_name, target, config.get("run_inputs"), lookup(workflow_id)
+        )
+        if message:
+            raise ValidationFailedError(message)

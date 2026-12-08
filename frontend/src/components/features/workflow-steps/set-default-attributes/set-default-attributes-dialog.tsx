@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useInventoryCustomFieldsQuery } from "@/hooks/queries/use-inventory-custom-fields-query";
+import { AskAtRunToggle } from "@/components/features/workflow-steps/shared/ask-at-run-toggle";
 import { NautobotOptionalFieldRow } from "@/components/features/workflow-steps/shared/nautobot-field-rows";
 import { nautobotSourceIdFromConfig } from "@/components/features/workflow-steps/shared/nautobot-source-config";
 
@@ -23,6 +24,7 @@ import { coerceCustomFields } from "./custom-field-coercion";
 import { CustomFieldsSection } from "./custom-fields-section";
 
 import {
+  askPatch,
   customFieldsToConfig,
   newInterfaceRow,
   parseAttributesConfig,
@@ -139,7 +141,8 @@ function SetDefaultAttributesDialogForm({
           </div>
           <p className="text-[11px] leading-4 text-muted-foreground">
             Only enabled fields with a value are applied — each fills the matching gap in a
-            device&apos;s Nautobot attribute bag (or replaces it, if Overwrite is on).
+            device&apos;s Nautobot attribute bag (or replaces it, if Overwrite is on). A field
+            set to <em>Ask at run</em> is asked when a run starts, and the answer always replaces.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {OPTIONAL_ATTRIBUTE_FIELD_DEFINITIONS.map(({ key, label, placeholder }) => (
@@ -149,6 +152,8 @@ function SetDefaultAttributesDialogForm({
                 placeholder={placeholder}
                 spec={draft[key]}
                 onChange={(patch) => patchScalar(key, patch)}
+                ask={draft[key].ask}
+                onAskChange={(ask) => patchScalar(key, askPatch(ask))}
               />
             ))}
           </div>
@@ -158,10 +163,19 @@ function SetDefaultAttributesDialogForm({
           <div className="flex items-center gap-2">
             <Checkbox
               checked={draft.device_type.enabled}
-              onCheckedChange={(checked) => patchDeviceType({ enabled: checked === true })}
+              onCheckedChange={(checked) =>
+                patchDeviceType(
+                  checked === true ? { enabled: true } : { enabled: false, ask: undefined },
+                )
+              }
               aria-label="Enable device_type"
             />
             <span className="font-mono text-xs font-medium">device_type</span>
+            <AskAtRunToggle
+              field="device_type"
+              checked={draft.device_type.ask === true}
+              onChange={(ask) => patchDeviceType(askPatch(ask))}
+            />
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="space-y-1">
@@ -200,6 +214,8 @@ function SetDefaultAttributesDialogForm({
                 placeholder={placeholder}
                 spec={draft[key]}
                 onChange={(patch) => patchScalar(key, patch)}
+                ask={draft[key].ask}
+                onAskChange={(ask) => patchScalar(key, askPatch(ask))}
               />
             ))}
           </div>
@@ -245,6 +261,8 @@ function SetDefaultAttributesDialogForm({
             placeholder="1000base-t"
             spec={draft.interface_type}
             onChange={(patch) => patchScalar("interface_type", patch)}
+            ask={draft.interface_type.ask}
+            onAskChange={(ask) => patchScalar("interface_type", askPatch(ask))}
           />
 
           {draft.interfaces.length === 0 ? (

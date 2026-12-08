@@ -451,3 +451,15 @@ def test_inputs_at_their_bounds_still_make_a_card() -> None:
     out = _call(box, "propose_workflow_run", workflow_id=5, inputs={"f0": "x" * 2000})
     assert not out.is_error and out.proposal is not None
     assert verify_run_token(out.proposal["token"], user_id=9).run_inputs["f0"] == "x" * 2000
+
+
+def test_the_assistant_never_sets_the_ask_at_run_attributes() -> None:
+    attrs = ({"name": "set-default-attributes-1", "type": "attributes", "required": False},)
+    wf = ReleasedWorkflow(5, "W", "d", None, attrs)
+    out = _call(
+        _box(released=FakeReleased(wf)),
+        "propose_workflow_run",
+        workflow_id=5,
+        inputs={"set-default-attributes-1": "x"},
+    )
+    assert out.is_error and "not set by the assistant" in out.content

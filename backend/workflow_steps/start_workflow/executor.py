@@ -50,7 +50,7 @@ from services.execution.child_runs import (
     validate_child_inputs,
 )
 from services.execution.dispatch_breaker import EngineUnavailableError
-from services.workflow.child_run_inputs import secret_input_message, secret_inputs_given
+from services.workflow.child_run_inputs import refused_input_message
 from services.workflow.device_lines import (
     device_line,
     enabled_device_input_readers,
@@ -196,9 +196,9 @@ def _inspect_target(
     from the graph before a run, so they do not count. Without ``devices_input`` no step is
     required and the result is empty.
     """
-    secrets = secret_inputs_given(run_inputs, static_attributes)
-    if secrets:
-        raise ValueError(f"{_STEP_ID}: {secret_input_message(_STEP_ID, workflow_name, secrets)}")
+    refused = refused_input_message(_STEP_ID, workflow_name, run_inputs, static_attributes)
+    if refused:
+        raise ValueError(f"{_STEP_ID}: {refused}")
     if not devices_input:
         return []
     declared = next(

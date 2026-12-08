@@ -568,6 +568,7 @@ export function WorkflowBuilderPage() {
         open={run.isRunInputsDialogOpen}
         staticAttributes={run.runInputAttributes}
         deviceParamConfigs={deviceParamConfigs}
+        askConfigs={run.runAskConfigs}
         isSubmitting={run.isTriggeringRun}
         onOpenChange={run.setIsRunInputsDialogOpen}
         onSubmit={run.handleRunInputsSubmit}

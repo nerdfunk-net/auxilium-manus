@@ -19,17 +19,25 @@ import { Label } from "@/components/ui/label";
 import { RunInputAttributeField } from "../components/run-input-attribute-field";
 import type { StaticAttributeDef } from "../types/workflow-persistence";
 import {
+  answersFor,
+  EMPTY_ASK_CONFIGS,
+  invalidAnswersMessage,
+  type AskAttributesConfig,
+} from "../utils/ask-attributes";
+import {
   EMPTY_DEVICE_PARAM_CONFIGS,
   type DeviceParamConfig,
 } from "../utils/device-param-hints";
 
-type RunInputValues = Record<string, string | number | boolean>;
+type RunInputValues = Record<string, unknown>;
 
 interface WorkflowRunInputsDialogProps {
   open: boolean;
   staticAttributes: StaticAttributeDef[];
   /** ``get-from-user`` nodes keyed by the static_attribute name they target. */
   deviceParamConfigs?: Record<string, DeviceParamConfig>;
+  /** Set Default Attributes steps that ask, keyed by their input's name. */
+  askConfigs?: Record<string, AskAttributesConfig>;
   isSubmitting?: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: RunInputValues) => void;
@@ -38,7 +46,11 @@ interface WorkflowRunInputsDialogProps {
 function buildSchema(attrs: StaticAttributeDef[]) {
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const attr of attrs) {
-    if (attr.type === "number") {
+    if (attr.type === "attributes") {
+      shape[attr.name] = z
+        .any()
+        .refine((value) => invalidAnswersMessage(value) === null, "Check the values above");
+    } else if (attr.type === "number") {
       const number = z.coerce.number({ error: "Must be a number" });
       shape[attr.name] = attr.required ? number : number.optional();
     } else if (attr.type === "boolean") {
@@ -58,10 +70,16 @@ function buildSchema(attrs: StaticAttributeDef[]) {
   return z.object(shape);
 }
 
-function defaultValuesFor(attrs: StaticAttributeDef[]): RunInputValues {
+function defaultValuesFor(
+  attrs: StaticAttributeDef[],
+  askConfigs: Record<string, AskAttributesConfig>,
+): RunInputValues {
   const values: RunInputValues = {};
   for (const attr of attrs) {
-    if (attr.default !== undefined && attr.default !== null) {
+    if (attr.type === "attributes") {
+      const config = askConfigs[attr.name];
+      if (config) values[attr.name] = answersFor(config, undefined);
+    } else if (attr.default !== undefined && attr.default !== null) {
       values[attr.name] = attr.default;
     } else if (attr.type === "boolean") {
       values[attr.name] = false;
@@ -82,12 +100,17 @@ export function WorkflowRunInputsDialog({
   open,
   staticAttributes,
   deviceParamConfigs = EMPTY_DEVICE_PARAM_CONFIGS,
+  askConfigs = EMPTY_ASK_CONFIGS,
   isSubmitting = false,
   onOpenChange,
   onSubmit,
 }: WorkflowRunInputsDialogProps) {
   const schema = useMemo(() => buildSchema(staticAttributes), [staticAttributes]);
-  const defaultValues = useMemo(() => defaultValuesFor(staticAttributes), [staticAttributes]);
+  const defaultValues = useMemo(
+    () => defaultValuesFor(staticAttributes, askConfigs),
+    [staticAttributes, askConfigs],
+  );
+  const hasQuestions = staticAttributes.some((attr) => attr.type === "attributes");
 
   const {
     handleSubmit,
@@ -102,7 +125,11 @@ export function WorkflowRunInputsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent
+        className={`flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 ${
+          hasQuestions ? "sm:max-w-2xl" : "sm:max-w-md"
+        }`}
+      >
         <DialogHeader className="border-b px-4 py-3">
           <DialogTitle>Run inputs</DialogTitle>
           <DialogDescription>
@@ -115,7 +142,7 @@ export function WorkflowRunInputsDialog({
             {staticAttributes.map((attr) => (
               <div key={attr.name} className="grid gap-1.5">
                 <Label htmlFor={`run-input-${attr.name}`} className="font-mono text-xs font-medium">
-                  {attr.name}
+                  {askConfigs[attr.name]?.title ?? attr.name}
                   {attr.required ? <span className="text-destructive"> *</span> : null}
                 </Label>
                 <Controller
@@ -127,6 +154,7 @@ export function WorkflowRunInputsDialog({
                       attr={attr}
                       value={field.value}
                       deviceParamConfigs={deviceParamConfigs}
+                      askConfigs={askConfigs}
                       onChange={field.onChange}
                     />
                   )}

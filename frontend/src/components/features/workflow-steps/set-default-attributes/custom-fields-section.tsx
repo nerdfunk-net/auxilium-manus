@@ -6,10 +6,12 @@ import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { AskAtRunToggle } from "@/components/features/workflow-steps/shared/ask-at-run-toggle";
 import { useInventoryCustomFieldsQuery } from "@/hooks/queries/use-inventory-custom-fields-query";
 
 import { CustomFieldValue } from "./custom-field-value";
 import { NautobotListHint } from "./nautobot-list-hint";
+import { askPatch } from "./set-default-attributes-config";
 import type { CustomFieldSpec } from "./types";
 
 interface CustomFieldsSectionProps {
@@ -58,7 +60,12 @@ export function CustomFieldsSection({ sourceId, values, onChange }: CustomFields
                 checked={spec.enabled}
                 disabled={!loaded}
                 onCheckedChange={(checked) =>
-                  onChange(name, { ...spec, enabled: checked === true })
+                  onChange(
+                    name,
+                    checked === true
+                      ? { ...spec, enabled: true }
+                      : { ...spec, enabled: false, ask: undefined },
+                  )
                 }
               />
               <span className="text-xs font-medium">{label}</span>
@@ -68,10 +75,16 @@ export function CustomFieldsSection({ sourceId, values, onChange }: CustomFields
                   not in Nautobot
                 </Badge>
               ) : null}
+              <AskAtRunToggle
+                field={name}
+                checked={spec.ask === true}
+                disabled={!loaded}
+                onChange={(ask) => onChange(name, { ...spec, ...askPatch(ask) })}
+              />
               {isGone ? (
                 <Button
                   aria-label={`Remove custom field ${name}`}
-                  className="ml-auto h-6 px-2 text-destructive hover:text-destructive"
+                  className="h-6 px-2 text-destructive hover:text-destructive"
                   size="sm"
                   type="button"
                   variant="ghost"

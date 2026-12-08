@@ -439,6 +439,26 @@ describe("useWorkflowRunActions.handleRunSavedVersion", () => {
     expect(h.apiCall).not.toHaveBeenCalled();
   });
 
+  it("pre-fills asked attributes from the saved step, not from the dirty canvas", async () => {
+    const asking = (role: string) => ({
+      id: "d1",
+      data: {
+        kind: "set-default-attributes",
+        pluginConfig: { attributes: { role: { enabled: true, value: role, ask: true } } },
+      },
+    });
+    h.apiCall.mockImplementation(async (path: string) =>
+      path === "workflows/7"
+        ? saved({ canvas_nodes: [executableNode, asking("Saved")] })
+        : { findings: [], has_errors: false },
+    );
+    const { options } = harness({ allNodes: [executableNode, asking("Unsaved")] });
+    const { result } = renderHook(() => useWorkflowRunActions(options));
+    expect(result.current.runAskConfigs.d1.attributes.role.value).toBe("Unsaved");
+    await act(async () => result.current.handleRunSavedVersion());
+    expect(result.current.runAskConfigs.d1.attributes.role.value).toBe("Saved");
+  });
+
   it("ignores a get-from-user step that is only on the dirty canvas", async () => {
     h.apiCall.mockResolvedValue(saved());
     const { options, updateMutateAsync } = harness({ allNodes: [executableNode, getFromUser("region")] });

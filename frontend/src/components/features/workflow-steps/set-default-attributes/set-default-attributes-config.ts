@@ -24,12 +24,22 @@ export function overwriteFromConfig(config: Record<string, unknown>): boolean {
   return config.overwrite === true;
 }
 
+function askOf(record: Record<string, unknown>): { ask?: boolean } {
+  return record.ask === true && record.enabled === true ? { ask: true } : {};
+}
+
+/** The patch of the "Ask at run" toggle: asking ticks the field. */
+export function askPatch(ask: boolean): { ask: boolean | undefined; enabled?: boolean } {
+  return ask ? { ask: true, enabled: true } : { ask: undefined };
+}
+
 function parseFieldSpec(raw: unknown): AttributeFieldSpec {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const record = raw as Record<string, unknown>;
     return {
       enabled: record.enabled === true,
       value: typeof record.value === "string" ? record.value : "",
+      ...askOf(record),
     };
   }
   return EMPTY_FIELD_SPEC;
@@ -55,13 +65,13 @@ function parseTagsSpec(raw: unknown): ListFieldSpec {
     : typeof record.value === "string"
       ? splitList(record.value)
       : [];
-  return { enabled: record.enabled === true, value };
+  return { enabled: record.enabled === true, value, ...askOf(record) };
 }
 
 function parseCustomFieldSpec(raw: unknown): CustomFieldSpec {
   const record = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const value = (record.value ?? "") as CustomFieldSpec["value"];
-  return { enabled: record.enabled === true, value };
+  return { enabled: record.enabled === true, value, ...askOf(record) };
 }
 
 export function hasCustomFieldValue({ value }: CustomFieldSpec): boolean {
@@ -77,6 +87,7 @@ function parseDeviceTypeSpec(raw: unknown): DeviceTypeDefaultSpec {
       enabled: record.enabled === true,
       model: typeof record.model === "string" ? record.model : "",
       manufacturer: typeof record.manufacturer === "string" ? record.manufacturer : "",
+      ...askOf(record),
     };
   }
   return EMPTY_DEVICE_TYPE_SPEC;
@@ -173,21 +184,23 @@ export function countConfiguredFields(attributes: AttributesConfig): number {
   let count = 0;
   for (const key of SCALAR_KEYS) {
     const spec = attributes[key] as AttributeFieldSpec;
-    if (spec.enabled && spec.value.trim()) {
+    if (spec.enabled && (spec.ask || spec.value.trim())) {
       count += 1;
     }
   }
   if (
     attributes.device_type.enabled &&
-    (attributes.device_type.model.trim() || attributes.device_type.manufacturer.trim())
+    (attributes.device_type.ask ||
+      attributes.device_type.model.trim() ||
+      attributes.device_type.manufacturer.trim())
   ) {
     count += 1;
   }
-  if (attributes.tags.enabled && attributes.tags.value.length > 0) {
+  if (attributes.tags.enabled && (attributes.tags.ask || attributes.tags.value.length > 0)) {
     count += 1;
   }
   count += Object.values(attributes.custom_fields).filter(
-    (spec) => spec.enabled && hasCustomFieldValue(spec),
+    (spec) => spec.enabled && (spec.ask || hasCustomFieldValue(spec)),
   ).length;
   count += attributes.interfaces.filter((iface) => iface.name.trim()).length;
   return count;
@@ -199,7 +212,8 @@ export function patchFieldSpec(
   patch: Partial<AttributeFieldSpec>,
 ): AttributesConfig {
   const current = attributes[key] as AttributeFieldSpec;
-  return { ...attributes, [key]: { ...current, ...patch } };
+  const next = { ...current, ...patch };
+  return { ...attributes, [key]: next.enabled ? next : { ...next, ask: undefined } };
 }
 
 /** Drops fields that were neither ticked nor given a value. */

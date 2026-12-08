@@ -1,5 +1,5 @@
 export type WorkflowVisibility = "public" | "private";
-export type StaticAttributeType = "string" | "number" | "boolean" | "reference" | "secret";
+export type StaticAttributeType = "string" | "number" | "boolean" | "reference" | "secret" | "attributes";
 
 /** Kinds a `type: "reference"` attribute can point at. The resolver registry
  * lives in backend/services/execution/reference_resolver.py. */

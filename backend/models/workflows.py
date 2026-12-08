@@ -6,7 +6,28 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 WorkflowVisibility = Literal["public", "private"]
-StaticAttributeType = Literal["string", "number", "boolean", "reference", "secret"]
+StaticAttributeType = Literal["string", "number", "boolean", "reference", "secret", "attributes"]
+# Keys the answer of an ``attributes`` input may hold: the askable fields of a
+# set-default-attributes step (the shape of its git YAML ``devices:`` block).
+ATTRIBUTE_ANSWER_KEYS = frozenset(
+    {
+        "role",
+        "status",
+        "location",
+        "platform",
+        "secrets_group",
+        "rack",
+        "software_version",
+        "serial",
+        "asset_tag",
+        "face",
+        "position",
+        "interface_type",
+        "tags",
+        "device_type",
+        "custom_fields",
+    }
+)
 # Kinds a `type == "reference"` attribute may point at. Registry-driven — the
 # authoritative resolver map lives in services/execution/reference_resolver.py.
 ReferenceKind = Literal["inventory", "credential"]
@@ -25,6 +46,10 @@ class StaticAttributeDef(BaseModel):
     id (int), ``ref_kind == "credential"`` stores a credential name (str). The
     reference is resolved at dispatch time, scoped to the triggering user — see
     services/execution/reference_resolver.py.
+
+    A ``type == "attributes"`` attribute holds the answers to the "Ask at run" fields of one
+    set-default-attributes step; it is named after that node and declared by the builder. It
+    has no default: the step's saved values are the defaults.
 
     A ``type == "secret"`` attribute is sealed (Fernet envelope) the moment it is
     received and is only ever stored, replayed and dispatched as that envelope;
@@ -45,6 +70,8 @@ class StaticAttributeDef(BaseModel):
             raise ValueError("ref_kind is only valid when type is 'reference'")
         if self.type == "secret" and self.default is not None:
             raise ValueError("a secret input cannot have a default value")
+        if self.type == "attributes" and self.default is not None:
+            raise ValueError("an attributes input cannot have a default value")
         return self
 
 

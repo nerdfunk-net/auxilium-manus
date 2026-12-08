@@ -18,6 +18,10 @@ import type { StaticAttributeDef } from "@/components/features/workflows/types/w
 
 import { RunInputAttributeField } from "@/components/features/workflows/components/run-input-attribute-field";
 import {
+  EMPTY_ASK_CONFIGS,
+  type AskAttributesConfig,
+} from "@/components/features/workflows/utils/ask-attributes";
+import {
   EMPTY_DEVICE_PARAM_CONFIGS,
   type DeviceParamConfig,
 } from "@/components/features/workflows/utils/device-param-hints";
@@ -28,6 +32,10 @@ interface ScheduleParameterFieldsProps {
   onChange: (next: Record<string, unknown>) => void;
   /** From ``computeDeviceParamConfigs(workflow.canvas_nodes)``. */
   deviceParamConfigs?: Record<string, DeviceParamConfig>;
+  /** From ``computeAskAttributeConfigs(workflow.canvas_nodes)``. */
+  askConfigs?: Record<string, AskAttributesConfig>;
+  /** Editing a schedule: an input it does not store stays unset until a field is changed. */
+  keepsUnstored?: boolean;
 }
 
 export function ScheduleParameterFields({
@@ -35,6 +43,8 @@ export function ScheduleParameterFields({
   values,
   onChange,
   deviceParamConfigs = EMPTY_DEVICE_PARAM_CONFIGS,
+  askConfigs = EMPTY_ASK_CONFIGS,
+  keepsUnstored = false,
 }: ScheduleParameterFieldsProps) {
   const needsInventory = attributes.some(
     (a) => a.type === "reference" && a.ref_kind === "inventory",
@@ -81,7 +91,7 @@ export function ScheduleParameterFields({
         const current = values[attr.name];
         const label = (
           <Label className="font-mono text-xs font-medium" htmlFor={`param-${attr.name}`}>
-            {attr.name}
+            {askConfigs[attr.name]?.title ?? attr.name}
             {attr.required ? <span className="text-destructive"> *</span> : null}
           </Label>
         );
@@ -159,11 +169,18 @@ export function ScheduleParameterFields({
         return (
           <div key={attr.name} className="grid gap-1">
             {label}
+            {keepsUnstored && attr.type === "attributes" && current === undefined ? (
+              <p className="text-[11px] text-muted-foreground">
+                Not set on this schedule: the step&apos;s saved values apply, following Overwrite.
+                Changing a field below stores all of them as answers.
+              </p>
+            ) : null}
             <RunInputAttributeField
               id={`param-${attr.name}`}
               attr={attr}
               value={current}
               deviceParamConfigs={deviceParamConfigs}
+              askConfigs={askConfigs}
               onChange={(next) => setValue(attr.name, next)}
             />
           </div>

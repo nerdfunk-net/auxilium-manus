@@ -2,11 +2,13 @@
 
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { AttributeAnswersField } from "@/components/features/workflow-steps/set-default-attributes/attribute-answers-field";
 
 import { RunInputDeviceListField } from "../dialogs/run-input-device-list-field";
 import { RunInputDeviceTableField } from "./run-input-device-table-field";
 import { RunInputReferenceField } from "./run-input-reference-field";
 import type { StaticAttributeDef } from "../types/workflow-persistence";
+import { EMPTY_ASK_CONFIGS, type AskAttributesConfig } from "../utils/ask-attributes";
 import type { DeviceParamConfig } from "../utils/device-param-hints";
 
 const RUN_INPUT_CLASS = "h-9 text-xs focus-visible:ring-step/40";
@@ -17,6 +19,8 @@ interface RunInputAttributeFieldProps {
   value: unknown;
   onChange: (value: unknown) => void;
   deviceParamConfigs: Record<string, DeviceParamConfig>;
+  /** From ``computeAskAttributeConfigs`` of the canvas that will run. */
+  askConfigs?: Record<string, AskAttributesConfig>;
 }
 
 function stringValue(value: unknown): string {
@@ -37,7 +41,19 @@ export function RunInputAttributeField({
   value,
   onChange,
   deviceParamConfigs,
+  askConfigs = EMPTY_ASK_CONFIGS,
 }: RunInputAttributeFieldProps) {
+  if (attr.type === "attributes") {
+    const config = askConfigs[attr.name];
+    return config ? (
+      <AttributeAnswersField config={config} value={value} onChange={onChange} />
+    ) : (
+      <p className="text-[11px] text-muted-foreground">
+        No step asks for this any more; its saved values apply.
+      </p>
+    );
+  }
+
   if (attr.type === "boolean") {
     return (
       <Switch

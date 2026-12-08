@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
+import { AskAtRunToggle } from "./ask-at-run-toggle";
+
 export type NautobotUuidResourceType =
   | "location"
   | "role"
@@ -293,7 +295,12 @@ export function NautobotOptionalFieldRow({
   uuidAutoDetect,
   onTestResolve,
   testResolve,
+  ask,
+  onAskChange,
 }: {
+  /** Renders the "Ask at run" toggle when ``onAskChange`` is given. */
+  ask?: boolean;
+  onAskChange?: (ask: boolean) => void;
   label: string;
   placeholder: string;
   spec: EnabledValueSpec;
@@ -317,6 +324,9 @@ export function NautobotOptionalFieldRow({
           aria-label={`Enable ${label}`}
         />
         <Label className="text-[11px] font-medium text-muted-foreground">{label}</Label>
+        {onAskChange ? (
+          <AskAtRunToggle field={label} checked={ask === true} onChange={onAskChange} />
+        ) : null}
       </div>
       <div className="flex items-center gap-1.5">
         <Input

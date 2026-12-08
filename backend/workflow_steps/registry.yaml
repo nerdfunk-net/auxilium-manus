@@ -3483,7 +3483,10 @@ plugins:
             secrets_group (by name), software_version, serial, asset_tag, tags, device_type (model +
             manufacturer), rack/face/position, custom_fields, and interfaces. tags is
             {enabled, value: [tag names]}; a custom_fields entry is {enabled, value}
-            where value has the field's type (text, number, boolean, list, object). Also
+            where value has the field's type (text, number, boolean, list, object). A field
+            spec (not the interfaces list) may set ask: true: its value is then asked when a
+            run starts (saved value pre-filled) and the answer replaces the device's value.
+            Also
             interface_type ({enabled, value}, a Nautobot type slug such as 1000base-t,
             virtual or other): it fills "type" on every interface in the bag that has
             none and touches no other interface field (with overwrite it replaces an

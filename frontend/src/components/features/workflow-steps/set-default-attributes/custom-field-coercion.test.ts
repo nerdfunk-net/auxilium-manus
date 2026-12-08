@@ -58,4 +58,11 @@ describe("coerceCustomFields", () => {
     expect(result.errors).toEqual([]);
     expect(result.fields).toEqual(fields);
   });
+
+  it("passes the redaction placeholder through for the server to restore", () => {
+    const fields = { count: ticked("***REDACTED***"), flag: ticked("***REDACTED***") };
+    const result = coerceCustomFields(fields, FIELDS, {});
+    expect(result.errors).toEqual([]);
+    expect(result.fields).toEqual(fields);
+  });
 });

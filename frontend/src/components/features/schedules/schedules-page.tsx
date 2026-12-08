@@ -58,7 +58,8 @@ function describeTiming(schedule: WorkflowSchedule): string {
 function describeParams(schedule: WorkflowSchedule): string {
   const entries = Object.entries(schedule.run_inputs ?? {});
   if (entries.length === 0) return "—";
-  return entries.map(([k, v]) => `${k}=${String(v)}`).join(", ");
+  const show = (v: unknown) => (typeof v === "object" ? JSON.stringify(v) : String(v));
+  return entries.map(([k, v]) => `${k}=${show(v)}`).join(", ");
 }
 
 interface PendingWorkflowNav {

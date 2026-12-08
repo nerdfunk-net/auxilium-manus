@@ -1178,6 +1178,14 @@ from Nautobot. Outcomes `success` / `failure`, `requires: [identity]`, `produces
   saved again. `{nautobot.origin}` on a custom field, and `custom_fields_source: nautobot_origin`, send the value
   with its type; `{nautobot.custom_fields.x}` keeps a list. Other expressions resolve to text, and one that hits a
   list of several items fails the device (unless it has a `default`). A sealed secret anywhere in a value fails it.
+- **Ask at run** (`set-default-attributes`, manual mode, `ask: true` on a field spec; not the interfaces list):
+  the Run dialog and the schedule editor ask, pre-filled with the saved value. An answer replaces the device's
+  value even with `overwrite` off (a whole object such as `role`; custom fields one by one); a blank answer
+  leaves the device alone; a run without answers uses the saved value, following `overwrite`. Answers apply to
+  all devices of the run. In `device_type` a blank half keeps the device's half. A new schedule stores every
+  question; an existing one only what it already stores or what is changed on it, so editing its name or timing
+  never turns saved values into answers. Removing a step's last toggle removes its run input, so a schedule that stored
+  answers for it fails until it is saved again, as for any removed input.
 - **Git defaults file** (`set-default-attributes`, mode `git`): `filename_pattern` (below the optional
   `directory`) must match **exactly one** file; several matches fail the step and name them (repository-relative,
   at most five), no match fails it too. The step is device-only (it has no `type` key).
@@ -1974,6 +1982,16 @@ value baked into the canvas at design time. This is **not** a canvas step:
   type/expiry is `validate_reference_inputs`, called at **schedule-save**
   (`ScheduleService`, → 422) and again in `scheduled_trigger.dispatch` (→ failed
   run) so a broken reference can't slip through unattended.
+- **`attributes`-typed inputs** hold the answers to the **Ask at run** fields of one `set-default-attributes`
+  step. The builder declares one per asking step, named after its node, and removes it with the last toggle;
+  it takes no default (the step's saved values are the defaults) and is not edited in the properties panel.
+  The value has the shape of the git `devices:` block (`ATTRIBUTE_ANSWER_KEYS` in `models/workflows.py`);
+  the step ignores anything its node does not ask. Run Workflow and Ask the Net never supply it: a
+  `start-workflow` step that carries it is refused on save and at run time.
+  The value is checked on receipt (`services/execution/attribute_answers.py`): text or names per key, no
+  object ids for roles, locations, tags and the like, no redaction placeholder or sealed envelope, at most
+  10 levels and 64 KiB. It stays on the run: it is **not** copied into the devices' `run_input` bag. Editing a
+  schedule restores values the API showed redacted (a custom field named `token`, say) from the stored ones.
 - **Why not a canvas step**: a "request input" step feeding a downstream node
   alongside `get-nautobot-devices` doesn't work under today's connection rules.
   `frontend/src/lib/capability-types.ts`'s `isValidConnection` requires a

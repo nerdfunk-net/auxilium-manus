@@ -124,7 +124,11 @@ export function analyseTarget(
   return {
     deviceInputs,
     otherAttributes: attributes.filter(
-      (attr) => attr.type !== "secret" && !deviceInputs.includes(attr.name),
+      (attr) =>
+        // "attributes" answers are given by a person; the step's saved values apply.
+        attr.type !== "secret" &&
+        attr.type !== "attributes" &&
+        !deviceInputs.includes(attr.name),
     ),
     secretNames: attributes
       .filter((attr) => attr.type === "secret")

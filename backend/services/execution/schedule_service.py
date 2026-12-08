@@ -34,6 +34,7 @@ from models.schedules import (
 from repositories.background_tier_repository import BackgroundTierRepository
 from repositories.schedule_repository import ScheduleRepository
 from repositories.workflow_repository import WorkflowRepository
+from services.execution.attribute_answers import restore_redacted
 from services.execution.background_tier_service import BackgroundTierService
 from services.execution.dispatch_breaker import ENGINE_UNAVAILABLE_MESSAGE
 from services.execution.reference_resolver import (
@@ -136,12 +137,17 @@ class ScheduleService:
         workflow: Workflow, supplied: dict[str, Any], stored: dict[str, Any]
     ) -> dict[str, Any]:
         """API responses show a secret input as the redaction placeholder, so an edit that
-        leaves it alone (omitted or echoed back) keeps the sealed value already stored."""
+        leaves it alone (omitted or echoed back) keeps the sealed value already stored.
+
+        The answers of an ``attributes`` input can hold secret-named custom fields, which are
+        shown redacted too: an echoed placeholder is replaced by the stored value."""
         merged = dict(supplied)
         for raw in workflow.static_attributes or []:
+            name = raw.get("name")
+            if raw.get("type") == "attributes" and name in merged:
+                merged[name] = restore_redacted(merged[name], stored.get(name))
             if raw.get("type") != "secret":
                 continue
-            name = raw.get("name")
             if (name not in merged or merged[name] == REDACTED_PLACEHOLDER) and name in stored:
                 merged[name] = stored[name]
         return merged

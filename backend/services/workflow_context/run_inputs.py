@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from models.workflow_context import DeviceContext, WorkflowContext
+from services.workflow_context.secret_fields import is_sealed_secret
 
 RUN_INPUT_BAG_NAME = "run_input"
 
@@ -24,7 +25,16 @@ def seed_run_input_bag(context: WorkflowContext, run_inputs: dict[str, Any]) -> 
     every device already has the bag — avoids needless ``model_copy`` churn
     on every step of a run with no static attributes declared, which is the
     common case.
+
+    A mapping value (the "Ask at run" answers of a set-default-attributes step) stays on the
+    run: the step reads it there, and it must not be copied onto every device. A sealed
+    secret is a mapping too and is seeded as before.
     """
+    run_inputs = {
+        name: value
+        for name, value in (run_inputs or {}).items()
+        if not isinstance(value, dict) or is_sealed_secret(value)
+    }
     if not run_inputs:
         return context
 

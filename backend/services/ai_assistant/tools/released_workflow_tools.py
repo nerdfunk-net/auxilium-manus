@@ -36,8 +36,9 @@ MAX_DEVICES_PER_START = MAX_DEVICES
 MAX_LISTED = 50
 _SHORT_DESCRIPTION_CHARS = 200
 # Inputs the model must never fill in: the user supplies them (secrets), or they pick a stored
-# credential the model should not choose.
-_USER_ONLY_KINDS = frozenset({"secret"})
+# credential the model should not choose. "attributes" values are written to the devices over
+# what they hold, so they come from a person or from the step's saved values.
+_USER_ONLY_KINDS = frozenset({"secret", "attributes"})
 
 # Bounds on what the model may put in ``inputs`` (AT9a-03): as many inputs as the builder
 # assistant may declare, names as long as a declared input name (``StaticAttributeDef``), and a text

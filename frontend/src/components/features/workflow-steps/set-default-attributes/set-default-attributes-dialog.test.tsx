@@ -163,3 +163,23 @@ describe("SetDefaultAttributesDialog", () => {
     expect(onChange.mock.calls[0][0].custom_fields.count.value).toBe(7);
   });
 });
+
+describe("SetDefaultAttributesDialog Ask at run", () => {
+  it("ticks the field it asks for and drops the question when the field is unticked", () => {
+    const onChange = renderDialog({ nautobot_source_id: "nb" });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ask at run: Role" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ask at run: tags" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ask at run: zones" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ask at run: device_type" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Enable tags" }));
+    save();
+
+    const saved = onChange.mock.calls[0][0];
+    expect(saved.role).toMatchObject({ enabled: true, ask: true });
+    expect(saved.device_type).toMatchObject({ enabled: true, ask: true });
+    expect(saved.custom_fields.zones).toMatchObject({ enabled: true, ask: true });
+    expect(saved.tags.enabled).toBe(false);
+    expect(saved.tags.ask).toBeUndefined();
+  });
+});

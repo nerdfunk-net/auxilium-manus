@@ -101,6 +101,17 @@ export function WorkflowStaticAttributesPanel({
       <div className="mt-3 space-y-2.5">
         {value.map((attr, index) => {
           const isDuplicate = duplicateIndexes.has(index);
+          if (attr.type === "attributes") {
+            return (
+              <p
+                key={index}
+                className="rounded-lg border border-border bg-card p-2.5 text-[11px] text-muted-foreground"
+              >
+                Asked at run by step <span className="font-mono">{attr.name}</span> (set its
+                fields in the step&apos;s Edit Defaults dialog).
+              </p>
+            );
+          }
           return (
             <div
               key={index}

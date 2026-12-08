@@ -8,6 +8,7 @@ import {
 import type { StaticAttributeDef } from "../types/workflow-persistence";
 import { validateGroupBoundary } from "./canvas-group-boundary";
 import { validateGetFromUserNodes } from "./run-input-attributes";
+import { clashingAskInputs } from "./run-input-attributes";
 
 const EMPTY_GROUPS: CanvasGroup[] = [];
 const EMPTY_STATIC_ATTRIBUTES: StaticAttributeDef[] = [];
@@ -69,6 +70,11 @@ function validateStaticAttributes(
         `Static attribute "${trimmed}": default does not match type "${attr.type}"${usedBy}.`,
       );
     }
+  }
+  for (const name of clashingAskInputs(nodes, attributes)) {
+    issues.push(
+      `Run input "${name}" has the name of a step that uses Ask at run. Rename that input.`,
+    );
   }
   return issues;
 }

@@ -2,12 +2,16 @@ export type DefaultsMode = "manual" | "git";
 
 export interface AttributeFieldSpec {
   enabled: boolean;
+  /** Ask for the value when a run starts; the saved value pre-fills the question. */
+  ask?: boolean;
   value: string;
 }
 
 /** A pick-several value: tags. */
 export interface ListFieldSpec {
   enabled: boolean;
+  /** Ask for the value when a run starts; the saved value pre-fills the question. */
+  ask?: boolean;
   value: string[];
 }
 
@@ -24,11 +28,15 @@ export type CustomFieldValueType =
 
 export interface CustomFieldSpec {
   enabled: boolean;
+  /** Ask for the value when a run starts; the saved value pre-fills the question. */
+  ask?: boolean;
   value: CustomFieldValueType;
 }
 
 export interface DeviceTypeDefaultSpec {
   enabled: boolean;
+  /** Ask for the value when a run starts; the saved value pre-fills the question. */
+  ask?: boolean;
   model: string;
   manufacturer: string;
 }
