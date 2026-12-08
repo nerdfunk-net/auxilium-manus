@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-08T19:56:46.968Z",
+  "exported_at": "2026-12-08T21:11:01.023Z",
   "name": "Onboarding",
   "description": "Onboarding",
   "folder": "Gallery",
@@ -511,9 +511,8 @@
             },
             "tags": {
               "enabled": true,
-              "value": [
-                "Production"
-              ]
+              "value": [],
+              "ask": true
             },
             "device_type": {
               "enabled": true,
@@ -539,11 +538,13 @@
             "custom_fields": {
               "net": {
                 "enabled": true,
-                "value": "lab"
+                "value": "lab",
+                "ask": true
               },
               "snmp_credentials": {
                 "enabled": true,
-                "value": "snmp-id-1"
+                "value": "snmp-id-1",
+                "ask": true
               }
             },
             "interfaces": []
@@ -555,7 +556,7 @@
         "width": 320,
         "height": 128
       },
-      "selected": true,
+      "selected": false,
       "dragging": false
     },
     {
@@ -1951,6 +1952,13 @@
       "type": "string",
       "ref_kind": null,
       "default": "unknown",
+      "required": false
+    },
+    {
+      "name": "set-default-attributes-15",
+      "type": "attributes",
+      "ref_kind": null,
+      "default": null,
       "required": false
     }
   ],
