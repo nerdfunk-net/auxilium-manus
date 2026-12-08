@@ -117,6 +117,18 @@ def _index_prefix(root: Path) -> str | None:
     return None
 
 
+def _only_ttp_templates(root: Path) -> bool:
+    """A real ``ttp/`` folder and no trace of TextFSM. Templates without their index (not
+    pushed, not synced) must fail, not fall back to ntc-templates in silence."""
+    ttp = root / "ttp"
+    if ttp.is_symlink() or not ttp.is_dir():
+        return False
+    return not any(
+        (folder / INDEX_NAME).exists() or any(folder.glob("*.textfsm"))
+        for folder in (root, root / SUBDIRECTORY)
+    )
+
+
 def _find_index(root: Path) -> str:
     prefix = _index_prefix(root)
     if prefix is None:
@@ -145,7 +157,7 @@ def load_custom_templates() -> CustomTemplates | None:
             return None
         name, root = checkout
         # A repository that only holds TTP templates has no TextFSM ones: not an error.
-        if (root / "ttp").is_dir() and _index_prefix(root) is None:
+        if _only_ttp_templates(root):
             return None
         files = read_templates(root)
     return CustomTemplates(repository=name, files=files)

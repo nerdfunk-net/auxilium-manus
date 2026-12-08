@@ -241,7 +241,7 @@ class _Client:
 @pytest.mark.asyncio
 async def test_many_commands_are_sent_in_batches(monkeypatch) -> None:
     monkeypatch.setattr(ttp_parse, "_MAX_OUTPUTS", 2)
-    monkeypatch.setattr(ttp_parse, "_MAX_CHARS", 5)
+    monkeypatch.setattr(ttp_parse, "_MAX_BATCH_BYTES", 7)  # "1" is sent as 3 bytes
     client = _Client()
 
     entries = await ttp_parse.TtpRun(client, "t").parse(
@@ -333,9 +333,9 @@ async def test_run_command_parses_with_ttp_after_preparing_first() -> None:
         )
 
     assert order == ["prepared", "device"]
-    assert client.calls == [["v1"]]  # an empty output is not sent
+    assert client.calls == [["v1", ""]]  # every command lands in the result, also an empty one
     device = outcomes[0].context.devices["d1"]
-    assert device.parsed["out"] == {"show version": {"parsed": {"len": 2}, "error": None}}
+    assert list(device.parsed["out"]) == ["show version", "show run"]
 
 
 @pytest.mark.asyncio
@@ -395,3 +395,54 @@ def test_the_template_list_is_not_taken_for_a_source_id(monkeypatch, templates) 
 
     assert response.status_code == 200
     assert response.json()["templates"] == ["a.ttp", "b.txt", "empty.ttp"]
+
+
+@pytest.mark.asyncio
+async def test_an_output_too_large_for_the_shim_fails_only_itself(monkeypatch) -> None:
+    monkeypatch.setattr(ttp_parse, "_MAX_OUTPUT_CHARS", 10)
+    client = _Client()
+
+    entries = await ttp_parse.TtpRun(client, "t").parse({"a": "1", "big": "x" * 11, "c": "2"})
+
+    assert client.calls == [["1", "2"]]
+    assert entries["big"] == {"parsed": None, "error": ttp_parse.TOO_LARGE}
+    assert list(entries) == ["a", "big", "c"] and entries["c"]["error"] is None
+
+
+@pytest.mark.asyncio
+async def test_batches_are_sized_by_the_bytes_that_are_sent(monkeypatch) -> None:
+    # a control character is six bytes in JSON, an umlaut two
+    monkeypatch.setattr(ttp_parse, "_MAX_BATCH_BYTES", 20)
+    monkeypatch.setattr(ttp_parse, "_MAX_OUTPUT_BYTES", 30)
+    client = _Client()
+
+    entries = await ttp_parse.TtpRun(client, "t").parse(
+        {"a": "\x01\x01\x01", "b": "\u00e4\u00e4", "huge": "\x01" * 6}
+    )
+
+    assert client.calls == [["\x01\x01\x01"], ["\u00e4\u00e4"]]
+    assert entries["huge"]["error"] == ttp_parse.TOO_LARGE
+
+
+@pytest.mark.asyncio
+async def test_client_refuses_an_answer_that_is_too_big(monkeypatch) -> None:
+    monkeypatch.setattr(client_module, "MAX_RESPONSE_BYTES", 50)
+    _shim(
+        monkeypatch,
+        lambda r: httpx.Response(200, json={"results": [{"parsed": "x" * 100, "error": None}]}),
+    )
+
+    with pytest.raises(TtpAPIError, match="too large"):
+        await _parse()
+
+
+@pytest.mark.asyncio
+async def test_client_drops_a_parsed_value_that_is_too_big(monkeypatch) -> None:
+    monkeypatch.setattr(client_module, "MAX_PARSED_BYTES", 50)
+    answer = {"results": [{"parsed": ["x" * 100], "error": None}, {"parsed": [1], "error": None}]}
+    _shim(monkeypatch, lambda r: httpx.Response(200, json=answer))
+
+    big, small = await _parse(("a", "b"))
+
+    assert big == {"parsed": None, "error": client_module.RESULT_TOO_LARGE}
+    assert small == {"parsed": [1], "error": None}

@@ -149,6 +149,11 @@ CRUD routers come from `routers/source_crud_factory.py::build_source_crud_router
 `crud.py` keeps only its factory call plus its own `test-connection` route. To add a source,
 declare a subclass and one factory call — do not copy the CRUD ladder.
 
+TTP sources (`services/ttp/source_config_service.py`, router `routers/sources/ttp/`) are a further subclass.
+**Never install or import `ttp` in the backend**: a TTP template is code and runs only in `ttp-shim`
+(`doc/TTP_INTEGRATION.md`). Both kinds of parser template come from the one `templates` repository, opened with
+`services/parsing/templates_repository.py::templates_checkout`.
+
 Agent sources (`services/agents/source_config_service.py`, router `routers/sources/agent/`) also use
 `SourceConfigStore` and the same CRUD factory, but have no URL-and-credential pair of their own: a transport,
 an `agent_id` and a global `shared_secret` credential (`doc/AGENT_INTEGRATION.md`).

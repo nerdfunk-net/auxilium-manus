@@ -2,12 +2,12 @@
 
 The template is CODE (TTP runs macros, Python loaders and function arguments), so everything
 here assumes it is hostile. One process per request, an empty environment, resource limits, and
-nothing that outlives the request. The container around it is what keeps it away from the
-application (docker/ttp/docker-compose.yml).
+nothing that outlives the request: it may not create a process or write a file. The container
+around it is what keeps it away from the application (docker/ttp/docker-compose.yml).
 
-Reads ``{"template", "outputs": [...], "cpu_seconds"}`` on stdin and writes
-``{"results": [{"parsed", "error"}, ...]}`` on the original stdout. Run with ``python -I``;
-only the standard library and ``ttp`` are importable.
+Reads ``{"template", "outputs": [...], "cpu_seconds"}`` from stdin and writes
+``{"results": [{"parsed", "error"}, ...]}`` to the original stdout (both are one socket). Run
+with ``python -I``; only the standard library and ``ttp`` are importable.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ import os
 import sys
 from typing import Any
 
-MEMORY_BYTES = 768 * 1024 * 1024
-MAX_WRITTEN_FILE_BYTES = 10 * 1024 * 1024
+# Times the concurrent jobs, this must stay well below the container's mem_limit.
+MEMORY_BYTES = 384 * 1024 * 1024
 _PR_SET_DUMPABLE = 4
 
 MATCHED_NOTHING = "TTP template matched nothing"
@@ -29,8 +29,8 @@ FAILED = "TTP could not parse with this template"
 def no_dump() -> None:
     """Close ``/proc/<pid>/{mem,environ,fd}`` of this process to others of the same user.
 
-    So a process left behind by one template cannot read the next request's data, nor the
-    server's token. Linux only; a no-op elsewhere.
+    So a template running at the same time cannot read this request's data, nor the server's
+    token. Linux only; a no-op elsewhere.
     """
     with contextlib.suppress(OSError, AttributeError, ImportError):
         import ctypes
@@ -38,11 +38,20 @@ def no_dump() -> None:
         ctypes.CDLL(None).prctl(_PR_SET_DUMPABLE, 0, 0, 0, 0)
 
 
+def _prefer_for_oom() -> None:
+    """Out of memory, the kernel should take a worker, never the server."""
+    with contextlib.suppress(OSError), open("/proc/self/oom_score_adj", "w") as handle:
+        handle.write("1000")
+
+
 def _limit_resources(cpu_seconds: int) -> None:
     for name, value in (
         ("RLIMIT_CPU", cpu_seconds),
         ("RLIMIT_AS", MEMORY_BYTES),
-        ("RLIMIT_FSIZE", MAX_WRITTEN_FILE_BYTES),
+        # No new process or thread, so nothing can detach and wait for the next request.
+        # An unprivileged process cannot raise a hard limit again.
+        ("RLIMIT_NPROC", 0),
+        ("RLIMIT_FSIZE", 0),  # no data left in a file for a later request
         ("RLIMIT_CORE", 0),
     ):
         with contextlib.suppress(ImportError, ValueError, OSError, AttributeError):
@@ -79,7 +88,7 @@ def parse_one(template: str, output: str) -> dict[str, Any]:
 
 def _private_stdout() -> int:
     """Keep the real stdout for the answer; whatever the template prints is thrown away."""
-    answer = os.dup(1)
+    answer = os.dup(1)  # becomes descriptor 3
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
     sys.stdout = open(null, "w", closefd=False)  # noqa: SIM115 - lives as long as the process
@@ -87,6 +96,7 @@ def _private_stdout() -> int:
 
 
 def main() -> None:
+    _prefer_for_oom()  # first: after no_dump() this process's /proc files belong to root
     no_dump()  # before the request is read
     answer = _private_stdout()
     request = json.loads(sys.stdin.buffer.read())

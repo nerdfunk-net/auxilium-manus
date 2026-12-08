@@ -125,6 +125,9 @@ trigger specific workflows and settings.
 - Automatic branch-level concurrency: independent canvas branches (steps with no
   dependency on each other) run in parallel by default — no toggle, no extra config —
   layered on top of, and independent from, per-device fan-out
+- Your own parser templates from a git repository: TextFSM templates that add to or replace
+  ntc-templates, and TTP templates run in an isolated container
+  ([how to add templates](doc/HOWTO_ADD_TEMPLATES.md))
 - pyATS/Genie integration: build a testbed, fetch and parse running config, capture a
   "learn" snapshot of live feature state (BGP, OSPF, interfaces, platform, …), and diff a
   snapshot against a stored reference using Genie's structure-aware diff
@@ -172,7 +175,7 @@ trigger specific workflows and settings.
 UI, TanStack Query, Zustand, React Hook Form, Zod
 
 **Backend:** FastAPI, Python, PostgreSQL, SQLAlchemy, Redis, JWT auth, Hatchet, Netmiko,
-GitPython, pyATS/Genie
+GitPython, pyATS/Genie, TextFSM, TTP (in its own container)
 
 **Integrations:** Nautobot API, Cisco ISE, Cisco Catalyst Center, Cisco ACI, pyATS, Batfish, Mattermost, OpenBao
 

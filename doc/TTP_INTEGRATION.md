@@ -33,13 +33,18 @@ The pyATS shim was deliberately **not** reused: it holds device credentials whil
 | | |
 |---|---|
 | Secrets, database, git checkouts, `.env` | none (no volumes; only the shim's own token in the server process) |
-| Filesystem | read-only; a small `noexec` `/tmp` |
-| Privileges | non-root, no capabilities, `no-new-privileges`; memory, CPU and process limits |
+| Filesystem | read-only, and **nowhere to write**: no `/tmp`, no `/dev/shm`, no System V or POSIX IPC |
+| Processes | a template may not create a process or a thread, nor write into a file (`RLIMIT_NPROC` / `RLIMIT_FSIZE` of 0) |
+| Privileges | non-root, no capabilities, `no-new-privileges`; memory and CPU limits (384 MiB per parse, so four fit under the container's 2 GiB; a worker is killed before the server when memory runs out) |
 | Network | `internal` Docker network: no route out (see "Development" below) |
-| Other requests | a new process per request with an empty environment, killed with its process group; the server and the worker close their `/proc` entries; TTP's pickle cache is built into the image and not writable |
+| Other requests | a new process per request with an empty environment that cannot outlive it. The request travels over a socket (which, unlike a pipe, cannot be reopened through `/proc`), the server and the worker close their `/proc` entries, and TTP's pickle cache is built into the image |
 
-Checked on 2026-12-07 with a hostile template inside the built image: writing the application files or TTP's cache,
-reading the server's environment or memory, and reaching the internet, DNS or the Docker host were all refused.
+Checked with a hostile template inside the built image: writing anywhere, creating a process or a new session, shared
+memory and message queues, opening a concurrent parse's channel, reading the server's environment or memory, and
+reaching the internet, DNS or the Docker host were all refused (2026-12-07 and 2026-12-08).
+
+A template that needs a subprocess, a thread or a file (a returner writing to disk, a temporary file in a macro) does
+not work here. That is intended.
 
 ### What it does not protect against
 
@@ -47,10 +52,9 @@ reading the server's environment or memory, and reaching the internet, DNS or th
 
 - it can falsify its own results, which workflows then act on;
 - it sees the output it is given (a `show running-config` contains secrets);
-- it can disturb or stop the shim (it restarts), and should be assumed able to learn the shim's token, which only
-  lets its holder parse on this shim;
+- it can disturb or stop the shim and parses running at the same time (all run as one user; the shim restarts), and
+  should be assumed able to learn the shim's token, which only lets its holder parse on this shim;
 - it can reach other containers on the `manus-ttp` network, including the application containers attached to it;
-- a process that detaches itself can survive until the container restarts;
 - **in development** it can send data out (below).
 
 ### Development
@@ -77,6 +81,8 @@ A backend on the host needs a published port, and Docker cannot publish a port f
   named groups, a list of matches for a template without groups.
 - A wrong source or template name fails the step before any device is contacted. A template that matches nothing, or a
   shim that is unreachable, is an `error` on that command; it never fails a command that ran.
+- Sizes: one command output up to 5,000,000 characters, one result up to 5 MB. Above that the command gets an
+  `error`; the other commands are parsed.
 - Netmiko's `use_ttp` is not used. TTP's `<input>` tags get no files or devices: the shim only parses the text it is
   sent. Templates that `<extend>` other templates or load `ttp://` references are not supported.
 - Not available (yet) in Ask the Net, the template editor preview or the fixed-schema steps.

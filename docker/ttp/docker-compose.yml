@@ -4,7 +4,8 @@
 # because a TTP template is code (it runs Python): see doc/TTP_INTEGRATION.md.
 #
 # Everything below is part of that boundary. The container has no volumes, no secrets but its
-# own token, a read-only filesystem, no capabilities and no way out of its network.
+# own token, nowhere to write (so one parse cannot leave data for the next), no capabilities and
+# no way out of its network.
 #
 # Prerequisite and start:
 #   cp .env.example .env   # set TTP_SHIM_TOKEN (openssl rand -hex 32)
@@ -26,12 +27,18 @@ services:
     container_name: ttp-shim
     environment:
       TTP_SHIM_TOKEN: "${TTP_SHIM_TOKEN:?Set TTP_SHIM_TOKEN in docker/ttp/.env}"
+      # Each job may use 384 MiB (ttp-shim/app/worker.py): keep jobs x that well below mem_limit.
       TTP_SHIM_MAX_CONCURRENT_JOBS: 4
       TTP_SHIM_JOB_TIMEOUT_SECONDS: 60
     restart: unless-stopped
+    # No tmpfs, no /dev/shm, no System V or POSIX IPC: no mailbox between two parses.
     read_only: true
-    tmpfs:
-      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    ipc: "none"
+    sysctls:
+      kernel.shmmni: 0
+      kernel.msgmni: 0
+      kernel.sem: "0 0 0 0"
+      fs.mqueue.queues_max: 0
     cap_drop:
       # NET_RAW is part of ALL; named because the compose tests look for it.
       - ALL

@@ -133,6 +133,7 @@ The result of that template:
 - One template per step, applied to the output of **every** command of the step.
 - Use named `<group>`s: the result is then a dictionary. Without a group it is a list of matches.
 - `<extend>` and `ttp://` references to other templates are not supported.
+- A template cannot start programs or write files; one that needs to will fail.
 
 ## 4. Using the result
 

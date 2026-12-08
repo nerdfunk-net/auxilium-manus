@@ -1723,7 +1723,7 @@ cisco_ios_show_widget.textfsm  # beside the index; plain file names only
 - Nothing is pulled while parsing: press **Sync** on Settings → Git Repositories after a push.
 - A configured but unusable repository (no `index`, a missing file, a symlink) **fails the step** with the
   reason, instead of silently parsing with ntc-templates. Exception: a repository with a `ttp/` folder and no
-  `index` simply has no TextFSM templates.
+  trace of TextFSM (no `index`, no `.textfsm` file) simply has no TextFSM templates.
 - Overrides apply everywhere TextFSM runs: `run-command`, `run-catalyst-center-command`,
   `collect-client-data`, `discover-network`, the template editor preview and Ask the Net. The two fixed-schema
   steps (and the Ask the Net neighbour / interface tools) read ntc column names, so an override of a command

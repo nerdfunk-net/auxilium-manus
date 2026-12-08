@@ -8,6 +8,7 @@ shim problem later is recorded on each command and never fails a command that ra
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
@@ -23,12 +24,17 @@ from services.ttp.source_config_service import TtpSourceConfigService, TtpSource
 
 logger = logging.getLogger(__name__)
 
-# What one request to the shim may carry (its own limits are higher).
+# The shim's limits are 5,000,000 characters per output and a 25 MB request body (ttp-shim
+# app/main.py): stay inside both. Sizes are those of the JSON that is sent, where a character
+# can take up to six bytes.
+_MAX_OUTPUT_CHARS = 5_000_000
+_MAX_OUTPUT_BYTES = 20_000_000  # one output alone; the template and framing fit on top
+_MAX_BATCH_BYTES = 8_000_000
 _MAX_OUTPUTS = 50
-_MAX_CHARS = 8_000_000
 _PARALLEL_REQUESTS = 4  # the shim's concurrency: more would only queue there
 
 SHIM_FAILED = "The TTP shim could not parse this output"
+TOO_LARGE = "This output is too large to parse with TTP"
 
 
 @dataclass(frozen=True)
@@ -60,10 +66,19 @@ class TtpRun:
 
     async def parse(self, outputs: Mapping[str, str]) -> dict[str, dict[str, Any]]:
         """``command -> {"parsed", "error"}`` for one device's outputs."""
+        sizes = {command: _sent_bytes(output) for command, output in outputs.items()}
+        fitting = {
+            command: output
+            for command, output in outputs.items()
+            if len(output) <= _MAX_OUTPUT_CHARS and sizes[command] <= _MAX_OUTPUT_BYTES
+        }
         entries: dict[str, dict[str, Any]] = {}
-        for batch in _batches(outputs):
+        for batch in _batches(fitting, sizes):
             entries.update(await self._parse_batch(batch))
-        return entries
+        return {
+            command: entries.get(command, {"parsed": None, "error": TOO_LARGE})
+            for command in outputs
+        }
 
     async def _parse_batch(self, batch: dict[str, str]) -> dict[str, dict[str, Any]]:
         try:
@@ -75,15 +90,19 @@ class TtpRun:
         return dict(zip(batch, results, strict=True))
 
 
-def _batches(outputs: Mapping[str, str]) -> Iterator[dict[str, str]]:
+def _sent_bytes(output: str) -> int:
+    return len(json.dumps(output, ensure_ascii=False).encode("utf-8", errors="replace"))
+
+
+def _batches(outputs: Mapping[str, str], sizes: Mapping[str, int]) -> Iterator[dict[str, str]]:
     batch: dict[str, str] = {}
     size = 0
     for command, output in outputs.items():
-        if batch and (len(batch) >= _MAX_OUTPUTS or size + len(output) > _MAX_CHARS):
+        if batch and (len(batch) >= _MAX_OUTPUTS or size + sizes[command] > _MAX_BATCH_BYTES):
             yield batch
             batch, size = {}, 0
         batch[command] = output
-        size += len(output)
+        size += sizes[command]
     if batch:
         yield batch
 

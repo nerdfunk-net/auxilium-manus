@@ -224,3 +224,31 @@ def test_a_repository_with_only_ttp_templates_has_no_textfsm_ones(monkeypatch, t
     _checkout(monkeypatch, _write(tmp_path, {"ttp/a.ttp": "x"}))
 
     assert tt.load_custom_templates() is None
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"templates/a.textfsm": "x", "ttp/a.ttp": "x"},  # the index was not pushed
+        {"a.textfsm": "x", "ttp/a.ttp": "x"},
+        {"README.md": "x"},  # neither kind
+    ],
+)
+def test_textfsm_templates_without_an_index_still_fail_beside_ttp(
+    monkeypatch, tmp_path, files
+) -> None:
+    _checkout(monkeypatch, _write(tmp_path, files))
+
+    with pytest.raises(tt.CustomTemplatesError, match="no 'index'"):
+        tt.load_custom_templates()
+
+
+def test_a_symlinked_ttp_folder_does_not_excuse_a_missing_index(monkeypatch, tmp_path) -> None:
+    (tmp_path / "elsewhere").mkdir()
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "ttp").symlink_to(tmp_path / "elsewhere")
+    _checkout(monkeypatch, root)
+
+    with pytest.raises(tt.CustomTemplatesError, match="no 'index'"):
+        tt.load_custom_templates()

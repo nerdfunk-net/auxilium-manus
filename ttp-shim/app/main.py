@@ -23,6 +23,7 @@ MAX_TEMPLATE_CHARS = 256_000
 MAX_OUTPUTS = 100
 MAX_OUTPUT_CHARS = 5_000_000
 MAX_BODY_BYTES = 25 * 1024 * 1024
+TOO_LARGE = "Output too large"
 
 
 class ParseRequest(BaseModel):
@@ -70,11 +71,19 @@ async def info() -> dict:
 
 @app.post("/v1/parse", dependencies=[Depends(require_bearer_token)])
 async def parse(body: ParseRequest, request: Request) -> dict:
-    if any(len(output) > MAX_OUTPUT_CHARS for output in body.outputs):
-        return {"results": [{"parsed": None, "error": "Output too large"} for _ in body.outputs]}
-    settings = get_settings()
-    async with request.app.state.slots:
-        results = await run_parse(
-            body.template, body.outputs, timeout=settings.job_timeout_seconds
-        )
-    return {"results": results}
+    fitting = [output for output in body.outputs if len(output) <= MAX_OUTPUT_CHARS]
+    parsed: list[dict] = []
+    if fitting:
+        async with request.app.state.slots:
+            parsed = await run_parse(
+                body.template, fitting, timeout=get_settings().job_timeout_seconds
+            )
+    answers = iter(parsed)
+    return {
+        "results": [
+            next(answers)
+            if len(output) <= MAX_OUTPUT_CHARS
+            else {"parsed": None, "error": TOO_LARGE}
+            for output in body.outputs
+        ]
+    }

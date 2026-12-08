@@ -14,6 +14,9 @@ events), `change_requests`, `workflow_schedules`, `workflow_background_tier`,
 
 **RBAC tables (5):** `roles`, `permissions`, `role_permissions`, `user_roles`, `user_permissions`
 
+**`git_repositories`** has a partial unique index (`uq_git_repos_active_templates`): at most one active repository of
+category `templates` (the user's TextFSM and TTP templates).
+
 **`git_repositories.config_path_running` / `config_path_startup`** (nullable, `device_configs` only) are
 placeholder path templates for a device's config backup (`services/git/config_path_template.py`).
 

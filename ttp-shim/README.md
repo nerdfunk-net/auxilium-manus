@@ -11,6 +11,12 @@ repo root before changing anything here. How to run it: `docker/ttp/README.md`.
 - `POST /v1/parse` (Bearer token) — `{"template": str, "outputs": [str]}` →
   `{"results": [{"parsed": ..., "error": str|null}]}`, one per output.
 
+## Rules for changing the worker
+
+Nothing may outlive a request or be left for the next one: the worker may not create a process or write a file, and
+it talks to the server over a socket, never a pipe. The compose file gives it nowhere to write. `tests/test_worker.py`
+checks these; a change that needs to relax one needs a new answer for how requests stay apart.
+
 ## Tests
 
 ```bash

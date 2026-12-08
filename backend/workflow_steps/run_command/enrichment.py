@@ -94,7 +94,11 @@ async def enrich_with_ttp(
     Non-fatal per command, as Genie: the device's commands already succeeded.
     """
     outputs = {
-        device_id: {c: o for c, o in (raw_outputs_by_device.get(device_id) or {}).items() if o}
+        device_id: {
+            c: o
+            for c, o in (raw_outputs_by_device.get(device_id) or {}).items()
+            if o is not None  # an empty output is sent too: every command gets its entry
+        }
         for device_id in success_devices
     }
     wanted = [device_id for device_id, commands in outputs.items() if commands]

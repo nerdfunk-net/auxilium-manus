@@ -7,6 +7,7 @@ template, so it is checked and its error text capped before anyone stores it.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Sequence
 from types import TracebackType
@@ -24,6 +25,11 @@ logger = logging.getLogger(__name__)
 
 # The shim kills a parse after 60 s and may hold a request while four others run.
 MIN_PARSE_TIMEOUT_SECONDS = 90.0
+# What a template returns is entirely its own choice, and it ends up in the memory of the
+# worker that holds the device credentials: bound the answer, and each result in it.
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+MAX_PARSED_BYTES = 5 * 1024 * 1024
+RESULT_TOO_LARGE = "The TTP result is too large to keep"
 
 
 class TtpShimClient:
@@ -72,10 +78,7 @@ class TtpShimClient:
             raise TtpAPIError("The TTP shim returned an unexpected answer")
         if not all(isinstance(result, dict) for result in results):
             raise TtpAPIError("The TTP shim returned an unexpected answer")
-        return [
-            {"parsed": result.get("parsed"), "error": cap_shim_text(result.get("error"))}
-            for result in results
-        ]
+        return [_checked(result) for result in results]
 
     async def _request(
         self, method: str, path: str, *, timeout: float, **kwargs: Any
@@ -83,23 +86,41 @@ class TtpShimClient:
         if self._client is None:
             raise RuntimeError("use TtpShimClient as a context manager")
         try:
-            response = await self._client.request(
+            async with self._client.stream(
                 method, f"{self._base}{path}", timeout=timeout, **kwargs
-            )
+            ) as response:
+                if response.status_code >= 400:
+                    raise TtpAPIError(
+                        f"The TTP shim request failed with status {response.status_code}",
+                        http_status=response.status_code,
+                    )
+                body = await _read_capped(response)
         except httpx.TimeoutException as exc:
             raise TtpAPIError("The TTP shim request timed out", code="timeout") from exc
         except httpx.HTTPError as exc:
             logger.warning("TTP shim request failed: %s", type(exc).__name__)
             raise TtpAPIError("The TTP shim could not be reached", code="transport") from exc
-        if response.status_code >= 400:
-            raise TtpAPIError(
-                f"The TTP shim request failed with status {response.status_code}",
-                http_status=response.status_code,
-            )
         try:
-            payload = response.json()
+            payload = json.loads(body)
         except ValueError as exc:
             raise TtpAPIError("The TTP shim returned an unexpected answer") from exc
         if not isinstance(payload, dict):
             raise TtpAPIError("The TTP shim returned an unexpected answer")
         return payload
+
+
+async def _read_capped(response: httpx.Response) -> bytes:
+    """The body, read piece by piece (decompressed) and given up above the cap."""
+    body = bytearray()
+    async for chunk in response.aiter_bytes():
+        body.extend(chunk)
+        if len(body) > MAX_RESPONSE_BYTES:
+            raise TtpAPIError("The TTP shim answer is too large")
+    return bytes(body)
+
+
+def _checked(result: dict[str, Any]) -> dict[str, Any]:
+    parsed = result.get("parsed")
+    if parsed is not None and len(json.dumps(parsed)) > MAX_PARSED_BYTES:
+        return {"parsed": None, "error": RESULT_TOO_LARGE}
+    return {"parsed": parsed, "error": cap_shim_text(result.get("error"))}

@@ -63,6 +63,16 @@ ever reachable from anywhere else, this must move to HTTPS first. See `doc/PYATS
 source transport policy above deliberately does **not** apply to the pyATS source, which keeps only the
 SSRF/URL checks and the `token` credential-type rule.
 
+## TTP templates are code, run in `ttp-shim`
+
+A TTP template can run arbitrary Python, so whoever can push to the `templates` git repository (or wrote a template
+copied into it) decides what runs. **Accepted**, with the risk confined: TTP is installed only in the `ttp-shim`
+container, which has no volumes, nowhere to write, no way to start a process and, in the production compose, no route
+out. Remaining, also accepted: a template can falsify its results, sees the output it parses, can disturb the shim,
+can reach the application containers on `manus-ttp`, and **with the development compose has network access**. Command
+outputs travel to the shim over plain HTTP, like the pyATS shim's requests, so keep `manus-ttp` private.
+See `doc/TTP_INTEGRATION.md`.
+
 ## Git debug write endpoints (`test_write`/`test_delete`/`test_push`)
 
 `services/git/debug_service.py`'s `test_write`, `test_delete`, and `test_push` perform real filesystem

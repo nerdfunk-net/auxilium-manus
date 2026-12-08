@@ -53,9 +53,26 @@ def test_bad_requests_are_refused(client, body) -> None:
     assert client.post("/v1/parse", json=body, headers=AUTH).status_code == 422
 
 
-def test_an_oversized_body_or_output_is_refused(client, monkeypatch) -> None:
-    monkeypatch.setattr(main, "MAX_OUTPUT_CHARS", 5)
-    assert client.post("/v1/parse", json=BODY, headers=AUTH).json()["results"][0]["error"]
+def test_only_the_oversized_output_is_refused(client, monkeypatch) -> None:
+    monkeypatch.setattr(main, "MAX_OUTPUT_CHARS", 20)
+    body = {**BODY, "outputs": ["interface Gi1\n", "x" * 30, "interface Gi2\n"]}
+
+    first, big, last = client.post("/v1/parse", json=body, headers=AUTH).json()["results"]
+
+    assert first["parsed"] == {"i": "Gi1"} and last["parsed"] == {"i": "Gi2"}
+    assert big == {"parsed": None, "error": main.TOO_LARGE}
+
+
+def test_all_outputs_oversized_starts_no_process(client, monkeypatch) -> None:
+    monkeypatch.setattr(main, "MAX_OUTPUT_CHARS", 1)
+    monkeypatch.setattr(main, "run_parse", None)
+
+    [result] = client.post("/v1/parse", json=BODY, headers=AUTH).json()["results"]
+
+    assert result["error"] == main.TOO_LARGE
+
+
+def test_an_oversized_body_is_refused(client, monkeypatch) -> None:
     monkeypatch.setattr(main, "MAX_BODY_BYTES", 10)
     assert client.post("/v1/parse", json=BODY, headers=AUTH).status_code == 413
 

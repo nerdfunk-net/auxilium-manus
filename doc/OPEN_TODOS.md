@@ -1301,3 +1301,12 @@ Record the result in the section, as §42 and §47 do.
 | §59-§60 virtual networks, border handoffs, transits (`controllers.md`) | row fields not verified on a live fabric (the sandbox has none) |
 | §64 live client lookup (`controllers.md`) | everything against a real controller: key filters (`macAddress`, `ipv4Address`, `hostname`), `Wireless` view fields, the 30 minute window, `connectionStatus` with both views, cursor beyond 500 clients; a real-model run of "where is the client X now" |
 | §61 file comparison (`config-and-files.md`) | the Download CSV button and "Try again" in a browser; the "CSV files" repository option; fields other than `serial` and the `contains` mode on real data; `software_version`; the 5000-device cap |
+
+## Parser templates: TTP and custom TextFSM (2026-12-08)
+
+- **Not verified with the user's templates:** the 48 templates in `ttp/` have not been run through the hardened
+  shim (no processes, no file writes since 2026-12-08).
+- **Deferred by decision:** TTP in Ask the Net and in the template editor preview; choosing a TTP template by platform
+  and command (it is picked per step).
+- **Unverified:** `ttp-shim-ci.yml` and the new audit job have not run on GitHub yet.
+

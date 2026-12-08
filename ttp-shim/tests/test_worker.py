@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from app import runner
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+from app import runner, worker
 from app.worker import FAILED, MATCHED_NOTHING
 
 DATA = "interface Gi1\n description up link\n!\ninterface Gi2\n!\n"
@@ -74,10 +80,9 @@ async def test_the_template_process_gets_no_environment(monkeypatch) -> None:
     assert result["parsed"] == {"g": {"i": "False"}}
 
 
-async def test_a_template_that_never_ends_is_killed_with_its_children() -> None:
+async def test_a_template_that_never_ends_is_killed() -> None:
     template = (
-        "<macro>\ndef spin(data):\n    import subprocess\n"
-        "    subprocess.Popen(['sleep', '30'])\n    while True:\n        pass\n</macro>\n"
+        "<macro>\ndef spin(data):\n    while True:\n        pass\n</macro>\n"
         '<group name="g">\ninterface {{ i | macro("spin") }}\n</group>\n'
     )
 
@@ -99,3 +104,72 @@ async def test_an_oversized_answer_is_refused(monkeypatch) -> None:
     monkeypatch.setattr(runner, "MAX_RESPONSE_BYTES", 20)
 
     assert await _parse(GROUPED, DATA) == [{"parsed": None, "error": runner.STOPPED}]
+
+
+def _macro(body: str) -> str:
+    lines = "".join(f"    {line}\n" for line in body.splitlines())
+    return (
+        f"<macro>\ndef probe(data):\n{lines}</macro>\n"
+        '<group name="g">\ninterface {{ i | macro("probe") }}\n</group>\n'
+    )
+
+
+async def _probe(body: str) -> str:
+    [result] = await _parse(_macro(body), "interface Gi1\n")
+    assert result["error"] is None, result
+    return result["parsed"]["g"]["i"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root is exempt from the process limit")
+@pytest.mark.parametrize(
+    "spawn",
+    [
+        "pid = os.fork()\nif pid == 0:\n    os.setsid()\n    os._exit(0)",
+        "subprocess.Popen(['sleep', '30'], start_new_session=True)",
+        "os.posix_spawn('/bin/sleep', ['sleep', '30'], {}, setsid=True)",
+    ],
+)
+async def test_a_template_cannot_leave_a_process_behind(spawn) -> None:
+    body = "\n".join(
+        [
+            "import os, subprocess",
+            "try:",
+            *[f"    {line}" for line in spawn.splitlines()],
+            "except (OSError, NotImplementedError):",
+            "    return 'refused'",
+            "return 'spawned'",
+        ]
+    )
+
+    assert await _probe(body) == "refused"
+
+
+async def test_a_template_cannot_write_into_a_file(tmp_path) -> None:
+    target = tmp_path / "mailbox"
+    body = (
+        "try:\n"
+        f"    open({str(target)!r}, 'w').write('secret')\n"
+        "    return 'written'\n"
+        "except OSError:\n"
+        "    return 'refused'"
+    )
+
+    await _parse(_macro(body), "interface Gi1\n")
+
+    assert not target.exists() or target.read_bytes() == b""
+
+
+async def test_the_request_travels_over_a_socket_not_a_pipe() -> None:
+    """A pipe can be reopened through /proc by another process of the same user, a socket not."""
+    body = "import os, stat\nreturn str(stat.S_ISSOCK(os.fstat(3).st_mode))"
+
+    assert await _probe(body) == "True"
+
+
+def test_the_workers_fit_into_the_container_memory() -> None:
+    compose = (Path(__file__).parents[2] / "docker" / "ttp" / "docker-compose.yml").read_text()
+    limit = int(re.search(r"mem_limit: (\d+)g", compose).group(1)) * 1024**3
+    jobs = int(re.search(r"TTP_SHIM_MAX_CONCURRENT_JOBS: (\d+)", compose).group(1))
+
+    # a quarter stays free for the server and the requests and answers it holds
+    assert jobs * worker.MEMORY_BYTES <= limit * 3 // 4
