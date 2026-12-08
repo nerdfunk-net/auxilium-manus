@@ -90,11 +90,14 @@ add_proxy_arg "HTTP_PROXY"  "${HTTP_PROXY_VALUE}"
 add_proxy_arg "HTTPS_PROXY" "${HTTPS_PROXY_VALUE}"
 add_proxy_arg "NO_PROXY"    "${NO_PROXY_VALUE}"
 
+# Never print the user and password of a proxy URL.
+mask() { printf '%s' "$1" | sed -E 's#^([A-Za-z][A-Za-z0-9+.-]*://)?.*@#\1***@#'; }
+
 echo "🚀 Building pyATS shim image behind proxy"
 echo "=================================================="
 echo "   Compose file : ${COMPOSE_FILE}"
-[ -n "${HTTP_PROXY_VALUE}" ]  && echo "   HTTP_PROXY   : ${HTTP_PROXY_VALUE}"
-[ -n "${HTTPS_PROXY_VALUE}" ] && echo "   HTTPS_PROXY  : ${HTTPS_PROXY_VALUE}"
+[ -n "${HTTP_PROXY_VALUE}" ]  && echo "   HTTP_PROXY   : $(mask "${HTTP_PROXY_VALUE}")"
+[ -n "${HTTPS_PROXY_VALUE}" ] && echo "   HTTPS_PROXY  : $(mask "${HTTPS_PROXY_VALUE}")"
 [ -n "${NO_PROXY_VALUE}" ]    && echo "   NO_PROXY     : ${NO_PROXY_VALUE}"
 [ -n "${NO_CACHE}" ]          && echo "   Cache        : disabled (--no-cache)"
 echo ""
@@ -116,9 +119,9 @@ else
     exit 1
 fi
 
-set -x
-"${COMPOSE[@]}" -f "${COMPOSE_FILE}" build ${NO_CACHE} "${BUILD_ARGS[@]}"
-{ set +x; } 2>/dev/null
+# No `set -x`: the trace would print the proxy password.
+# The ${array[@]+...} form keeps `set -u` quiet for an empty array in bash 3.2 (macOS).
+"${COMPOSE[@]}" -f "${COMPOSE_FILE}" build ${NO_CACHE} ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
 
 echo ""
 echo "✅ pyATS shim image built."
