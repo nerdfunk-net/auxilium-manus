@@ -1934,7 +1934,7 @@ value baked into the canvas at design time. This is **not** a canvas step:
 
 - **Declaration**: a workflow-level schema (`Workflow.static_attributes`, a list
   of `{name, type, ref_kind?, default, required}` — `type` is `string` | `number`
-  | `boolean` | `reference` | `secret`) edited in the properties panel's "nothing selected"
+  | `boolean` | `reference` | `secret` | `attributes`, the last one declared by the builder, see below) edited in the properties panel's "nothing selected"
   state (`WorkflowStaticAttributesPanel`), and saved as part of the normal
   workflow Save action — the same way `canvas_nodes` / `canvas_edges` are.
 - **`secret`-typed attributes** (S3-03) are typed into a masked field and **sealed on
@@ -2016,7 +2016,7 @@ value baked into the canvas at design time. This is **not** a canvas step:
   - **Called by another workflow** (`trigger_type="workflow"`): the
     `start-workflow` step fills the target's inputs from its own configuration
     (`run_inputs`, plus the device list in the input a Get from User step reads) and starts it through
-    `RunService.start_child_run`. Secret inputs are never supplied this way. See
+    `RunService.start_child_run`. Secret and `attributes` (Ask at run) inputs are never supplied this way. See
     [Starting another workflow](#starting-another-workflow-start-workflow).
   - All paths validate/default-fill through the same pure helper —
     `services/execution/run_input_validation.py::resolve_run_inputs` — so a
@@ -2571,6 +2571,9 @@ case: back up the running config before a change.
   value; `services/workflow/child_run_inputs.py`) and the executor rejects workflows saved before
   that rule. A workflow with a required secret input cannot be started by this step; it uses
   credential references with a default.
+- **No Ask at run answers.** An `attributes` input is refused in the same two places
+  (`child_run_inputs.refused_input_message`): the answers overwrite device values, so only a person starting
+  or scheduling a run gives them. The child uses its steps' saved values.
 - **Authority and loops.** A run starts as the parent's triggering user (`require_child_target`:
   workflow visibility and `workflows:execute`, the bar a manual trigger has). A workflow cannot start
   itself or any ancestor, and a chain is at most `MAX_CHILD_RUN_DEPTH` (3) deep

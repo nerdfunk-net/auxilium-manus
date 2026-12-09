@@ -104,6 +104,16 @@ workflow builder's Properties panel.
 5. In the Schedules app, create one schedule per site: pick the workflow, pick
    the inventory and credential in **Parameters**, set the timer, save.
 
+## Ask at run (Set Default Attributes)
+
+A workflow with a `set-default-attributes` step that asks fields has one `attributes` input per such step; the
+editor shows those fields, labelled with the step's title, and stores the answers in `run_inputs`. A **new**
+schedule stores every shown field, so each firing replaces the device values with them. An **existing** schedule
+stores only what it already had or what is changed on it (a rename or a timing change adds nothing); until then
+the step's saved values apply and follow its Overwrite switch. A custom field with a secret-looking name is shown
+redacted and kept on save. Removing the step's last Ask toggle removes the input, and a schedule that still
+stores it fails until saved again. Details: `doc/WORKFLOW-STEPS.md` "Static attributes".
+
 ## Frontend
 
 - Route stub: `frontend/src/app/(dashboard)/schedules/page.tsx`.

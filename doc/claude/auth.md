@@ -128,8 +128,8 @@ confirmation made before a re-release cannot run a version nobody reviewed. A pr
 assistant lists/describes only released workflows the user may see **and** may run (`workflows:execute`); the four tools are offered only together with the run tools, so the user also needs `workflow_runs:read`,
 proposes a run (signed token, 10 minutes, bound to the user) and the user's click calls
 `POST /ai/exec/workflow-run`, which starts it **as that user** through `RunService.trigger_ai_run`
-(`trigger_type="ai_assistant"`, which the public run API cannot set) and re-checks the release. Secret and
-credential-reference inputs are never settable by the model. **Devices and credentials** (`doc/AI_TOOL_CHAIN.md` §16.10):
+(`trigger_type="ai_assistant"`, which the public run API cannot set) and re-checks the release. Secret,
+credential-reference and `attributes` (Ask at run) inputs are never settable by the model. **Devices and credentials** (`doc/AI_TOOL_CHAIN.md` §16.10):
 the release names the text input a Get from User step reads (`ai_devices_input`); the assistant passes device *names*
 or, only if the releaser switched on `ai_allow_free_ip`, a single IPv4 literal (`parse_ipv4_literal`, then
 `validate_netmiko_preview_host` incl. the `allow_netmiko_arbitrary_hosts` switch outside development). The server

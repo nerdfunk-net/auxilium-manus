@@ -124,7 +124,9 @@ keep the generic form as the escape hatch.
   and `run_input_validation.resolve_run_inputs` rejects unknown keys, missing values and type
   mismatches. The tool layer validates against this schema before it even proposes the start, so the
   model gets the error and can fix its call. A secret-typed attribute is **never** settable by the model
-  (sealed secrets stay sealed; the confirmation UI collects them from the user, if at all).
+  (sealed secrets stay sealed; the confirmation UI collects them from the user, if at all). The same holds for an
+  `attributes` input (Ask at run of `set-default-attributes`): its values overwrite device data, so the model never
+  sets it, and a released run uses the step's saved values.
 - **Devices** are chosen by the model only from devices the user may see in the inventory; a hard
   maximum per start; larger sets need the user to select them in the UI.
 - **Result contract.** "Returns a suitable result" needs a definition. Proposal: the author marks one

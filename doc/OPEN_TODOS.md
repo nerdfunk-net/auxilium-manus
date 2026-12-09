@@ -6,6 +6,20 @@ pick it up without re-deriving the context.
 
 ---
 
+## Set Default Attributes: Nautobot pickers and Ask at run (built 2026-12-08)
+
+Unit-tested only. To check live:
+- Tag and custom-field lists in Edit Defaults against a real Nautobot, in a browser.
+- Writing a multi-select, boolean, integer and JSON custom field to a test device (Add to Nautobot / Update Device).
+- A manual run with asked fields (confirm with Log Attributes), then a schedule with "Run now".
+
+Known limits, deliberate for now:
+- The interfaces list cannot be asked; answers apply to all devices of a run.
+- Workflow properties and the schedule list show the step's node id, not its title.
+- A boolean or integer value saved as text before this change stays text until the step's dialog is saved again.
+
+---
+
 ## IMPORTANT, needs investigation: `run-command` with `parser: genie` parses every device in one shim request (found 2026-12-05)
 
 **Status: open, measured 2026-12-06 (see "Measurement" below), chunking not built, left as it is for now (decided 2026-12-06).** Do not forget it: at larger fan-outs it can silently lose all Genie
