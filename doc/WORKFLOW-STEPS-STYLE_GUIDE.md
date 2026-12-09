@@ -230,6 +230,27 @@ Description tab (below); duplicating it as a `bg-step-surface` info banner at th
 `ConfigPanel` is a legacy pattern and should be removed when found (see the **Config
 panel** section below for what a step's `ConfigPanel` content should look like instead).
 
+**Cancel.** A panel edits the canvas live (`onChange` on every change), so the modal has no
+Save. Its footer has two buttons side by side:
+
+| Control | Effect |
+| --- | --- |
+| **Close** | Keeps the edits |
+| **Cancel**, the X, Escape | Restores the step as it was when the modal opened |
+| Click on the overlay | Keeps the edits (the X is named "Cancel" for screen readers via `DialogContent`'s `closeLabel`) |
+
+The restore (`useConfigModalCancel`, `workflows/hooks/use-config-modal-cancel.ts`) puts back the
+node (config, title, disabled, handle sides, derived `outcomes` / `producesParsed`, decoration
+size) or the group, the canvas-level run inputs (`staticAttributes`), and the unsaved-changes
+flag and status label the workflow had on open (`markClean(status)`). Edges are not part of it:
+a config edit never changes them.
+
+A panel that writes derived defaults when it opens must do it through `useSeedConfigOnce`. The
+hook tells the modal (`ConfigBaselineContext`), which then takes the seeded config as the
+baseline, so Cancel restores to the seeded state, not the empty one; the canvas stays marked as
+changed, because the seed did change it. A panel that seeds in any other way gets its seed
+cancelled.
+
 ### Description tab — shared, never forked per step
 
 `node-config-description-tab.tsx` renders identically for every step, built entirely from

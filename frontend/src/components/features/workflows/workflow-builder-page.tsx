@@ -30,6 +30,8 @@ import { AiSessionUpdateBanner } from "./components/ai-session-update-banner";
 import { CanvasErrorBoundary } from "./components/canvas-error-boundary";
 import { CanvasGroupBreadcrumb } from "./components/canvas-group-breadcrumb";
 import { NodeConfigModal } from "./components/node-config-modal";
+import { ConfigBaselineContext } from "@/components/features/workflow-steps/shared/config-baseline-context";
+import { useConfigModalCancel } from "./hooks/use-config-modal-cancel";
 import { WorkflowCanvas } from "./components/workflow-canvas";
 import { WorkflowPropertiesPanel } from "./components/workflow-properties-panel";
 import { WorkflowRunControls } from "./components/workflow-run-controls";
@@ -105,6 +107,8 @@ export function WorkflowBuilderPage() {
     ],
     [canvas.allNodes, canvas.projected.nodes],
   );
+  const configModalNodeId = useWorkflowBuilderStore((state) => state.configModalNodeId);
+  const { cancel: cancelConfigEdit, markSeeded } = useConfigModalCancel(configModalNodeId, canvas);
   const persistence = useWorkflowPersistence({
     canvas,
     plugins,
@@ -368,18 +372,21 @@ export function WorkflowBuilderPage() {
           staticAttributes={canvas.staticAttributes}
           onStaticAttributesChange={canvas.handleStaticAttributesChange}
         />
-        <NodeConfigModal
-          nodes={nodesForConfigModal}
-          edges={canvas.allEdges}
-          plugins={plugins}
-          onNodeConfigChange={canvas.handleNodeConfigChange}
-          onNodeTitleChange={canvas.handleNodeTitleChange}
-          onNodeDisabledChange={canvas.handleNodeDisabledChange}
-          onNodeIncomeHandleSideChange={canvas.handleIncomeHandleSideChange}
-          onNodeOutcomeHandleSideChange={canvas.handleOutcomeHandleSideChange}
-          onRenameGroup={canvas.handleRenameGroup}
-          workflowNodes={canvas.allNodes}
-        />
+        <ConfigBaselineContext.Provider value={markSeeded}>
+          <NodeConfigModal
+            nodes={nodesForConfigModal}
+            edges={canvas.allEdges}
+            plugins={plugins}
+            onNodeConfigChange={canvas.handleNodeConfigChange}
+            onCancel={cancelConfigEdit}
+            onNodeTitleChange={canvas.handleNodeTitleChange}
+            onNodeDisabledChange={canvas.handleNodeDisabledChange}
+            onNodeIncomeHandleSideChange={canvas.handleIncomeHandleSideChange}
+            onNodeOutcomeHandleSideChange={canvas.handleOutcomeHandleSideChange}
+            onRenameGroup={canvas.handleRenameGroup}
+            workflowNodes={canvas.allNodes}
+          />
+        </ConfigBaselineContext.Provider>
       </main>
       <StepLibraryDialog
         errorMessage={pluginError?.message}

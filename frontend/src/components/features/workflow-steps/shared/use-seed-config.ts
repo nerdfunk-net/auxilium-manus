@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import { useMarkConfigSeeded } from "./config-baseline-context";
+
 interface SeedConfigOptions {
   nodeId: string;
   config: Record<string, unknown>;
@@ -16,11 +18,15 @@ interface SeedConfigOptions {
  * doc/analysis W14-03). */
 export function useSeedConfigOnce({ nodeId, config, onChange, seed }: SeedConfigOptions): void {
   const seededFor = useRef<string | null>(null);
+  const markSeeded = useMarkConfigSeeded();
 
   useEffect(() => {
     if (seededFor.current === nodeId) return;
     seededFor.current = nodeId;
     const next = seed(config);
-    if (next) onChange(next);
-  }, [nodeId, config, onChange, seed]);
+    if (next) {
+      onChange(next);
+      markSeeded();
+    }
+  }, [nodeId, config, onChange, seed, markSeeded]);
 }

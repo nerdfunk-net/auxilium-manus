@@ -58,8 +58,10 @@ interface WorkflowMetadata {
   workflowNotes: string | null;
 }
 
+export type WorkflowStatus = "Draft" | "Saved" | "Running" | "Error";
+
 interface WorkflowBuilderState extends WorkflowMetadata {
-  workflowStatus: "Draft" | "Saved" | "Running" | "Error";
+  workflowStatus: WorkflowStatus;
   isDirty: boolean;
   activeRunId: number | null;
   selectedNodeId: string | null;
@@ -118,6 +120,8 @@ interface WorkflowBuilderState extends WorkflowMetadata {
   setOverviewPanelOpen: (open: boolean) => void;
   markSaved: (message?: string) => void;
   markDirty: () => void;
+  /** Puts back the clean state (and the status it had) after a cancelled edit restored the canvas. */
+  markClean: (status: WorkflowStatus) => void;
   markRunning: (message?: string) => void;
   markError: (message: string) => void;
   setWorkflowId: (id: number | null) => void;
@@ -235,6 +239,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set) => ({
       lastAction: message,
     }),
   markDirty: () => set({ isDirty: true, workflowStatus: "Draft" }),
+  markClean: (workflowStatus) => set({ isDirty: false, workflowStatus }),
   markRunning: (message = "Workflow run started") =>
     set({
       workflowStatus: "Running",

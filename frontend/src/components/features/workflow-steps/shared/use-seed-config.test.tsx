@@ -1,6 +1,8 @@
 import { renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { ConfigBaselineContext } from "./config-baseline-context";
 import { useSeedConfigOnce } from "./use-seed-config";
 
 type Config = Record<string, unknown>;
@@ -46,5 +48,20 @@ describe("useSeedConfigOnce", () => {
     const { onChange, rerender } = setup(() => ({ a: 1 }));
     rerender({ nodeId: "n2", config: {} });
     expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the surrounding config modal when it wrote a seed, and only then", () => {
+    const markSeeded = vi.fn();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(ConfigBaselineContext.Provider, { value: markSeeded }, children);
+    const run = (seed: () => Config | null) =>
+      renderHook(
+        () => useSeedConfigOnce({ nodeId: "n1", config: {}, onChange: vi.fn(), seed }),
+        { wrapper },
+      );
+    run(() => null);
+    expect(markSeeded).not.toHaveBeenCalled();
+    run(() => ({ a: 1 }));
+    expect(markSeeded).toHaveBeenCalledTimes(1);
   });
 });

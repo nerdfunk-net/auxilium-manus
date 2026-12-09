@@ -1,7 +1,7 @@
 "use client";
 
 import { Settings2 } from "lucide-react";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -48,6 +48,8 @@ interface NodeConfigModalProps {
   edges?: WorkflowCanvasEdge[];
   plugins?: PluginDefinition[];
   onNodeConfigChange?: (nodeId: string, config: Record<string, unknown>) => void;
+  /** Puts the opened step back as it was when the modal opened (Cancel, X, Escape). */
+  onCancel?: () => void;
   onNodeTitleChange?: (nodeId: string, title: string) => void;
   onNodeDisabledChange?: (nodeId: string, disabled: boolean) => void;
   onNodeIncomeHandleSideChange?: (nodeId: string, side: HandleSide) => void;
@@ -61,6 +63,7 @@ export function NodeConfigModal({
   edges = EMPTY_EDGES,
   plugins = EMPTY_PLUGINS,
   onNodeConfigChange,
+  onCancel,
   onNodeTitleChange,
   onNodeDisabledChange,
   onNodeIncomeHandleSideChange,
@@ -74,6 +77,11 @@ export function NodeConfigModal({
   const closeConfigModal = useWorkflowBuilderStore(
     (state) => state.closeConfigModal,
   );
+
+  const handleCancel = useCallback(() => {
+    onCancel?.();
+    closeConfigModal();
+  }, [onCancel, closeConfigModal]);
 
   const activeNode = useMemo(
     () => (configModalNodeId ? nodes.find((n) => n.id === configModalNodeId) ?? null : null),
@@ -113,8 +121,16 @@ export function NodeConfigModal({
   );
 
   return (
-    <Dialog open={configModalNodeId !== null} onOpenChange={(open) => { if (!open) closeConfigModal(); }}>
-      <DialogContent className="flex h-[75vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+    <Dialog open={configModalNodeId !== null} onOpenChange={(open) => { if (!open) handleCancel(); }}>
+      <DialogContent
+        className="flex h-[75vh] max-w-2xl flex-col gap-0 overflow-hidden p-0"
+        // The X and Escape cancel; a click on the overlay keeps the edits, as it always did.
+        closeLabel="Cancel"
+        onInteractOutside={(event) => {
+          event.preventDefault();
+          closeConfigModal();
+        }}
+      >
         <DialogHeader className="shrink-0 border-b border-info-border bg-accent px-6 py-4">
           <DialogTitle className="text-base text-accent-foreground">
             {activeNode?.data.title ?? "Step configuration"}
@@ -237,9 +253,12 @@ export function NodeConfigModal({
           </Tabs>
         ) : null}
 
-        <div className="shrink-0 border-t border-info-border bg-accent/10 px-6 py-3">
+        <div className="flex shrink-0 flex-row items-center gap-2 border-t border-info-border bg-accent/10 px-6 py-3">
           <Button size="sm" variant="outline" onClick={closeConfigModal}>
             Close
+          </Button>
+          <Button size="sm" variant="ghost" onClick={handleCancel}>
+            Cancel
           </Button>
         </div>
       </DialogContent>

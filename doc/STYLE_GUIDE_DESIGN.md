@@ -399,6 +399,9 @@ Use underline-style tabs inside large dialogs (node config modal):
 </TabsList>
 ```
 
+The node config modal edits live, so its footer has **Close** (keep) and **Cancel** (restore) side by
+side; the X and Escape cancel. Details: `WORKFLOW-STEPS-STYLE_GUIDE.md`, "Configuration tab".
+
 Tab content in that modal: `mt-0 min-h-0 flex-1 overflow-y-auto p-6`.
 
 ### 3.3 In-Page Tabs
