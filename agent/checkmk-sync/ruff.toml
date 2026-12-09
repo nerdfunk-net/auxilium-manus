@@ -1,0 +1,15 @@
+# Same rules as backend/pyproject.toml, for the standalone agent (Python 3.12, see Dockerfile).
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC"]
+
+[lint.flake8-bandit]
+check-typed-exception = true
+
+[lint.per-file-ignores]
+"tests/**" = ["S", "ASYNC"]  # asserts, tmp paths and fixed secrets are fine in test code
+# Code ported from cockpit-ng (checkmk_sync/): keep it close to the original so a fix there can be
+# mirrored here; long log/format lines and exception chaining are left as they were.
+"checkmk_sync/**" = ["E501", "B904"]

@@ -1,0 +1,114 @@
+---
+monitored_site:
+  default: cmk
+  # use folders to statically map sites to a checkmk device
+  # use 0.0.0.0/0 to set a default site
+  # if by_nautobot is not none, we use this value. But only when it is not "default"
+  #
+  # Priority order: by_name > by_nautobot (if not dflt) > by_ip > by_location > default
+  #
+  by_nautobot: checkmk_site
+  by_location:
+    building: site
+  by_ip:
+    192.168.1.0/24: cmk
+  by_name:
+    lab-2: cmk
+
+folders:
+  server:
+    # if you want to use a modifier like {location.name | location_type:City}
+    # you have to adjust your normalization query and have to add the parent to the query
+    # device(id: $deviceId) {
+    # ....
+    # parent {
+    #        name
+    #        location_type {
+    #          name
+    #        }
+    #        parent {
+    #          name
+    #          location_type {
+    #            name
+    #          }
+    #        }
+    #      }
+    # ....
+    # }
+    default: "/server/{_custom_field_data.net}/{location.name}"
+  default:
+    default: "/network/{_custom_field_data.net}/{location.name}"
+
+    # use folders to statically map folders to a checkmk device
+    by_location:
+      office: /testfolder
+    by_ip:
+      # the order is first match!
+      192.168.179.0/24: /testfolder/subfolder
+      0.0.0.0/0: "/network/{_custom_field_data.net}/{location.name}"
+    by_name:
+      lab-2: /testfolder
+
+attr2htg:
+  # use attr2htg to map nautobot attributes like status to checkmk host tag groups
+  # name_of_nautboot_attr: name_of_checkmk_host_tag_group
+  status.name: status
+
+cf2htg:
+  # use cf2htg to map custom fields to checkmk host tag groups
+  # name_of_custom_field: name_of_checkmk_host_tag_group
+  net: net
+  latency: latency
+
+tags2htg:
+  # use tags2htg to map custom tags to checkmk host tag groups
+  # name_of_tag: name_of_checkmk_host_tag_group
+  # the value is set to true if the tag is present on the nautobot device
+  # otherwise it is set to false
+  tag-1: nb_tag
+
+additional_attributes:
+  # use additional_attributes to set additional attributes for checkmk hosts
+  # these settings will be added to the internal dictionary of the checkmk host
+  by_ip:
+    192.168.178.101:
+      alias: test
+  by_name:
+    unknown-hostname:
+      xxx: test
+
+mapping:
+  # use mappings to map a value from nautobot to a value in checkmk
+  # this is a simple key value mapping. The key is the name of the nautobot attribute
+  # the value is the name in checkmk
+  # Look at the custom host attributes in checkmk to add additional checkmk attributes
+  #
+  # Modifier syntax: <field_path>__<filter_method>=<filter_value>
+  # Use __ to apply a filter when resolving hierarchical fields.
+  # The modifier is stripped before the field is looked up.
+  #
+  # Available modifiers:
+  #   location_type=<type_name>
+  #     Traverses the location hierarchy (location → parent → parent.parent → ...)
+  #     and returns the field value from the first location whose location_type.name
+  #     matches <type_name> (case-insensitive).
+  #
+  # Example: devices are placed in rooms/racks but you want to map the city to
+  # the checkmk "location" attribute instead of the immediate location name.
+  # The key "location.name__location_type=City" will walk up the location tree
+  # until it finds a location of type "City" and use its name:
+  #
+  # location.name__location_type=City: location
+  name: alias
+  location.name: location
+  location.parent.name: city
+  _custom_field_data.free_textfield: textfeld
+
+compare:
+  # only compare the following attributes
+  - attributes
+  - folder
+
+ignore_attributes:
+  # ignore the following attributes in checkmk
+  - tag_address_family

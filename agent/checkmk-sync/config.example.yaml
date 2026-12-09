@@ -1,0 +1,31 @@
+# Config of the checkmk-sync agent. Copy to config.yaml and edit (config.yaml is gitignored).
+# Read once when the agent starts; restart the agent to load a change. A mistake stops the agent at
+# start with the reason on stderr. The mapping files (checkmk.yaml, snmp_mapping.yaml, rules) are in
+# mapping_dir and are re-read on every request.
+
+nautobot:
+  url: https://nautobot.example.com      # http:// or https://, no credentials in the URL; not a link-local/metadata host
+  token_env: NAUTOBOT_TOKEN              # name of the environment variable that holds the API token (read only access)
+  verify_ssl: true
+  timeout_seconds: 15
+
+checkmk:
+  url: https://checkmk.example.com       # server root, e.g. http://host:8080 (the site is the next key)
+  site: cmk                              # OMD site name
+  username: automation                   # an automation user
+  password_env: CHECKMK_PASSWORD         # name of the environment variable that holds its secret
+  verify_ssl: true
+  timeout_seconds: 30
+
+# Directory with cockpit's config layout: snmp_mapping.yaml and checkmk/{checkmk.yaml,
+# checkmk_queries.yaml, priority_rules.yaml, <rule files>}. Mount your own read-only.
+mapping_dir: /app/config
+
+sync:
+  enabled: false                         # false: sync_device is refused, the agent can only compare
+
+# production: values of secret-looking attributes (SNMP community / passwords, ...) are shown as <hidden>
+#   in diffs, in the step's debug output and in the container log.
+# development: nothing is hidden, so you can see exactly what differs. The values then also appear in the
+#   run view of the workflow and in `docker logs`: only for test data, never for real credentials.
+environment: production

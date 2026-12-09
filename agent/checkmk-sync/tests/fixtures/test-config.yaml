@@ -1,0 +1,11 @@
+nautobot:
+  url: https://nautobot.test
+  token: test-token-not-a-secret
+checkmk:
+  url: https://checkmk.test
+  site: cmk
+  username: automation
+  password: test-password-not-a-secret
+mapping_dir: tests/fixtures/mapping
+sync:
+  enabled: true

@@ -1,0 +1,10 @@
+# Which config file a device uses. The first rule whose expression matches wins; a device that
+# matches none uses checkmk.yaml. (Cockpit kept these rules in its database.)
+# Condition keys: role, status, location, platform, manufacturer, device_type, tag, ip_prefix,
+# custom_field (with "field"). Connectors: and / or, evaluated left to right.
+rules: []
+#  - filename: role_network.yaml
+#    expression:
+#      - {type: condition, key: role, value: network}
+#      - {type: connector, operator: or}
+#      - {type: condition, key: tag, value: core}

@@ -1324,3 +1324,11 @@ Record the result in the section, as §42 and §47 do.
   and command (it is picked per step).
 - **Unverified:** `ttp-shim-ci.yml` and the new audit job have not run on GitHub yet.
 
+
+## checkmk-sync agent: live checks open (2026-12-09)
+
+`agent/checkmk-sync/` (compare_device, sync_device; code ported from cockpit-ng) is built, unit-tested and smoke-tested in its image against
+fake Nautobot / CheckMK servers. Still open: a run against the real Nautobot and CheckMK (read-only compare first, then one test host),
+golden parity with cockpit on real device JSON (same device in, same normalised config out), the Redis transport, the workflow in the builder,
+and exporting the cockpit priority rules into `config/checkmk/priority_rules.yaml`. Decide whether to add a separate `activate_changes`
+handler (activation is global; per-device activation in a fan-out is wasteful).

@@ -278,3 +278,5 @@ agent/ping-range/airgap-artifacts/
 
 # do not add certificates
 config/certs
+# checkmk-sync agent: your mapping files (cockpit layout), mounted read-only (agent/checkmk-sync/README.md)
+agent/checkmk-sync/config/

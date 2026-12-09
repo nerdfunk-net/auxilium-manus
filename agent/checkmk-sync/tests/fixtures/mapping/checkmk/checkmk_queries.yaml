@@ -1,0 +1,50 @@
+---
+queries:
+  get_device_normalized: >
+    query getDevice($deviceId: ID!) {
+      device(id: $deviceId) {
+        id
+        name
+        primary_ip4 {
+          address
+        }
+        location {
+          name
+          location_type {
+            name
+          }
+          parent {
+            name
+            location_type {
+              name
+            }
+            parent {
+              name
+              location_type {
+                name
+              }
+            }
+          }
+        }
+        role {
+          name
+        }
+        device_type {
+          model
+          manufacturer {
+            name
+          }
+        }
+        platform {
+          name
+        }
+        status {
+          name
+        }
+        _custom_field_data
+        tags {
+          name
+        }
+      }
+    }
+            

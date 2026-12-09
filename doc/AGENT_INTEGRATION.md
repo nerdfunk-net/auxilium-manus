@@ -13,7 +13,7 @@ device list itself: it sends configured attributes to a handler and builds the d
 answer; any problem fails the step (`doc/WORKFLOW-STEPS.md` "Getting devices from an agent").
 
 Read this file before changing anything under `backend/services/agents/`,
-`backend/workflow_steps/route_to_agent/`, `backend/workflow_steps/get_from_agent/`, `backend/routers/sources/agent/`, `agent/` (each agent is an independent directory: `example-agent`, `get-ip-addresses`, `ping-range`, `reachable-ip-inventory`) or
+`backend/workflow_steps/route_to_agent/`, `backend/workflow_steps/get_from_agent/`, `backend/routers/sources/agent/`, `agent/` (each agent is an independent directory: `example-agent`, `get-ip-addresses`, `ping-range`, `reachable-ip-inventory`, `checkmk-sync`) or
 `docker/redis/`. The operator-facing guide for writing handlers is `agent/example-agent/README.md`.
 
 ## Contents
@@ -370,6 +370,30 @@ reverse-DNS name, else the address; the empty driver becomes the step's default)
   file (`docker compose config`, route priority with two networks). Not verified: a real Nautobot (the `tags: [String]`
   filter, token permissions) and a LAN scan from a Linux host (`doc/OPEN_TODOS.md`).
 
+### `agent/checkmk-sync`
+
+Compares a Nautobot device with CheckMK and synchronises it (`agent/checkmk-sync/README.md`). The CheckMK logic comes from cockpit-ng
+(`backend/services/checkmk/`: normalisers, compare, update-else-add sync, REST client), without FastAPI, Celery or a database. Manus itself
+has no CheckMK code: the workflow is `Get from Nautobot -> Route to Agent -> Route on Attribute`.
+
+- **One agent, two handlers** (they share normalizer, mapping files, rules, Nautobot query and CheckMK client): `compare_device`
+  answers `status` `equal` | `diff` | `missing` (+ `diff` lines, folders, `hostname`, `site`); `sync_device` (`params`: `start_discovery`,
+  `activate_changes`, `dry_run`) updates or adds the host and answers `synced` | `added`, or fails with CheckMK's reason.
+- **The step sends only the Nautobot device id** (`nautobot.id`); the agent reads the device itself over GraphQL with its own read-only token, so
+  the normalisation equals cockpit's and `nautobot.config_context` never travels (it is refused by the step anyway).
+- **Config.** `config.yaml` (connections; secrets only from the environment variables it names; `sync.enabled`, default false) is read at start.
+  `config/` is cockpit's layout (`snmp_mapping.yaml`, `checkmk/{checkmk.yaml,checkmk_queries.yaml,priority_rules.yaml,rule files}`), mounted
+  read-only and re-read per request. Cockpit's priority rules (a database table there) are `priority_rules.yaml` here.
+- **Secrets.** Diff lines mask values of secret-looking attributes (`<hidden>`); request bodies are never logged or echoed in errors (they
+  carry SNMP credentials); CheckMK refusals report title, detail and field names only.
+- **Activation is global in CheckMK**: `activate_changes` in a per-device fan-out activates the whole site each time; prefer one activation
+  after the batch. It activates the host's mapped site and waits; `activated` is true only once CheckMK confirmed.
+- **Writes merge** (`update_attributes`), the CheckMK client follows no redirects, ignores proxy variables and refuses blocked addresses, and a
+  loopback / link-local / invalid primary IP is refused (REVIEW.md findings 1-9).
+- Port 6669, no `NET_RAW`, compose file in the agent directory (joins the Nautobot Docker network).
+- Verified: unit suites and the built image over the real encrypted HTTP protocol against fake Nautobot / CheckMK servers. Not verified: a real
+  Nautobot and CheckMK, the Redis transport, a real workflow, parity with cockpit on real devices (`doc/OPEN_TODOS.md`).
+
 ### `agent/ping-range`
 
 Pings an IPv4 range with `fping` and answers per host: `reachable`, `rtt_ms`, `loss_percent` and, with
@@ -476,6 +500,6 @@ The kinds are part of the closed vocabulary in `backend/models/failure.py`
 | Failure vocabulary | `backend/models/failure.py` |
 | Permissions | `backend/services/auth/rbac_seed.py` (`sources.agent`) |
 | Frontend | `frontend/src/components/features/workflow-steps/route-to-agent/`, `frontend/src/components/features/settings/dialogs/agent-source-dialog.tsx`, `…/settings/components/agent-status-panel.tsx`, `…/settings/utils/agent-redis-acl.ts`, `frontend/src/hooks/queries/use-agent-sources-*.ts` |
-| Agent | `agent/example-agent/`, `agent/get-ip-addresses/`, `agent/ping-range/`, `agent/reachable-ip-inventory/` |
+| Agent | `agent/example-agent/`, `agent/get-ip-addresses/`, `agent/ping-range/`, `agent/reachable-ip-inventory/`, `agent/checkmk-sync/` |
 | Redis ACL / compose | `docker/redis/`, `docker/docker-compose.yml` (`manus-redis`), `docker/docker-compose.agent.example.yml` |
 | Tests | `backend/tests/unit/test_agent_*.py`, `test_route_to_agent_*.py` (incl. `test_agent_interop.py`, `test_agent_envelope_sync.py`), `agent/*/tests/`, frontend `route-to-agent/*.test.*`, `agent-source-dialog.test.tsx` |

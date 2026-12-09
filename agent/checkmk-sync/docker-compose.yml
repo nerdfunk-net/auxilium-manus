@@ -1,0 +1,58 @@
+# Run the checkmk-sync agent (agent/checkmk-sync/, doc/AGENT_INTEGRATION.md) next to the application.
+#
+# From this directory, after copying .env.example to .env and config.example.yaml to config.yaml:
+#
+#   docker compose up -d --build
+#
+# Reaching the agent: the port is published on the Docker host (MANUS_AGENT_HTTP_PORT, default 6669),
+# bound to 127.0.0.1 by default. An application running outside Docker uses http://127.0.0.1:6669
+# (needs ALLOW_LOOPBACK_SOURCE_URLS=true in the backend's development setup). Set MANUS_AGENT_BIND to
+# the host's LAN address for an app on another machine; the payload is encrypted, but put TLS in
+# front of it if the path is not private. If the app runs in Docker too, attach the "data" network
+# instead (commented block at the bottom) and use http://manus-checkmk-agent:<port>.
+#
+# Your files (both must exist BEFORE the first `up`, otherwise Docker creates directories of that name):
+#   ./config.yaml  connections (copy config.example.yaml)
+#   ./config/      mapping files in cockpit's layout (copy config.example/ or your cockpit config/ directory)
+
+services:
+  manus-checkmk-agent:
+    build:
+      context: .
+    image: manus-agent-checkmk:latest
+    container_name: manus-checkmk-agent
+    restart: unless-stopped
+    environment:
+      MANUS_AGENT_ID: "${MANUS_AGENT_ID:-checkmk-agent}"
+      # At least 32 characters: openssl rand -base64 32
+      MANUS_AGENT_SECRET: "${MANUS_AGENT_SECRET:?MANUS_AGENT_SECRET is required (openssl rand -base64 32)}"
+      MANUS_AGENT_HTTP_PORT: "${MANUS_AGENT_HTTP_PORT:-6669}"
+      #MANUS_AGENT_REDIS_URL: "redis://agent-${MANUS_AGENT_ID:-checkmk-agent}:${MANUS_AGENT_REDIS_PASSWORD}@manus-redis:6379/0"
+      # config.yaml names these variables (nautobot.token_env, checkmk.password_env).
+      NAUTOBOT_TOKEN: "${NAUTOBOT_TOKEN:-}"
+      CHECKMK_PASSWORD: "${CHECKMK_PASSWORD:-}"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./config:/app/config:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    ports:
+      - "${MANUS_AGENT_BIND:-127.0.0.1}:${MANUS_AGENT_HTTP_PORT:-6669}:${MANUS_AGENT_HTTP_PORT:-6669}"
+    # "default" routes out to CheckMK; the Nautobot network is only used to reach Nautobot by its
+    # container name (config.yaml: nautobot.url, for example http://nautobot:8080).
+    networks:
+      default:
+        gw_priority: 100
+      nautobot: {}
+    #  data: {}   # if the app runs in Docker: replace "ports" by this and add below:
+    #  data: {external: true, name: docker_data}
+
+networks:
+  nautobot:
+    external: true
+    name: "${NAUTOBOT_DOCKER_NETWORK:?NAUTOBOT_DOCKER_NETWORK is required (the Docker network Nautobot runs in, see docker network ls)}"
