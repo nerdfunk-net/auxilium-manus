@@ -190,43 +190,79 @@ def test_activate_changes_error_is_safe() -> None:
         )
 
 
-def test_a_secret_difference_names_the_field_but_not_the_values() -> None:
-    normalized = service.normalize(DEVICE)
-    attributes = {k: v for k, v in normalized["attributes"].items()}
-    attributes["snmp_community"] = {
-        "type": "v3_auth_privacy",
-        "security_name": "noc",
-        "auth_password": "AUTH-SECRET",
-        "auth_protocol": "SHA-2-256",
-    }
-    cmk = {
-        "folder": normalized["folder"],
+def test_snmp_secrets_are_not_compared() -> None:
+    """CheckMK does not return them: community and both passwords are dropped first."""
+    nb = {"attributes": {"snmp_community": {"type": "v1_v2_community", "community": "SECRET"}}}
+    cmk = {"attributes": {"snmp_community": {"type": "v1_v2_community"}}}
+    assert service.compare_configs(nb, cmk) == []
+    v3_nb = {
         "attributes": {
-            **attributes,
             "snmp_community": {
                 "type": "v3_auth_privacy",
+                "security_name": "noc",
+                "auth_protocol": "SHA-2-256",
+                "auth_password": "A1",
+                "privacy_protocol": "AES-256",
+                "privacy_password": "P1",
+            }
+        }
+    }
+    v3_cmk = {
+        "attributes": {
+            "snmp_community": {
+                "type": "v3_auth_privacy",
+                "security_name": "noc",
+                "auth_protocol": "SHA-2-256",
+                "privacy_protocol": "AES-256",
+            }
+        }
+    }
+    assert service.compare_configs(v3_nb, v3_cmk) == []
+    # a different value on both sides is not compared either
+    both = {"attributes": {"snmp_community": {"type": "t", "auth_password": "OTHER"}}}
+    same_type = {"attributes": {"snmp_community": {"type": "t", "auth_password": "A1"}}}
+    assert service.compare_configs(both, same_type) == []
+
+
+def test_the_rest_of_the_snmp_dict_is_still_compared() -> None:
+    nb = {
+        "attributes": {
+            "snmp_community": {
+                "type": "v3_auth_privacy",
+                "security_name": "noc",
+                "auth_password": "AUTH-SECRET",
+            }
+        }
+    }
+    cmk = {
+        "attributes": {
+            "snmp_community": {
+                "type": "v3_auth_no_privacy",
                 "security_name": "other-user",
                 "auth_password": "OTHER-SECRET",
-                "auth_protocol": "SHA-2-256",
-            },
-        },
+            }
+        }
     }
-    nb = {"folder": normalized["folder"], "attributes": attributes}
     lines = service.compare_configs(nb, cmk)
     assert lines == [
+        "attributes.'snmp_community'.'type': "
+        "Nautobot='v3_auth_privacy' vs CheckMK='v3_auth_no_privacy'",
         "attributes.'snmp_community'.'security_name': Nautobot='noc' vs CheckMK='other-user'",
-        "attributes.'snmp_community'.'auth_password': values differ (both hidden)",
     ]
     assert "SECRET" not in " ".join(lines)
 
 
-def test_a_missing_secret_subkey_shows_the_structure_masked() -> None:
-    nb = {"attributes": {"snmp_community": {"type": "x", "auth_password": "AUTH-SECRET"}}}
-    cmk = {"attributes": {"snmp_community": {"type": "x"}}}
-    assert service.compare_configs(nb, cmk) == [
-        "attributes.'snmp_community'.'auth_password': Present in Nautobot ('<hidden>') "
-        "but missing in CheckMK"
-    ]
+def test_comparing_does_not_change_the_inputs() -> None:
+    nb = {"attributes": {"snmp_community": {"type": "t", "community": "SECRET"}}}
+    cmk = {"attributes": {"snmp_community": {"type": "t"}}}
+    service.compare_configs(nb, cmk)
+    assert nb["attributes"]["snmp_community"]["community"] == "SECRET"
+
+
+def test_a_missing_snmp_attribute_is_still_a_difference() -> None:
+    nb = {"attributes": {"snmp_community": {"type": "t", "community": "SECRET"}}}
+    lines = service.compare_configs(nb, {"attributes": {}})
+    assert len(lines) == 1 and "Present in Nautobot" in lines[0] and "SECRET" not in lines[0]
 
 
 @pytest.fixture()
@@ -237,19 +273,15 @@ def development():
 
 
 def test_development_shows_the_secret_values(development) -> None:
-    nb = {"attributes": {"snmp_community": {"type": "x", "auth_password": "AUTH-SECRET"}}}
-    cmk = {"attributes": {"snmp_community": {"type": "x", "auth_password": "OTHER-SECRET"}}}
+    nb = {"attributes": {"api_token": "TOKEN-A", "other": {"deploy_key": "KEY-A"}}}
+    cmk = {"attributes": {"api_token": "TOKEN-B", "other": {"deploy_key": "KEY-B"}}}
     assert service.compare_configs(nb, cmk) == [
-        "attributes.'snmp_community'.'auth_password': "
-        "Nautobot='AUTH-SECRET' vs CheckMK='OTHER-SECRET'"
-    ]
-    assert service.compare_configs(nb, {"attributes": {}}) == [
-        "attributes.'snmp_community': Present in Nautobot "
-        "('{'type': 'x', 'auth_password': 'AUTH-SECRET'}') but missing in CheckMK"
+        "attributes.'api_token': Nautobot='TOKEN-A' vs CheckMK='TOKEN-B'",
+        "attributes.'other'.'deploy_key': Nautobot='KEY-A' vs CheckMK='KEY-B'",
     ]
 
 
 def test_production_is_the_default_and_hides(development) -> None:
     masking.set_reveal_secrets(False)
-    nb = {"attributes": {"snmp_community": {"auth_password": "AUTH-SECRET"}}}
+    nb = {"attributes": {"api_token": "AUTH-SECRET"}}
     assert "SECRET" not in " ".join(service.compare_configs(nb, {"attributes": {}}))

@@ -154,6 +154,22 @@ def _value_diffs(path: str, key: str, nb: Any, cmk: Any) -> list[str]:
     return [f"{path}: Nautobot='{mask_value(key, nb)}' vs CheckMK='{mask_value(key, cmk)}'"]
 
 
+# CheckMK does not return these SNMP secrets when a host is read, so they cannot be compared. They are
+# removed from both sides before the comparison (a sync still writes them).
+SNMP_UNCOMPARABLE_KEYS = ("privacy_password", "auth_password", "community")
+
+
+def _without_snmp_secrets(attributes: dict[str, Any]) -> dict[str, Any]:
+    """A copy of *attributes* whose ``snmp_community`` dict has no SNMP secret keys."""
+    snmp = attributes.get("snmp_community")
+    if not isinstance(snmp, dict):
+        return attributes
+    return {
+        **attributes,
+        "snmp_community": {k: v for k, v in snmp.items() if k not in SNMP_UNCOMPARABLE_KEYS},
+    }
+
+
 def compare_configs(nb_config: dict[str, Any], cmk_config: dict[str, Any]) -> list[str]:
     """Differences as readable lines; values of secret-looking attributes are masked."""
     config = get_config_service()
@@ -161,8 +177,10 @@ def compare_configs(nb_config: dict[str, Any], cmk_config: dict[str, Any]) -> li
     ignore = config.get_ignore_attributes()
     for compare_key in config.get_comparison_keys():
         if compare_key == "attributes":
-            nb = {k: v for k, v in (nb_config.get("attributes") or {}).items() if k not in ignore}
-            cmk = {k: v for k, v in (cmk_config.get("attributes") or {}).items() if k not in ignore}
+            nb_attributes = _without_snmp_secrets(nb_config.get("attributes") or {})
+            cmk_attributes = _without_snmp_secrets(cmk_config.get("attributes") or {})
+            nb = {k: v for k, v in nb_attributes.items() if k not in ignore}
+            cmk = {k: v for k, v in cmk_attributes.items() if k not in ignore}
             for key, value in nb.items():
                 if key not in cmk:
                     differences.append(

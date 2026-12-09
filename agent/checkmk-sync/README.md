@@ -30,7 +30,7 @@ contains a key you did not declare (`output_rejected`), so a key you do not need
 | key | meaning |
 |---|---|
 | `status` | `equal`, `diff`, `missing` (host not in CheckMK; not an error) |
-| `diff` | list of readable lines; the values of secret-looking attributes (`*password*`, `*secret*`, `*community*`, `*token*`, `*key*`) are shown as `<hidden>` |
+| `diff` | list of readable lines (the SNMP secrets `community`, `auth_password` and `privacy_password` are not compared, see below); the values of secret-looking attributes (`*password*`, `*secret*`, `*community*`, `*token*`, `*key*`) are shown as `<hidden>` |
 | `diff_count`, `truncated` | number of differences; `true` when `diff` was cut to stay below the app's output limit |
 | `folder_nautobot`, `folder_checkmk`, `hostname`, `site` | for routing and reports |
 
@@ -49,6 +49,12 @@ the names of the fields, never the values), so Route on Attribute can take the `
 
 **Activation is global in CheckMK.** `activate_changes: true` on a step that runs once per device in a
 fan-out activates the whole site for every device. Prefer one activation after the batch.
+
+**SNMP secrets are not compared.** CheckMK does not return `community`, `auth_password` and `privacy_password` when a host
+is read, so `compare_device` removes these three keys from the `snmp_community` dict on both sides and compares the rest
+(`type`, `security_name`, `auth_protocol`, `privacy_protocol`, ...). A changed community or password in Nautobot therefore
+shows as `equal`; `sync_device` always writes them. If the whole `snmp_community` attribute is missing on one side, that is
+still a difference.
 
 **Environment.** `environment:` in `config.yaml` (read at start): `production` (default) shows values of secret-looking
 attributes (SNMP community and passwords, ...) as `<hidden>` in diffs, in the step's `debug` output and in the
