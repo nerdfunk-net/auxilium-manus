@@ -128,8 +128,10 @@ docker run --rm --env-file .env -p 8080:8080 -v "$PWD/handlers:/app/handlers:ro"
 On the app's Docker network use `http://<container-name>:8080` as the agent URL.
 
 With Docker Compose (`cp .env.example .env`, set `MANUS_AGENT_SECRET`, then `docker compose up -d --build`) the
-port is published on `MANUS_AGENT_BIND` (default `127.0.0.1`). Behind a proxy set `HTTP_PROXY` / `HTTPS_PROXY` /
-`NO_PROXY` in `.env` or your shell: they are used for apt and pip while the image is built. The running container
+port is published on `MANUS_AGENT_BIND` (default `127.0.0.1`). 
+**Build behind a proxy** (the same in every agent): `export HTTP_PROXY=192.168.178.1:8080` and `export HTTPS_PROXY=192.168.178.1:8080` (optionally `NO_PROXY`; the `http://` prefix is optional), then `docker compose up -d --build`. `./prepare-agent-image.sh` uses the same variables and saves the image as `airgap-artifacts/<image>.tar.gz` for a host without internet access (`docker load` it there).
+
+The proxy is used for apt and pip while the image is built. The running container
 needs no proxy (the shipped handlers make no outbound calls); add the variables under `environment` in
 `docker-compose.yml` if a handler of yours calls out.
 

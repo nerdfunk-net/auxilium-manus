@@ -40,6 +40,13 @@ class FakeClient:
         self.folders: set[str] = set()
         self.fail = fail or {}
         self.calls: list[tuple[str, tuple, dict]] = []
+        self.hosts_response: dict[str, Any] = {"value": []}
+
+    def get_all_hosts(self, **kwargs: Any) -> dict:
+        self.calls.append(("get_all_hosts", (), kwargs))
+        if "get_all_hosts" in self.fail:
+            raise self.fail["get_all_hosts"]
+        return self.hosts_response
 
     def _do(self, _op: str, *args: Any, **kwargs: Any) -> dict:
         self.calls.append((_op, args, kwargs))

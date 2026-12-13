@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 MASK = "<hidden>"
-_SECRET_PARTS = ("password", "secret", "community", "token", "key")
+_SECRET_PARTS = ("password", "passphrase", "secret", "community", "token", "key", "credential")
 _REVEAL_SECRETS = False
 
 
@@ -30,11 +30,28 @@ def secret_key(key: str) -> bool:
     return any(part in lowered for part in _SECRET_PARTS)
 
 
+def _mask_all(value: Any) -> Any:
+    """Every leaf hidden (a list of secrets has no keys of its own to tell which item is one)."""
+    if isinstance(value, dict):
+        return {k: _mask_all(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_all(v) for v in value]
+    return MASK
+
+
 def mask_leaves(value: Any) -> Any:
-    """Structures keep their shape; only the leaf values under secret-looking keys are hidden."""
+    """Structures keep their shape; the leaf values under secret-looking keys are hidden.
+
+    A dict under a secret-looking key is walked (``snmp_community: {type: ..., community: ...}``
+    keeps ``type``); a list under one is hidden leaf by leaf.
+    """
     if isinstance(value, dict):
         return {
-            k: MASK if secret_key(str(k)) and not isinstance(v, (dict, list)) else mask_leaves(v)
+            k: _mask_all(v)
+            if secret_key(str(k)) and isinstance(v, list)
+            else MASK
+            if secret_key(str(k)) and not isinstance(v, dict)
+            else mask_leaves(v)
             for k, v in value.items()
         }
     if isinstance(value, list):
@@ -44,6 +61,8 @@ def mask_leaves(value: Any) -> Any:
 
 def mask_value(key: str, value: Any) -> Any:
     """One value under *key*: a structure is masked leaf by leaf, a plain value as a whole."""
+    if isinstance(value, list) and secret_key(key):
+        return _mask_all(value)
     if isinstance(value, (dict, list)):
         return mask_leaves(value)
     return MASK if secret_key(key) else value

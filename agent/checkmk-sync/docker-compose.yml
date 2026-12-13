@@ -19,6 +19,11 @@ services:
   manus-checkmk-agent:
     build:
       context: .
+      # Build-time proxy (HTTP_PROXY / HTTPS_PROXY / NO_PROXY from .env or your shell), used for apt and pip.
+      args:
+        HTTP_PROXY: "${HTTP_PROXY:-}"
+        HTTPS_PROXY: "${HTTPS_PROXY:-}"
+        NO_PROXY: "${NO_PROXY:-}"
     image: manus-agent-checkmk:latest
     container_name: manus-checkmk-agent
     restart: unless-stopped

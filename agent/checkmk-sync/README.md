@@ -5,7 +5,8 @@ step (`doc/AGENT_INTEGRATION.md`). The logic is extracted from cockpit-ng
 (`backend/services/checkmk/`): the same normalisation (`checkmk.yaml`, `snmp_mapping.yaml`, priority
 rule files), the same compare and the same update-else-add sync, without FastAPI, Celery or a database.
 
-Nautobot is the source of truth; CheckMK is the target. One agent, two handlers.
+Nautobot is the source of truth; CheckMK is the target. One agent, four handlers: `compare_device` and `sync_device` (Route to Agent), `is_in_checkmk`
+(Route to Agent) and `get_from_checkmk` (Get from Agent).
 
 ## What the workflow sends
 
@@ -98,7 +99,7 @@ Both handlers read `params.device_id_attribute` if the step sends more than one 
 4. **Priority rules** lived in cockpit's database. Here they are `checkmk/priority_rules.yaml`
    (the first matching rule picks the config file; no match uses `checkmk.yaml`). See the comments in
    `config.example/checkmk/priority_rules.yaml`.
-5. `docker compose up -d --build`; in manus add an agent source (id `checkmk-agent`, URL
+5. `docker compose up -d --build` (behind a proxy first `export HTTP_PROXY=192.168.178.1:8080 HTTPS_PROXY=192.168.178.1:8080`, the `http://` prefix is optional; `./prepare-agent-image.sh` builds the image the same way and saves `airgap-artifacts/manus-agent-checkmk.tar.gz` for a host without internet access); in manus add an agent source (id `checkmk-agent`, URL
    `http://127.0.0.1:6669` or `http://manus-checkmk-agent:6669` on the `data` network) and press
    **Test connection**.
 
@@ -171,6 +172,72 @@ Leave `activate_changes` at `false` when the step runs for many devices: activat
 changes of the CheckMK site, so every device would trigger one. Activate once after the batch (in CheckMK
 or with a final single-device run that sets `activate_changes: true`).
 
+### c) List CheckMK hosts (`get_from_checkmk`, Get from Agent step)
+
+Builds the workflow's devices from the hosts CheckMK has configured. Filters are **attributes** of the
+step; all are optional and all given ones must match. CheckMK's REST API cannot filter this list, so the
+agent filters it itself (one list call per request).
+
+| Attribute | Matches |
+|---|---|
+| `name` | glob on the host name, case-insensitive: `ber-*` |
+| `ip_address` | the host's `ipaddress` attribute (an IPv6-only host has none): exact (`10.1.0.11`, compared as an address, so IPv6 spellings are equal), CIDR (`10.1.0.0/16`) or glob (`10.1.*`); a host without an IP address never matches. A CIDR must be a network address (`10.1.0.0/24`, not `10.1.0.11/24`) and a malformed one fails the step with a message instead of matching nothing. In a glob `*` also crosses dots: `10.1.*` matches `10.1.0.12` but not `10.199.1.1`, while `10.1*` matches both |
+| `folder` | folder prefix at a folder boundary: `/europe` includes `/europe/berlin`, not `/europe2`; case-sensitive like CheckMK's folder paths (the `name` glob ignores case) |
+
+Attributes may be fixed text or `{run_input.<name>}`. Any other attribute name fails the step. Handler
+`get_from_checkmk`, timeout `60` (a large site). The answer is `{"devices": [{"name", "ip_address"?}]}`:
+a host without an IP address becomes a row with the name only; the folder is not part of a row (filter by
+it instead); `network_driver` is the step's default. **Get from Agent fails the whole step on one row it
+rejects**, so the agent applies the app's host policy first: an `ipaddress` that is loopback (a CheckMK server
+on `127.0.0.1`), link-local, multicast, unspecified or not a plain IP address (a DNS name, `10.1.0.1/24`) is left
+out of the row, a name that is such an address, a metadata name or `localhost` is replaced by the IP address, and a
+host with neither is skipped; the agent log says how many (`get_from_checkmk: N matching host(s) left out`).
+The list is one request for all hosts, so the agent waits for it at least 120 s (`checkmk.timeout_seconds` is the
+floor); the step's timeout still applies, so set it to `60` or more for a large site. A CheckMK that does not
+answer in time fails with `CheckMK could not be read (Request failed: ReadTimeout)`. **No match fails the step** ("the agent returned no
+devices", Get from Agent never runs on an empty inventory), and so does a match of more than 5000 hosts
+(narrow the filter).
+
+**Step settings** (Get from Agent):
+
+| Field | Value |
+|---|---|
+| Agent | the `checkmk-agent` source |
+| Handler | `get_from_checkmk` |
+| Attributes | the filters you need (rows of name / value), see the examples below; none = all hosts |
+| Timeout (seconds) | `60` (must not exceed the agent source's maximum) |
+
+**Filter examples** (attributes of the step; rows not listed are simply not sent):
+
+| Goal | Attributes |
+|---|---|
+| Every host of CheckMK | none |
+| All hosts whose name starts with `ber-` | `name = ber-*` |
+| One host | `name = ber-sw01` |
+| Everything in the folder `/europe` and its subfolders | `folder = /europe` |
+| Only the folder `/europe/berlin` and below | `folder = /europe/berlin` |
+| One subnet | `ip_address = 10.1.0.0/16` |
+| Addresses by pattern | `ip_address = 10.1.*` |
+| Switches in Berlin | `name = *-sw*`, `folder = /europe/berlin` (both must match) |
+| Choose the folder per run | `folder = {run_input.folder}` (an operator or a schedule supplies `folder`) |
+
+Leaving a filter out means "do not filter on this"; a filter with an empty value fails the step. The
+reference `{run_input.<name>}` must be the whole value.
+
+### d) Is the device in CheckMK? (`is_in_checkmk`, Route to Agent step)
+
+Same step settings as compare (input path `nautobot.id`, the only one; the host name is derived with
+the same mapping as `compare_device`). Destination path `agent.checkmk_exists`, output keys `found`, `hostname`,
+`folder`, `ip_address`, `attributes`, **allow missing outputs on** (only `found` and `hostname` come back for a
+missing host). `found` is `true` with the host's folder, IP address and attributes (`meta_data` removed;
+`{"truncated": true}` if too large), or `false`: not an error. The answer does not depend on the device's
+primary IP address (a loopback or link-local one, which `compare_device` and `sync_device` refuse, still gets
+`found`). **The attributes stay on the device for the rest of the run**: values under secret-looking keys
+(`password`, `passphrase`, `secret`, `community`, `token`, `key`, `credential`, also inside lists) are `<hidden>`
+in `production`, but not in `development`, and a secret under a name that does not look like one is not found.
+The step rejects an answer with a key you did not declare, so `attributes` must be listed; do not copy it into reports or templates. Branch on
+`agent.checkmk_exists.found` with Route on Attribute.
+
 ### Typical workflow
 
 ```
@@ -180,6 +247,12 @@ Get from Nautobot
         equal   -> (end)
         diff    -> Route to Agent  sync_device -> agent.checkmk_sync
         missing -> Route to Agent  sync_device -> agent.checkmk_sync
+
+Get from Agent  get_from_checkmk  (folder=/europe, name=ber-*)   -> devices of the workflow
+
+Get from Nautobot
+  -> Route to Agent    is_in_checkmk    -> agent.checkmk_exists
+  -> Route on Attribute  agent.checkmk_exists.found
 ```
 
 ## Security

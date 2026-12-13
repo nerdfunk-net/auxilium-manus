@@ -2,3 +2,5 @@ tests
 .env
 **/__pycache__
 .pytest_cache
+airgap-artifacts
+prepare-agent-image.sh

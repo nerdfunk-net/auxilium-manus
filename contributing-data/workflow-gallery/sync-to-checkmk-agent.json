@@ -1,0 +1,559 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-13T13:20:18.877Z",
+  "name": "Sync to CheckMK (Agent)",
+  "description": "Sync to CheckMK (Agent)",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Sync to CheckMK (Agent)\n\n## Purpose\nThis workflow compares each device from a Nautobot inventory with its host state in CheckMK and synchronizes it. Get from Nautobot (get-nautobot-devices) selects the devices and fans out one child run per device. Get Nautobot Attributes (get-nautobot-attributes) loads the core Nautobot fields. Get State of Device (route-to-agent, handler `compare_device`) asks the CheckMK agent for the device's status. Device Missing (route-on-attribute) checks whether `checkmk.agent.status` is `missing`. A missing device is created by Sync Device (route-to-agent, handler `sync_device`) and reported by Notify Mattermost (notify-mattermost). Every other device goes through a second Sync Device and a second notification. Use this workflow when CheckMK should mirror the Nautobot inventory. Note that a device with any status other than `missing` is also synced.\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices' (saved filter inventory, id 3)\n* nautobot: the 'nautobot' source\n* agent: the 'checkmk' agent source (Settings -> Sources -> Agents). It did not appear in the source list when this was written, so check that it exists.\n* mattermost: the 'mattermost' source, team 'Manus', channel 'manus'\n* credentials: none referenced by this workflow\n\n## Gotchas\n* The sync is not read-only. `sync_device` changes CheckMK. Its outputs include `folder_changed`, `discovery_started` and `activated`, so it can create folders, start service discovery and activate changes. Its params are empty, so no dry run is requested.\n* Both Sync Device steps run for every device that is not `missing`, including devices whose status is already in sync. Each run therefore touches CheckMK again.\n* Fan-out is enabled on Get from Nautobot (per device, chunk size 1, max concurrency 10). There is no fan-in, so each child run posts its own Mattermost message. One run for N devices gives N messages.\n* The failure outcomes of the route-to-agent steps and of the sync steps are not wired. If the agent comparison fails, that device stops silently and gets no notification.\n* The Mattermost messages use `{device.name}`. The notifications are sent after a sync that may have changed CheckMK.\n\n## Example\nFor a device `LAB-SW1` in the inventory:\n* If CheckMK reports status `missing`, the run syncs it (creates the host) and posts \"New Device LAB-SW1 added to CheckMK\" to channel 'manus'.\n* If CheckMK reports any other status, the run syncs it and posts \"Device LAB-SW1 has been synchronized with CheckMK.\" to channel 'manus'.\n",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.32848046104345,
+        "y": -455.50339729957375
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "88bdd458-c6df-4d1e-b2e1-1c6b54b2d5cf",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        },
+        "outcomeHandleSide": "bottom"
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "route-to-agent-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.32848046104345,
+        "y": -113.18011152789366
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-to-agent",
+        "stepUuid": "bd6a9f50-15cf-46d8-8c3f-d6ae88fdc844",
+        "title": "Get State of Device",
+        "overview": "Enrich devices with the answer of an external agent.",
+        "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "agent_source_id": "checkmk",
+          "handler": "compare_device",
+          "params": {},
+          "input_paths": [
+            "device.id"
+          ],
+          "content_inputs": [],
+          "destination_path": "checkmk.agent",
+          "output_keys": [
+            "status",
+            "diff",
+            "diff_count",
+            "truncated",
+            "folder_nautobot",
+            "folder_checkmk",
+            "hostname",
+            "site"
+          ],
+          "allow_missing_outputs": true,
+          "timeout_seconds": 30
+        },
+        "disabled": false,
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "get-nautobot-attributes-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.32848046104345,
+        "y": -285.2105952405654
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "6d60a076-5049-4e32-8a6c-05e4d40bcbc4",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "route-on-attribute-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.32848046104345,
+        "y": 74.75211864541197
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-on-attribute",
+        "stepUuid": "6e96a921-0aa3-4bf5-b2c1-91da70b6f34e",
+        "title": "Device Missing",
+        "overview": "Branch workflow paths by attribute value.",
+        "description": "Split devices onto different paths by matching an attribute value.",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "missing"
+          },
+          {
+            "name": "unmatched"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "attribute_path": "checkmk.agent.status",
+          "routes": [
+            {
+              "outcome": "missing",
+              "values": [
+                "missing"
+              ]
+            }
+          ],
+          "default_outcome": "unmatched",
+          "case_sensitive": false
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "disabled": false
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "route-to-agent-5",
+      "type": "workflowNode",
+      "position": {
+        "x": 11.636726692165212,
+        "y": 274.1378869518743
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-to-agent",
+        "stepUuid": "c1df4f1b-a64a-4862-a6b7-dc4af087e4e9",
+        "title": "Sync Device",
+        "overview": "Enrich devices with the answer of an external agent.",
+        "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "agent_source_id": "checkmk",
+          "handler": "sync_device",
+          "params": {},
+          "input_paths": [
+            "device.id"
+          ],
+          "content_inputs": [],
+          "destination_path": "checkmk.agent",
+          "output_keys": [
+            "status",
+            "message",
+            "folder",
+            "folder_changed",
+            "discovery_started",
+            "activated",
+            "hostname",
+            "dry_run"
+          ],
+          "allow_missing_outputs": true,
+          "timeout_seconds": 30
+        },
+        "disabled": false
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "notify-mattermost-6",
+      "type": "workflowNode",
+      "position": {
+        "x": 11.636726692165212,
+        "y": 454.93404386156294
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "notify-mattermost",
+        "stepUuid": "68d16a61-03a5-4b2d-9841-b52297d0980c",
+        "title": "Notify Mattermost",
+        "overview": "Post a message to a Mattermost channel.",
+        "description": "Posts one message to a Mattermost channel via a configured Mattermost source, team, and channel. Supports {path.to.value} placeholders resolved against the first device in context (e.g. {device.name}, {nautobot.location.name}), plus {devices} (comma-joined device names) and {device_count} for summarizing a multi-device run. Typically wired to an upstream step's success or failure outcome handle to report a workflow's outcome. Fan-out note: place after Fan In (or at the end of a non-fanned workflow) for one summary message per run; inside fan-out children it posts once per child branch. A message longer than 15 000 characters is cut and ends with the number of characters left out.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "mattermost_source_id": "mattermost",
+          "team_name": "Manus",
+          "channel_name": "manus",
+          "message": "New Device {device.name} added to CheckMK"
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "route-to-agent-7",
+      "type": "workflowNode",
+      "position": {
+        "x": 364.1132823989692,
+        "y": 274.1378869518743
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-to-agent",
+        "stepUuid": "4247d2ad-ad19-4bf0-921f-0b33bf9624a3",
+        "title": "Sync Device",
+        "overview": "Enrich devices with the answer of an external agent.",
+        "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "agent_source_id": "checkmk",
+          "handler": "sync_device",
+          "params": {},
+          "input_paths": [
+            "device.id"
+          ],
+          "content_inputs": [],
+          "destination_path": "checkmk.agent",
+          "output_keys": [
+            "status",
+            "message",
+            "folder",
+            "folder_changed",
+            "discovery_started",
+            "activated",
+            "hostname",
+            "dry_run"
+          ],
+          "allow_missing_outputs": true,
+          "timeout_seconds": 30
+        },
+        "disabled": false
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "notify-mattermost-8",
+      "type": "workflowNode",
+      "position": {
+        "x": 364.1132823989692,
+        "y": 454.93404386156294
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "notify-mattermost",
+        "stepUuid": "6d1df6ab-b129-458b-a21e-1aa69b647c60",
+        "title": "Notify Mattermost",
+        "overview": "Post a message to a Mattermost channel.",
+        "description": "Posts one message to a Mattermost channel via a configured Mattermost source, team, and channel. Supports {path.to.value} placeholders resolved against the first device in context (e.g. {device.name}, {nautobot.location.name}), plus {devices} (comma-joined device names) and {device_count} for summarizing a multi-device run. Typically wired to an upstream step's success or failure outcome handle to report a workflow's outcome. Fan-out note: place after Fan In (or at the end of a non-fanned workflow) for one summary message per run; inside fan-out children it posts once per child branch. A message longer than 15 000 characters is cut and ends with the number of characters left out.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "mattermost_source_id": "mattermost",
+          "team_name": "Manus",
+          "channel_name": "manus",
+          "message": "Device {device.name} has been synchronized with CheckMK."
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    }
+  ],
+  "canvas_edges": [
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-devices-1",
+      "sourceHandle": "success",
+      "target": "get-nautobot-attributes-3",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-3input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "route-to-agent-2",
+      "sourceHandle": "success",
+      "target": "route-on-attribute-4",
+      "targetHandle": "input",
+      "id": "xy-edge__route-to-agent-2success-route-on-attribute-4input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "route-on-attribute-4",
+      "sourceHandle": "missing",
+      "target": "route-to-agent-5",
+      "targetHandle": "input",
+      "id": "xy-edge__route-on-attribute-4missing-route-to-agent-5input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-attributes-3",
+      "sourceHandle": "success",
+      "target": "route-to-agent-2",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-attributes-3success-route-to-agent-2input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "route-to-agent-5",
+      "sourceHandle": "success",
+      "target": "notify-mattermost-6",
+      "targetHandle": "input",
+      "id": "xy-edge__route-to-agent-5success-notify-mattermost-6input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "route-on-attribute-4",
+      "sourceHandle": "unmatched",
+      "target": "route-to-agent-7",
+      "targetHandle": "input",
+      "id": "xy-edge__route-on-attribute-4unmatched-route-to-agent-7input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "route-to-agent-7",
+      "sourceHandle": "success",
+      "target": "notify-mattermost-8",
+      "targetHandle": "input",
+      "id": "xy-edge__route-to-agent-7success-notify-mattermost-8input",
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": []
+}

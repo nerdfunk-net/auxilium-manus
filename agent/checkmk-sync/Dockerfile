@@ -1,11 +1,22 @@
 FROM python:3.12-slim
 
+# Build-time proxy (optional), the same in every agent: `export HTTP_PROXY=192.168.178.1:8080` and
+# `export HTTPS_PROXY=192.168.178.1:8080` (a leading http:// is optional), then `docker compose build`
+# or ./prepare-agent-image.sh. apt and pip use it while the image is built. Build args are not kept in
+# the image: the running container gets its proxy only from its own environment.
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
+
 WORKDIR /app
 
 # Optional company root CAs (TLS-inspecting proxy / private PKI): put PEM files named *.crt (or *.pem)
 # into agent/checkmk-sync/certs/. Without any, nothing below is set and the image behaves as before.
 COPY certs/ /tmp/certs/
 RUN set -e; \
+    with_scheme() { case "$1" in *://*) echo "$1" ;; *) echo "http://$1" ;; esac; }; \
+    if [ -n "$HTTP_PROXY" ]; then echo "Acquire::http::Proxy \"$(with_scheme "$HTTP_PROXY")\";" > /etc/apt/apt.conf.d/01proxy; fi; \
+    if [ -n "$HTTPS_PROXY" ]; then echo "Acquire::https::Proxy \"$(with_scheme "$HTTPS_PROXY")\";" >> /etc/apt/apt.conf.d/01proxy; fi; \
     found=0; \
     for f in /tmp/certs/*.crt /tmp/certs/*.pem; do \
       [ -f "$f" ] || continue; \
@@ -19,7 +30,7 @@ RUN set -e; \
       printf '[global]\ncert = /etc/ssl/certs/ca-certificates.crt\n' > /etc/pip.conf; \
       touch /etc/custom-ca-enabled; \
     fi; \
-    rm -rf /tmp/certs
+    rm -rf /tmp/certs /etc/apt/apt.conf.d/01proxy
 
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 

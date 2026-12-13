@@ -90,9 +90,14 @@ def _check_address(device_data: dict[str, Any]) -> None:
         )
 
 
-def normalize(device_data: dict[str, Any]) -> dict[str, Any]:
-    """The device as CheckMK wants it: ``{folder, attributes, internal}`` (rule file applied)."""
-    _check_address(device_data)
+def normalize(device_data: dict[str, Any], *, check_address: bool = True) -> dict[str, Any]:
+    """The device as CheckMK wants it: ``{folder, attributes, internal}`` (rule file applied).
+
+    ``check_address=False`` is for a read that sends the address nowhere (``is_in_checkmk`` only
+    looks the host name up): a device whose primary IP CheckMK must not poll still has an answer.
+    """
+    if check_address:
+        _check_address(device_data)
     config = get_config_service()
     rule = PriorityRuleEvaluator().find_matching_rule(device_data)
     rule_config = None
@@ -204,20 +209,46 @@ def compare_configs(nb_config: dict[str, Any], cmk_config: dict[str, Any]) -> li
     return differences
 
 
+def _read_failure(exc: CheckMKAPIError) -> CheckmkSyncError:
+    """A short failure text. CheckMK's own text (it can echo values) is never included; a failure
+    without an HTTP answer (timeout, refused, unresolvable) names its kind, which is ours."""
+    text = "CheckMK could not be read"
+    if exc.status_code is None:
+        text += f" ({exc})"
+    return CheckmkSyncError(text, exc.status_code)
+
+
+def find_host(client: CheckMKClient, hostname: str) -> dict[str, Any] | None:
+    """The host as CheckMK returns it, or ``None`` when CheckMK does not have it."""
+    try:
+        return client.get_host(hostname, False)
+    except CheckMKAPIError as exc:
+        if exc.status_code == 404:
+            return None
+        raise _read_failure(exc) from exc
+
+
+def list_hosts(client: CheckMKClient) -> dict[str, Any]:
+    """All configured hosts (the raw collection). No ``columns``: the accepted names differ per
+    CheckMK version and a wrong one is a 400; the host's own attributes are small without
+    ``effective_attributes``."""
+    try:
+        return client.get_all_hosts()
+    except CheckMKAPIError as exc:
+        raise _read_failure(exc) from exc
+
+
 def compare(normalized: dict[str, Any], client: CheckMKClient) -> dict[str, Any]:
     """``status`` is ``equal``, ``diff`` or ``missing``; a missing host is not an error."""
     hostname = normalized["internal"]["hostname"]
-    try:
-        host = client.get_host(hostname, False)
-    except CheckMKAPIError as exc:
-        if exc.status_code == 404:
-            return {
-                "status": "missing",
-                "diff": [f"Host '{hostname}' not found in CheckMK"],
-                "folder_nautobot": normalized.get("folder", ""),
-                "folder_checkmk": "",
-            }
-        raise CheckmkSyncError("CheckMK could not be read", exc.status_code) from exc
+    host = find_host(client, hostname)
+    if host is None:
+        return {
+            "status": "missing",
+            "diff": [f"Host '{hostname}' not found in CheckMK"],
+            "folder_nautobot": normalized.get("folder", ""),
+            "folder_checkmk": "",
+        }
     extensions = host.get("extensions", {}) or {}
     cmk_attributes = dict(extensions.get("attributes") or {})
     cmk_attributes.pop("meta_data", None)

@@ -31,8 +31,8 @@ not under `docker/`, whose files must drop `NET_RAW` (`test_compose_networks.py`
 host without an error. The agent notices (nothing answered and 127.0.0.1 does not either) and fails
 with a message naming `NET_RAW`.
 
-Air-gapped hosts: `./prepare-agent-image.sh` builds the image and saves `airgap-artifacts/manus-agent-ping.tar.gz`
-(`docker load` it on the target). Behind a proxy set `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` (used for apt and pip at build time; the container itself does not use a proxy).
+**Build behind a proxy** (the same in every agent): `export HTTP_PROXY=192.168.178.1:8080` and `export HTTPS_PROXY=192.168.178.1:8080` (optionally `NO_PROXY`; the `http://` prefix is optional), then `docker compose up -d --build`. `./prepare-agent-image.sh` uses the same variables and saves the image as `airgap-artifacts/<image>.tar.gz` for a host without internet access (`docker load` it there).
+The proxy is used for apt and pip at build time only; the container itself does not use one. Air-gapped image: `airgap-artifacts/manus-agent-ping.tar.gz`.
 
 Without Docker: `apt install fping`, then run as in `agent/example-agent/README.md`; the sample
 `manus-agent.service` grants `CAP_NET_RAW` as an ambient capability.

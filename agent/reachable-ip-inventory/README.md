@@ -23,8 +23,8 @@ first, the network must exist) and use Nautobot's container/service name and int
 (gateway priority) to the pinged addresses and the DNS server. Nautobot outside Docker: remove the `nautobot` network from
 the compose file.
 
-Behind a proxy, set `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` (in `.env` or your shell) before `docker compose up -d --build`: they are used
-for apt and pip **while the image is built** and are not part of the running container, which never uses a proxy (Nautobot
+**Build behind a proxy** (the same in every agent): `export HTTP_PROXY=192.168.178.1:8080` and `export HTTPS_PROXY=192.168.178.1:8080` (optionally `NO_PROXY`; the `http://` prefix is optional), then `docker compose up -d --build`. `./prepare-agent-image.sh` uses the same variables and saves the image as `airgap-artifacts/<image>.tar.gz` for a host without internet access (`docker load` it there).
+The proxy is used for apt and pip **while the image is built** only; the running container never uses one (Nautobot
 and the pinged hosts are reached directly).
 
 `docker-compose.yml` mounts `./config.yaml` read-only, publishes `MANUS_AGENT_HTTP_PORT` (default **6668**) on

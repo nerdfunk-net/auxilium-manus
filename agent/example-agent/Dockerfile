@@ -1,7 +1,9 @@
 FROM python:3.12-slim
 
-# Build-time proxy for apt and pip (optional; docker-compose.yml forwards HTTP_PROXY / HTTPS_PROXY / NO_PROXY
-# from .env). Build args are not kept in the image: the running container gets its proxy from the environment.
+# Build-time proxy (optional), the same in every agent: `export HTTP_PROXY=192.168.178.1:8080` and
+# `export HTTPS_PROXY=192.168.178.1:8080` (a leading http:// is optional), then `docker compose build`
+# or ./prepare-agent-image.sh. apt and pip use it while the image is built. Build args are not kept in
+# the image: the running container gets its proxy only from its own environment.
 ARG HTTP_PROXY
 ARG HTTPS_PROXY
 ARG NO_PROXY

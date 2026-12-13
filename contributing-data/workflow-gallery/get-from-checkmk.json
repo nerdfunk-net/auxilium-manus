@@ -1,0 +1,130 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-13T13:22:27.456Z",
+  "name": "Get from CheckMK",
+  "description": "Get Devices from CheckMK",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Get from CheckMK\n\n## Purpose\nThis workflow asks the CheckMK agent for the devices in a subnet, then looks each device up in Nautobot and retrieves its core attributes. Use it to build a device list from CheckMK and enrich it with Nautobot data. It reads only and does not change devices, Nautobot or git.\n\nThe steps run in this order:\n1. Get from Agent (`get-from-agent`) sends the `ip_address` attribute (a subnet) to the `get_from_checkmk` handler on the `checkmk` agent source. The handler returns the matching devices (name, ip_address, network_driver). Fan-out is on: each device runs as its own child workflow, one at a time per chunk, with up to 10 running at once.\n2. Get Nautobot Attributes (`get-nautobot-attributes`) fetches the core Nautobot fields (ID, name, role, device type, platform, location, status) for each device from the `nautobot` source. No extra attribute groups are selected.\n\n## Assumptions / prerequisites\n* agent source: `checkmk` (Settings -> Sources -> Agents), with the `get_from_checkmk` handler available on the agent\n* nautobot: `nautobot` source (Settings -> Sources)\n* Nautobot device names must match the CheckMK device names exactly (case-insensitive lookup is off)\n* the subnet to scan is set in the `ip_address` attribute of Get from Agent\n\n## Gotchas\n* Nothing destructive: the workflow only reads data.\n* Fan-out starts at Get from Agent and is per device. Get Nautobot Attributes has no fan-out of its own.\n* An agent error or invalid answer fails Get from Agent, so the workflow never runs on a partial device list. Timeout is 30 seconds.\n* Get Nautobot Attributes has a `failure` outcome that is not wired to anything in the canvas.\n* The workflow has no report or notification step; results are only what the steps return.\n\n## Example\nFor a subnet where CheckMK returns one device named `LAB`, Get from Agent passes `LAB` on to Get Nautobot Attributes, which returns `LAB`'s core Nautobot fields (for example role, platform and location). If the handler fails or times out, the run stops at Get from Agent and no devices are looked up.",
+  "canvas_nodes": [
+    {
+      "id": "get-from-agent-1",
+      "type": "workflowNode",
+      "position": {
+        "x": -280.90043998095746,
+        "y": -203.67156583139467
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-from-agent",
+        "stepUuid": "12aaafb4-e4c5-4109-98c1-6bc61d60761d",
+        "title": "Get from Agent",
+        "overview": "Get the devices from an external agent.",
+        "description": "Send attributes to a handler on an agent (a Python service configured under Settings -> Sources -> Agents) and use the device list it returns as workflow targets. The answer has the same rows as Get from List (name, ip_address, network_driver). Messages are encrypted and authenticated with a secret shared between the app and the agent. An agent error or an invalid answer fails the step, so a workflow never runs on a partial inventory.\n",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "agent_source_id": "checkmk",
+          "handler": "get_from_checkmk",
+          "attributes": [
+            {
+              "name": "ip_address",
+              "value": "192.168.178.0/24"
+            }
+          ],
+          "timeout_seconds": 30,
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "get-nautobot-attributes-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 98.98120346328594,
+        "y": -203.67156583139467
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "bd2818d4-4725-4a45-a7a8-c2dd5d66516f",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    }
+  ],
+  "canvas_edges": [
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-from-agent-1",
+      "sourceHandle": "success",
+      "target": "get-nautobot-attributes-2",
+      "targetHandle": "input",
+      "id": "xy-edge__get-from-agent-1success-get-nautobot-attributes-2input",
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": []
+}

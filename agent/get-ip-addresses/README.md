@@ -169,7 +169,9 @@ docker compose up -d --build
 those the entrypoint needs to hand `/data` to the unprivileged user. If `config.yaml` does not exist when you run
 `up`, Docker creates a directory of that name: `rmdir config.yaml` and copy the file.
 
-Behind a proxy set `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` in `.env` or your shell. They are used for apt and pip
+**Build behind a proxy** (the same in every agent): `export HTTP_PROXY=192.168.178.1:8080` and `export HTTPS_PROXY=192.168.178.1:8080` (optionally `NO_PROXY`; the `http://` prefix is optional), then `docker compose up -d --build`. `./prepare-agent-image.sh` uses the same variables and saves the image as `airgap-artifacts/<image>.tar.gz` for a host without internet access (`docker load` it there).
+
+The variables are used for apt and pip
 during the build **and** by the running container: git (https remotes) pulls the repository through them. Put the git
 host in `NO_PROXY` when it is reached directly. The agent passes only these variables (upper and lower case) to git, no
 other environment. A proxy that re-signs TLS needs its root CA in `certs/` (next section). git over **ssh** ignores the

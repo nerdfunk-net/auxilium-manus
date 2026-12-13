@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from dataclasses import replace
+from functools import partial
 from typing import Any
 
 from checkmk_sync import masking, service
+from checkmk_sync.host_filter import parse_filter, rows_from_hosts
 from checkmk_sync.mapping_config import ConfigService, get_config_service
 from checkmk_sync.masking import MASK, secret_key
 from manus_agent.checkmk_config import AgentConfig
@@ -35,6 +38,12 @@ query getDevice($deviceId: ID!) {
 """
 # The step output of one value is capped by the app (STEP_OUTPUT_VALUE_MAX_BYTES, 64 KiB).
 MAX_DIFF_BYTES = 40_000
+# The Get from Agent step refuses more devices than this.
+MAX_DEVICES = 5000
+# The host list is one request that returns every host with all its attributes; the client's usual
+# timeout (config.yaml, default 30 s) is too short for a large site, so the list waits at least this
+# long. The step's own timeout (and the app's cap) still ends the call.
+LIST_TIMEOUT_SECONDS = 120
 
 
 def connection(config: AgentConfig) -> service.Connection:
@@ -85,11 +94,16 @@ def _log_request(handler: str, device: dict[str, Any], normalized: dict[str, Any
     )
 
 
-async def _normalized(config: AgentConfig, device_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+async def _normalized(
+    config: AgentConfig, device_id: str, *, check_address: bool = True
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(nautobot device, normalized config)``."""
     mapping = get_config_service()
     device = await fetch_device(config.nautobot, _query(mapping), device_id)
-    return device, await asyncio.to_thread(service.normalize, device)
+    normalized = await asyncio.to_thread(
+        partial(service.normalize, device, check_address=check_address)
+    )
+    return device, normalized
 
 
 def _mask(value: Any) -> Any:
@@ -193,3 +207,64 @@ async def sync_device(
     if debug is not None:
         result["debug"] = debug
     return result
+
+
+async def get_from_checkmk(
+    config: AgentConfig, params: dict[str, Any], inputs: dict[str, Any]
+) -> dict[str, Any]:
+    """The CheckMK hosts matching the filter attributes, as Get from Agent rows."""
+    del params
+    host_filter = parse_filter(inputs.get("attributes") or {})  # before any request
+    link = connection(config)
+    client = service.build_client(replace(link, timeout=max(link.timeout, LIST_TIMEOUT_SECONDS)))
+    response = await asyncio.to_thread(service.list_hosts, client)
+    # Off the event loop: a large site must not stall the other requests of this process.
+    rows, skipped = await asyncio.to_thread(rows_from_hosts, response, host_filter)
+    if skipped:
+        logger.warning(
+            "get_from_checkmk: %d matching host(s) left out (no name or IP address the "
+            "workflow may use: loopback, link-local, multicast, unspecified or not an IP address)",
+            skipped,
+        )
+    if len(rows) > MAX_DEVICES:
+        raise ValueError(
+            f"{len(rows)} hosts match, the step accepts at most {MAX_DEVICES}: "
+            "narrow the filter (name, ip_address, folder)"
+        )
+    logger.info("get_from_checkmk filter=%s hosts=%d skipped=%d", host_filter, len(rows), skipped)
+    return {"devices": rows}
+
+
+def _fit_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
+    """The host attributes, secrets masked; replaced by a marker when too large for one output."""
+    masked = masking.mask_leaves(attributes)
+    if len(json.dumps(masked, default=str)) > MAX_DIFF_BYTES:
+        return {"truncated": True}
+    return masked
+
+
+async def is_in_checkmk(
+    config: AgentConfig, params: dict[str, Any], inputs: dict[str, Any]
+) -> dict[str, Any]:
+    """``found`` is false (with the host name) when CheckMK does not have the host; else the host."""
+    device_id = device_id_from(inputs, params)
+    # The primary IP is not sent anywhere here, so a loopback or link-local one is no reason to fail.
+    _, normalized = await _normalized(config, device_id, check_address=False)
+    hostname = normalized["internal"]["hostname"]
+    client = service.build_client(connection(config))
+    host = await asyncio.to_thread(service.find_host, client, hostname)
+    if host is None:
+        return {"found": False, "hostname": hostname}
+    extensions = host.get("extensions")
+    extensions = extensions if isinstance(extensions, dict) else {}
+    attributes = extensions.get("attributes")
+    attributes = dict(attributes) if isinstance(attributes, dict) else {}
+    attributes.pop("meta_data", None)
+    folder, address = extensions.get("folder"), attributes.get("ipaddress")
+    return {
+        "found": True,
+        "hostname": hostname,
+        "folder": folder if isinstance(folder, str) else "",
+        "ip_address": address if isinstance(address, str) else "",
+        "attributes": _fit_attributes(attributes),
+    }

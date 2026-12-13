@@ -1,0 +1,211 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-13T13:21:38.874Z",
+  "name": "Is in CheckMK",
+  "description": "Check if device is in CheckMK",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Is in CheckMK\n\n## Purpose\nThis workflow checks, for each device of the inventory \"alle test lab devices\", whether the device is already monitored in CheckMK. It reads the device from Nautobot, adds the Nautobot attributes, and sends them to the CheckMK agent, which answers with the host name, folder and found flag. The results are written to the device's `agent.checkmk` attribute bag. The workflow only reads and reports; it changes nothing in Nautobot, CheckMK or on the devices.\n\nSteps in run order:\n1. Get from Nautobot (get-nautobot-devices) selects the devices of the inventory and fans out one child run per device.\n2. Get Nautobot Attributes (get-nautobot-attributes) retrieves the core Nautobot fields for each device.\n3. Route to Agent (route-to-agent) sends the device id to the CheckMK agent (handler `is_in_checkmk`) and stores the answer keys `hostname`, `attributes`, `folder`, `found` and `ip_address` under `agent.checkmk`.\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices'\n* nautobot: 'nautobot' source\n* agent: 'checkmk' agent source (Settings → Sources → Agents), with its handler `is_in_checkmk` available on the agent side\n\n## Gotchas\nNothing destructive. Fan-out starts in \"Get from Nautobot\" (one device per child run, up to 10 in parallel). There is no fan-in: each device's result stays in its own run. Route to Agent has only a success outcome wired up; its failure outcome is not connected to any step, so a failed agent call ends that device's run without a follow-up step. The agent source `checkmk` is not in the list of sources returned by list_references, so check that it exists under Settings → Sources → Agents before a run.\n\n## Example\nFor a device `LAB-SW1` in the inventory, the run sends its Nautobot id to CheckMK. If the host exists, the output is `found` true with the CheckMK `hostname`, `folder` and `ip_address` under `agent.checkmk`. If it does not exist, `found` is false. Nothing is written back to CheckMK or Nautobot.",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": 298.14404872881533,
+        "y": -455.35500130466454
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "aabef913-ec05-4962-b536-dfc5c3475182",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "route-to-agent-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 298.14404872881533,
+        "y": -58.08938400476092
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-to-agent",
+        "stepUuid": "86463c3c-dcb2-44d8-bc3e-75a8180307dc",
+        "title": "Route to Agent",
+        "overview": "Enrich devices with the answer of an external agent.",
+        "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "agent_source_id": "checkmk",
+          "handler": "is_in_checkmk",
+          "params": {},
+          "input_paths": [
+            "device.id"
+          ],
+          "content_inputs": [],
+          "destination_path": "agent.checkmk",
+          "output_keys": [
+            "hostname",
+            "attributes",
+            "folder",
+            "found",
+            "ip_address"
+          ],
+          "allow_missing_outputs": false,
+          "timeout_seconds": 30
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "dragging": false,
+      "selected": false
+    },
+    {
+      "id": "get-nautobot-attributes-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 298.14404872881533,
+        "y": -261.1362550691561
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "a9d9d21b-c65f-4d75-aace-8309cec51374",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "case_insensitive_lookup": false
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      },
+      "selected": false,
+      "dragging": false
+    }
+  ],
+  "canvas_edges": [
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-devices-1",
+      "sourceHandle": "success",
+      "target": "get-nautobot-attributes-3",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-3input",
+      "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "get-nautobot-attributes-3",
+      "sourceHandle": "success",
+      "target": "route-to-agent-2",
+      "targetHandle": "input",
+      "id": "xy-edge__get-nautobot-attributes-3success-route-to-agent-2input",
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": []
+}

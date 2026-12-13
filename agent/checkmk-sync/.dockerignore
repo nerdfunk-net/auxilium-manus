@@ -4,3 +4,5 @@ config.yaml
 *~
 .coverage
 .ruff_cache
+airgap-artifacts
+prepare-agent-image.sh

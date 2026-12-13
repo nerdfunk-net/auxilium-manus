@@ -49,7 +49,12 @@ def fake_client(client: FakeClient):
 def test_both_handlers_register() -> None:
     registry = HandlerRegistry()
     registry.load_directory(HANDLERS)
-    assert registry.names() == ["compare_device", "sync_device"]
+    assert registry.names() == [
+        "compare_device",
+        "get_from_checkmk",
+        "is_in_checkmk",
+        "sync_device",
+    ]
 
 
 async def test_compare_missing(config) -> None:
@@ -217,3 +222,201 @@ async def test_activation_uses_the_mapped_site_and_reports_the_confirmed_result(
     call = next(c for c in client.calls if c[0] == "activate_changes")
     assert call[2] == {"sites": ["cmk"]} and out["activated"] is True
     assert client.calls[-1][0] == "wait_for_activation_completion"
+
+
+# ------------------------------------------------------------ get_from_checkmk / is_in_checkmk
+
+
+def _listing(*hosts: tuple[str, str, str | None]) -> FakeClient:
+    client = FakeClient()
+    client.hosts_response = {
+        "value": [
+            {
+                "id": name,
+                "extensions": {
+                    "folder": folder,
+                    "attributes": {"ipaddress": ip} if ip else {},
+                },
+            }
+            for name, folder, ip in hosts
+        ]
+    }
+    return client
+
+
+def _attrs(**kwargs: Any) -> dict[str, Any]:
+    return {"attributes": kwargs}
+
+
+async def test_get_from_checkmk_filters_and_answers_only_devices(config) -> None:
+    client = _listing(
+        ("sw-1", "/europe/berlin", "10.1.0.1"),
+        ("fw-1", "/us", "10.2.0.1"),
+        ("sw-2", "/europe", None),
+    )
+    with fake_client(client):
+        out = await handlers_impl.get_from_checkmk(
+            config, {}, _attrs(name="sw-*", folder="/europe")
+        )
+    assert out == {"devices": [{"name": "sw-1", "ip_address": "10.1.0.1"}, {"name": "sw-2"}]}
+    assert client.calls[0][0] == "get_all_hosts"
+
+
+async def test_get_from_checkmk_without_filter_returns_all(config) -> None:
+    with fake_client(_listing(("a", "/", None), ("b", "/x", "10.0.0.1"))):
+        out = await handlers_impl.get_from_checkmk(config, {}, {"attributes": {}})
+    assert [d["name"] for d in out["devices"]] == ["a", "b"]
+
+
+async def test_get_from_checkmk_no_match_is_an_empty_list(config) -> None:
+    with fake_client(_listing(("a", "/", None))):
+        out = await handlers_impl.get_from_checkmk(config, {}, _attrs(name="zzz*"))
+    assert out == {"devices": []}
+
+
+async def test_get_from_checkmk_too_many_hosts_asks_for_a_narrower_filter(config) -> None:
+    client = _listing(*[(f"h{i}", "/", None) for i in range(handlers_impl.MAX_DEVICES + 1)])
+    with fake_client(client), pytest.raises(ValueError, match="narrow"):
+        await handlers_impl.get_from_checkmk(config, {}, {"attributes": {}})
+
+
+async def test_get_from_checkmk_bad_filter_is_refused_before_any_request(config) -> None:
+    client = _listing()
+    with fake_client(client), pytest.raises(ValueError, match="unknown filter"):
+        await handlers_impl.get_from_checkmk(config, {}, _attrs(color="red"))
+    assert client.calls == []
+
+
+async def test_get_from_checkmk_checkmk_error_is_a_short_failure(config) -> None:
+    client = FakeClient(fail={"get_all_hosts": CheckMKAPIError("x", 500, {"title": "Boom"})})
+    with fake_client(client), pytest.raises(Exception, match="could not be read"):
+        await handlers_impl.get_from_checkmk(config, {}, {"attributes": {}})
+
+
+async def test_is_in_checkmk_found(config) -> None:
+    host = {
+        "id": "sw-berlin-1",
+        "extensions": {
+            "folder": "/europe/berlin",
+            "attributes": {
+                "ipaddress": "10.1.2.3",
+                "meta_data": {"created_at": "x"},
+                "snmp_community": {"type": "v3", "auth_password": "s3cret"},
+            },
+        },
+    }
+    with fake_device(), fake_client(FakeClient(host=host)):
+        out = await handlers_impl.is_in_checkmk(config, {}, inputs())
+    assert out["found"] is True and out["hostname"] == "sw-berlin-1"
+    assert out["folder"] == "/europe/berlin" and out["ip_address"] == "10.1.2.3"
+    assert "meta_data" not in out["attributes"]
+    assert out["attributes"]["snmp_community"] == {"type": "v3", "auth_password": "<hidden>"}
+
+
+async def test_is_in_checkmk_missing_is_not_an_error(config) -> None:
+    with fake_device(), fake_client(FakeClient(host=None)):
+        out = await handlers_impl.is_in_checkmk(config, {}, inputs())
+    assert out == {"found": False, "hostname": "sw-berlin-1"}
+
+
+async def test_is_in_checkmk_checkmk_error_fails(config) -> None:
+    client = FakeClient(host=None)
+
+    def boom(hostname: str, effective_attributes: bool = False) -> dict:
+        raise CheckMKAPIError("x", 500)
+
+    client.get_host = boom  # type: ignore[method-assign]
+    with fake_device(), fake_client(client), pytest.raises(Exception, match="could not be read"):
+        await handlers_impl.is_in_checkmk(config, {}, inputs())
+
+
+async def test_is_in_checkmk_unknown_device_fails(config) -> None:
+    with fake_device(None), pytest.raises(DeviceNotFoundError):
+        await handlers_impl.is_in_checkmk(config, {}, inputs())
+
+
+# ------------------------------------------------------------ review findings (REVIEW.md)
+
+
+async def test_get_from_checkmk_never_answers_a_row_the_step_would_reject(config) -> None:
+    client = _listing(
+        ("checkmk-server", "/", "127.0.0.1"),
+        ("localhost", "/", None),
+        ("sw-1", "/", "10.1.0.1"),
+        ("sw-2", "/", "10.1.0.1/24"),
+    )
+    with fake_client(client):
+        out = await handlers_impl.get_from_checkmk(config, {}, {"attributes": {}})
+    assert out == {
+        "devices": [
+            {"name": "checkmk-server"},
+            {"name": "sw-1", "ip_address": "10.1.0.1"},
+            {"name": "sw-2"},
+        ]
+    }
+
+
+async def test_get_from_checkmk_bad_cidr_fails_before_any_request(config) -> None:
+    client = _listing()
+    with fake_client(client), pytest.raises(ValueError, match="not a network"):
+        await handlers_impl.get_from_checkmk(config, {}, _attrs(ip_address="10.1.0.0/33"))
+    assert client.calls == []
+
+
+async def test_get_from_checkmk_waits_at_least_the_list_timeout(config) -> None:
+    seen = []
+
+    def build(link):
+        seen.append(link.timeout)
+        return _listing()
+
+    with patch.object(handlers_impl.service, "build_client", build):
+        await handlers_impl.get_from_checkmk(config, {}, {"attributes": {}})
+    assert seen == [max(config.checkmk.timeout_seconds, handlers_impl.LIST_TIMEOUT_SECONDS)]
+
+
+async def test_a_timeout_names_its_kind(config) -> None:
+    client = FakeClient(fail={"get_all_hosts": CheckMKAPIError("Request failed: ReadTimeout")})
+    with fake_client(client), pytest.raises(Exception, match="ReadTimeout"):
+        await handlers_impl.get_from_checkmk(config, {}, {"attributes": {}})
+
+
+async def test_is_in_checkmk_answers_for_a_primary_ip_checkmk_must_not_poll(config) -> None:
+    device = {**DEVICE, "primary_ip4": {"address": "169.254.169.254/32"}}
+    with fake_device(device), fake_client(FakeClient(host=None)):
+        out = await handlers_impl.is_in_checkmk(config, {}, inputs())
+        assert out["found"] is False
+        with pytest.raises(Exception, match="not allowed"):  # compare still refuses it
+            await handlers_impl.compare_device(config, {}, inputs())
+
+
+async def test_is_in_checkmk_null_fields_are_empty_text(config) -> None:
+    host = {"id": "sw-berlin-1", "extensions": {"folder": None, "attributes": {"ipaddress": None}}}
+    with fake_device(), fake_client(FakeClient(host=host)):
+        out = await handlers_impl.is_in_checkmk(config, {}, inputs())
+    assert out["folder"] == "" and out["ip_address"] == ""
+
+
+async def test_is_in_checkmk_odd_extensions_do_not_crash(config) -> None:
+    with fake_device(), fake_client(FakeClient(host={"extensions": "x"})):
+        out = await handlers_impl.is_in_checkmk(config, {}, inputs())
+    assert out["found"] is True and out["attributes"] == {}
+
+
+async def test_is_in_checkmk_hides_secrets_of_every_shape(config) -> None:
+    host = {
+        "id": "sw-berlin-1",
+        "extensions": {
+            "folder": "/",
+            "attributes": {
+                "password": ["s3cret"],
+                "encryption": {"passphrase": "s3cret", "auth_password": "s3cret"},
+                "api_credentials": {"user": "u", "x": ["a"]},
+                "alias": "visible",
+            },
+        },
+    }
+    with fake_device(), fake_client(FakeClient(host=host)):
+        out = await handlers_impl.is_in_checkmk(config, {}, inputs())
+    assert "s3cret" not in str(out) and out["attributes"]["alias"] == "visible"
+    assert out["attributes"]["password"] == ["<hidden>"]

@@ -376,9 +376,12 @@ Compares a Nautobot device with CheckMK and synchronises it (`agent/checkmk-sync
 (`backend/services/checkmk/`: normalisers, compare, update-else-add sync, REST client), without FastAPI, Celery or a database. Manus itself
 has no CheckMK code: the workflow is `Get from Nautobot -> Route to Agent -> Route on Attribute`.
 
-- **One agent, two handlers** (they share normalizer, mapping files, rules, Nautobot query and CheckMK client): `compare_device`
+- **One agent, four handlers** (they share normalizer, mapping files, rules, Nautobot query and CheckMK client): `compare_device`
   answers `status` `equal` | `diff` | `missing` (+ `diff` lines, folders, `hostname`, `site`); `sync_device` (`params`: `start_discovery`,
   `activate_changes`, `dry_run`) updates or adds the host and answers `synced` | `added`, or fails with CheckMK's reason.
+  Two read-only handlers: `get_from_checkmk` (**Get from Agent**; attributes `name` glob, `ip_address` exact / CIDR / glob, `folder` prefix, all
+  optional and ANDed, filtered in the agent because the CheckMK REST list has no filter; answers `{devices:[{name, ip_address?}]}`; no match fails
+  the step) and `is_in_checkmk` (**Route to Agent**, input `nautobot.id`; `found` true/false + `hostname`, `folder`, `ip_address`, masked `attributes`).
 - **The step sends only the Nautobot device id** (`nautobot.id`); the agent reads the device itself over GraphQL with its own read-only token, so
   the normalisation equals cockpit's and `nautobot.config_context` never travels (it is refused by the step anyway).
 - **Config.** `config.yaml` (connections; secrets only from the environment variables it names; `sync.enabled`, default false) is read at start.
