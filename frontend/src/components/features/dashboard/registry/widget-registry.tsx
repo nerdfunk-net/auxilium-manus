@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CalendarDays,
   CheckCircle2,
+  Database,
   Hash,
   History,
   LineChart,
@@ -61,6 +62,14 @@ const RunsByStatusWidget = dynamic(
   () =>
     import("@/components/features/dashboard/widgets/runs-by-status-widget").then(
       (m) => m.RunsByStatusWidget,
+    ),
+  { ssr: false },
+);
+
+const DeviceDataWidget = dynamic(
+  () =>
+    import("@/components/features/dashboard/widgets/device-data-widget").then(
+      (m) => m.DeviceDataWidget,
     ),
   { ssr: false },
 );
@@ -120,6 +129,16 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     category: "charts",
     defaultSize: { w: 10, h: 7, minW: 4, minH: 5 },
     component: RunsByStatusWidget,
+  },
+  "device-data": {
+    id: "device-data",
+    title: "Stored Data",
+    description:
+      "Count, sum or show any attribute that a workflow stored with Store in DB, for example devices per status",
+    icon: Database,
+    category: "charts",
+    defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
+    component: DeviceDataWidget,
   },
   "schedule-calendar": {
     id: "schedule-calendar",

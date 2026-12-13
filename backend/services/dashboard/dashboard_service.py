@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session
 
 from core.models.schedules import WorkflowSchedule
 from models.dashboard import (
+    DashboardDeviceDataKey,
+    DashboardDeviceDataKeysResponse,
+    DashboardDeviceDataPathsResponse,
+    DashboardDeviceDataResponse,
     DashboardKpiWindow,
     DashboardNotificationItem,
     DashboardNotificationListResponse,
@@ -24,14 +28,17 @@ from models.dashboard import (
     DashboardScheduleCalendarResponse,
     DashboardScheduleItem,
     DashboardScheduleListResponse,
+    DeviceDataMode,
     RunsGranularity,
     RunsRange,
     WorkflowVisibility,
 )
 from models.schedules import ScheduleType
+from repositories.device_data_records_repository import DeviceDataRecordRepository
 from repositories.notification_repository import NotificationRepository
 from repositories.run_repository import RunRepository
 from repositories.schedule_repository import ScheduleRepository
+from services.dashboard import device_data_card
 from services.dashboard.schedule_calendar import build_schedule_calendar
 from services.dashboard.time_buckets import RANGE_SPAN as _RANGE_SPAN
 from services.dashboard.time_buckets import as_utc as _as_utc
@@ -51,6 +58,8 @@ ACTIVE_STATUS = "active"
 MAX_NAMED_SERIES = 7
 OTHER_SERIES_ID = 0
 OTHER_SERIES_NAME = "Other"
+
+
 def _compute_next_run(schedule: WorkflowSchedule) -> datetime | None:
     if schedule.schedule_type == "once":
         return schedule.run_at
@@ -65,7 +74,7 @@ def _compute_next_run(schedule: WorkflowSchedule) -> datetime | None:
         next_run = itr.get_next(datetime)
         while next_run <= now:
             next_run = itr.get_next(datetime)
-    except (CroniterError, ValueError, TypeError):
+    except CroniterError, ValueError, TypeError:
         logger.warning(
             "Failed to compute next run for schedule_id=%s cron_expression=%r",
             schedule.id,
@@ -80,6 +89,7 @@ class DashboardService:
         self._schedule_repo = ScheduleRepository(db)
         self._run_repo = RunRepository(db)
         self._notification_repo = NotificationRepository(db)
+        self._device_data_repo = DeviceDataRecordRepository(db)
 
     def list_schedules(self, user_id: int) -> DashboardScheduleListResponse:
         rows = self._schedule_repo.list_enabled_with_workflow(user_id)
@@ -263,3 +273,59 @@ class DashboardService:
             for notification in rows
         ]
         return DashboardNotificationListResponse(notifications=items)
+
+    # --- Stored Data card (store-in-db records; no per-user visibility on the table) ---
+
+    def device_data_keys(self) -> DashboardDeviceDataKeysResponse:
+        return DashboardDeviceDataKeysResponse(
+            keys=[
+                DashboardDeviceDataKey(storage_key=key, records=count)
+                for key, count in self._device_data_repo.list_storage_keys(
+                    limit=device_data_card.MAX_KEYS
+                )
+            ]
+        )
+
+    def device_data_paths(self, storage_key: str) -> DashboardDeviceDataPathsResponse:
+        rows = self._device_data_repo.list_by_key(
+            storage_key, limit=device_data_card.PATH_SAMPLE_RECORDS
+        )
+        return DashboardDeviceDataPathsResponse(
+            storage_key=storage_key, paths=device_data_card.leaf_paths([row[1] for row in rows])
+        )
+
+    def device_data(
+        self,
+        *,
+        storage_key: str,
+        mode: DeviceDataMode,
+        attribute_path: str = "",
+        match_value: str | None = None,
+        device_name: str | None = None,
+        record_limit: int = device_data_card.MAX_RECORDS,
+    ) -> DashboardDeviceDataResponse:
+        """Each mode reads only what it needs: a count, one row, or the capped record stream."""
+        repo = self._device_data_repo
+        path = attribute_path.strip()
+        total = repo.count_by_key(storage_key)
+        if mode == "count_records":
+            return device_data_card.count_records(storage_key=storage_key, total_records=total)
+        if mode == "value":
+            wanted = (device_name or "").strip()
+            row = (
+                repo.row_of_device(device_name=wanted, storage_key=storage_key)
+                if wanted
+                else repo.latest_by_key(storage_key)
+            )
+            return device_data_card.value_of(
+                row, storage_key=storage_key, attribute_path=path, total_records=total
+            )
+        return device_data_card.aggregate(
+            repo.iter_by_key(storage_key, limit=record_limit),
+            total_records=total,
+            record_limit=record_limit,
+            storage_key=storage_key,
+            mode=mode,
+            attribute_path=path,
+            match_value=match_value,
+        )

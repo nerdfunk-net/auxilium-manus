@@ -102,3 +102,56 @@ export interface DashboardRunsStatusTimeseriesResponse {
   range_end: string;
   buckets: DashboardRunsStatusBucket[];
 }
+
+export type DeviceDataMode =
+  | "count_by_value"
+  | "count_records"
+  | "sum"
+  | "avg"
+  | "min"
+  | "max"
+  | "value";
+
+export interface DashboardDeviceDataKey {
+  storage_key: string;
+  records: number;
+}
+
+export interface DashboardDeviceDataKeysResponse {
+  keys: DashboardDeviceDataKey[];
+}
+
+export interface DashboardDeviceDataPathsResponse {
+  storage_key: string;
+  paths: string[];
+}
+
+export interface DashboardDeviceDataGroup {
+  value: string;
+  count: number;
+  /** The bucket that folds every value beyond the group cap; `value` is then only a label. */
+  other: boolean;
+}
+
+export interface DashboardDeviceDataResponse {
+  mode: DeviceDataMode;
+  storage_key: string;
+  attribute_path: string;
+  total_records: number;
+  matched: number | null;
+  skipped: number;
+  groups: DashboardDeviceDataGroup[];
+  number: number | null;
+  value: string | null;
+  device_name: string | null;
+  updated_at: string | null;
+  truncated: boolean;
+}
+
+export interface DeviceDataQueryParams {
+  storageKey: string;
+  mode: DeviceDataMode;
+  attributePath: string;
+  matchValue: string;
+  deviceName: string;
+}

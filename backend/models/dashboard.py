@@ -137,3 +137,53 @@ class DashboardRunsStatusTimeseriesResponse(BaseModel):
     range_start: datetime
     range_end: datetime
     buckets: list[DashboardRunsStatusBucket]
+
+
+# ---- Stored data card (generic aggregate over device_data_records) ----
+
+DeviceDataMode = Literal["count_by_value", "count_records", "sum", "avg", "min", "max", "value"]
+
+
+class DashboardDeviceDataKey(BaseModel):
+    storage_key: str
+    records: int
+
+
+class DashboardDeviceDataKeysResponse(BaseModel):
+    keys: list[DashboardDeviceDataKey]
+
+
+class DashboardDeviceDataPathsResponse(BaseModel):
+    storage_key: str
+    # Dotted leaf paths seen in a sample of the records; "" means the record itself is a scalar.
+    paths: list[str]
+
+
+class DashboardDeviceDataGroup(BaseModel):
+    value: str
+    count: int
+    # True for the one bucket that folds every value beyond the group cap into a single count;
+    # its ``value`` is a label, never a stored value.
+    other: bool = False
+
+
+class DashboardDeviceDataResponse(BaseModel):
+    mode: DeviceDataMode
+    storage_key: str
+    attribute_path: str
+    total_records: int
+    # count_by_value: records whose value equals match_value (None without a filter);
+    # sum / avg / min / max: records that contributed a number.
+    matched: int | None = None
+    # Records without the attribute or with a non-scalar value (count_by_value), or without a
+    # finite number (numeric modes).
+    skipped: int = 0
+    groups: list[DashboardDeviceDataGroup] = []
+    number: float | None = None
+    value: str | None = None
+    device_name: str | None = None
+    updated_at: datetime | None = None
+    # True when this mode's result is not exact: the record cap cut a count_by_value / numeric
+    # read, or count_by_value folded groups into the "other" bucket. count_records and value are
+    # always exact.
+    truncated: bool = False

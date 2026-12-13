@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -66,3 +68,60 @@ class DeviceDataRecordRepository:
                 DeviceDataRecord.storage_key == storage_key,
             )
         )
+
+    # --- dashboard reads (the Stored Data card) ---
+
+    _ROW_COLUMNS = (
+        DeviceDataRecord.device_name,
+        DeviceDataRecord.data,
+        DeviceDataRecord.updated_at,
+    )
+    _STREAM_BATCH = 500
+
+    def list_storage_keys(self, *, limit: int) -> list[tuple[str, int]]:
+        """Storage keys with their record count, by key, at most ``limit`` keys."""
+        stmt = (
+            select(DeviceDataRecord.storage_key, func.count(DeviceDataRecord.id))
+            .group_by(DeviceDataRecord.storage_key)
+            .order_by(DeviceDataRecord.storage_key)
+            .limit(limit)
+        )
+        return [(row[0], int(row[1])) for row in self.db.execute(stmt)]
+
+    def count_by_key(self, storage_key: str) -> int:
+        stmt = select(func.count(DeviceDataRecord.id)).where(
+            DeviceDataRecord.storage_key == storage_key
+        )
+        return int(self.db.scalar(stmt) or 0)
+
+    def _rows_by_key(self, storage_key: str):
+        # Newest first; ix_device_data_records_key_updated serves the filter and the order.
+        return (
+            select(*self._ROW_COLUMNS)
+            .where(DeviceDataRecord.storage_key == storage_key)
+            .order_by(DeviceDataRecord.updated_at.desc(), DeviceDataRecord.device_name)
+        )
+
+    def list_by_key(self, storage_key: str, *, limit: int) -> list[tuple[str, Any, datetime]]:
+        """(device_name, data, updated_at) under one key, newest first, at most ``limit``."""
+        stmt = self._rows_by_key(storage_key).limit(limit)
+        return [(row[0], row[1], row[2]) for row in self.db.execute(stmt)]
+
+    def iter_by_key(self, storage_key: str, *, limit: int) -> Iterator[tuple[str, Any, datetime]]:
+        """Like ``list_by_key`` but fetched in batches, so a large key is never held as a list."""
+        stmt = self._rows_by_key(storage_key).limit(limit)
+        result = self.db.execute(stmt.execution_options(yield_per=self._STREAM_BATCH))
+        for row in result:
+            yield row[0], row[1], row[2]
+
+    def latest_by_key(self, storage_key: str) -> tuple[str, Any, datetime] | None:
+        rows = self.list_by_key(storage_key, limit=1)
+        return rows[0] if rows else None
+
+    def row_of_device(
+        self, *, device_name: str, storage_key: str
+    ) -> tuple[str, Any, datetime] | None:
+        record = self._get(device_name, storage_key)
+        if record is None:
+            return None
+        return record.device_name, record.data, record.updated_at

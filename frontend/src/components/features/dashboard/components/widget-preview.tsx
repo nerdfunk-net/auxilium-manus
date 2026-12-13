@@ -12,6 +12,7 @@ const PREVIEW_KIND: Record<WidgetId, PreviewKind> = {
   "runs-over-time": "bars",
   "runs-by-status": "area",
   "job-statistics": "donut",
+  "device-data": "donut",
   "schedule-calendar": "calendar",
   schedules: "list",
   "recent-runs": "list",

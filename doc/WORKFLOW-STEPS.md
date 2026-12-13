@@ -833,7 +833,8 @@ steps, `open-change-request` file paths) share one rule: two devices of one step
 key fail the later one (`duplicate_key`, failure kind `ambiguous_match`) instead of overwriting the
 first (`workflow_steps/common/duplicate_keys.py`). `store-in-db` / `get-from-db` render `storage_key`
 as a per-device template, so an author with same-named devices in two locations writes
-`backup/{nautobot.location.name}`. `open-change-request` rejects two rendered files that land on one
+`backup/{nautobot.location.name}`. The dashboard's Stored Data card (`doc/DASHBOARD.md`) aggregates one storage key over all devices, so a
+value you want to count on the dashboard needs the same literal `storage_key` on every device (no per-device placeholder). `open-change-request` rejects two rendered files that land on one
 repository path (a configuration error) and tells the author to add `{parsed.output_key}` or
 `{command.index}` to the filename template. `batfish-init-snapshot` names its snapshot
 `run-<run id>-<node id>` and its retention sweep never deletes the snapshot of a run that is still

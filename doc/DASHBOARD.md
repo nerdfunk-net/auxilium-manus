@@ -66,6 +66,7 @@ Frontend, `frontend/src/components/features/dashboard/` (everything below is rel
 | `types/dashboard.ts` | `WidgetId`, `WidgetDefinition`, `WidgetSettings`, layout document types |
 | `types/dashboard-api.ts` | Response types of the `/dashboard/*` endpoints |
 | `types/statistics-api.ts`, `types/dashboard-layout-api.ts` | `/statistics/*` types, layout get/put payloads |
+| `widgets/device-data-*.ts(x)` | Stored Data card: widget, settings form (`-config`), donut, pure logic and tests (`-utils`) |
 | `widgets/*.tsx` | One file per card (`kpi-widgets.tsx` holds the five KPI cards); `*-utils.ts` hold pure logic with tests |
 
 Elsewhere in the frontend:
@@ -87,10 +88,11 @@ Backend, `backend/`:
 | `routers/statistics.py` | `/statistics/jobs` and `/statistics/jobs/{id}/pie` (Job Statistics card) |
 | `services/dashboard/dashboard_service.py` | `DashboardService`: schedules, recent runs, notifications, run KPIs, both run time series |
 | `services/dashboard/schedule_calendar.py` | `build_schedule_calendar` (past runs + planned fires), `CalendarRangeError` |
+| `services/dashboard/device_data_card.py` | Pure aggregation of the Stored Data card (`aggregate`, `leaf_paths`, `MAX_RECORDS`, `MAX_GROUPS`) |
 | `services/dashboard/time_buckets.py` | UTC buckets shared by the time series: `bucket_start`, `next_bucket`, `as_utc`, `RANGE_SPAN` |
 | `models/dashboard.py` | Pydantic response models; `RunsGranularity` and `RunsRange` literals |
 | `models/user_preferences.py`, `services/users/user_preference_service.py` | Layout get/put (opaque JSON) |
-| `repositories/run_repository.py`, `schedule_repository.py`, `notification_repository.py` | All SQL (visibility rule lives here) |
+| `repositories/run_repository.py`, `schedule_repository.py`, `notification_repository.py`, `device_data_records_repository.py` | All SQL. The run-based visibility rule lives in the run and schedule repositories; the Stored Data reads in `device_data_records_repository.py` have none (see the rules below) |
 | `tests/unit/test_dashboard_*.py` | Service tests on in-memory SQLite |
 
 ## Core types and concepts
@@ -144,6 +146,7 @@ by `constants/default-layout.ts`; the others are added through Add card.
 | `job-statistics` | Job Statistics | charts | `JobStatisticsWidget` (dynamic) | `useJobStatisticsJobsQuery`, `useJobStatisticsPieQuery` -> `GET /statistics/jobs`, `/statistics/jobs/{id}/pie` | `workflow_runs:read` | 5x6 | no | `workflowId` |
 | `recent-runs` | Recent Runs | activity | `RecentRunsWidget` | `useDashboardRecentRunsQuery` -> `GET /dashboard/recent-runs?limit=` | `workflow_runs:read` | 5x6 | yes | - |
 | `notifications` | Notifications | activity | `NotificationsWidget` | `useDashboardNotificationsQuery` -> `GET /dashboard/notifications` | `workflow_runs:read` | 5x6 | no | - |
+| `device-data` | Stored Data | charts | `DeviceDataWidget` (dynamic) | `useDashboardDeviceDataQuery`, `...KeysQuery`, `...PathsQuery` -> `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | 5x6 | no | `storageKey`, `mode`, `attributePath`, `matchValue`, `deviceName` |
 | `schedules` | Schedules | planning | `SchedulesWidget` | `useDashboardSchedulesQuery` -> `GET /dashboard/schedules` | `workflows:read` | 5x6 | yes | - |
 | `schedule-calendar` | Schedule Calendar | planning | `ScheduleCalendarWidget` (dynamic) | `useDashboardScheduleCalendarQuery` -> `GET /dashboard/schedule-calendar` | `workflows:read` **and** `workflow_runs:read` | 10x10 | no | - (the calendar keeps its own view state) |
 
@@ -161,6 +164,21 @@ Behaviour details worth knowing:
   continuous (empty buckets are filled with zeros). Granularity `hour|day|week|month`, range `24h|7d|30d|90d`.
 - **Schedule Calendar**: see `doc/SCHEDULES.md` "Schedule calendar" (past runs with real start and stop,
   planned fires with start only; times in the browser's time zone).
+- **Stored Data**: generic card over the `store-in-db` records (`device_data_records`, one row per device name and
+  storage key). The user picks the storage key, a dotted attribute path inside the stored JSON (same path syntax
+  as the workflow steps, with `list[0].field` to reach into a list; empty = the stored value itself) and a mode:
+  `count_by_value` (devices per value as a donut; with `matchValue` a single number of devices whose value equals
+  it), `count_records`, `sum` / `avg` / `min` / `max` (strings holding a finite number count; booleans, text, NaN
+  and infinity are skipped), `value` (one device, or the most recently stored record). Only scalar values are
+  returned: a dict or list at the path is skipped (`skipped`) and `value` is null for it. The path box suggests
+  scalar leaf paths of the newest 50 records (a field only older rows have is not suggested; keys with `.` or
+  brackets are not addressable and not suggested). Each mode reads only what it needs: `count_records` is a
+  `COUNT`, `value` reads one row, the other modes stream the newest 20000 records (index
+  `ix_device_data_records_key_updated`), so those two can be partial: `truncated` is set when the cap cut the read
+  or when more than 20 values were folded into the `other` bucket. `count_records` and `value` are always exact. The
+  form stays open until the user presses Done, and changing the storage key clears path, filter and device. The
+  table has no owner or visibility, see the visibility rule below. One instance per dashboard (card ids are unique).
+  A `storage_key` with a per-device placeholder is a different key per device, which this card cannot add up.
 - **Job Statistics**: uses the latest run's pie data per workflow; the picked workflow is saved as `workflowId`.
 
 ## Backend endpoints
@@ -178,6 +196,7 @@ requires a signed-in active user (router-level `get_current_user`).
 | `GET /dashboard/runs-status-timeseries` | `workflow_runs:read` | `granularity`, `range` | `runs_status_timeseries` |
 | `GET /dashboard/run-kpis` | `workflow_runs:read` | `range` (default `7d`) | `run_kpis` |
 | `GET /dashboard/schedule-calendar` | `workflows:read` and `workflow_runs:read` | `start`, `end` (ISO; 422 if `end <= start` or longer than 100 days) | `schedule_calendar` |
+| `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | `storage_key`, `mode`, `attribute_path`, `match_value`, `device_name` (paths: `storage_key`) | `device_data`, `device_data_keys`, `device_data_paths` |
 | `GET /statistics/jobs`, `GET /statistics/jobs/{workflow_id}/pie` | `workflow_runs:read` | - | `JobStatisticsService` |
 
 Backend rules every dashboard read follows:
@@ -185,9 +204,16 @@ Backend rules every dashboard read follows:
 - **Layers**: router (thin) -> `DashboardService` (or a module in `services/dashboard/`) -> repository. Routers
   never import repositories (`scripts/check_router_repositories.py`); no `text()` anywhere
   (`scripts/check_text_sql.py`).
-- **Visibility**: a user sees data of workflows that are `public` or created by them
-  (`or_(Workflow.visibility == "public", Workflow.creator_id == user_id)`). Reuse the filter of
+- **Visibility**: a card that reads run or schedule data shows only workflows that are `public` or created by
+  the user (`or_(Workflow.visibility == "public", Workflow.creator_id == user_id)`). Reuse the filter of
   `RunRepository.list_recent_runs` / `list_run_times_since`; do not invent a new one.
+  **Exception: the three `/dashboard/device-data*` routes (Stored Data card).** `device_data_records` is a
+  global table keyed by device name and storage key; it has no workflow id, owner or visibility column, so there is
+  nothing to filter on and no join to a workflow. Every holder of `workflow_runs:read` can list the keys and read
+  scalar values under them, including values written by a private workflow. To limit what leaks, the card never
+  returns a dict or list (so never a stored document), cuts text at 200 characters, and reads at most 20000 records
+  per key. It cannot see whether a value was stored with `allow_secret_storage` (cleartext), so a workflow author who
+  turns that on for a key makes the scalar values under it readable on the dashboard.
 - **Portability**: the time series group in Python (`services/dashboard/time_buckets.py`) instead of
   `date_trunc`, so the service is unit-tested on SQLite. Run retention keeps the row count bounded
   (`RUN_RETENTION_DAYS`, default 90).
@@ -219,7 +245,7 @@ Edit flow (`dashboard-page.tsx`):
 - **Card settings** (`onSettingsChange`, and the custom title) are saved **immediately**, outside the draft,
   and also written into the draft if one is open, so a later Done cannot overwrite them with stale values.
 - **Refresh** invalidates every card's query by key in `handleRefresh` (schedules, recent runs, notifications,
-  both run time series, run KPIs, schedule calendar, `queryKeys.statistics.all`): **a new data query must be
+  both run time series, run KPIs, schedule calendar, the three device-data keys, `queryKeys.statistics.all`): **a new data query must be
   added there** or the Refresh button will not reload it. (Until 2026-12-07 the KPI tiles, notifications and
   job statistics were missing from it.)
 - The saved layout is read with `staleTime: Infinity`; a user without a saved layout gets `DEFAULT_LAYOUT`.
@@ -284,7 +310,8 @@ def list_failed_run_workflows_since(self, user_id: int, *, since: datetime) -> l
 shapes the response. **Write the service test first** (`tests/unit/test_dashboard_<name>.py`, in-memory SQLite,
 copy the setup of `test_dashboard_runs_status_timeseries.py`: create `User`, `Workflow`, `WorkflowSchedule` and
 `WorkflowRun` tables, because `workflow_runs.schedule_id` is a foreign key). Test: the result, an empty range,
-a private workflow of another user being hidden, and any cap. If a service file grows past ~300 lines, put the
+a private workflow of another user being hidden (cards over run or schedule data; the Stored Data card has no
+workflow to hide, see the visibility rule), and any cap. If a service file grows past ~300 lines, put the
 logic in its own module under `services/dashboard/` and let `DashboardService` delegate (as for the calendar).
 Use `services/dashboard/time_buckets.py` for anything bucketed by time.
 

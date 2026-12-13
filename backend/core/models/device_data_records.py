@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, Index, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.models.base import Base
@@ -40,4 +40,6 @@ class DeviceDataRecord(Base):
         UniqueConstraint(
             "device_name", "storage_key", name="uq_device_data_records_device_storage_key"
         ),
+        # The Stored Data dashboard card reads one key, newest first.
+        Index("ix_device_data_records_key_updated", "storage_key", "updated_at"),
     )

@@ -11,6 +11,7 @@ export type WidgetId =
   | "runs-over-time"
   | "runs-by-status"
   | "schedule-calendar"
+  | "device-data"
   | "kpi-runs"
   | "kpi-success-rate"
   | "kpi-failed"

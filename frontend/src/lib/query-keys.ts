@@ -13,11 +13,21 @@ export const queryKeys = {
         : ([...queryKeys.dashboard.all, "notifications"] as const),
     scheduleCalendar: (start?: string, end?: string) =>
       start && end
-        ? ([...queryKeys.dashboard.all, "schedule-calendar", start, end] as const)
+        ? ([
+            ...queryKeys.dashboard.all,
+            "schedule-calendar",
+            start,
+            end,
+          ] as const)
         : ([...queryKeys.dashboard.all, "schedule-calendar"] as const),
     runsStatusTimeseries: (granularity?: string, range?: string) =>
       granularity && range
-        ? ([...queryKeys.dashboard.all, "runs-status-timeseries", granularity, range] as const)
+        ? ([
+            ...queryKeys.dashboard.all,
+            "runs-status-timeseries",
+            granularity,
+            range,
+          ] as const)
         : ([...queryKeys.dashboard.all, "runs-status-timeseries"] as const),
     runKpis: (range?: string) =>
       range
@@ -25,13 +35,39 @@ export const queryKeys = {
         : ([...queryKeys.dashboard.all, "run-kpis"] as const),
     runsTimeseries: (granularity?: string, range?: string) =>
       granularity && range
-        ? ([...queryKeys.dashboard.all, "runs-timeseries", granularity, range] as const)
+        ? ([
+            ...queryKeys.dashboard.all,
+            "runs-timeseries",
+            granularity,
+            range,
+          ] as const)
         : ([...queryKeys.dashboard.all, "runs-timeseries"] as const),
+    deviceDataKeys: () =>
+      [...queryKeys.dashboard.all, "device-data-keys"] as const,
+    deviceDataPaths: (storageKey?: string) =>
+      storageKey
+        ? ([
+            ...queryKeys.dashboard.all,
+            "device-data-paths",
+            storageKey,
+          ] as const)
+        : ([...queryKeys.dashboard.all, "device-data-paths"] as const),
+    deviceData: (params?: {
+      storageKey: string;
+      mode: string;
+      attributePath: string;
+      matchValue: string;
+      deviceName: string;
+    }) =>
+      params
+        ? ([...queryKeys.dashboard.all, "device-data", params] as const)
+        : ([...queryKeys.dashboard.all, "device-data"] as const),
   },
   statistics: {
     all: ["statistics"] as const,
     jobs: () => [...queryKeys.statistics.all, "jobs"] as const,
-    pie: (workflowId: number) => [...queryKeys.statistics.all, "pie", workflowId] as const,
+    pie: (workflowId: number) =>
+      [...queryKeys.statistics.all, "pie", workflowId] as const,
   },
   workflowSteps: {
     all: ["workflow-steps"] as const,
@@ -41,15 +77,19 @@ export const queryKeys = {
     all: ["workflows"] as const,
     list: () => [...queryKeys.workflows.all, "list"] as const,
     detail: (id: number) => [...queryKeys.workflows.all, "detail", id] as const,
-    backgroundTier: (id: number) => [...queryKeys.workflows.all, "background-tier", id] as const,
+    backgroundTier: (id: number) =>
+      [...queryKeys.workflows.all, "background-tier", id] as const,
     // Deliberately distinct from `detail` — the canvas's one-shot rehydration
     // query shares that key at staleTime: Infinity, so any refetch under it
     // would flow straight into the open canvas and clobber in-progress edits.
     // This key is only ever polled, never used to hydrate canvas state.
-    aiSession: (id: number) => [...queryKeys.workflows.all, "ai-session", id] as const,
+    aiSession: (id: number) =>
+      [...queryKeys.workflows.all, "ai-session", id] as const,
     // Release for Ask the Net; separate from `detail` for the same reason as `aiSession`.
-    aiRelease: (id: number) => [...queryKeys.workflows.all, "ai-release", id] as const,
-    changes: (id: number) => [...queryKeys.workflows.all, "changes", id] as const,
+    aiRelease: (id: number) =>
+      [...queryKeys.workflows.all, "ai-release", id] as const,
+    changes: (id: number) =>
+      [...queryKeys.workflows.all, "changes", id] as const,
     gallery: () => [...queryKeys.workflows.all, "gallery"] as const,
   },
   schedules: {
@@ -62,7 +102,8 @@ export const queryKeys = {
   },
   pluginConfig: {
     all: ["plugin-config"] as const,
-    detail: (pluginId: string) => [...queryKeys.pluginConfig.all, pluginId] as const,
+    detail: (pluginId: string) =>
+      [...queryKeys.pluginConfig.all, pluginId] as const,
   },
   settings: {
     all: ["settings"] as const,
@@ -70,7 +111,8 @@ export const queryKeys = {
       keyPrefix
         ? ([...queryKeys.settings.all, "list", keyPrefix] as const)
         : ([...queryKeys.settings.all, "list"] as const),
-    detail: (key: string) => [...queryKeys.settings.all, "detail", key] as const,
+    detail: (key: string) =>
+      [...queryKeys.settings.all, "detail", key] as const,
   },
   hatchet: {
     all: ["hatchet"] as const,
@@ -96,15 +138,18 @@ export const queryKeys = {
   reports: {
     all: ["reports"] as const,
     sources: () => [...queryKeys.reports.all, "sources"] as const,
-    catalog: (sourceId: string) => [...queryKeys.reports.all, "catalog", sourceId] as const,
+    catalog: (sourceId: string) =>
+      [...queryKeys.reports.all, "catalog", sourceId] as const,
     definitions: () => [...queryKeys.reports.all, "definitions"] as const,
-    definition: (id: number) => [...queryKeys.reports.definitions(), "detail", id] as const,
+    definition: (id: number) =>
+      [...queryKeys.reports.definitions(), "detail", id] as const,
     snapshots: () => [...queryKeys.reports.all, "snapshots"] as const,
     snapshotList: (definitionId?: number) =>
       definitionId === undefined
         ? ([...queryKeys.reports.snapshots(), "list"] as const)
         : ([...queryKeys.reports.snapshots(), "list", definitionId] as const),
-    snapshot: (id: number) => [...queryKeys.reports.snapshots(), "detail", id] as const,
+    snapshot: (id: number) =>
+      [...queryKeys.reports.snapshots(), "detail", id] as const,
   },
   ai: {
     all: ["ai"] as const,
@@ -112,17 +157,24 @@ export const queryKeys = {
     settings: () => [...queryKeys.ai.all, "settings"] as const,
     proxy: () => [...queryKeys.ai.all, "proxy"] as const,
     glossary: () => [...queryKeys.ai.all, "glossary"] as const,
-    glossaryList: (kind: string, query: string, offset: number, limit: number) =>
+    glossaryList: (
+      kind: string,
+      query: string,
+      offset: number,
+      limit: number,
+    ) =>
       [...queryKeys.ai.glossary(), "list", kind, query, offset, limit] as const,
     conversations: () => [...queryKeys.ai.all, "conversations"] as const,
     conversationList: (surface: string, subjectKey: string) =>
       [...queryKeys.ai.conversations(), "list", surface, subjectKey] as const,
-    compareResult: (handle: string) => [...queryKeys.ai.all, "compare-result", handle] as const,
+    compareResult: (handle: string) =>
+      [...queryKeys.ai.all, "compare-result", handle] as const,
   },
   general: {
     all: ["general"] as const,
     settings: () => [...queryKeys.general.all, "settings"] as const,
-    clientSettings: () => [...queryKeys.general.all, "client-settings"] as const,
+    clientSettings: () =>
+      [...queryKeys.general.all, "client-settings"] as const,
   },
   changeRequests: {
     all: ["change-requests"] as const,
@@ -130,14 +182,21 @@ export const queryKeys = {
       statusKey
         ? ([...queryKeys.changeRequests.all, "list", statusKey] as const)
         : ([...queryKeys.changeRequests.all, "list"] as const),
-    detail: (id: number) => [...queryKeys.changeRequests.all, "detail", id] as const,
-    diff: (id: number) => [...queryKeys.changeRequests.all, "diff", id] as const,
+    detail: (id: number) =>
+      [...queryKeys.changeRequests.all, "detail", id] as const,
+    diff: (id: number) =>
+      [...queryKeys.changeRequests.all, "diff", id] as const,
   },
   workflowRuns: {
     all: ["workflow-runs"] as const,
     list: (workflowId: number, filtersKey?: string) =>
       filtersKey
-        ? ([...queryKeys.workflowRuns.all, "list", workflowId, filtersKey] as const)
+        ? ([
+            ...queryKeys.workflowRuns.all,
+            "list",
+            workflowId,
+            filtersKey,
+          ] as const)
         : ([...queryKeys.workflowRuns.all, "list", workflowId] as const),
     listPrefix: (workflowId: number) =>
       [...queryKeys.workflowRuns.all, "list", workflowId] as const,
@@ -152,29 +211,61 @@ export const queryKeys = {
   },
   sourcesNautobot: {
     all: ["sources-nautobot"] as const,
-    fieldOptions: () => [...queryKeys.sourcesNautobot.all, "field-options"] as const,
+    fieldOptions: () =>
+      [...queryKeys.sourcesNautobot.all, "field-options"] as const,
     fieldValues: (sourceId: string, field: string) =>
-      [...queryKeys.sourcesNautobot.all, "field-values", sourceId, field] as const,
+      [
+        ...queryKeys.sourcesNautobot.all,
+        "field-values",
+        sourceId,
+        field,
+      ] as const,
     preview: (sourceId: string, operationsKey: string) =>
-      [...queryKeys.sourcesNautobot.all, "preview", sourceId, operationsKey] as const,
+      [
+        ...queryKeys.sourcesNautobot.all,
+        "preview",
+        sourceId,
+        operationsKey,
+      ] as const,
     configuredSources: () =>
       [...queryKeys.sourcesNautobot.all, "configured-sources"] as const,
-    inventories: () => [...queryKeys.sourcesNautobot.all, "inventories"] as const,
+    inventories: () =>
+      [...queryKeys.sourcesNautobot.all, "inventories"] as const,
     groups: () => [...queryKeys.sourcesNautobot.all, "groups"] as const,
     inventoryDetail: (id: number) =>
       [...queryKeys.sourcesNautobot.all, "inventory", id] as const,
     customFields: (sourceId: string) =>
       [...queryKeys.sourcesNautobot.all, "custom-fields", sourceId] as const,
     deviceSearch: (sourceId: string, term: string) =>
-      [...queryKeys.sourcesNautobot.all, "device-search", sourceId, term] as const,
+      [
+        ...queryKeys.sourcesNautobot.all,
+        "device-search",
+        sourceId,
+        term,
+      ] as const,
     jobs: (sourceId: string, enabledOnly: boolean) =>
-      [...queryKeys.sourcesNautobot.all, "jobs", sourceId, enabledOnly] as const,
+      [
+        ...queryKeys.sourcesNautobot.all,
+        "jobs",
+        sourceId,
+        enabledOnly,
+      ] as const,
     locationTypes: (sourceId: string) =>
       [...queryKeys.sourcesNautobot.all, "location-types", sourceId] as const,
     statuses: (sourceId: string, contentType: string) =>
-      [...queryKeys.sourcesNautobot.all, "statuses", sourceId, contentType] as const,
+      [
+        ...queryKeys.sourcesNautobot.all,
+        "statuses",
+        sourceId,
+        contentType,
+      ] as const,
     jobVariables: (sourceId: string, jobId: string) =>
-      [...queryKeys.sourcesNautobot.all, "job-variables", sourceId, jobId] as const,
+      [
+        ...queryKeys.sourcesNautobot.all,
+        "job-variables",
+        sourceId,
+        jobId,
+      ] as const,
   },
   sourcesIse: {
     all: ["sources-ise"] as const,
@@ -217,7 +308,12 @@ export const queryKeys = {
     networks: (sourceId: string) =>
       [...queryKeys.sourcesBatfish.all, "networks", sourceId] as const,
     snapshots: (sourceId: string, network: string) =>
-      [...queryKeys.sourcesBatfish.all, "snapshots", sourceId, network] as const,
+      [
+        ...queryKeys.sourcesBatfish.all,
+        "snapshots",
+        sourceId,
+        network,
+      ] as const,
     networkSummaries: (sourceId: string) =>
       [...queryKeys.sourcesBatfish.all, "network-summaries", sourceId] as const,
     devices: (sourceId: string, network: string, snapshot: string) =>
@@ -240,7 +336,11 @@ export const queryKeys = {
   secretManagerConnections: {
     all: ["secret-manager-connections"] as const,
     list: (activeOnly?: boolean) =>
-      [...queryKeys.secretManagerConnections.all, "list", activeOnly ? "active" : "all"] as const,
+      [
+        ...queryKeys.secretManagerConnections.all,
+        "list",
+        activeOnly ? "active" : "all",
+      ] as const,
   },
   gitRepositories: {
     all: ["git-repositories"] as const,
@@ -273,14 +373,20 @@ export const queryKeys = {
     detail: (id: number) => [...queryKeys.templates.all, "detail", id] as const,
     categories: () => [...queryKeys.templates.all, "categories"] as const,
     deviceAttributes: (deviceId: string, attributesKey: string) =>
-      [...queryKeys.templates.all, "device-attributes", deviceId, attributesKey] as const,
+      [
+        ...queryKeys.templates.all,
+        "device-attributes",
+        deviceId,
+        attributesKey,
+      ] as const,
   },
   rbac: {
     all: ["rbac"] as const,
     permissions: () => [...queryKeys.rbac.all, "permissions"] as const,
     roles: () => [...queryKeys.rbac.all, "roles"] as const,
     role: (id: number) => [...queryKeys.rbac.all, "role", id] as const,
-    userRoles: (userId: number) => [...queryKeys.rbac.all, "user-roles", userId] as const,
+    userRoles: (userId: number) =>
+      [...queryKeys.rbac.all, "user-roles", userId] as const,
     userPermissions: (userId: number) =>
       [...queryKeys.rbac.all, "user-permissions", userId] as const,
     myPermissions: () => [...queryKeys.rbac.all, "my-permissions"] as const,
@@ -308,6 +414,12 @@ export const queryKeys = {
     tree: (runId: number, ancestorIdsKey: string) =>
       [...queryKeys.attributePath.all, "tree", runId, ancestorIdsKey] as const,
     resolve: (runId: number, ancestorIdsKey: string, path: string) =>
-      [...queryKeys.attributePath.all, "resolve", runId, ancestorIdsKey, path] as const,
+      [
+        ...queryKeys.attributePath.all,
+        "resolve",
+        runId,
+        ancestorIdsKey,
+        path,
+      ] as const,
   },
 };

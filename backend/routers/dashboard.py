@@ -9,6 +9,9 @@ from core.auth import get_current_user, require_all_permissions, require_permiss
 from core.database import get_db
 from core.models.users import User
 from models.dashboard import (
+    DashboardDeviceDataKeysResponse,
+    DashboardDeviceDataPathsResponse,
+    DashboardDeviceDataResponse,
     DashboardNotificationListResponse,
     DashboardRecentRunsResponse,
     DashboardRunKpisResponse,
@@ -16,6 +19,7 @@ from models.dashboard import (
     DashboardRunsTimeseriesResponse,
     DashboardScheduleCalendarResponse,
     DashboardScheduleListResponse,
+    DeviceDataMode,
     RunsGranularity,
     RunsRange,
 )
@@ -152,3 +156,48 @@ def get_dashboard_runs_status_timeseries(
     service: DashboardService = Depends(_dashboard_service),
 ) -> DashboardRunsStatusTimeseriesResponse:
     return service.runs_status_timeseries(current_user.id, granularity, range)
+
+
+@router.get(
+    "/device-data/keys",
+    response_model=DashboardDeviceDataKeysResponse,
+    dependencies=[Depends(require_permission("workflow_runs", "read"))],
+)
+def get_dashboard_device_data_keys(
+    service: DashboardService = Depends(_dashboard_service),
+) -> DashboardDeviceDataKeysResponse:
+    return service.device_data_keys()
+
+
+@router.get(
+    "/device-data/paths",
+    response_model=DashboardDeviceDataPathsResponse,
+    dependencies=[Depends(require_permission("workflow_runs", "read"))],
+)
+def get_dashboard_device_data_paths(
+    storage_key: str = Query(..., min_length=1, max_length=255),
+    service: DashboardService = Depends(_dashboard_service),
+) -> DashboardDeviceDataPathsResponse:
+    return service.device_data_paths(storage_key)
+
+
+@router.get(
+    "/device-data",
+    response_model=DashboardDeviceDataResponse,
+    dependencies=[Depends(require_permission("workflow_runs", "read"))],
+)
+def get_dashboard_device_data(
+    storage_key: str = Query(..., min_length=1, max_length=255),
+    mode: DeviceDataMode = Query("count_by_value"),
+    attribute_path: str = Query("", max_length=255),
+    match_value: str | None = Query(None, max_length=255),
+    device_name: str | None = Query(None, max_length=255),
+    service: DashboardService = Depends(_dashboard_service),
+) -> DashboardDeviceDataResponse:
+    return service.device_data(
+        storage_key=storage_key,
+        mode=mode,
+        attribute_path=attribute_path,
+        match_value=match_value,
+        device_name=device_name,
+    )
