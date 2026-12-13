@@ -228,6 +228,13 @@ docker compose -f docker-compose.yml -f docker-compose.agent.yml up -d --build
 The agent joins the internal `data` network: the app reaches it at `http://manus-agent:8080`, and it reaches
 Redis at `manus-redis`, without publishing a port.
 
+**Building an image behind a proxy (every agent under `agent/` works the same way).** `export HTTP_PROXY=192.168.178.1:8080`
+and `export HTTPS_PROXY=192.168.178.1:8080` (optionally `NO_PROXY`; the `http://` prefix is optional, the Dockerfile adds it
+for apt, which needs one), then `docker compose up -d --build` in the agent directory. Each agent has a
+`prepare-agent-image.sh` that uses the same variables and saves `airgap-artifacts/<image>.tar.gz` for a host without internet
+access (`docker load` it there). The variables are build args (apt and pip) and are not part of the running container; only
+`get-ip-addresses` passes them on at run time (git over https).
+
 ### 4. Redis users (Redis transport only)
 
 `docker/redis/start.sh` runs as the entrypoint of `manus-redis` and writes `/data/users.acl` on **every
@@ -382,6 +389,11 @@ has no CheckMK code: the workflow is `Get from Nautobot -> Route to Agent -> Rou
   Two read-only handlers: `get_from_checkmk` (**Get from Agent**; attributes `name` glob, `ip_address` exact / CIDR / glob, `folder` prefix, all
   optional and ANDed, filtered in the agent because the CheckMK REST list has no filter; answers `{devices:[{name, ip_address?}]}`; no match fails
   the step) and `is_in_checkmk` (**Route to Agent**, input `nautobot.id`; `found` true/false + `hostname`, `folder`, `ip_address`, masked `attributes`).
+  `get_from_checkmk` applies the app's host policy itself, because Get from Agent fails the whole step on one rejected row: an unusable
+  address (loopback, link-local, multicast, unspecified, not a plain IP) or name is left out of the row, a host with neither is skipped
+  and logged. It waits at least 120 s for the one list request. A malformed CIDR filter is an error, not an empty answer.
+  `is_in_checkmk` ignores the device's primary IP (nothing is sent to it), but its `attributes` stay on the device for the rest of the run:
+  secret-looking keys are `<hidden>` (also inside lists) in `production`, not in `development`.
 - **The step sends only the Nautobot device id** (`nautobot.id`); the agent reads the device itself over GraphQL with its own read-only token, so
   the normalisation equals cockpit's and `nautobot.config_context` never travels (it is refused by the step anyway).
 - **Config.** `config.yaml` (connections; secrets only from the environment variables it names; `sync.enabled`, default false) is read at start.

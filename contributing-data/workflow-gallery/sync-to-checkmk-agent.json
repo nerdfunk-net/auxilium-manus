@@ -1,11 +1,11 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-13T13:20:18.877Z",
+  "exported_at": "2026-12-13T13:31:21.318Z",
   "name": "Sync to CheckMK (Agent)",
   "description": "Sync to CheckMK (Agent)",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": "# Sync to CheckMK (Agent)\n\n## Purpose\nThis workflow compares each device from a Nautobot inventory with its host state in CheckMK and synchronizes it. Get from Nautobot (get-nautobot-devices) selects the devices and fans out one child run per device. Get Nautobot Attributes (get-nautobot-attributes) loads the core Nautobot fields. Get State of Device (route-to-agent, handler `compare_device`) asks the CheckMK agent for the device's status. Device Missing (route-on-attribute) checks whether `checkmk.agent.status` is `missing`. A missing device is created by Sync Device (route-to-agent, handler `sync_device`) and reported by Notify Mattermost (notify-mattermost). Every other device goes through a second Sync Device and a second notification. Use this workflow when CheckMK should mirror the Nautobot inventory. Note that a device with any status other than `missing` is also synced.\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices' (saved filter inventory, id 3)\n* nautobot: the 'nautobot' source\n* agent: the 'checkmk' agent source (Settings -> Sources -> Agents). It did not appear in the source list when this was written, so check that it exists.\n* mattermost: the 'mattermost' source, team 'Manus', channel 'manus'\n* credentials: none referenced by this workflow\n\n## Gotchas\n* The sync is not read-only. `sync_device` changes CheckMK. Its outputs include `folder_changed`, `discovery_started` and `activated`, so it can create folders, start service discovery and activate changes. Its params are empty, so no dry run is requested.\n* Both Sync Device steps run for every device that is not `missing`, including devices whose status is already in sync. Each run therefore touches CheckMK again.\n* Fan-out is enabled on Get from Nautobot (per device, chunk size 1, max concurrency 10). There is no fan-in, so each child run posts its own Mattermost message. One run for N devices gives N messages.\n* The failure outcomes of the route-to-agent steps and of the sync steps are not wired. If the agent comparison fails, that device stops silently and gets no notification.\n* The Mattermost messages use `{device.name}`. The notifications are sent after a sync that may have changed CheckMK.\n\n## Example\nFor a device `LAB-SW1` in the inventory:\n* If CheckMK reports status `missing`, the run syncs it (creates the host) and posts \"New Device LAB-SW1 added to CheckMK\" to channel 'manus'.\n* If CheckMK reports any other status, the run syncs it and posts \"Device LAB-SW1 has been synchronized with CheckMK.\" to channel 'manus'.\n",
+  "notes": "# Sync to CheckMK (Agent)\n\n## Purpose\nThis workflow compares each device from a Nautobot inventory with its host state in CheckMK and synchronizes the devices that differ. Get from Nautobot (get-nautobot-devices) selects the devices and fans out one child run per device. Get Nautobot Attributes (get-nautobot-attributes) loads the core Nautobot fields. Get State of Device (route-to-agent, handler `compare_device`) asks the CheckMK agent for the device's status. Device Missing (route-on-attribute) checks `checkmk.agent.status`. A `missing` device is created by Add missing Device (route-to-agent, handler `sync_device`) and reported by Notify Mattermost (notify-mattermost). A device with status `diff` (or an unmatched status) goes through Sync Device (route-to-agent, handler `sync_device`) and a second notification. A device with status `equal` has no outgoing edge, so it is not synced and gets no notification. Use this workflow when CheckMK should mirror the Nautobot inventory.\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices' (saved filter inventory, id 3)\n* nautobot: the 'nautobot' source\n* agent: the 'checkmk' agent source (Settings -> Sources -> Agents). It is referenced by Get State of Device, Add missing Device and Sync Device, but it did not appear in the source list (nautobot, lab-ise, pyats, mattermost, batfish, catalyst) when this was last checked. Confirm it exists before running.\n* mattermost: the 'mattermost' source, team 'Manus', channel 'manus'\n* credentials: none referenced by this workflow\n\n## Gotchas\n* The sync is not read-only. `sync_device` changes CheckMK. Its outputs include `folder_changed`, `discovery_started` and `activated`, so it can create folders, start service discovery and activate changes. Its params are empty, so no dry run is requested.\n* Fan-out is enabled on Get from Nautobot (per device, chunk size 1, max concurrency 10). There is no fan-in, so each child run posts its own Mattermost message. One run for N devices gives one message per synced device.\n* The `equal` outcome of Device Missing is not wired. Devices already in sync stop there without any action or message.\n* The failure outcomes of the route-to-agent steps and of the sync steps are not wired. If the agent comparison or a sync fails, that device stops silently and gets no notification.\n* The `unmatched` outcome of Device Missing is wired to Sync Device, but the default outcome of that step is `diff`, so unmatched values are routed to Sync Device only when the step reports them.\n* The Mattermost messages use `{device.name}`. Notifications are sent after a sync that may have changed CheckMK.\n\n## Example\nFor a device `LAB-SW1` in the inventory:\n* If CheckMK reports status `missing`, the run adds the host and posts \"New Device LAB-SW1 added to CheckMK\" to channel 'manus'.\n* If CheckMK reports status `diff`, the run syncs it and posts \"Device LAB-SW1 has been synchronized with CheckMK.\" to channel 'manus'.\n* If CheckMK reports status `equal`, the run stops without changes and without a message.\n",
   "canvas_nodes": [
     {
       "id": "get-nautobot-devices-1",
@@ -206,7 +206,10 @@
             "name": "missing"
           },
           {
-            "name": "unmatched"
+            "name": "equal"
+          },
+          {
+            "name": "diff"
           },
           {
             "name": "failure"
@@ -220,9 +223,15 @@
               "values": [
                 "missing"
               ]
+            },
+            {
+              "outcome": "equal",
+              "values": [
+                "equal"
+              ]
             }
           ],
-          "default_outcome": "unmatched",
+          "default_outcome": "diff",
           "case_sensitive": false
         },
         "incomeHandleSide": "top",
@@ -247,7 +256,7 @@
       "data": {
         "kind": "route-to-agent",
         "stepUuid": "c1df4f1b-a64a-4862-a6b7-dc4af087e4e9",
-        "title": "Sync Device",
+        "title": "Add missing Device",
         "overview": "Enrich devices with the answer of an external agent.",
         "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
         "artifactType": "control_flow",
@@ -449,7 +458,8 @@
           "team_name": "Manus",
           "channel_name": "manus",
           "message": "Device {device.name} has been synchronized with CheckMK."
-        }
+        },
+        "disabled": false
       },
       "measured": {
         "width": 320,
@@ -550,6 +560,18 @@
       "targetHandle": "input",
       "id": "xy-edge__route-to-agent-7success-notify-mattermost-8input",
       "selected": false
+    },
+    {
+      "type": "waypoint",
+      "zIndex": 0,
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "source": "route-on-attribute-4",
+      "sourceHandle": "diff",
+      "target": "route-to-agent-7",
+      "targetHandle": "input",
+      "id": "xy-edge__route-on-attribute-4diff-route-to-agent-7input"
     }
   ],
   "canvas_groups": [],

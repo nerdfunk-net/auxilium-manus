@@ -1259,7 +1259,9 @@ workflow's devices from the answer. Protocol, secrets and operations: `doc/AGENT
   (`RuntimeError`/`ValueError`). The step never skips rows; only exact duplicates (same name, IP and driver) are merged.
 - **Host policy.** The agent chooses where the workflow's SSH credential goes, so every name and IP gets
   `core.safe_hosts.validate_device_host` (no loopback, link-local, unspecified or multicast literal, no metadata name)
-  and an `ip_address` must be a plain address (no CIDR suffix, no leading zeros).
+  and an `ip_address` must be a plain address (no CIDR suffix, no leading zeros). Because one rejected row fails the
+  whole step, an agent should apply the same policy before it answers and leave an unusable name or address out of the
+  row (`reachable-ip-inventory` and `checkmk-sync` do; `usable_device_name` in the agent's `hostpolicy.py`).
 - **Run input references** must be the whole value; a value that contains `{run_input.` but is not a whole,
   well-formed reference fails the step instead of being sent as text.
 - `{node_id}.devices` lists at most 500 names (the persisted copy of a larger value would be replaced by a marker);

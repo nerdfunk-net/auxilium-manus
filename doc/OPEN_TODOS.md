@@ -1327,8 +1327,10 @@ Record the result in the section, as §42 and §47 do.
 
 ## checkmk-sync agent: live checks open (2026-12-09)
 
-`agent/checkmk-sync/` (compare_device, sync_device; code ported from cockpit-ng) is built, unit-tested and smoke-tested in its image against
-fake Nautobot / CheckMK servers. Still open: a run against the real Nautobot and CheckMK (read-only compare first, then one test host),
+`agent/checkmk-sync/` (compare_device, sync_device, get_from_checkmk, is_in_checkmk; code ported from cockpit-ng) is built, unit-tested and
+smoke-tested in its image against fake Nautobot / CheckMK servers. `get_from_checkmk` and `is_in_checkmk` were confirmed working live by the
+user (2026-12-13; example workflows in `contributing-data/workflow-gallery/`); the review fixes after that check (host policy of the
+rows, strict CIDR, list timeout, attribute masking) are unit-tested only. Still open: a run against the real Nautobot and CheckMK (read-only compare first, then one test host),
 golden parity with cockpit on real device JSON (same device in, same normalised config out), the Redis transport, the workflow in the builder,
 and exporting the cockpit priority rules into `config/checkmk/priority_rules.yaml`. Decide whether to add a separate `activate_changes`
 handler (activation is global; per-device activation in a fan-out is wasteful).
