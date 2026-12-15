@@ -30,7 +30,7 @@ export function CodeEditorPanel({ value, language, onChange }: CodeEditorPanelPr
       height="100%"
       defaultLanguage={monacoLanguage(language)}
       language={monacoLanguage(language)}
-      theme="vs-dark"
+      theme="light"
       value={value}
       onChange={(next) => onChange(next ?? "")}
       options={{
