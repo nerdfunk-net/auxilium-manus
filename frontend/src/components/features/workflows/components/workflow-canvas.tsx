@@ -226,7 +226,7 @@ function WorkflowCanvasInner({
   );
 
   // Auto-layout is the only canvas operation that deliberately moves the
-  // camera (see LAYOUT.md "Viewport after layout") — alignment/drag never do.
+  // camera — alignment/drag never do.
   useEffect(() => {
     if (!pendingFitViewNodeIds || pendingFitViewNodeIds.length === 0) return;
     fitView({

@@ -1,6 +1,6 @@
 # Plan: update React Flow 12.12 → 13
 
-Status: **implemented and browser-checked on branch `chore/react-flow-13` (2026-12-15), not yet committed.** See "Progress" at the end.
+Status: **done and merged to `main` (2026-12-15)**: commits `e516ffc5` (the update, with the vendored smart-edge code) and `e08b97f1` (the smart-edge obstacle fix). See "Progress" at the end for what was checked and what is still open.
 Sources: release note <https://reactflow.dev/whats-new/2026-11-16> (React Flow **13.0.0**),
 migration guide <https://reactflow.dev/learn/troubleshooting/migrate-to-v13>, and a read of
 `frontend/src`.
@@ -218,9 +218,10 @@ edge; step attaches to a background and moves with it; note resize; minimap pan,
 expand; fit-view control; OS dark mode (React Flow chrome stays light); save, reload, reopen.
 No React or React Flow error in the console.
 
-Not covered: the "Incompatible step types" toast (needs two incompatible steps), Wait-and-Run
-and run pages, the saved-viewport restore path (could not tell it apart from the `fitView` path),
-and the 13.0.1 / 13.0.2 / 13.1.0 release notes, which were never read.
+Not covered by my browser run: Wait-and-Run and the run pages, and the saved-viewport restore
+path (could not tell it apart from the `fitView` path). The "Incompatible step types" toast was
+checked afterwards by the maintainer and works. The 13.0.1 / 13.0.2 / 13.1.0 release notes were
+read in the code review (`doc/analysis/REVIEW.md`): no further breaking changes.
 
 Observed, not explained: in the first browser session a second "Get from User" step disappeared
 from the canvas between two steps of my test script. A replay of every action with a node-list
@@ -242,8 +243,8 @@ Review: `doc/analysis/REVIEW.md`.
   router reads: absolute position, size from `measured` with `width` / `height` as the fallback.
   The vendored files are unchanged. Tests: the helper, and a `WaypointEdge` test where a step
   inside a background must block the route exactly like a top-level one (red before the fix);
-  both fail when the helper is changed back to `node.position`. **Not checked in a browser:**
-  that the route follows when the background is moved.
+  both fail when the helper is changed back to `node.position`. The maintainer checked in a
+  browser that the route follows when the background is moved.
 - Finding 3 (stored canvas JSON spread onto the DOM): not fixed, not part of this update, written
   to `doc/OPEN_TODOS.md`.
 - Finding 4 (resize-end test did not match the event React Flow sends): fixed. The test now

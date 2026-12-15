@@ -55,9 +55,8 @@ interface PortSpec {
  * Port assignment is keyed on node *kind* (`node.type`), never on which
  * `data` fields happen to be present — `FunnelCanvasNode` reuses
  * `WorkflowNodeData` and can carry a stale `outcomes`/`requires` array left
- * over from before it became a funnel (see LAYOUT.md "Funnel node data
- * staleness"), so branching on `data.outcomes` would give a funnel spurious
- * multi-outcome ports.
+ * over from before it became a funnel, so branching on `data.outcomes` would
+ * give a funnel spurious multi-outcome ports.
  */
 function resolvePorts(node: ProjectedCanvasNode): { target: PortSpec | null; sources: PortSpec[] } {
   if (node.type === "funnelNode") {
@@ -141,9 +140,8 @@ export interface BuildElkGraphOptions {
    * `null` lays out every non-decoration node passed in. A non-null array
    * scopes the layout to just those node ids — any *other* node with an edge
    * into/out of the selection is included in the graph as a pinned anchor
-   * (see LAYOUT.md "Selection scope: boundary edges") purely to influence
-   * ranking; its own position is excluded from `movableNodeIds` and is never
-   * written back by `applyElkLayout`.
+   * purely to influence ranking; its own position is excluded from
+   * `movableNodeIds` and is never written back by `applyElkLayout`.
    */
   selectedNodeIds: string[] | null;
 }
@@ -205,8 +203,7 @@ export function buildElkGraph(
   if (pinned.length > 0) {
     // ELK's layered algorithm has no hard "pin node in place" primitive.
     // Interactive mode biases crossing minimization toward each node's given
-    // x/y instead of guaranteeing them — the closest available approximation
-    // (see LAYOUT.md "Selection scope: boundary edges").
+    // x/y instead of guaranteeing them — the closest available approximation.
     layoutOptions["elk.interactiveLayout"] = "true";
     layoutOptions["elk.layered.crossingMinimization.strategy"] = "INTERACTIVE";
   }
