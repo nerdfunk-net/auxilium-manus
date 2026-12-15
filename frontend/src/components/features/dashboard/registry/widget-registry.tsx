@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Database,
+  FileBarChart,
   Hash,
   History,
   LineChart,
@@ -70,6 +71,14 @@ const DeviceDataWidget = dynamic(
   () =>
     import("@/components/features/dashboard/widgets/device-data-widget").then(
       (m) => m.DeviceDataWidget,
+    ),
+  { ssr: false },
+);
+
+const ReportDataWidget = dynamic(
+  () =>
+    import("@/components/features/dashboard/widgets/report-data-widget").then(
+      (m) => m.ReportDataWidget,
     ),
   { ssr: false },
 );
@@ -139,6 +148,16 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     category: "charts",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
     component: DeviceDataWidget,
+  },
+  "report-data": {
+    id: "report-data",
+    title: "Report Data",
+    description:
+      "A Reports query as a card: counts, sums, averages, trends over time or a table of what Store for Report collected",
+    icon: FileBarChart,
+    category: "charts",
+    defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
+    component: ReportDataWidget,
   },
   "schedule-calendar": {
     id: "schedule-calendar",

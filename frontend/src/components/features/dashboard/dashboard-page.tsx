@@ -129,6 +129,7 @@ export function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.scheduleCalendar() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.runKpis() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.notifications() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.reportData() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.deviceDataKeys() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.deviceDataPaths() });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.deviceData() });

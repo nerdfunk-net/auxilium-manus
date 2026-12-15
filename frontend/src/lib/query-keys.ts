@@ -1,3 +1,5 @@
+import type { ReportQuerySpec } from "@/components/features/reports/types/report-query";
+
 export const queryKeys = {
   dashboard: {
     all: ["dashboard"] as const,
@@ -42,6 +44,10 @@ export const queryKeys = {
             range,
           ] as const)
         : ([...queryKeys.dashboard.all, "runs-timeseries"] as const),
+    reportData: (query?: ReportQuerySpec) =>
+      query
+        ? ([...queryKeys.dashboard.all, "report-data", query] as const)
+        : ([...queryKeys.dashboard.all, "report-data"] as const),
     deviceDataKeys: () =>
       [...queryKeys.dashboard.all, "device-data-keys"] as const,
     deviceDataPaths: (storageKey?: string) =>

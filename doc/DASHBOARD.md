@@ -66,6 +66,7 @@ Frontend, `frontend/src/components/features/dashboard/` (everything below is rel
 | `types/dashboard.ts` | `WidgetId`, `WidgetDefinition`, `WidgetSettings`, layout document types |
 | `types/dashboard-api.ts` | Response types of the `/dashboard/*` endpoints |
 | `types/statistics-api.ts`, `types/dashboard-layout-api.ts` | `/statistics/*` types, layout get/put payloads |
+| `widgets/report-data-*.ts(x)` | Report Data card: widget and pure settings logic (`-utils`); the builder dialog and renderer come from `features/reports/` |
 | `widgets/device-data-*.ts(x)` | Stored Data card: widget, settings form (`-config`), donut, pure logic and tests (`-utils`) |
 | `widgets/*.tsx` | One file per card (`kpi-widgets.tsx` holds the five KPI cards); `*-utils.ts` hold pure logic with tests |
 
@@ -147,6 +148,7 @@ by `constants/default-layout.ts`; the others are added through Add card.
 | `recent-runs` | Recent Runs | activity | `RecentRunsWidget` | `useDashboardRecentRunsQuery` -> `GET /dashboard/recent-runs?limit=` | `workflow_runs:read` | 5x6 | yes | - |
 | `notifications` | Notifications | activity | `NotificationsWidget` | `useDashboardNotificationsQuery` -> `GET /dashboard/notifications` | `workflow_runs:read` | 5x6 | no | - |
 | `device-data` | Stored Data | charts | `DeviceDataWidget` (dynamic) | `useDashboardDeviceDataQuery`, `...KeysQuery`, `...PathsQuery` -> `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | 5x6 | no | `storageKey`, `mode`, `attributePath`, `matchValue`, `deviceName` |
+| `report-data` | Report Data | charts | `ReportDataWidget` (dynamic) | `useDashboardReportDataQuery` -> `POST /reports/sources/{source}/query` (the Reports app's endpoint, no `/dashboard/*` route) | `reports:read` (the `nautobot` source also needs `sources.nautobot:read`) | 5x6 | no | `query` (a Reports `ReportQuery`), `presentation` |
 | `schedules` | Schedules | planning | `SchedulesWidget` | `useDashboardSchedulesQuery` -> `GET /dashboard/schedules` | `workflows:read` | 5x6 | yes | - |
 | `schedule-calendar` | Schedule Calendar | planning | `ScheduleCalendarWidget` (dynamic) | `useDashboardScheduleCalendarQuery` -> `GET /dashboard/schedule-calendar` | `workflows:read` **and** `workflow_runs:read` | 10x10 | no | - (the calendar keeps its own view state) |
 
@@ -179,6 +181,17 @@ Behaviour details worth knowing:
   form stays open until the user presses Done, and changing the storage key clears path, filter and device. The
   table has no owner or visibility, see the visibility rule below. One instance per dashboard (card ids are unique).
   A `storage_key` with a per-device placeholder is a different key per device, which this card cannot add up.
+- **Report Data**: one Reports section on the dashboard. The user defines a Reports query (dataset, `latest` or
+  `history` scope, filters, group by, metrics: count, count distinct, sum, avg, min, max, per-bucket trends) in the
+  Reports query builder (`SectionQueryDialog`, with live preview) and picks how it is drawn (`SectionResult`: single
+  number, bar, line or table). The query is saved in the card settings; when it is saved without an explicit
+  presentation one is derived (no metrics = table, no group by = number, one group field = bar, or line for `time_bucket`, more than one group field = table: the chart draws one axis and numeric series only, so Bar and Line are not offered then). Saving a new query clears a saved presentation.
+  It reads `report_data_records`, the **append-only history** of the `store-for-report` step, so it can show trends; the
+  Stored Data card reads the latest value of `store-in-db`. There is no dashboard-specific backend: the card calls
+  the Reports query endpoint, so validation, the 15 s statement timeout, the 5000-row limit (`truncated` is shown),
+  and the rate limit (60 queries per minute and user, shared with the Reports page) are the Reports app's. A saved
+  query that no longer fits the data (dataset or field renamed) shows the backend's 422 text inside the card.
+  `doc/REPORTS.md` "Query spec" lists what a query can do. One instance per dashboard.
 - **Job Statistics**: uses the latest run's pie data per workflow; the picked workflow is saved as `workflowId`.
 
 ## Backend endpoints
@@ -245,7 +258,7 @@ Edit flow (`dashboard-page.tsx`):
 - **Card settings** (`onSettingsChange`, and the custom title) are saved **immediately**, outside the draft,
   and also written into the draft if one is open, so a later Done cannot overwrite them with stale values.
 - **Refresh** invalidates every card's query by key in `handleRefresh` (schedules, recent runs, notifications,
-  both run time series, run KPIs, schedule calendar, the three device-data keys, `queryKeys.statistics.all`): **a new data query must be
+  both run time series, run KPIs, schedule calendar, the three device-data keys, the report-data query, `queryKeys.statistics.all`): **a new data query must be
   added there** or the Refresh button will not reload it. (Until 2026-12-07 the KPI tiles, notifications and
   job statistics were missing from it.)
 - The saved layout is read with `staleTime: Infinity`; a user without a saved layout gets `DEFAULT_LAYOUT`.

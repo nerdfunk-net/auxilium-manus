@@ -37,9 +37,14 @@ export function SectionQueryDialog({ open, onOpenChange, query, onSave }: Sectio
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[85vh] max-w-6xl flex-col gap-3 sm:max-w-6xl">
         <DialogHeader>
-          <DialogTitle>Section query</DialogTitle>
-          <DialogDescription>Build the query, check the preview, then use it for this section.</DialogDescription>
+          <DialogTitle>Report query</DialogTitle>
+          <DialogDescription>Build the query, check the preview, then use it.</DialogDescription>
         </DialogHeader>
+        {sources.isError ? (
+          <p className="text-sm text-destructive" role="alert">
+            Could not load the report sources: {sources.error.message}
+          </p>
+        ) : null}
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto lg:flex-row lg:overflow-hidden">
           <div className="w-full shrink-0 lg:h-full lg:min-h-0 lg:w-[26rem]">
             <QueryBuilder

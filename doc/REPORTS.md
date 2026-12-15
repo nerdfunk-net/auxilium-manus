@@ -202,6 +202,12 @@ Examples: `{{ sections["devices"].value }} devices in total`,
   (`TemplateEditorContext.category = "report"`); it writes templates from the documented shape and tests with
   `sample_variables`, never with the report's values.
 
+## Dashboard card
+
+The dashboard's **Report Data** card (`doc/DASHBOARD.md`) shows one query as a card. It reuses the query builder
+and section renderer of this page and calls `POST /api/reports/sources/{id}/query`, so it follows the same permission
+(`reports:read`, plus the source's own), rate limit (the card shares the 60 per minute budget) and limits.
+
 ## Frontend
 
 `/reports` (sidebar item "Reports", `reports:read`) has three tabs. **Reports** lists saved reports (create/edit with sections and an editable query per section, generate, delete); **Snapshots** lists and opens stored snapshots; **Explore** is described next and has an "Add to report…" button (`reports:write`). Pick a source and a
