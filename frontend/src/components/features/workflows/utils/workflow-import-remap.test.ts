@@ -66,6 +66,20 @@ describe("parseWorkflowExportFile", () => {
     },
   );
 
+  it("strips fields React Flow would spread onto the DOM from imported nodes and edges", () => {
+    const html = { dangerouslySetInnerHTML: { __html: "<img src=x onerror=alert(1)>" } };
+    const parsed = parseWorkflowExportFile(
+      validFile({
+        canvas_nodes: [
+          { id: "n1", type: "workflowNode", position: { x: 0, y: 0 }, data: { kind: "k" }, domAttributes: html, className: "x", dragging: false },
+        ],
+        canvas_edges: [{ id: "e1", source: "n1", target: "n2", type: "waypoint", domAttributes: html, zIndex: 3 }],
+      }),
+    );
+    expect(parsed.canvas_nodes[0]).toEqual({ id: "n1", type: "workflowNode", position: { x: 0, y: 0 }, data: { kind: "k" } });
+    expect(parsed.canvas_edges[0]).toEqual({ id: "e1", source: "n1", target: "n2", type: "waypoint" });
+  });
+
   it("fills defaults for a minimal / legacy file", () => {
     const parsed = parseWorkflowExportFile(validFile());
     expect(parsed).toMatchObject({

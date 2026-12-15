@@ -6,7 +6,7 @@ pick it up without re-deriving the context.
 
 ---
 
-## Stored canvas JSON is spread onto the DOM by React Flow (found 2026-12-15, HIGH, not fixed)
+## Stored canvas JSON is spread onto the DOM by React Flow (found 2026-12-15, HIGH; frontend allow-list done 2026-12-15, uncommitted; backend model open)
 
 Found in the review of the React Flow 13 update (`doc/analysis/REVIEW.md`, finding 3). It is **not caused by**
 that update and needs its own change. Read from the library source, **never exploited or run**.
@@ -24,6 +24,12 @@ What happens:
 - `node.style` is a smaller problem of the same kind (CSS injection, for example a remote image on the card).
 - Only the builder is affected; the workflow runner does not mount React Flow.
 
+**Done (frontend):** `utils/canvas-allow-list.ts` is applied in `migrateCanvasState` (a stripped canvas counts as migrated, so it is
+saved clean) and in `canvasPersistPayload`; `style` keeps only numeric `width`/`height`; tests in `canvas-allow-list.test.ts`
+(mutation-checked). The import path is covered too: `parseWorkflowExportFile` and the payload of
+`executeWorkflowImportSave` run the same allow-list (file import and gallery). Not browser-checked. Still open: the backend model below, and workflows already stored are only cleaned
+when someone opens and saves them.
+
 End state:
 - An allow-list of node and edge fields, applied when loading (`migrateCanvasState`) **and** in the save payload, so a later
   edit cannot write the field back: `id`, `type`, `position`, `parentId`, `width`, `height`, `zIndex`, `data`, `source`,
@@ -31,6 +37,12 @@ End state:
   edge-style `data`, `selected`, `measured`). Drop `domAttributes`, `style`, `className` and the rest.
 - Consider the same allow-list on the backend (a Pydantic model instead of `dict[str, Any]`), so the API does not store what
   the builder will refuse. That is a persistence-format decision: existing workflows must still load.
+- **Decision (2026-12-15): the backend model ignores unknown fields for now** (`extra="ignore"`, no `extra="forbid"`), so
+  importing the files in `contributing-data/workflow-gallery/` keeps working. All 19 carry `dragging` and edge `zIndex`, and
+  several carry `resizing`, none of which is on the allow-list (transient React Flow state; the canvas sets the edge z-index
+  itself). The gallery files stay as they are. Ignoring means dropping on validation, so the model must not keep them in the
+  stored JSON. Later we may switch to reject-unknown; then strip those three fields from the gallery first, and check what
+  `backend/scripts/ai_workflow_apply.py` writes.
 - Tests: a node and an edge with `domAttributes` / `style` come out of load and out of save without them; a normal canvas is
   unchanged (round trip); a mutation check on the allow-list.
 - Who can write it: anyone with `workflows:write` (and the AI collaboration path `backend/scripts/ai_workflow_apply.py`);

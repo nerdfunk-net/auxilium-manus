@@ -13,6 +13,7 @@ import {
   applyStringFieldRemap,
   resolveWorkflowTemplatesOnImport,
 } from "../utils/workflow-import";
+import { sanitizeCanvasEdgeRows, sanitizeCanvasNodeRows } from "../utils/canvas-allow-list";
 import type { WorkflowImportFormValues } from "./workflow-import-schema";
 
 export type SourceRemapType = "nautobot" | "mattermost" | "batfish" | "pyats" | "ttp";
@@ -112,8 +113,9 @@ export async function executeWorkflowImportSave({
     description: values.description,
     folder: values.folder || "/",
     visibility: values.visibility,
-    canvas_nodes: canvasNodes,
-    canvas_edges: importFile.canvas_edges,
+    // Last gate before the backend stores it (see canvas-allow-list.ts).
+    canvas_nodes: sanitizeCanvasNodeRows(canvasNodes),
+    canvas_edges: sanitizeCanvasEdgeRows(importFile.canvas_edges),
     canvas_groups: importFile.canvas_groups,
     static_attributes: importFile.static_attributes,
   };

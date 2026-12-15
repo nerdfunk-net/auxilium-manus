@@ -19,6 +19,7 @@ import {
   collectSourceIdsFromCanvas,
   toNumericId,
 } from "./workflow-export";
+import { sanitizeCanvasEdgeRows, sanitizeCanvasNodeRows } from "./canvas-allow-list";
 
 export class WorkflowImportParseError extends Error {}
 
@@ -218,8 +219,10 @@ export function parseWorkflowExportFile(raw: unknown): WorkflowExportFile {
     visibility: obj.visibility === "public" ? "public" : "private",
     // Legacy export files predate wiki notes — default to none.
     notes: typeof obj.notes === "string" ? obj.notes : null,
-    canvas_nodes: dropLegacySendMailSettings(obj.canvas_nodes as Record<string, unknown>[]),
-    canvas_edges: obj.canvas_edges as Record<string, unknown>[],
+    canvas_nodes: sanitizeCanvasNodeRows(
+      dropLegacySendMailSettings(obj.canvas_nodes as Record<string, unknown>[]),
+    ),
+    canvas_edges: sanitizeCanvasEdgeRows(obj.canvas_edges as Record<string, unknown>[]),
     canvas_groups: obj.canvas_groups as Record<string, unknown>[],
     // Legacy export files predate static_attributes — default to none rather
     // than rejecting the whole import.

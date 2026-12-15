@@ -13,6 +13,7 @@ import {
   type PersistedCanvasNode,
   type WorkflowCanvasEdge,
 } from "../types/workflow-canvas";
+import { sanitizeCanvasEdge, sanitizeCanvasNode } from "./canvas-allow-list";
 import { normalizeLabelConfig } from "./label-config";
 import { normalizeNoteConfig } from "./note-config";
 
@@ -95,7 +96,9 @@ export function migrateCanvasState(
   const pluginById = new Map(plugins.map((plugin) => [plugin.id, plugin]));
   let migrated = false;
 
-  const migratedNodes = nodes.map((node) => {
+  const migratedNodes = nodes.map((rawNode) => {
+    const node = sanitizeCanvasNode(rawNode);
+    if (node !== rawNode) migrated = true;
     const legacyData = node.data as LegacyNodeData;
     let data = { ...legacyData };
     let nodeChanged = false;
@@ -214,7 +217,9 @@ export function migrateCanvasState(
     return node;
   });
 
-  const migratedEdges = edges.map((edge) => {
+  const migratedEdges = edges.map((rawEdge) => {
+    const edge = sanitizeCanvasEdge(rawEdge);
+    if (edge !== rawEdge) migrated = true;
     let nextEdge = edge;
     let edgeChanged = false;
 

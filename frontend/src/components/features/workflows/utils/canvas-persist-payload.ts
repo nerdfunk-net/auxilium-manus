@@ -4,6 +4,7 @@ import type {
   PersistedCanvasNode,
   WorkflowCanvasEdge,
 } from "../types/workflow-canvas";
+import { sanitizeCanvasEdges, sanitizeCanvasNodes } from "./canvas-allow-list";
 import { mergeRunInputAttributes } from "./run-input-attributes";
 
 export function canvasPersistPayload(
@@ -13,8 +14,8 @@ export function canvasPersistPayload(
   staticAttributes: StaticAttributeDef[],
 ) {
   return {
-    canvas_nodes: allNodes as unknown as Record<string, unknown>[],
-    canvas_edges: allEdges as unknown as Record<string, unknown>[],
+    canvas_nodes: sanitizeCanvasNodes(allNodes) as unknown as Record<string, unknown>[],
+    canvas_edges: sanitizeCanvasEdges(allEdges) as unknown as Record<string, unknown>[],
     canvas_groups: groups as unknown as Record<string, unknown>[],
     static_attributes: mergeRunInputAttributes(allNodes, staticAttributes),
   };
