@@ -17,6 +17,12 @@ view / edit / download files, see a file's history and compare any two files.
 - The tree panel is resizable (drag or arrow keys on the divider) and so are the Filename, Size, Last commit and Date columns (double-click a handle to reset them). Widths are remembered per browser (`localStorage`). Shared code: `hooks/use-resizable-width.ts`, `hooks/use-resizable-columns.ts`, `components/ui/column-resize-handle.tsx`.
 - Select two files (the list, or versions in a file's history dialog; same file at two commits
   works) and press **Compare Selected**: Monaco diff, *Side by side* or *Unified*, *Changes only*.
+- **Advanced Search** (button beside "Match case"): a dialog that searches the *text* of the files with a
+  regular expression (`.*ntp server 192\.168\.178\.1.*`), with a file name glob (same syntax as the
+  toolbar), an optional folder and "Ignore case" (starts from the toolbar's Match case). With "Search old
+  versions" it lists the commits where a matching line was added or removed (`git log -G`); a hit opens in
+  the view dialog at that commit (the parent commit when the commit deleted the file); a hit in the current
+  files opens with its line marked. See "Advanced search" below.
 - Edit (`git.files:write`, working-tree version only): save = write, commit, push
   (`services/git/file_save_service.py`). The commit message is the user's; the repository's
   configured author is used and "Edited in Auxilium Manus by <user>" is appended. The save sends
@@ -44,6 +50,7 @@ view / edit / download files, see a file's history and compare any two files.
 | `GET /file/download?path=&ref=` | attachment, 25 MB cap, bucket `git-file-download` (60/min) |
 | `GET /file/history?path=` | type `new` / `edit` / `deleted`, newest 200 |
 | `GET /search?pattern=&case_sensitive=` | glob, 500 results, scans at most 100000 files, bucket `git-file-search` (60/min) |
+| `POST /regex-search` | body `{pattern, file_filter, directory, ignore_case, include_history}`; bucket `git-file-regex-search` (20/min); see "Advanced search" |
 | `PUT /file` | `git.files:write`, bucket `git-file-write` (20/min) |
 
 Code: `routers/git/browser.py`, `services/git/file_browser_service.py` (reads, take a root `Path`),
@@ -51,6 +58,39 @@ Code: `routers/git/browser.py`, `services/git/file_browser_service.py` (reads, t
 and `safe_read.py`; last-commit lookups use a literal pathspec (`commit_info.LITERAL_PATHSPEC`).
 Frontend: `components/features/git-files/`; the diff is `WorkflowGitDiffViewer` (now with
 `language`, `sideBySide`, `hideUnchanged` props).
+
+## Advanced search
+
+Code: `services/git/regex_search_service.py`, route `regex_search_files` in `routers/git/browser.py`, frontend
+`dialogs/advanced-search-dialog.tsx` (`useGitRegexSearchMutation`).
+
+- **The lease is held only to read.** `collect_current` (or `history_head`, which names the checked-out commit)
+  runs under `git_checkout`; the regex and `git log` run after the lease is released (`_unlocked` in the
+  router), so a slow search never blocks a sync, a save or another reader.
+- **Current files:** `collect_current` reads the visible files with `safe_read.read_text_under` (UTF-8 regular
+  files up to 1 MiB, at most 5000 files / 32 MiB). Links, binary, non-UTF-8 and oversize files are *skipped*:
+  the response returns them as `skipped_files`, apart from `files_scanned`. `scan_texts` sends the texts in
+  chunks to `core.regex_isolated` (op `search_lines`: a killable child with CPU/memory limits). **A user regex
+  never runs in the API process.** Python `re` syntax. At most 500 hits, 3 lines per file, 25 s overall.
+- **What the answer says (never "nothing matched" when that is not known):**
+  invalid pattern → 400, also when the filter leaves nothing to scan (one empty job compiles it); no free
+  child slot (`RegexOutcome.busy`) → 503, nothing was searched; one file too slow → `stopped_files`, the rest
+  is still answered; the child was killed → that chunk counts as `stopped_files`, the scan ends and the
+  result is `truncated`. The dialog shows "search is incomplete" instead of "Nothing matched" then.
+- **History:** `git log -z -G<regex> <head>` (500 commits, 20 s limit), one hit per file of a commit, with the
+  commit and `view_ref` (the commit, or its parent when the commit deleted the file). `-z` makes git print raw
+  paths, so non-ASCII names and names with quotes work whatever `core.quotepath` says. The dialect is git's
+  **POSIX extended** regex (no `\d`, no look-ahead). A pattern git rejects (`fatal: invalid regex`) is a 400, a
+  killed `git log` is a 504; any other git failure is a logged 500, never a "bad pattern".
+- **Filters:** the file name glob is the toolbar's glob and **always ignores case**; "Ignore case" (it starts
+  from the toolbar's Match case each time the dialog opens) applies to the contents. The folder is a literal
+  prefix of whole path components (`\` is read as `/`), the same in both modes.
+- **Opening a hit:** a current hit opens the working-tree file with its line scrolled to the middle and marked
+  (`GitCodeEditor.highlightLine`, class `.git-match-line` in `globals.css`). A history hit opens at its
+  `view_ref` with **no line marked**: git reports the commit, not the line, and re-running the pattern in the
+  browser would use another regex engine with no time limit.
+- Not built yet: invert match, context lines, CSV export, the matching line of a history hit (would need the
+  diff from the backend).
 
 ## Status
 

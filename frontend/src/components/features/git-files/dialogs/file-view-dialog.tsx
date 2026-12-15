@@ -1,7 +1,7 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +20,7 @@ import {
 
 import { GitCodeEditor } from "../components/git-code-editor";
 import type { GitFileSelection } from "../types/git-files";
-import { monacoLanguageFor, selectionLabel } from "../utils/git-files-utils";
+import { monacoLanguageFor, resolveFocusLine, selectionLabel } from "../utils/git-files-utils";
 
 interface FileViewDialogProps {
   repoId: number;
@@ -49,6 +49,11 @@ function ViewBody({ repoId, target, canEdit, onClose }: EditBodyProps) {
   // Text just saved, shown until the refetched content (which differs from `from`) arrives.
   const [saved, setSaved] = useState<{ text: string; from: string } | null>(null);
   const [message, setMessage] = useState("");
+  // The line a search hit points at; the editor marks it when it mounts.
+  const focusLine = useMemo(
+    () => (data ? resolveFocusLine(data.content, target.focus) : null),
+    [data, target.focus],
+  );
   const editable = canEdit && target.ref === null && data !== undefined;
   const shownText =
     saved && data && data.content === saved.from ? saved.text : (data?.content ?? "");
@@ -75,7 +80,11 @@ function ViewBody({ repoId, target, canEdit, onClose }: EditBodyProps) {
           setMessage("");
         },
         onError: (err: Error) =>
-          toast({ title: "Save failed", description: err.message, variant: "destructive" }),
+          toast({
+            title: "Save failed",
+            description: err.message,
+            variant: "destructive",
+          }),
       },
     );
   }, [data, draft, editing, message, save, target.path, toast]);
@@ -86,6 +95,7 @@ function ViewBody({ repoId, target, canEdit, onClose }: EditBodyProps) {
         <DialogTitle className="font-mono text-base">{selectionLabel(target)}</DialogTitle>
         <DialogDescription>
           {target.ref ? "Read-only: an older version." : "Working tree of the configured branch."}
+          {focusLine !== null ? ` Matching line ${focusLine} is marked.` : ""}
         </DialogDescription>
       </DialogHeader>
       <div className="min-h-0 flex-1 border-y">
@@ -97,6 +107,7 @@ function ViewBody({ repoId, target, canEdit, onClose }: EditBodyProps) {
             language={monacoLanguageFor(target.path)}
             readOnly={!editing}
             onChange={setDraft}
+            highlightLine={focusLine}
           />
         ) : null}
       </div>
@@ -148,7 +159,7 @@ export function FileViewDialog({ repoId, target, canEdit, onClose }: FileViewDia
       <DialogContent className="flex h-[85vh] max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
         {target ? (
           <ViewBody
-            key={`${target.path}@${target.ref ?? ""}`}
+            key={`${target.path}@${target.ref ?? ""}:${target.focus?.line ?? ""}`}
             repoId={repoId}
             target={target}
             canEdit={canEdit}

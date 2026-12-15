@@ -33,6 +33,7 @@ class RegexOutcome:
     ok: bool
     result: Any = None
     error: str | None = None
+    busy: bool = False  # no child slot free: nothing ran, the caller may retry
 
 
 async def run_regex(
@@ -45,7 +46,7 @@ async def run_regex(
     search_lines, search_many or match_any; see ``regex_worker``."""
     async with _SLOTS.hold(wait_seconds=wait_seconds) as got:
         if not got:
-            return RegexOutcome(ok=False, error=_BUSY)
+            return RegexOutcome(ok=False, error=_BUSY, busy=True)
         return await _run_worker(request, timeout)
 
 
@@ -61,6 +62,6 @@ async def _run_worker(request: dict[str, Any], timeout: float) -> RegexOutcome:
         if data["ok"]:
             return RegexOutcome(ok=True, result=data["result"])
         return RegexOutcome(ok=False, error=str(data["error"]))
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         logger.warning("The regex worker returned an unusable result")
         return RegexOutcome(ok=False, error=_STOPPED)

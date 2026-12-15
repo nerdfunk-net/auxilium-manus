@@ -18,6 +18,7 @@ import { hasPermission } from "@/lib/permissions";
 import { DirectoryTree } from "./components/directory-tree";
 import { FileTable } from "./components/file-table";
 import { GitFilesToolbar } from "./components/git-files-toolbar";
+import { AdvancedSearchDialog } from "./dialogs/advanced-search-dialog";
 import { FileCompareDialog } from "./dialogs/file-compare-dialog";
 import { FileHistoryDialog } from "./dialogs/file-history-dialog";
 import { FileViewDialog } from "./dialogs/file-view-dialog";
@@ -64,6 +65,7 @@ export function GitFilesPage() {
   const [viewTarget, setViewTarget] = useState<GitFileSelection | null>(null);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const { width: treeWidth, separatorProps } = useResizableWidth(TREE_PANEL);
   const treeQuery = useGitTreeQuery(repoId);
@@ -135,6 +137,7 @@ export function GitFilesPage() {
         onRepoChange={handleRepoChange}
         pattern={pattern}
         onSearch={setPattern}
+        onAdvancedSearch={() => setAdvancedOpen(true)}
         caseSensitive={caseSensitive}
         onCaseSensitiveChange={setCaseSensitive}
         selectedCount={selection.length}
@@ -211,6 +214,13 @@ export function GitFilesPage() {
       )}
       {repoId !== null ? (
         <>
+          <AdvancedSearchDialog
+            repoId={repoId}
+            open={advancedOpen}
+            defaultIgnoreCase={!caseSensitive}
+            onView={setViewTarget}
+            onClose={() => setAdvancedOpen(false)}
+          />
           <FileViewDialog
             repoId={repoId}
             target={viewTarget}

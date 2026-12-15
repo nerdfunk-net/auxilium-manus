@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
+import anyio.from_thread
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
@@ -22,9 +23,11 @@ from core.database import get_db
 from core.domain_exceptions import DomainError, NotFoundError, ValidationFailedError
 from core.models.users import User
 from core.rate_limit import rate_limited
+from core.regex_isolated import RegexOutcome, run_regex
 from core.safe_http_errors import client_error_message, raise_internal_server_error
-from models.git import FileSaveRequest
+from models.git import FileSaveRequest, RegexSearchRequest
 from services.git import file_browser_service as browser
+from services.git import regex_search_service as regex_search
 from services.git.failure import GitOperationError
 from services.git.file_save_service import LocalCommitError, save_file
 from services.git.refs import validate_branch_name
@@ -159,6 +162,75 @@ def search(
     return _read(
         repo_id, db, "search", lambda root: browser.search_files(root, pattern, case_sensitive)
     )
+
+
+def _run_regex_job(request: dict[str, Any]) -> RegexOutcome:
+    """Run one regex job in the killable child from this (threadpool) request thread."""
+    return anyio.from_thread.run(run_regex, request)
+
+
+def _unlocked[T](action: str, work: Callable[[], T]) -> T:
+    """Run slow work after the repository lease was released, with the same error mapping."""
+    try:
+        return work()
+    except HTTPException, DomainError:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, client_error_message(exc)) from exc
+    except Exception as exc:
+        raise_internal_server_error(logger, f"Git files {action} failed", exc)
+
+
+@router.post(
+    "/regex-search",
+    dependencies=[Depends(rate_limited("git-file-regex-search", attempts=20, window_seconds=60))],
+)
+def regex_search_files(
+    repo_id: int, body: RegexSearchRequest, db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """The lease is held only to read the tree (or name the commit); the regex and ``git log``
+    run after it is released, so a slow search never blocks a sync, a save or another reader."""
+    pattern = regex_search.clean_pattern(body.pattern)
+    if body.include_history:
+        root_and_head = _read(
+            repo_id, db, "regex search", lambda root: (root, regex_search.history_head(root))
+        )
+        found = _unlocked(
+            "regex search",
+            lambda: regex_search.search_history(
+                root_and_head[0],
+                root_and_head[1],
+                pattern,
+                directory=body.directory,
+                file_filter=body.file_filter,
+                ignore_case=body.ignore_case,
+            ),
+        )
+        files_scanned = skipped = None
+    else:
+        collected = _read(
+            repo_id,
+            db,
+            "regex search",
+            lambda root: regex_search.collect_current(
+                root, directory=body.directory, file_filter=body.file_filter
+            ),
+        )
+        found = _unlocked(
+            "regex search",
+            lambda: regex_search.scan_texts(
+                collected, pattern, ignore_case=body.ignore_case, run=_run_regex_job
+            ),
+        )
+        files_scanned, skipped = len(collected.files), collected.skipped
+    return {
+        "mode": "history" if body.include_history else "current",
+        "hits": found.hits,
+        "truncated": found.truncated,
+        "stopped_files": found.stopped_files,
+        "files_scanned": files_scanned,
+        "skipped_files": skipped,
+    }
 
 
 @router.put(

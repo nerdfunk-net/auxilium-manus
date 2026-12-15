@@ -196,3 +196,14 @@ class FileSaveRequest(BaseModel):
     def _empty_base(cls, value: object) -> object:
         return None if value == "" else value
 
+
+class RegexSearchRequest(BaseModel):
+    """Body of ``POST /git/{repo_id}/regex-search``: a regular expression over file contents."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pattern: str = Field(min_length=1, max_length=256)
+    file_filter: str = Field(default="", max_length=256)  # glob, as in the toolbar search
+    directory: str = Field(default="", max_length=1024)
+    ignore_case: bool = False
+    include_history: bool = False  # git log -G over the branch instead of the current files

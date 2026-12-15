@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   orderForCompare,
+  resolveFocusLine,
   monacoLanguageFor,
   selectionLabel,
   toggleSelection,
@@ -52,5 +53,19 @@ describe("helpers", () => {
     expect(orderForCompare([tree, old])).toEqual([old, tree]);
     expect(orderForCompare([tree, recent])).toEqual([recent, tree]);
     expect(orderForCompare([old])).toEqual([old, null]);
+  });
+});
+
+describe("resolveFocusLine", () => {
+  const text = "hostname r1\nntp server 10.0.0.1\nNTP server 10.0.0.2\n";
+
+  it("returns a given line inside the text and refuses one outside it", () => {
+    expect(resolveFocusLine(text, { line: 2 })).toBe(2);
+    expect(resolveFocusLine(text, { line: 0 })).toBeNull();
+    expect(resolveFocusLine(text, { line: 99 })).toBeNull();
+  });
+
+  it("marks nothing without a focus", () => {
+    expect(resolveFocusLine(text, undefined)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { GitCompare, RefreshCw, Search, X } from "lucide-react";
+import { GitCompare, RefreshCw, Search, SearchCode, X } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ interface GitFilesToolbarProps {
   onSearch: (pattern: string) => void;
   caseSensitive: boolean;
   onCaseSensitiveChange: (value: boolean) => void;
+  onAdvancedSearch: () => void;
   selectedCount: number;
   onCompare: () => void;
   /** Null hides the button (the user may not sync repositories). */
@@ -40,6 +41,7 @@ export function GitFilesToolbar({
   onSearch,
   caseSensitive,
   onCaseSensitiveChange,
+  onAdvancedSearch,
   selectedCount,
   onCompare,
   onSync,
@@ -111,6 +113,16 @@ export function GitFilesToolbar({
             Match case
           </Label>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={repoId === null}
+          title="Search file contents with a regular expression, also in old versions"
+          onClick={onAdvancedSearch}
+        >
+          <SearchCode className="mr-2 size-4" />
+          Advanced Search
+        </Button>
         {pattern ? (
           <Button type="button" variant="ghost" size="icon" aria-label="Clear search" onClick={clear}>
             <X className="size-4" />

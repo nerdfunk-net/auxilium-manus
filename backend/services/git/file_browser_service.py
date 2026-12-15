@@ -175,6 +175,11 @@ def _visible_paths(repo: Repo) -> list[str]:
     return sorted({p for p in raw.split("\0") if p and not p.startswith(f"{GIT_DIR}/")})
 
 
+def visible_paths(repo: Repo) -> list[str]:
+    """Public name of ``_visible_paths`` for the regex search (one listing, not a copy)."""
+    return _visible_paths(repo)
+
+
 def _entries(repo: Repo, root: Path, relatives: list[str]) -> list[dict[str, Any]]:
     commits = last_commits(repo, relatives)
     return [
@@ -267,6 +272,11 @@ def _matcher(pattern: str, case_sensitive: bool) -> Callable[[str], bool]:
     return lambda path: (
         compiled.match(path) is not None or compiled.match(path.rsplit("/", 1)[-1]) is not None
     )
+
+
+def path_matcher(pattern: str, case_sensitive: bool) -> Callable[[str], bool]:
+    """Public name of ``_matcher`` for the regex search's file name filter."""
+    return _matcher(pattern, case_sensitive)
 
 
 def search_files(root: Path, pattern: str, case_sensitive: bool = False) -> dict[str, Any]:

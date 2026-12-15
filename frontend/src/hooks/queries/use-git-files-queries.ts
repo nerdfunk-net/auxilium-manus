@@ -9,6 +9,8 @@ import type {
   GitDirectoryResponse,
   GitFileContent,
   GitHistoryResponse,
+  GitRegexSearchRequest,
+  GitRegexSearchResponse,
   GitSaveResult,
   GitSearchResponse,
   GitTreeResponse,
@@ -116,6 +118,19 @@ export function useGitFileSaveMutation(repoId: number | null) {
       if (repoId === null) return;
       queryClient.invalidateQueries({ queryKey: queryKeys.gitRepositories.files(repoId) });
     },
+  });
+  return useMemo(() => mutation, [mutation]);
+}
+
+/** Regex search over file contents (current tree or history); user-triggered, so a mutation. */
+export function useGitRegexSearchMutation(repoId: number | null) {
+  const { apiCall } = useApi();
+  const mutation = useMutation({
+    mutationFn: (input: GitRegexSearchRequest) =>
+      apiCall<GitRegexSearchResponse>(`git/${repoId}/regex-search`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
   });
   return useMemo(() => mutation, [mutation]);
 }

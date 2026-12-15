@@ -70,4 +70,46 @@ export interface GitFileSelection {
   shortRef?: string;
   /** Commit date (ISO), when `ref` is set; orders a comparison oldest first. */
   date?: string;
+  /** Where to scroll and what to mark when the file is opened (a search hit). */
+  focus?: GitFileFocus;
+}
+
+/** The line of a search hit to scroll to and mark when the file is opened. */
+export interface GitFileFocus {
+  line: number;
+}
+
+export interface GitRegexSearchRequest {
+  pattern: string;
+  file_filter: string;
+  directory: string;
+  ignore_case: boolean;
+  include_history: boolean;
+}
+
+export interface GitRegexHitCommit extends Omit<GitCommitSummary, "author"> {
+  /** Revision to open: the commit, or its parent when the commit deleted the file (null: none). */
+  view_ref: string | null;
+  /** A (added), M (modified) or D (deleted) in that commit. */
+  change: string;
+}
+
+export interface GitRegexHit {
+  path: string;
+  /** Null for a history hit (the commit, not a line, matched). */
+  line_number: number | null;
+  line: string | null;
+  commit: GitRegexHitCommit | null;
+}
+
+export interface GitRegexSearchResponse {
+  mode: "current" | "history";
+  hits: GitRegexHit[];
+  truncated: boolean;
+  /** Files the regex runner had to stop (too slow); they are not "no match". */
+  stopped_files: number;
+  /** Files actually searched (current mode only). */
+  files_scanned: number | null;
+  /** Links, binary / non-UTF-8 and oversize files, which were never searched (current mode only). */
+  skipped_files: number | null;
 }

@@ -27,6 +27,18 @@ class ValidationFailedError(DomainError):
     status_code = 400
 
 
+class ServiceBusyError(DomainError):
+    """A shared resource has no free slot right now; the request may be retried."""
+
+    status_code = 503
+
+
+class UpstreamTimeoutError(DomainError):
+    """A bounded operation ran out of time before it had an answer."""
+
+    status_code = 504
+
+
 class InvalidFilterInputError(ValidationFailedError, ValueError):
     """A user-supplied inventory filter value is malformed; the message is safe to show.
 

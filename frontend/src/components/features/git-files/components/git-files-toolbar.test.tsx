@@ -11,6 +11,7 @@ function renderToolbar(selectedCount: number, onSync: (() => void) | null = null
   const onCompare = vi.fn();
   const onSearch = vi.fn();
   const onCaseSensitiveChange = vi.fn();
+  const onAdvancedSearch = vi.fn();
   render(
     <GitFilesToolbar
       repositories={repositories}
@@ -20,16 +21,23 @@ function renderToolbar(selectedCount: number, onSync: (() => void) | null = null
       onSearch={onSearch}
       caseSensitive={false}
       onCaseSensitiveChange={onCaseSensitiveChange}
+      onAdvancedSearch={onAdvancedSearch}
       selectedCount={selectedCount}
       onCompare={onCompare}
       onSync={onSync}
       syncing={false}
     />,
   );
-  return { onCompare, onSearch, onCaseSensitiveChange };
+  return { onCompare, onSearch, onCaseSensitiveChange, onAdvancedSearch };
 }
 
 describe("GitFilesToolbar", () => {
+  it("opens the advanced search from the button beside Match case", () => {
+    const { onAdvancedSearch } = renderToolbar(0);
+    fireEvent.click(screen.getByText("Advanced Search"));
+    expect(onAdvancedSearch).toHaveBeenCalled();
+  });
+
   it("offers Compare Selected only with exactly two selected files", () => {
     const { onCompare } = renderToolbar(2);
     fireEvent.click(screen.getByText("Compare Selected"));

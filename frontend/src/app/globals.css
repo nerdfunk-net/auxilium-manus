@@ -220,3 +220,9 @@ body {
   );
   color: var(--step-header-foreground);
 }
+
+/* Monaco decoration (git-code-editor.tsx): the line a search hit points at. Monaco renders it
+   outside the React tree, so it cannot use a Tailwind utility class. */
+.git-match-line {
+  background-color: rgb(250 204 21 / 0.35);
+}

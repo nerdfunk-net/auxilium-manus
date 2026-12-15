@@ -1,4 +1,4 @@
-import type { GitFileSelection } from "../types/git-files";
+import type { GitFileSelection, GitFileFocus } from "../types/git-files";
 
 /** A comparison compares exactly two files. */
 export const MAX_COMPARE_SELECTION = 2;
@@ -65,4 +65,11 @@ export function orderForCompare(
 /** True when a click came from a button or checkbox inside a row (the row itself must not react). */
 export function isInteractiveTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("button, [role=checkbox], a, input") !== null;
+}
+
+/** The 1-based line to scroll to and mark when it lies inside the text, else null. */
+export function resolveFocusLine(text: string, focus: GitFileFocus | undefined): number | null {
+  if (!focus) return null;
+  const lineCount = text.split("\n").length;
+  return focus.line >= 1 && focus.line <= lineCount ? focus.line : null;
 }
