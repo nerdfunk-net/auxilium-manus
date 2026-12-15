@@ -7,6 +7,7 @@ import {
   getBezierPath,
   getSmoothStepPath,
   type Node,
+  useInternalNodes,
   useNodes,
   useReactFlow,
 } from "@xyflow/react";
@@ -15,6 +16,7 @@ import {
   pathfindingJumpPointNoDiagonal,
   svgDrawSmoothStepLinePath,
 } from "../../utils/smart-edge";
+import { toSmartEdgeObstacle } from "../../utils/smart-edge-obstacles";
 import { useCallback, useMemo, useRef } from "react";
 
 import { cn } from "@/lib/utils";
@@ -84,9 +86,19 @@ export function WaypointEdge({
   const { setEdges, screenToFlowPosition } = useReactFlow();
   const draggingIndex = useRef<number | null>(null);
   const allNodes = useNodes();
-  const obstacleNodes = useMemo(
-    () => allNodes.filter((node) => SMART_OBSTACLE_NODE_TYPES.has(node.type ?? "")),
+  const obstacleIds = useMemo(
+    () =>
+      allNodes
+        .filter((node) => SMART_OBSTACLE_NODE_TYPES.has(node.type ?? ""))
+        .map((node) => node.id),
     [allNodes],
+  );
+  // The internal nodes carry the absolute position (a step on a background is
+  // stored parent-relative), which the router needs.
+  const internalObstacles = useInternalNodes(obstacleIds);
+  const obstacleNodes = useMemo(
+    () => internalObstacles.map(toSmartEdgeObstacle),
+    [internalObstacles],
   );
 
   const handleDoubleClick = useCallback(

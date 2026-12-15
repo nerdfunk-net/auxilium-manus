@@ -102,6 +102,21 @@ describe("WaypointEdge smart style", () => {
     expect(ys.some((y) => y > MIDDLE_BOTTOM || y < 0)).toBe(true);
   });
 
+  it("routes around a blocking step that sits inside a background", () => {
+    // Same absolute box as MIDDLE (340, 0), but stored parent-relative under a
+    // background at (200, -300), the way a step dropped on a background is saved.
+    const background = box("bg", "backgroundNode", 200, -300, 700, 500);
+    const child: Node = {
+      ...box("middle", "workflowNode", 140, 300),
+      parentId: "bg",
+    };
+
+    const flat = edgePath("smart", [LEFT, MIDDLE, RIGHT]);
+    const nested = edgePath("smart", [background, child, LEFT, RIGHT]);
+
+    expect(nested).toBe(flat);
+  });
+
   it("does not treat group nodes as obstacles", () => {
     const group = box("group", "groupNode", 300, -40, 400, 200);
     const withGroup = edgePath("smart", [LEFT, group, RIGHT]);

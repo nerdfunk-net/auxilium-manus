@@ -6,6 +6,38 @@ pick it up without re-deriving the context.
 
 ---
 
+## Stored canvas JSON is spread onto the DOM by React Flow (found 2026-12-15, HIGH, not fixed)
+
+Found in the review of the React Flow 13 update (`doc/analysis/REVIEW.md`, finding 3). It is **not caused by**
+that update and needs its own change. Read from the library source, **never exploited or run**.
+
+What happens:
+- The backend stores `canvas_nodes` / `canvas_edges` as untyped `list[dict[str, Any]]` (`backend/models/workflows.py:83-96`),
+  so any field a writer sends is kept.
+- The frontend casts that JSON to nodes and edges and keeps unknown fields: `migrateCanvasState` returns the node as is, or
+  `{ ...node, data }` (`utils/migrate-canvas.ts:136`); `canvasFromWorkflowResponse` is in `utils/apply-loaded-workflow.ts`.
+- React Flow 13.1.0 spreads `node.domAttributes` onto the node wrapper `<div>` and `edge.domAttributes` onto the edge `<g>`,
+  and merges `node.style` into the wrapper style. The TypeScript type omits `dangerouslySetInnerHTML` and the event handlers,
+  but that omit does not exist at runtime. A saved node with `domAttributes.dangerouslySetInnerHTML` (HTML such as an
+  `<img onerror=...>`) would be rendered by React in the builder of everyone who opens that workflow: another editor, a shared
+  workflow, an imported file. Not checked: whether 12.12 does the same (the review says yes since 12.8; `node_modules` now holds 13).
+- `node.style` is a smaller problem of the same kind (CSS injection, for example a remote image on the card).
+- Only the builder is affected; the workflow runner does not mount React Flow.
+
+End state:
+- An allow-list of node and edge fields, applied when loading (`migrateCanvasState`) **and** in the save payload, so a later
+  edit cannot write the field back: `id`, `type`, `position`, `parentId`, `width`, `height`, `zIndex`, `data`, `source`,
+  `target`, `sourceHandle`, `targetHandle`, plus whatever the app really stores (check `PersistedCanvasNode`, the waypoint and
+  edge-style `data`, `selected`, `measured`). Drop `domAttributes`, `style`, `className` and the rest.
+- Consider the same allow-list on the backend (a Pydantic model instead of `dict[str, Any]`), so the API does not store what
+  the builder will refuse. That is a persistence-format decision: existing workflows must still load.
+- Tests: a node and an edge with `domAttributes` / `style` come out of load and out of save without them; a normal canvas is
+  unchanged (round trip); a mutation check on the allow-list.
+- Who can write it: anyone with `workflows:write` (and the AI collaboration path `backend/scripts/ai_workflow_apply.py`);
+  who is hit: anyone who opens the workflow. Decide the severity with that in mind (`doc/claude/auth.md`).
+
+---
+
 ## Git Files: open decisions (built 2026-12-15)
 
 The duplicated code of the Git Files feature is merged and the close-after-Monaco delays are gone (`doc/GIT_FILES.md`,
