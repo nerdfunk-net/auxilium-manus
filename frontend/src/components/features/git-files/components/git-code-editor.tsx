@@ -21,7 +21,7 @@ export function GitCodeEditor({ value, language, readOnly, onChange }: GitCodeEd
     <MonacoEditor
       height="100%"
       language={language}
-      theme="vs-dark"
+      theme="light"
       value={value}
       onChange={(next) => {
         // A programmatic value change (refetch, saved text) is not an edit.
