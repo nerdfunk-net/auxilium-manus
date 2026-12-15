@@ -605,12 +605,6 @@ def build_git_version_control_service():
     return GitVersionControlService()
 
 
-def build_git_file_service():
-    from services.git.file_service import GitFileService
-
-    return GitFileService()
-
-
 def build_oidc_config_service():
     from services.auth.oidc_config_service import OidcConfigService
 

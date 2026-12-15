@@ -61,6 +61,18 @@ class PureHelperTests(unittest.TestCase):
             found = _scan_config_files(str(root))
         self.assertEqual(found, ["a.cfg", "sub/b.cfg"])
 
+    def test_scan_config_files_keeps_dirs_that_only_contain_dot_git_in_the_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "checkout.git.d"  # the repo path itself contains ".git"
+            (root / ".github").mkdir(parents=True)
+            (root / ".github" / "ci.yml").write_text("x")
+            (root / "foo.git").mkdir()
+            (root / "foo.git" / "c.cfg").write_text("x")
+            (root / ".git").mkdir()
+            (root / ".git" / "HEAD").write_text("ref")
+            found = _scan_config_files(str(root))
+        self.assertEqual(found, [".github/ci.yml", "foo.git/c.cfg"])
+
     def test_backup_non_git_directory_moves_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "repo"

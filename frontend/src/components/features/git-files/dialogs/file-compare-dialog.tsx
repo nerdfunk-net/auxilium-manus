@@ -31,21 +31,13 @@ type DiffLayout = "side-by-side" | "unified";
 export function FileCompareDialog({ repoId, left, right, onClose }: FileCompareDialogProps) {
   const [layout, setLayout] = useState<DiffLayout>("side-by-side");
   const [changesOnly, setChangesOnly] = useState(false);
-  const [closing, setClosing] = useState(false);
   const leftQuery = useGitFileContentQuery(repoId, left?.path ?? null, left?.ref ?? null);
   const rightQuery = useGitFileContentQuery(repoId, right?.path ?? null, right?.ref ?? null);
   const open = left !== null && right !== null;
 
-  // Unmount Monaco's DiffEditor in its own commit before the Dialog portal goes away
-  // (same race as workflow-history-dialog.tsx: "TextModel got disposed ...").
   const handleOpenChange = useCallback(
     (next: boolean) => {
-      if (next) return;
-      setClosing(true);
-      setTimeout(() => {
-        setClosing(false);
-        onClose();
-      }, 0);
+      if (!next) onClose();
     },
     [onClose],
   );
@@ -93,7 +85,7 @@ export function FileCompareDialog({ repoId, left, right, onClose }: FileCompareD
             <p className="p-6 text-sm text-destructive">{error.message}</p>
           ) : !ready ? (
             <p className="p-6 text-sm text-muted-foreground">Loading…</p>
-          ) : closing || !open ? null : (
+          ) : !open ? null : (
             <WorkflowGitDiffViewer
               original={leftQuery.data.content}
               modified={rightQuery.data.content}

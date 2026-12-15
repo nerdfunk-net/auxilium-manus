@@ -24,3 +24,20 @@ export function fileNameFromDisposition(disposition: string | null, fallback: st
   const match = disposition?.match(/(?:^|[;\s])filename\s*=\s*"?([^";]+)"?/i);
   return match?.[1] ?? fallback;
 }
+
+/** Offers `blob` to the browser as a file download named `fileName`. */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Offers `text` to the browser as a file download. */
+export function saveTextFile(fileName: string, text: string, mime: string): void {
+  saveBlob(new Blob([text], { type: mime }), fileName);
+}

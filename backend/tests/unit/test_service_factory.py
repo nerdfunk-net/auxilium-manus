@@ -272,7 +272,6 @@ class ServiceFactoryTests(unittest.TestCase):
         from services.git.auth import GitAuthenticationService
         from services.git.connection import GitConnectionService
         from services.git.debug_service import GitDebugService
-        from services.git.file_service import GitFileService
         from services.git.operations import GitOperationsService
         from services.git.service import GitService
         from services.git.version_control_service import GitVersionControlService
@@ -291,7 +290,6 @@ class ServiceFactoryTests(unittest.TestCase):
         self.assertIsInstance(
             service_factory.build_git_version_control_service(), GitVersionControlService
         )
-        self.assertIsInstance(service_factory.build_git_file_service(), GitFileService)
 
     def test_build_git_cache_service_wires_cache(self) -> None:
         from services.git.cache import GitCacheService

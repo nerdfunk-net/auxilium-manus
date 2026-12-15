@@ -9,14 +9,4 @@ export function slugify(value: string, fallback: string): string {
   );
 }
 
-/** Offers `text` to the browser as a file download. */
-export function saveTextFile(name: string, text: string, mime: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
+export { saveTextFile } from "@/lib/file-utils";

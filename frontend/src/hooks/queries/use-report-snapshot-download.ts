@@ -2,9 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 
-import { buildApiErrorMessage } from "@/hooks/use-api";
-import { useAuthStore } from "@/lib/auth-store";
-import { fileNameFromDisposition } from "@/lib/file-utils";
+import { downloadFromProxy } from "@/lib/proxy-download";
 
 /** What a snapshot can be downloaded as: the report text as PDF, the raw section data as CSV. */
 export type SnapshotDownloadFormat = "pdf" | "csv";
@@ -15,30 +13,10 @@ export type SnapshotDownloadFormat = "pdf" | "csv";
  */
 export function useReportSnapshotDownload(format: SnapshotDownloadFormat) {
   return useMutation<void, Error, number>({
-    mutationFn: async (snapshotId) => {
-      const response = await fetch(
+    mutationFn: (snapshotId) =>
+      downloadFromProxy(
         `/api/proxy/reports/snapshots/${snapshotId}/${format}`,
-        { credentials: "include" },
-      );
-      if (!response.ok) {
-        throw new Error(
-          await buildApiErrorMessage(response, () =>
-            useAuthStore.getState().markPasswordChangeRequired(),
-          ),
-        );
-      }
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileNameFromDisposition(
-        response.headers.get("Content-Disposition"),
         `report-${snapshotId}.${format}`,
-      );
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    },
+      ),
   });
 }

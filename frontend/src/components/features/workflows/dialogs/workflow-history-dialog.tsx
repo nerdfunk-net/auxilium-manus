@@ -55,15 +55,11 @@ export function WorkflowHistoryDialog({
 
   const { reset: resetDiff } = diffMutation;
 
-  // Unmount Monaco's DiffEditor (by clearing the selection, in its own
-  // commit) before the Dialog's portal unmounts in a later commit — doing
-  // both in the same tick races Monaco's internal diff-worker teardown
-  // against Radix ripping the whole subtree out of the DOM, which throws
-  // "TextModel got disposed before DiffEditorWidget model got reset".
+  // Clears the selection (and so the diff) so the next open starts fresh, then closes.
   const closeAfterUnmountingDiff = useCallback(() => {
     setSelectedHash(null);
     resetDiff();
-    setTimeout(onClose, 0);
+    onClose();
   }, [onClose, resetDiff]);
 
   const handleOpenChange = useCallback(

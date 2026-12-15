@@ -1,18 +1,12 @@
 "use client";
 
-import { loader } from "@monaco-editor/react";
 import dynamic from "next/dynamic";
 
-// Self-hosted Monaco copy (see templates/components/code-editor-panel.tsx for why).
-loader.config({ paths: { vs: "/vs" } });
+import { MonacoLoading } from "@/components/ui/monaco-setup";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full min-h-[300px] items-center justify-center bg-muted/30 text-sm text-muted-foreground">
-      Loading editor…
-    </div>
-  ),
+  loading: () => <MonacoLoading />,
 });
 
 interface GitCodeEditorProps {

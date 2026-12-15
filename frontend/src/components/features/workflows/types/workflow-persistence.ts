@@ -84,7 +84,7 @@ export interface WorkflowGitCommitEntry {
   hash: string;
   short_hash: string;
   message: string;
-  author: { name: string; email: string };
+  author: { name: string };
   date: string;
   change_type?: string | null;
 }

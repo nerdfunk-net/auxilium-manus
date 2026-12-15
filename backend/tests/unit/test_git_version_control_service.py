@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from _git_repo_builder import git, make_working_repo
 from git import Repo
@@ -28,25 +28,6 @@ class GitVersionControlServiceTests(unittest.TestCase):
         self.addCleanup(p.stop)
         p.start()
         self.service = GitVersionControlService()
-
-    def test_get_commits_unknown_branch_raises(self) -> None:
-        with self.assertRaises(ValueError):
-            self.service.get_commits(1, "no-such-branch")
-
-    def test_get_commits_returns_list_and_writes_cache(self) -> None:
-        cache = MagicMock()
-        cache.get.return_value = None
-        commits = self.service.get_commits(1, "main", cache_service=cache)
-        self.assertEqual(len(commits), 2)
-        self.assertEqual(commits[0]["short_hash"], commits[0]["hash"][:8])
-        cache.set.assert_called_once()
-
-    def test_get_commits_cache_hit(self) -> None:
-        cache = MagicMock()
-        cache.get.return_value = [{"hash": "cached"}]
-        self.assertEqual(
-            self.service.get_commits(1, "main", cache_service=cache), [{"hash": "cached"}]
-        )
 
     def test_compare_commits_reports_diff_and_sides(self) -> None:
         head = self.repo.head.commit

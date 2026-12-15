@@ -18,7 +18,6 @@ from services.git.content_search_service import GitContentSearchService
 from services.git.device_service import GitDeviceService
 from services.git.repository_service import GitRepositoryService
 from services.git.sync import git_checkout
-from services.git.version_control_service import GitVersionControlService
 from tests.unit._git_repo_builder import make_repo_with_remote
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("require_gitea")]
@@ -83,16 +82,6 @@ def test_pull_up_to_date_reports_zero(repo_dict) -> None:
     result = git_service.pull(repo_dict)
     assert result.success
     assert result.commits_pulled == 0  # nothing new since the clone
-
-
-def test_commits(git_repository, repo_dict) -> None:
-    with git_checkout(repo_dict):
-        pass
-    repo_id = git_repository["id"]
-
-    commits = GitVersionControlService().get_commits(repo_id, repo_dict.get("branch", "main"))
-    assert commits
-    assert {"hash", "message", "author"} <= set(commits[0])
 
 
 def test_device_discovery(repo_dict) -> None:

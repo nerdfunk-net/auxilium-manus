@@ -16,10 +16,13 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from git import GitCommandError, InvalidGitRepositoryError
+
 from core.domain_exceptions import NotFoundError, ValidationFailedError
 from models.git_repositories import GitCategory
 from models.workflows import WorkflowUpdate
 from services.git.failure import GitOperationError
+from services.git.file_browser_service import repo_file_history
 from services.git.paths import write_text_within_repo
 from services.git.repo_lock import git_repo_lock
 from services.git.repository_service import GitRepositoryService
@@ -82,7 +85,6 @@ class WorkflowGitService:
         import service_factory
 
         self._git = service_factory.build_git_service()
-        self._files = service_factory.build_git_file_service()
         self._vc = service_factory.build_git_version_control_service()
 
     def get_configured_repository(self) -> dict[str, Any] | None:
@@ -194,8 +196,28 @@ class WorkflowGitService:
         """Full commit history for this workflow's file."""
         repository = self._require_repository(workflow)
         relative_path = _workflow_git_path(workflow.uuid)
-        history = self._files.get_file_history(repository["id"], relative_path)
-        return {**history, "repository_name": repository["name"]}
+        repo = get_git_repo_by_id(repository["id"], self._repos)
+        try:
+            history = repo_file_history(repo, relative_path)
+        except (InvalidGitRepositoryError, GitCommandError) as exc:
+            logger.warning("Workflow history could not be read: %s", exc, exc_info=True)
+            raise NotFoundError("Git repository or commit not found") from exc
+        commits = [
+            {
+                "hash": entry["hash"],
+                "short_hash": entry["short_hash"],
+                "message": entry["message"],
+                "author": {"name": entry["author"]},
+                "date": entry["date"],
+                "change_type": entry["type"],
+            }
+            for entry in history["commits"]
+        ]
+        return {
+            "commits": commits,
+            "truncated": history["truncated"],
+            "repository_name": repository["name"],
+        }
 
     def get_diff(self, workflow: Workflow, commit_a: str, commit_b: str) -> dict[str, Any]:
         """Unified + side-by-side diff of this workflow's file between two commits."""

@@ -24,6 +24,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { saveTextFile } from "@/lib/file-utils";
 import { cn } from "@/lib/utils";
 
 import { findMatches, wrapMatchIndex } from "./content-find";
@@ -212,17 +213,11 @@ export function ContentViewer({
   };
 
   const handleDownload = () => {
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${
-      downloadName ?? label.toLowerCase().replace(/\s+/g, "-")
-    }.txt`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    saveTextFile(
+      `${downloadName ?? label.toLowerCase().replace(/\s+/g, "-")}.txt`,
+      content,
+      "text/plain;charset=utf-8",
+    );
   };
 
   const openFind = useCallback(() => {

@@ -69,22 +69,6 @@ class GitCacheServiceTests(unittest.TestCase):
             self._service()._fetch_commits_subprocess("/nonexistent/xyz", "main", 10), []
         )
 
-    def test_get_file_history_cache_hit(self) -> None:
-        self.cache.get.return_value = [{"hash": "x"}]
-        result = self._service().get_file_history(1, self.repo_path, "README.md")
-        self.assertEqual(result, [{"hash": "x"}])
-
-    def test_get_file_history_reads_repo_and_marks_change_type(self) -> None:
-        self.cache.get.return_value = None
-        result = self._service().get_file_history(1, self.repo_path, "config/router1.cfg")
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0]["change_type"], "added")
-        self.cache.set.assert_called_once()
-
-    def test_get_file_history_bad_repo_returns_empty(self) -> None:
-        self.cache.get.return_value = None
-        self.assertEqual(self._service().get_file_history(1, self._tmp.name, "README.md"), [])
-
     def test_invalidate_repo_uses_delete_pattern(self) -> None:
         self._service().invalidate_repo(3)
         self.cache.delete_pattern.assert_called_once_with("repo:3:*")

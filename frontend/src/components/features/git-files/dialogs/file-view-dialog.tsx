@@ -143,29 +143,16 @@ function ViewBody({ repoId, target, canEdit, onClose }: EditBodyProps) {
 }
 
 export function FileViewDialog({ repoId, target, canEdit, onClose }: FileViewDialogProps) {
-  // Monaco is removed in its own commit before the Dialog portal unmounts (see compare dialog).
-  const [closing, setClosing] = useState(false);
-  const handleClose = useCallback(() => {
-    setClosing(true);
-    setTimeout(() => {
-      setClosing(false);
-      onClose();
-    }, 0);
-  }, [onClose]);
-
   return (
-    <Dialog
-      open={target !== null}
-      onOpenChange={(next) => (next ? undefined : handleClose())}
-    >
+    <Dialog open={target !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent className="flex h-[85vh] max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
-        {target && !closing ? (
+        {target ? (
           <ViewBody
             key={`${target.path}@${target.ref ?? ""}`}
             repoId={repoId}
             target={target}
             canEdit={canEdit}
-            onClose={handleClose}
+            onClose={onClose}
           />
         ) : null}
       </DialogContent>

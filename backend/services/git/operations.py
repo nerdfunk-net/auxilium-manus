@@ -165,9 +165,10 @@ def _backup_non_git_directory(
 
 def _scan_config_files(repo_path: str) -> list[str]:
     config_files: list[str] = []
-    for root, _dirs, files in os.walk(repo_path):
-        if ".git" in root:
-            continue
+    for root, dirs, files in os.walk(repo_path):
+        # Prune the ``.git`` directory itself; a substring test on ``root`` also dropped
+        # ``.github``, ``foo.git`` and every file of a checkout whose path contains ".git".
+        dirs[:] = [d for d in dirs if d != ".git"]
         for file in files:
             if not file.startswith("."):
                 rel_path = os.path.relpath(os.path.join(root, file), repo_path)

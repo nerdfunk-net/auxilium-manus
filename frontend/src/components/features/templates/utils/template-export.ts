@@ -1,3 +1,5 @@
+import { saveTextFile } from "@/lib/file-utils";
+
 import type { Template, TemplateCreatePayload } from "../types";
 import {
   TEMPLATE_EXPORT_FORMAT,
@@ -72,15 +74,9 @@ export function templateExportToCreatePayload(
 }
 
 export function downloadTemplateExportFile(file: TemplateExportFile): void {
-  const blob = new Blob([JSON.stringify(file, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${slugifyTemplateName(file.name)}.json`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  saveTextFile(
+    `${slugifyTemplateName(file.name)}.json`,
+    JSON.stringify(file, null, 2),
+    "application/json",
+  );
 }

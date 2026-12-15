@@ -6,16 +6,10 @@ pick it up without re-deriving the context.
 
 ---
 
-## Git Files: merge with the older `file_service.py` helpers (built 2026-12-15)
+## Git Files: open decisions (built 2026-12-15)
 
-`services/git/file_service.py` has private helpers no route calls (`_walk_repository_files`,
-`_filter_files_by_query`, `_sort_files_for_search`, `_file_search_success`, `_empty_file_search_data`,
-`_resolve_directory_listing_path`, `_empty_commit_info`, `_file_last_commit_info`,
-`_list_directory_file_entries`); only `test_git_file_service.py` uses them. They duplicate
-`file_browser_service.py` (listing, search, last commit). `GitFileService.get_file_history` (used by
-`workflow_git_service`) and `file_browser_service.file_history` are two history implementations with
-different change-type codes (`A/M/D/N` vs `new/edit/deleted`) and only the second runs under the lease.
-End state: delete the dead helpers and their tests; give the workflow history the browser's function.
+The duplicated code of the Git Files feature is merged and the close-after-Monaco delays are gone (`doc/GIT_FILES.md`,
+`doc/plans/DUPLICATED_CODE.md`; nothing of that plan is open).
 
 Open decisions: `git.files:write` is not on the admin-only list (P3) in `doc/claude/auth.md`, so
 a role may be granted it by anyone who holds it (P2). The commit author is the repository's

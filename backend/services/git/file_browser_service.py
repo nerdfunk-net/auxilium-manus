@@ -348,28 +348,35 @@ def read_bytes(root: Path, path: str, ref: str | None = None) -> bytes:
         raise _translate(exc) from exc
 
 
-def file_history(root: Path, path: str) -> dict[str, Any]:
-    """Commits touching *path*, newest first; ``type`` is new, edit or deleted."""
-    relative = _clean_path(path)
-    repo = Repo(root)
-    try:
-        commits = list(
-            repo.iter_commits(
-                paths=f"{LITERAL_PATHSPEC}{relative}", max_count=MAX_HISTORY_COMMITS + 1
-            )
-        )
-        if not commits:
-            raise NotFoundError("No history for this file")
-        entries = []
-        for commit in commits[:MAX_HISTORY_COMMITS]:
-            entries.append({**_commit_summary(commit), "type": _change_type(commit, relative)})
-    finally:
-        repo.close()
+def repo_file_history(repo: Repo, relative: str) -> dict[str, Any]:
+    """Commits of an open *repo* touching *relative*, newest first (new, edit or deleted).
+
+    The caller owns *repo* (and closes it); ``relative`` must already be a clean repository path.
+    """
+    commits = list(
+        repo.iter_commits(paths=f"{LITERAL_PATHSPEC}{relative}", max_count=MAX_HISTORY_COMMITS + 1)
+    )
+    if not commits:
+        raise NotFoundError("No history for this file")
+    entries = [
+        {**_commit_summary(commit), "type": _change_type(commit, relative)}
+        for commit in commits[:MAX_HISTORY_COMMITS]
+    ]
     return {
         "path": relative,
         "commits": entries,
         "truncated": len(commits) > MAX_HISTORY_COMMITS,
     }
+
+
+def file_history(root: Path, path: str) -> dict[str, Any]:
+    """``repo_file_history`` of the working tree at *root*."""
+    relative = _clean_path(path)
+    repo = Repo(root)
+    try:
+        return repo_file_history(repo, relative)
+    finally:
+        repo.close()
 
 
 def _change_type(commit: Any, relative: str) -> str:

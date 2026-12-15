@@ -14,7 +14,6 @@ from services.git.shared_utils import get_git_repo_by_id
 
 logger = logging.getLogger(__name__)
 
-_CACHE_CFG = {"enabled": True, "ttl_seconds": 600, "max_commits": 500}
 
 # At most this much of one file side is read for a comparison.
 MAX_COMPARE_BYTES = 1024 * 1024
@@ -37,42 +36,6 @@ def _read_side(commit: Any, file_path: str) -> str:
 
 class GitVersionControlService:
     """Encapsulates VCS operations: branch listing, commit log, and diff computation."""
-
-    def get_commits(
-        self,
-        repo_id: int,
-        branch_name: str,
-        cache_service=None,
-    ) -> list[dict[str, Any]]:
-        """Return commits for a branch, using cache when available."""
-        repo = get_git_repo_by_id(repo_id)
-
-        if branch_name not in [ref.name for ref in repo.refs]:
-            raise ValueError(f"Branch '{branch_name}' not found")
-
-        cache_key = f"repo:{repo_id}:commits:{branch_name}"
-        if _CACHE_CFG.get("enabled", True) and cache_service:
-            cached = cache_service.get(cache_key)
-            if cached is not None:
-                return cached
-
-        limit = int(_CACHE_CFG.get("max_commits", 500))
-        commits = [
-            {
-                "hash": commit.hexsha,
-                "short_hash": commit.hexsha[:8],
-                "message": commit.message.strip(),
-                "author": {"name": commit.author.name, "email": commit.author.email},
-                "date": commit.committed_datetime.isoformat(),
-                "files_changed": len(commit.stats.files),
-            }
-            for commit in repo.iter_commits(branch_name, max_count=limit)
-        ]
-
-        if _CACHE_CFG.get("enabled", True) and cache_service:
-            cache_service.set(cache_key, commits, int(_CACHE_CFG.get("ttl_seconds", 600)))
-
-        return commits
 
     def compare_commits(
         self,

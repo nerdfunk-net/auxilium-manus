@@ -58,7 +58,9 @@ Built 2026-12-15 and confirmed working live by the user (browse, view, compare, 
 
 ## Known duplication, deliberately left (see `doc/OPEN_TODOS.md`)
 
-`services/git/file_service.py` still holds older private helpers that no route uses (directory
-listing, file search, last-commit lookup) and `GitFileService.get_file_history`, which
-`workflow_git_service` calls. `file_browser_service.py` does the same jobs under the repository
-lease. Merge them when the workflow history is touched next.
+History has one implementation, `file_browser_service.repo_file_history(repo, path)`. The browser opens the
+checkout under the lease and calls it through `file_history`; `workflow_git_service.get_history` calls it on the
+repository `get_git_repo_by_id` opens (no lease, as before) and maps the result to the workflow contract
+(`author: {name}`, `change_type`: new / edit / deleted). The older helpers of `services/git/file_service.py`
+(listing, search, last commit, history), `GitCacheService.get_file_history` and
+`GitVersionControlService.get_commits` were deleted on 2026-12-15 (`doc/plans/DUPLICATED_CODE.md`).

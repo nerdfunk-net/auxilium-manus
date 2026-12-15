@@ -189,7 +189,7 @@ class WorkflowGitCommitEntry(BaseModel):
     hash: str
     short_hash: str
     message: str
-    author: dict[str, str]
+    author: dict[str, str]  # {"name": ...}; the history carries no e-mail address
     date: str
     change_type: str | None = None
 

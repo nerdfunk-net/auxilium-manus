@@ -53,7 +53,6 @@ class WorkflowGitServiceSyncTests(unittest.TestCase):
         build_patcher = patch("service_factory.build_git_service", return_value=self.git_service)
         self.addCleanup(build_patcher.stop)
         build_patcher.start()
-        patch("service_factory.build_git_file_service", return_value=MagicMock()).start()
         self.addCleanup(patch.stopall)
         patch("service_factory.build_git_version_control_service", return_value=MagicMock()).start()
 
@@ -158,7 +157,6 @@ class WorkflowGitServiceLockTests(WorkflowGitServiceSyncTests):
 class WorkflowGitServiceRestoreTests(unittest.TestCase):
     def setUp(self) -> None:
         patch("service_factory.build_git_service", return_value=MagicMock()).start()
-        patch("service_factory.build_git_file_service", return_value=MagicMock()).start()
         patch("service_factory.build_git_version_control_service", return_value=MagicMock()).start()
         self.addCleanup(patch.stopall)
 

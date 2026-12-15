@@ -120,20 +120,6 @@ class SyncResult(BaseModel):
 
 
 # ============================================================================
-# File History Models
-# ============================================================================
-
-
-class FileHistoryCommit(GitCommit):
-    """Commit in file history with change type information."""
-
-    change_type: Literal["added", "modified", "deleted", "renamed"] = Field(
-        ..., description="Type of change made to file in this commit"
-    )
-    old_path: str | None = Field(None, description="Previous file path if renamed")
-
-
-# ============================================================================
 # Branch Models
 # ============================================================================
 
