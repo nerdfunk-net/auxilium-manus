@@ -56,7 +56,7 @@ Frontend: `components/features/git-files/`; the diff is `WorkflowGitDiffViewer` 
 
 Built 2026-12-15 and confirmed working live by the user (browse, view, compare, search, resizing).
 
-## Known duplication, deliberately left (see `doc/OPEN_TODOS.md`)
+## Shared code (what used to be duplicated)
 
 History has one implementation, `file_browser_service.repo_file_history(repo, path)`. The browser opens the
 checkout under the lease and calls it through `file_history`; `workflow_git_service.get_history` calls it on the
@@ -64,3 +64,13 @@ repository `get_git_repo_by_id` opens (no lease, as before) and maps the result 
 (`author: {name}`, `change_type`: new / edit / deleted). The older helpers of `services/git/file_service.py`
 (listing, search, last commit, history), `GitCacheService.get_file_history` and
 `GitVersionControlService.get_commits` were deleted on 2026-12-15 (`doc/plans/DUPLICATED_CODE.md`).
+
+Frontend: the file downloads use `lib/proxy-download.ts::downloadFromProxy` (fetch through the proxy, error message, save)
+and `lib/file-utils.ts::saveBlob` / `saveTextFile`; every Monaco wrapper imports `components/ui/monaco-setup.tsx`
+(one `loader.config` for the self-hosted copy in `/vs`, and the shared `MonacoLoading` placeholder).
+
+The view, compare and workflow-history dialogs close directly, with no delay to let Monaco unmount first: they were
+removed after 20 open/close cycles per dialog in a browser showed no error. What prevents the Monaco error
+"TextModel got disposed before DiffEditorWidget model got reset" is the cleanup inside `WorkflowGitDiffViewer`
+(detach and dispose the two models before the wrapper does); with that cleanup disabled the error appeared on every
+close, delay or not. Do not remove that cleanup, and do not add a `setTimeout` to a dialog to hide the error.

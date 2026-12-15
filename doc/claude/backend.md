@@ -135,6 +135,8 @@ builder must keep both keys, or the next edit in the panel drops them.
 - ❌ Store a git source as a bare string id/URL in workflow step config — always `git_repository_id: int`
 - ❌ Write a second "resolve git config" helper — extend `git_repository_loader.py` instead
 - ❌ Copy `_resolve_git_root` / `_resolve_filesystem_root` into a file-reading step — use `file_source_root.py`
+- ✅ File history has one implementation: `services/git/file_browser_service.repo_file_history(repo, path)` (the workflow version history adapts it in `workflow_git_service.get_history`); do not write a second one
+- ❌ Test `".git" in path` as a substring to skip the git directory (it also drops `.github`, `foo.git`); prune the directory named `.git`, or use `services/git/paths.py`
 
 ---
 

@@ -42,6 +42,15 @@ const { toast } = useToast()
 toast({ title: "Success", description: "Done!" })
 ```
 
+## Shared helpers: do not copy these
+
+- **File downloads:** `lib/file-utils.ts` (`saveBlob`, `saveTextFile`, `fileNameFromDisposition`, `formatBytes`) and
+  `lib/proxy-download.ts` (`downloadFromProxy(url, fallbackName)`: fetch through `/api/proxy`, the API error message,
+  save). Never write the `createObjectURL` / anchor click / `revokeObjectURL` sequence again.
+- **Monaco:** a wrapper imports `components/ui/monaco-setup.tsx` (the one `loader.config` for the self-hosted `/vs`
+  copy, and `MonacoLoading`). Never call `loader.config` in a wrapper. A dialog that shows a Monaco diff needs no
+  close delay; the cleanup in `WorkflowGitDiffViewer` is what prevents the dispose error (`doc/GIT_FILES.md`).
+
 ## Nautobot / Source Data Fetching
 
 Nautobot and other source data is fetched through backend REST endpoints under
