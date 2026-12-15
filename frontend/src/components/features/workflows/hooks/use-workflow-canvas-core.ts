@@ -1,9 +1,9 @@
 "use client";
 
-import { addEdge, applyEdgeChanges } from "@xyflow/react";
+import { addEdge } from "@xyflow/react";
 import type {
   Connection,
-  EdgeChange,
+  EdgeChangeset,
   Viewport,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -218,13 +218,11 @@ export function useWorkflowCanvasCore() {
   }, []);
 
   const handleEdgesChange = useCallback(
-    (changes: EdgeChange<WorkflowCanvasEdge>[]) => {
+    (changes: EdgeChangeset<WorkflowCanvasEdge>) => {
       const previousVisible = projected.edges;
-      const nextVisible = applyEdgeChanges(changes, previousVisible);
+      const nextVisible = changes.applyTo(previousVisible);
 
-      const removedIds = changes
-        .filter((change) => change.type === "remove")
-        .map((change) => change.id);
+      const removedIds = changes.getByType("remove").map((change) => change.id);
 
       let nextAllEdges = allEdges;
 
@@ -258,7 +256,7 @@ export function useWorkflowCanvasCore() {
 
       if (nextAllEdges !== allEdges) setAllEdges(nextAllEdges);
 
-      const hasContentChange = changes.some((c) => c.type !== "select");
+      const hasContentChange = changes.toArray().some((c) => c.type !== "select");
       if (hasContentChange) markDirty();
     },
     [projected.edges, allEdges, markDirty],

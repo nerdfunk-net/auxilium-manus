@@ -25,7 +25,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { isCompatible } from "@/lib/capability-types";
 
-import "@xyflow/react/dist/style.css";
+import "@xyflow/react/style.css";
 
 import type { GroupConnectionEnds } from "../hooks/use-workflow-canvas-core";
 import { useWorkflowBuilderStore } from "../hooks/use-workflow-builder-store";
@@ -79,6 +79,10 @@ const SNAP_GRID: [number, number] = [22, 22];
 // forward-delete keys (macOS fn+delete, the German "Entf" key) also work —
 // both report KeyboardEvent.key === "Delete" regardless of keyboard layout.
 const DELETE_KEY_CODES = ["Backspace", "Delete"];
+
+// React Flow 13 reads a unitless fitView padding as pixels (v12: a fraction of
+// the viewport). 8 % is what the old 0.2 amounted to, so the framing is unchanged.
+const FIT_VIEW_PADDING = "8%";
 
 const EMPTY_VALIDATION_BY_NODE_ID: Record<string, NodeValidationSummary> = {};
 
@@ -227,7 +231,7 @@ function WorkflowCanvasInner({
     if (!pendingFitViewNodeIds || pendingFitViewNodeIds.length === 0) return;
     fitView({
       nodes: pendingFitViewNodeIds.map((id) => ({ id })),
-      padding: 0.2,
+      padding: FIT_VIEW_PADDING,
       duration: 300,
     });
     clearFitViewRequest();
@@ -435,9 +439,14 @@ function WorkflowCanvasInner({
         snapToGrid={snapToGrid}
         snapGrid={SNAP_GRID}
         deleteKeyCode={DELETE_KEY_CODES}
+        forceColorMode="light"
+        // v13 defaults this to true, which paints an edge above every step while one of
+        // its end steps is selected. Steps sit above edges here (see the z-index
+        // constants), so keep that.
+        elevateEdgesOnSelect={false}
         {...(initialViewport
           ? { defaultViewport: initialViewport }
-          : { fitView: true, fitViewOptions: { padding: 0.2 } })}
+          : { fitView: true, fitViewOptions: { padding: FIT_VIEW_PADDING } })}
       >
         {showGrid ? (
           <Background

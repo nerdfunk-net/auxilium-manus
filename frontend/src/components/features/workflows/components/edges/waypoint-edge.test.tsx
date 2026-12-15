@@ -16,9 +16,9 @@ import { WaypointEdge } from "./waypoint-edge";
 // Lets one test force "no route found" without touching the real router.
 const routing = vi.hoisted(() => ({ failNext: false }));
 
-vi.mock("@tisoap/react-flow-smart-edge", async (importOriginal) => {
+vi.mock("../../utils/smart-edge", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("@tisoap/react-flow-smart-edge")>();
+    await importOriginal<typeof import("../../utils/smart-edge")>();
   return {
     ...original,
     getSmartEdge: ((...args: Parameters<typeof original.getSmartEdge>) =>

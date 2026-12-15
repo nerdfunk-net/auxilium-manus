@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import type { NodeChange } from "@xyflow/react";
+import { NodeChangeset, type NodeChange } from "@xyflow/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -93,7 +93,7 @@ function setup(seed: Seed = {}) {
     markDirty,
   };
   const { result } = renderHook(() => useCanvasNodeChanges(options));
-  const apply = (...changes: NodeChange<ProjectedCanvasNode>[]) => result.current.handleNodesChange(changes);
+  const apply = (...changes: NodeChange<ProjectedCanvasNode>[]) => result.current.handleNodesChange(new NodeChangeset(changes));
   return { apply, options, result };
 }
 
@@ -200,14 +200,23 @@ describe("resizing", () => {
   });
 
   it("a label stores its resized size in its plugin config", () => {
-    const { apply } = setup({ nodes: [label("l", { width: 80, height: 30 })] });
-    apply({ type: "dimensions", id: "l", resizing: false, dimensions: { width: 150.4, height: 40.6 }, setAttributes: true } as NodeChange<ProjectedCanvasNode>);
+    // React Flow sends the live size with `resizing: true, setAttributes: true` while the
+    // handle moves, and on release only `resizing: false` plus the final size: no
+    // `setAttributes`, so that last event cannot write `width` / `height` itself.
+    const live = setup({ nodes: [label("l", { width: 80, height: 30 })] });
+    live.apply({ type: "dimensions", id: "l", resizing: true, dimensions: { width: 150.4, height: 40.6 }, setAttributes: true } as NodeChange<ProjectedCanvasNode>);
+    markDirty.mockClear();
+
+    const release = setup({ nodes: lastNodes() });
+    release.apply({ type: "dimensions", id: "l", resizing: false, dimensions: { width: 150.4, height: 40.6 } } as NodeChange<ProjectedCanvasNode>);
+
     const next = lastNodes().find((n) => n.id === "l") as unknown as {
       width: number;
       data: { pluginConfig: Record<string, unknown> };
     };
     expect(next.width).toBe(150);
     expect(next.data.pluginConfig).toEqual({ text: "hi", width: 150, height: 41 });
+    expect(markDirty).toHaveBeenCalled();
   });
 
   it("a passive first-mount measurement does not mark the canvas dirty", () => {

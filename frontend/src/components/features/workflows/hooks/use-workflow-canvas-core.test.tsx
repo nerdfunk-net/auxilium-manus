@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { EdgeChangeset } from "@xyflow/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/lib/auth-store";
@@ -369,7 +370,7 @@ describe("handleEdgesChange", () => {
 
   it("removes a real edge", () => {
     const { result } = setup(flat);
-    act(() => result.current.handleEdgesChange([{ type: "remove", id: "e1" }]));
+    act(() => result.current.handleEdgesChange(new EdgeChangeset([{ type: "remove", id: "e1" }])));
     expect(result.current.allEdges.map((e) => e.id)).toEqual(["e2"]);
     expect(store().isDirty).toBe(true);
   });
@@ -379,7 +380,7 @@ describe("handleEdgesChange", () => {
     const proxy = result.current.projected.edges[0];
     expect(proxy.data?.realEdgeId).toBe("e1");
 
-    act(() => result.current.handleEdgesChange([{ type: "remove", id: proxy.id }]));
+    act(() => result.current.handleEdgesChange(new EdgeChangeset([{ type: "remove", id: proxy.id }])));
 
     expect(result.current.allEdges).toEqual([]);
   });
@@ -390,7 +391,7 @@ describe("handleEdgesChange", () => {
     store().markSaved();
 
     act(() =>
-      result.current.handleEdgesChange([{ type: "select", id: proxy.id, selected: true }]),
+      result.current.handleEdgesChange(new EdgeChangeset([{ type: "select", id: proxy.id, selected: true }])),
     );
 
     expect(result.current.allEdges[0].selected).toBe(true);
@@ -400,7 +401,7 @@ describe("handleEdgesChange", () => {
   it("selecting a real edge does not mark the workflow dirty", () => {
     const { result } = setup(flat);
     store().markSaved();
-    act(() => result.current.handleEdgesChange([{ type: "select", id: "e1", selected: true }]));
+    act(() => result.current.handleEdgesChange(new EdgeChangeset([{ type: "select", id: "e1", selected: true }])));
     expect(result.current.allEdges.find((e) => e.id === "e1")?.selected).toBe(true);
     expect(store().isDirty).toBe(false);
   });

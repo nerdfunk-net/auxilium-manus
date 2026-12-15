@@ -14,7 +14,7 @@ import {
   getSmartEdge,
   pathfindingJumpPointNoDiagonal,
   svgDrawSmoothStepLinePath,
-} from "@tisoap/react-flow-smart-edge";
+} from "../../utils/smart-edge";
 import { useCallback, useMemo, useRef } from "react";
 
 import { cn } from "@/lib/utils";

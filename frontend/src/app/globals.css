@@ -1,3 +1,7 @@
+/* React Flow 13 ships its CSS in the `xyflow` layer. Declaring the order before
+   Tailwind's import keeps Tailwind utilities (e.g. `!m-3` on the minimap panel)
+   above it; a later declaration would put `xyflow` after `utilities`. */
+@layer theme, base, xyflow, components, utilities;
 @import "tailwindcss";
 
 :root {

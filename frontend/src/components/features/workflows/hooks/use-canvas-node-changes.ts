@@ -1,7 +1,6 @@
 "use client";
 
-import { applyNodeChanges } from "@xyflow/react";
-import type { NodeChange, NodePositionChange } from "@xyflow/react";
+import type { NodeChangeset } from "@xyflow/react";
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 
 import {
@@ -41,13 +40,11 @@ export function useCanvasNodeChanges({
   markDirty,
 }: UseCanvasNodeChangesOptions) {
   const handleNodesChange = useCallback(
-    (changes: NodeChange<ProjectedCanvasNode>[]) => {
+    (changes: NodeChangeset<ProjectedCanvasNode>) => {
       const previousVisible = projectedNodes;
-      const nextVisible = applyNodeChanges(changes, previousVisible);
+      const nextVisible = changes.applyTo(previousVisible);
 
-      const removedIds = changes
-        .filter((change) => change.type === "remove")
-        .map((change) => change.id);
+      const removedIds = changes.getByType("remove").map((change) => change.id);
       const removedRealIds = removedIds.filter((id) => !groupIdFromNodeId(id));
       const removedGroupIds = removedIds
         .map((id) => groupIdFromNodeId(id))
@@ -72,10 +69,8 @@ export function useCanvasNodeChanges({
       // mousemove, and not unrelated changes (resize, selection).
       const dragEndNodeIds = new Set(
         changes
-          .filter(
-            (change): change is NodePositionChange =>
-              change.type === "position" && change.dragging === false,
-          )
+          .getByType("position")
+          .filter((change) => change.dragging === false)
           .map((change) => change.id),
       );
 
@@ -193,7 +188,7 @@ export function useCanvasNodeChanges({
       // real rendered pixel size ahead of time) — not a user edit, so it must
       // not mark the canvas dirty. An actual drag-resize (labelNode/
       // noteNode/backgroundNode) sets `resizing: true`/`false` and still counts.
-      const hasContentChange = changes.some((c) => {
+      const hasContentChange = changes.toArray().some((c) => {
         if (c.type === "select") return false;
         if (c.type === "dimensions" && c.resizing === undefined) return false;
         return true;
