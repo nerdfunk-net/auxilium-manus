@@ -28,6 +28,7 @@ DEFAULT_PERMISSIONS: list[tuple[str, str, str]] = [
     ("git.repositories", "delete", "Delete git repository configurations"),
     ("git.operations", "execute", "Sync (clone/pull/push) git repositories"),
     ("git.files", "read", "Browse files inside a git repository"),
+    ("git.files", "write", "Edit a file in a git repository (commits and pushes)"),
     ("git.debug", "read", "View git repository diagnostics"),
     ("git.debug", "execute", "Run git debug probes (read/write/delete/push)"),
     ("sources.nautobot", "read", "View Nautobot-backed inventory sources"),

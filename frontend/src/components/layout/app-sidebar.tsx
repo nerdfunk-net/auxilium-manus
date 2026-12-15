@@ -14,6 +14,7 @@ import {
   Settings,
   Workflow,
   BarChart3,
+  FolderGit2,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
@@ -107,6 +108,13 @@ const navigationItems: NavigationItem[] = [
     href: "/change-requests",
     isActive: (pathname) => pathname.startsWith("/change-requests"),
     canShow: (user) => hasPermission(user, "change_requests", "read"),
+  },
+  {
+    label: "Git Files",
+    icon: FolderGit2,
+    href: "/git-files",
+    isActive: (pathname) => pathname.startsWith("/git-files"),
+    canShow: (user) => hasPermission(user, "git.files", "read"),
   },
   {
     label: "Settings",

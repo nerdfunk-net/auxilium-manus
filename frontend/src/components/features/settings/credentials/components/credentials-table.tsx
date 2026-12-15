@@ -9,11 +9,11 @@ import { CredentialBackendBadge } from "../components/credential-backend-badge";
 import { CredentialStatusBadge } from "../components/credential-status-badge";
 import { CredentialTypeBadge } from "../components/credential-type-badge";
 import { CredentialVisibilityBadge } from "../components/credential-visibility-badge";
-import { useResizableColumns, type ResizableColumn } from "../hooks/use-resizable-columns";
+import { useResizableColumns, type ResizableColumn } from "@/hooks/use-resizable-columns";
 import type { Credential } from "../types";
 import { formatValidUntil } from "../utils/credential-utils";
 import { sharedSecretAlgorithmLabel } from "@/lib/shared-secret-algorithms";
-import { ColumnResizeHandle } from "./column-resize-handle";
+import { ColumnResizeHandle } from "@/components/ui/column-resize-handle";
 
 interface CredentialsTableProps {
   credentials: Credential[];

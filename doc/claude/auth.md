@@ -112,6 +112,10 @@ push to the Templates repository decides what runs there (`doc/TTP_INTEGRATION.m
 rate limited. The shared secret is a global `shared_secret` credential referenced by id; no response or query
 carries it (`doc/AGENT_INTEGRATION.md`).
 
+**Git Files page** (`/git-files`, `doc/GIT_FILES.md`). `git.files:read` browses, views, downloads and compares (the seeded `viewer` role holds it, so it can read every active repository's files).
+`git.files:write` edits a file: it commits and pushes to the repository's configured branch with the repository's credential, so it is **not** in `VIEWER_PERMISSIONS`; grant it to a role deliberately
+(the P2 delegation rule applies; it is not on the P3 admin-only list yet). Every request is rate limited per user.
+
 **Ask the Net config backups.** `list_config_backups` / `get_config_backup` / `search_config_backups` (all devices, `doc/AI_TOOL_CHAIN.md` §41) read a device's config from a
 `device_configs` git repository. They need `git.files:read` (checked on every call, which the seeded `viewer` role
 holds) and the user's content opt-in (checked by every one of them, the repository list too); no operator switch. The path comes from the repository's

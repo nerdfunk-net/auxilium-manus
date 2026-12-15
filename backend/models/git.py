@@ -187,3 +187,26 @@ def commit_to_dict(commit) -> dict:
         "date": commit.committed_datetime.isoformat(),
         "files_changed": len(commit.stats.files) if hasattr(commit, "stats") else 0,
     }
+
+
+class FileSaveRequest(BaseModel):
+    """Body of ``PUT /git/{repo_id}/file``: commit and push one edited text file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(min_length=1, max_length=1024)
+    content: str = Field(max_length=4 * 1024 * 1024)
+    message: str = Field(min_length=1, max_length=2000)
+    # Commit the editor loaded the file at (full hash or a 7+ digit prefix); none for a new file.
+    base_commit: str | None = Field(default=None, max_length=40, pattern=r"^[0-9a-fA-F]{7,40}$")
+
+    @field_validator("path")
+    @classmethod
+    def _path(cls, value: str) -> str:
+        return validate_relative_glob(value, field="path")
+
+    @field_validator("base_commit", mode="before")
+    @classmethod
+    def _empty_base(cls, value: object) -> object:
+        return None if value == "" else value
+

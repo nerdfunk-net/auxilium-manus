@@ -76,6 +76,16 @@ def branch_of(repository: dict[str, Any]) -> str:
     return str(repository.get("branch") or "main")
 
 
+def _abort_unfinished_merge(repo: Repo) -> None:
+    """A pull that stopped on a conflict leaves MERGE_HEAD and markers in the shared tree; the
+    next commit of any step would record them. Abort that merge (only when one is in progress)."""
+    try:
+        if (Path(repo.git_dir) / "MERGE_HEAD").exists():
+            repo.git.merge("--abort")
+    except GitCommandError:
+        logger.warning("Could not abort the merge left by a failed pull", exc_info=True)
+
+
 @contextmanager
 def git_work_tree(
     repository: dict[str, Any],
@@ -102,6 +112,8 @@ def git_work_tree(
         stale = pulled = False
         if sync != "never" and not _pulled_recently(repository):
             result = git_service.pull(repository, repo=repo)
+            if not result.success:
+                _abort_unfinished_merge(repo)
             if result.success:
                 pulled = True
                 _mark_pulled(repository, fresh_for_seconds)

@@ -4,14 +4,10 @@ import { useMutation } from "@tanstack/react-query";
 
 import { buildApiErrorMessage } from "@/hooks/use-api";
 import { useAuthStore } from "@/lib/auth-store";
+import { fileNameFromDisposition } from "@/lib/file-utils";
 
 /** What a snapshot can be downloaded as: the report text as PDF, the raw section data as CSV. */
 export type SnapshotDownloadFormat = "pdf" | "csv";
-
-function fileNameFrom(disposition: string | null, fallback: string): string {
-  const match = disposition?.match(/filename="?([^";]+)"?/i);
-  return match?.[1] ?? fallback;
-}
 
 /**
  * Downloads a snapshot through the proxy (the browser saves the file). The CSV is one file for a
@@ -35,7 +31,7 @@ export function useReportSnapshotDownload(format: SnapshotDownloadFormat) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = fileNameFrom(
+      link.download = fileNameFromDisposition(
         response.headers.get("Content-Disposition"),
         `report-${snapshotId}.${format}`,
       );

@@ -14,7 +14,7 @@ from pathlib import Path
 from git import Repo
 
 # Git pathspec magic: no glob, no character class, no further magic in what follows.
-_LITERAL_PATHSPEC = ":(literal)"
+LITERAL_PATHSPEC = ":(literal)"
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ def last_commit_of(root: Path, relative: str) -> LastCommit | None:
     """
     repo = Repo(root)
     try:
-        commit = next(repo.iter_commits(paths=f"{_LITERAL_PATHSPEC}{relative}", max_count=1), None)
+        commit = next(repo.iter_commits(paths=f"{LITERAL_PATHSPEC}{relative}", max_count=1), None)
     finally:
         repo.close()
     if commit is None:

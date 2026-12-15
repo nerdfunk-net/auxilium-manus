@@ -17,15 +17,10 @@ import { useCertificatesQuery } from "@/hooks/queries/use-certificates-query";
 import { useAuthStore } from "@/lib/auth-store";
 import { hasPermission } from "@/lib/permissions";
 
+import { formatBytes } from "@/lib/file-utils";
+
 import { AddToSystemResultDialog } from "./dialogs/add-to-system-result-dialog";
 import { DeleteCertificateDialog } from "./dialogs/delete-certificate-dialog";
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
-}
 
 export function AddCertificatePage() {
   const user = useAuthStore((state) => state.user);

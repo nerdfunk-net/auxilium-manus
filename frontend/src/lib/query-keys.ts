@@ -357,6 +357,19 @@ export const queryKeys = {
         activeOnly ? "active" : "all",
         category ?? "any",
       ] as const,
+    // Git Files page: every key starts with `files(repoId)`, so one invalidation refreshes them all.
+    files: (repoId: number) =>
+      [...queryKeys.gitRepositories.all, "files", repoId] as const,
+    filesTree: (repoId: number) =>
+      [...queryKeys.gitRepositories.files(repoId), "tree"] as const,
+    filesDirectory: (repoId: number, dir: string) =>
+      [...queryKeys.gitRepositories.files(repoId), "dir", dir] as const,
+    filesSearch: (repoId: number, pattern: string, caseSensitive: boolean) =>
+      [...queryKeys.gitRepositories.files(repoId), "search", pattern, caseSensitive] as const,
+    filesContent: (repoId: number, path: string, ref: string | null) =>
+      [...queryKeys.gitRepositories.files(repoId), "content", path, ref ?? ""] as const,
+    filesHistory: (repoId: number, path: string) =>
+      [...queryKeys.gitRepositories.files(repoId), "history", path] as const,
     fileContentParsed: (repoId: number | string, path: string) =>
       [
         ...queryKeys.gitRepositories.all,

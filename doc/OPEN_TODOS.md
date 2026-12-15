@@ -6,6 +6,23 @@ pick it up without re-deriving the context.
 
 ---
 
+## Git Files: merge with the older `file_service.py` helpers (built 2026-12-15)
+
+`services/git/file_service.py` has private helpers no route calls (`_walk_repository_files`,
+`_filter_files_by_query`, `_sort_files_for_search`, `_file_search_success`, `_empty_file_search_data`,
+`_resolve_directory_listing_path`, `_empty_commit_info`, `_file_last_commit_info`,
+`_list_directory_file_entries`); only `test_git_file_service.py` uses them. They duplicate
+`file_browser_service.py` (listing, search, last commit). `GitFileService.get_file_history` (used by
+`workflow_git_service`) and `file_browser_service.file_history` are two history implementations with
+different change-type codes (`A/M/D/N` vs `new/edit/deleted`) and only the second runs under the lease.
+End state: delete the dead helpers and their tests; give the workflow history the browser's function.
+
+Open decisions: `git.files:write` is not on the admin-only list (P3) in `doc/claude/auth.md`, so
+a role may be granted it by anyone who holds it (P2). The commit author is the repository's
+configured author, not the logged-in user (the user's name is in the commit message).
+
+---
+
 ## Set Default Attributes: Nautobot pickers and Ask at run (built 2026-12-08)
 
 Unit-tested only. To check live:
