@@ -59,7 +59,7 @@ export function WorkflowGitDiffViewer({
       language={language}
       original={original}
       modified={modified}
-      theme="vs-dark"
+      theme="light"
       options={{
         readOnly: true,
         renderSideBySide: sideBySide,
