@@ -71,6 +71,7 @@ def register_secret_value(value: str | None) -> None:
     if registry is not None and value and len(value) >= MIN_TRACKED_SECRET_LENGTH:
         registry.add(value)
 
+
 # Dotted paths relative to a device's attribute_bags that are treated as
 # secret-valued regardless of whether the leaf is sealed or (legacy) plain
 # cleartext.
@@ -212,6 +213,11 @@ def redact_secrets_in_data(data: Any) -> Any:
        was unwrapped (:func:`unwrap_secret`) or resolved from a credential during
        the run is also scrubbed, by exact match, from string leaves (W6).
 
+    4. Every string of at least ``MIN_TRACKED_SECRET_LENGTH`` characters that sits under a
+       secret-named key in *data* itself (a config context's ``auth_password``) is scrubbed, by
+       exact match, from the other string leaves: a template may have rendered it into a command
+       line (IT-02). This needs no run scope; the secret and the text are in the same data.
+
     Limitation: a secret that never passed through :func:`unwrap_secret` or a
     credential decrypt (e.g. typed into a template by the author) is unknown to
     the redactor, and values shorter than ``MIN_TRACKED_SECRET_LENGTH`` are not
@@ -219,12 +225,29 @@ def redact_secrets_in_data(data: Any) -> Any:
     free text — see ``doc/WORKFLOW-STEPS.md``.
     """
     cloned = deepcopy(data)
+    # Before the in-place pass, which replaces the secret-named leaves this reads.
+    secrets = _embedded_secrets(cloned) | (_RUN_SECRETS.get() or set())
     _redact_inplace(cloned)
-    known = _RUN_SECRETS.get()
-    if known:
+    if secrets:
         # Longest first, so a secret that contains another is scrubbed whole.
-        cloned = _scrub_known_values(cloned, sorted(known, key=len, reverse=True))
+        cloned = _scrub_known_values(cloned, sorted(secrets, key=len, reverse=True))
     return cloned
+
+
+def _embedded_secrets(node: Any) -> set[str]:
+    """Strings under a secret-named key anywhere in *node* (long enough to be worth scrubbing)."""
+    found: set[str] = set()
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if isinstance(value, str):
+                if _key_is_secret_name(key) and len(value) >= MIN_TRACKED_SECRET_LENGTH:
+                    found.add(value)
+            else:
+                found |= _embedded_secrets(value)
+    elif isinstance(node, list):
+        for item in node:
+            found |= _embedded_secrets(item)
+    return found
 
 
 def contains_sealed_secret(data: Any) -> bool:

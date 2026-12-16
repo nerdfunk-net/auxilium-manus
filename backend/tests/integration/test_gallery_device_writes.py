@@ -89,17 +89,21 @@ def test_set_snmp_config_dry_run_changes_nothing(
     assert set(finished.statuses().values()) == {"success"}
     assert finished.devices("deploy-rendered-template-7", "success") == LAB_NAMES
 
+    # IT-02: the passwords come from the config context; the stored output must not hold them
     add_user = (
-        "snmp-server user itestmonitor NETOPS v3 auth sha itest-auth-password-1 "
-        "priv aes 128 itest-priv-password-1"
+        "snmp-server user itestmonitor NETOPS v3 auth sha ***REDACTED*** "
+        "priv aes 128 ***REDACTED***"
     )
     for name, device in _devices(finished, "deploy-rendered-template-7").items():
         dry = device["dry_run_results"]["deploy-rendered-template-7"]
         assert dry["would_deploy"] is True
         commands = dry["commands"]
         assert commands[-1] == add_user, f"{name}: the new user comes last"
+        assert "itest-auth-password-1" not in str(device), f"{name}: auth password stored"
+        assert "itest-priv-password-1" not in str(device), f"{name}: priv password stored"
         has_community = "snmp-server community snmpcommunity RO" in before[dry["host"]]
-        assert ("no snmp-server community snmpcommunity" in commands) is has_community
+        # the community string sits under a secret-named key, so it is redacted as well
+        assert ("no snmp-server community ***REDACTED***" in commands) is has_community
 
     assert running_config_lines("^snmp-server") == before, "a dry run must not change a device"
     posts = [m for m in mattermost_session.posts_since(started_ms) if m.startswith("Configured ")]

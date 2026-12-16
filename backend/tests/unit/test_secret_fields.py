@@ -178,6 +178,61 @@ class RedactSecretsInDataTests(unittest.TestCase):
         self.assertEqual(redacted["c"]["radius_password"], REDACTED_PLACEHOLDER)
 
 
+class EmbeddedSecretTests(unittest.TestCase):
+    """IT-02: a secret under a secret-named key is scrubbed from text rendered from it."""
+
+    def _context(self, command: str) -> dict:
+        return {
+            "devices": {
+                "dev-1": {
+                    "attribute_bags": {
+                        "nautobot": {
+                            "config_context": {"snmp": [{"auth_password": "authpass-123"}]}
+                        }
+                    },
+                    "dry_run_results": {"n": {"commands": [command]}},
+                }
+            }
+        }
+
+    def test_value_is_scrubbed_from_a_rendered_command(self) -> None:
+        data = self._context("snmp-server user u g v3 auth sha authpass-123 priv aes 128 other")
+
+        redacted = redact_secrets_in_data(data)
+
+        commands = redacted["devices"]["dev-1"]["dry_run_results"]["n"]["commands"]
+        self.assertEqual(
+            commands, ["snmp-server user u g v3 auth sha ***REDACTED*** priv aes 128 other"]
+        )
+
+    def test_input_is_not_modified(self) -> None:
+        data = self._context("x authpass-123 y")
+
+        redact_secrets_in_data(data)
+
+        self.assertEqual(
+            data["devices"]["dev-1"]["dry_run_results"]["n"]["commands"], ["x authpass-123 y"]
+        )
+
+    def test_short_values_and_other_keys_are_left_alone(self) -> None:
+        data = {
+            "cfg": {"auth_password": "short", "description": "longdescription"},
+            "text": "short and longdescription",
+        }
+
+        redacted = redact_secrets_in_data(data)
+
+        self.assertEqual(redacted["text"], "short and longdescription")
+        self.assertEqual(redacted["cfg"]["auth_password"], REDACTED_PLACEHOLDER)
+
+    def test_needs_no_run_scope(self) -> None:
+        redacted = redact_secrets_in_data(
+            {"priv_password": "privpass-456", "t": "a privpass-456 b"}
+        )
+
+        self.assertEqual(redacted["t"], "a ***REDACTED*** b")
+
+
 class RunSecretScopeTests(unittest.TestCase):
     """W6: cleartext secrets that crossed an unwrap boundary are scrubbed from free text."""
 

@@ -66,7 +66,7 @@ Coverage: `scripts/check_integration_coverage.py` lists steps no integration tes
 | Id | What | State |
 |---|---|---|
 | IT-01 | a device that refuses a config line (`% Invalid Password length ...`) was reported as `success` | **fixed**: `output_check.py` has an `invalid_value` marker for `% Invalid ...` lines (after the specific `invalid_input` ones); unit tests plus `test_set_credentials_does_not_report_success_for_a_refusing_device` (the L2 switch accepts the long password and stays on `success`, the other two now leave through `failure`) |
-| IT-02 | SNMP passwords from a config context are stored in clear text in a dry run's step output (Decrypt Attribute values are redacted) | open, a decision; `doc/OPEN_TODOS.md` |
+| IT-02 | SNMP passwords from a config context were stored in clear text in a dry run's step output | **fixed**: `redact_secrets_in_data` also scrubs the value of every secret-named key in the data from the other strings of that data; unit tests, and the SNMP dry-run tests assert that neither the passwords nor the community string are stored |
 | IT-03 | a workflow created over the API without the UI's defaults can fail at run time although `/validate` finds nothing (`open-change-request` without `content_source`) | observation |
 | IT-04 | a data error of one device (unknown location, missing `source_step_node_id`) is recorded as `code: valueerror`, kind `internal_error` | observation; tests pin placement and message, not the code |
 | IT-05 | the failure posts of the gallery workflows used `{device_name}`, which renders as nothing | **fixed** by the maintainer in all four files (now `{devices}`) |
@@ -86,7 +86,7 @@ Not exercised: the SNMP workflows' failure message ("Failed to get the device of
 
 ## 7. Open work
 
-1. IT-02 (decision: redact config-context values that a template renders into a secret-bearing line). Optionally a test of the SNMP failure message with a dead device in the list.
+None of the findings is open. Optionally a test of the SNMP workflows' failure message with a dead device in the list; the full suite has not been re-run since IT-01, IT-02 and IT-06 were fixed (about 13 minutes).
 
 ## 8. Traps
 

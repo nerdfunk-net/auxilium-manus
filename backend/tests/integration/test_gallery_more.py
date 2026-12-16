@@ -204,8 +204,7 @@ SNMP_YAML = """snmp-id-1:
   access: ""
 """
 ADD_USER = (
-    "snmp-server user itestmonitor NETOPS v3 auth sha itest-auth-password-1 "
-    "priv aes 128 itest-priv-password-1"
+    "snmp-server user itestmonitor NETOPS v3 auth sha ***REDACTED*** priv aes 128 ***REDACTED***"
 )
 
 
@@ -250,7 +249,7 @@ def test_set_snmp_config_cf_dry_run(
         for name, dry in with_entry.items():
             commands = dry["commands"]
             assert commands[-1] == ADD_USER, f"{name}: the new user comes last"
-            assert ("no snmp-server community snmpcommunity" in commands) is has_community[name]
+            assert ("no snmp-server community ***REDACTED***" in commands) is has_community[name]
 
         # Without an entry for the device's key nothing is reconciled for SNMPv3: the existing
         # users stay, only the SNMPv1 communities are removed.
@@ -265,7 +264,7 @@ def test_set_snmp_config_cf_dry_run(
         without_entry = {n: d["commands"] for n, d in _dry_runs(again).items()}
         assert all("snmp-server user" not in c for cmds in without_entry.values() for c in cmds)
         assert set(without_entry) == {n for n, has in has_community.items() if has}
-        removal = ["no snmp-server community snmpcommunity"]
+        removal = ["no snmp-server community ***REDACTED***"]
         assert all(cmds == removal for cmds in without_entry.values())
 
     assert running_config_lines("^snmp-server") == before, "a dry run must not change a device"

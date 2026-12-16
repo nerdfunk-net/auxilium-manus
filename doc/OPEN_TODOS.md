@@ -6,16 +6,6 @@ pick it up without re-deriving the context.
 
 ---
 
-## SNMP passwords in a dry run's stored output (IT-02, found 2026-12-16 by the integration tests)
-
-In the SNMP workflow the rendered `dry_run_results.commands`
-(and so the stored step output) contain the SNMPv3 auth and privacy passwords in clear text, because they come from the config
-context and not through Decrypt Attribute. Passwords that pass through Decrypt Attribute are stored as `***REDACTED***`
-(tested). The clear text is no new exposure to whoever can read the config context in Nautobot, but run results are readable
-by more users. Decide whether config-context values that a template renders into a secret-bearing line should be redacted.
-
----
-
 ## Stored canvas JSON is spread onto the DOM by React Flow (found 2026-12-15, HIGH; frontend allow-list done 2026-12-15, uncommitted; backend model open)
 
 Found in the review of the React Flow 13 update (`doc/analysis/REVIEW.md`, finding 3). It is **not caused by**

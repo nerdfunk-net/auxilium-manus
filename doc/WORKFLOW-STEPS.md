@@ -2180,6 +2180,11 @@ contract lives in `backend/services/workflow_context/secret_fields.py`:
   unwrapped via `unwrap_secret` or read through `CredentialsService.get_decrypted_*`
   during that segment (W6). A secret that never passed through those calls
   (typed into a template) is still unknown to the redactor.
+  It also scrubs, with or without a run segment, every string of 8+ characters that sits under a
+  secret-named key (`auth_password`, `community`, ...) *in the data being persisted* from the other
+  strings of that data, so a password a template rendered into a command line (the SNMP workflows'
+  `dry_run_results.commands`) is stored as `***REDACTED***` (IT-02). A secret under a key whose name does
+  not look secret (`v3_auth`) is still missed.
 
 **`resolve_device_attribute(device, path, *, reveal_secrets=True)`**
 (`workflow_steps/common/attribute_path.py`) is the shared read path and
