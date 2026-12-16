@@ -172,9 +172,14 @@ async def verify_remote_digest(
     filename: str,
     algorithm: str,
     local_digest: str,
+    also_accept: tuple[str, ...] = (),
     read_timeout: int | None = None,
 ) -> RemoteDigestCheck:
-    """Run ``verify /<algorithm> <fs><file>`` on the device and compare it with ``local_digest``."""
+    """Run ``verify /<algorithm> <fs><file>`` on the device and compare it with ``local_digest``.
+
+    ``also_accept`` lists other digests that count as a match (the mismatch message names
+    ``local_digest`` only).
+    """
     command = f"verify /{algorithm} {file_system}{filename}"
 
     def _unverified(message: str, failure: FailureInfo | None, digest: str | None):
@@ -202,7 +207,8 @@ async def verify_remote_digest(
         )
 
     device_digest = match.group(1).lower()
-    if device_digest != local_digest.lower():
+    accepted = {local_digest.lower(), *(d.lower() for d in also_accept)}
+    if device_digest not in accepted:
         return _unverified(
             f"{algorithm} mismatch: expected {local_digest}, device reported {device_digest}",
             None,

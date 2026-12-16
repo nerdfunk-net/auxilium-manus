@@ -10,8 +10,8 @@ Every device had ``snmp-server contact`` set before the test, and none had SCP e
 (running configuration only, nothing is saved to startup), and it deletes the uploaded file. The
 state after the test is asserted to equal the state before it.
 
-The checksum check of ``upload-config`` (``verify_content``) is off in the passing case and pinned
-as IT-06 in the other.
+Both with and without the checksum check of ``upload-config`` (``verify_content``): the lab's
+IOS-XE on Linux images store the file as sent (IT-06).
 """
 
 from __future__ import annotations
@@ -88,22 +88,7 @@ def _device_errors(step_result: dict) -> list[tuple]:
     return found
 
 
-@pytest.mark.parametrize(
-    "verify_content",
-    [
-        False,
-        pytest.param(
-            True,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="IT-06: upload-config assumes the device appends one newline to the file "
-                "(true on classic IOS); the lab's IOS-XE on Linux images store the bytes as sent, "
-                "so the checksum check reports a mismatch for a correct upload",
-            ),
-        ),
-    ],
-    ids=["no-verify", "verify-content"],
-)
+@pytest.mark.parametrize("verify_content", [False, True], ids=["no-verify", "verify-content"])
 def test_an_approved_change_request_configures_the_devices_and_the_test_restores_them(
     api_client, session_db, git_repository, ssh_credential, verify_content
 ) -> None:

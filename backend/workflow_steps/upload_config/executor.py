@@ -61,7 +61,8 @@ _VERIFY_ALGORITHMS = frozenset({"md5", "sha512"})
 # content plus a *second* trailing "\n" (a trailing blank line), not a normalized
 # single newline. Both device types resolve to the same CiscoIosSSH/
 # CiscoIosFileTransfer driver in Netmiko. Other platforms (NX-OS, ASA, Junos, EOS, …)
-# have no such documented behavior, so the adjustment below is scoped to these two.
+# have no such documented behavior, so the adjustment below is scoped to these two. The IOS-XE
+# images that run on Linux (virtual labs) do not append it: for these two types both digests match.
 _NEWLINE_APPENDED_DEVICE_TYPES = frozenset({"cisco_ios", "cisco_xe"})
 
 
@@ -160,17 +161,28 @@ async def _load_upload_content(
     return await artifact_service.resolve(items[0].artifact_ref)
 
 
-def _compute_local_digest(content: str, algorithm: str, *, device_type: str | None) -> str:
-    if device_type in _NEWLINE_APPENDED_DEVICE_TYPES:
-        content = content + "\n"
-    data = content.encode("utf-8")
+def _digest(data: bytes, algorithm: str) -> str:
     if algorithm == "md5":
         # Matches Cisco's `verify /md5` output; used for integrity comparison against
         # vendor CLI tooling, not as a security control.
-        digest = hashlib.md5(data)  # noqa: S324
-    else:
-        digest = hashlib.sha512(data)
-    return digest.hexdigest()
+        return hashlib.md5(data).hexdigest()  # noqa: S324
+    return hashlib.sha512(data).hexdigest()
+
+
+def _compute_local_digests(
+    content: str, algorithm: str, *, device_type: str | None
+) -> tuple[str, tuple[str, ...]]:
+    """The digest the device is expected to report, plus the other form that is also accepted.
+
+    Classic Cisco IOS appends one newline to the stored file, so the expected digest covers
+    ``content + "\n"``. IOS-XE images that run on Linux (virtual labs) store the bytes as sent
+    (found by the integration tests, IT-06), so the plain digest is accepted for those two
+    device types as well. Other platforms: the plain digest only.
+    """
+    plain = _digest(content.encode("utf-8"), algorithm)
+    if device_type not in _NEWLINE_APPENDED_DEVICE_TYPES:
+        return plain, ()
+    return _digest((content + "\n").encode("utf-8"), algorithm), (plain,)
 
 
 async def _verify_uploaded_content(
@@ -185,6 +197,9 @@ async def _verify_uploaded_content(
     netmiko: NetmikoService,
     device_type: str | None,
 ) -> tuple[bool, CommandResult, str | None, FailureInfo | None]:
+    local_digest, also_accept = _compute_local_digests(
+        content_text, parsed.verify_algorithm, device_type=device_type
+    )
     check = await verify_remote_digest(
         RemoteTarget(
             netmiko=netmiko,
@@ -199,9 +214,8 @@ async def _verify_uploaded_content(
         file_system=parsed.file_system,
         filename=parsed.destination_filename,
         algorithm=parsed.verify_algorithm,
-        local_digest=_compute_local_digest(
-            content_text, parsed.verify_algorithm, device_type=device_type
-        ),
+        local_digest=local_digest,
+        also_accept=also_accept,
     )
     return check.ok, check.command_result, check.message, check.failure
 

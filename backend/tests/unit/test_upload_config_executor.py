@@ -535,6 +535,59 @@ class UploadConfigExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(results[1].success)
         self.assertIn(expected_digest, results[1].summary or "")
 
+    async def test_verify_content_accepts_a_device_that_appends_no_newline(self) -> None:
+        run = MagicMock()
+        run.id = 1
+        db = MagicMock()
+        artifact_service = InMemoryArtifactService()
+        # IOS-XE on Linux stores the bytes as sent (IT-06): the digest covers the content only.
+        expected_digest = hashlib.md5(  # noqa: S324 -- test fixture, not security-sensitive
+            UPDATED_CONTENT.encode("utf-8")
+        ).hexdigest()
+        command = "verify /md5 bootflash:new-config.cfg"
+        output = f".Done!\nverify /md5 (bootflash:new-config.cfg) = {expected_digest}\n"
+        with (
+            patch(
+                "workflow_steps.common.run_session.object_session",
+                return_value=db,
+            ),
+            patch_ssh_credential("workflow_steps.upload_config.executor"),
+            patch("workflow_steps.upload_config.executor.NetmikoService") as netmiko_cls,
+            patch.object(artifact_service, "resolve", new=AsyncMock(return_value=UPDATED_CONTENT)),
+        ):
+            netmiko = netmiko_cls.return_value
+            netmiko.upload_file = AsyncMock(
+                return_value=FileTransferResult(
+                    success=True, file_transferred=True, file_verified=True
+                )
+            )
+            netmiko.send_commands = AsyncMock(
+                return_value=CommandResult(
+                    success=True, output=output, command_outputs={command: output}
+                )
+            )
+
+            outcomes = await execute(
+                config=_base_config(verify_content=True, verify_algorithm="md5"),
+                context=WorkflowContext(
+                    run_id="run-uuid-1",
+                    workflow_id="wf-1",
+                    devices={"device-1": _device_with_updated_content()},
+                ),
+                run=run,
+                artifact_service=artifact_service,
+                node_id="upload-1",
+                device_sessions=MagicMock(),
+            )
+
+        self.assertEqual(outcomes[0].name, "success")
+        device = outcomes[0].context.devices["device-1"]
+        results = device.command_results["upload-1"]
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[1].command, command)
+        self.assertTrue(results[1].success)
+        self.assertIn(expected_digest, results[1].summary or "")
+
     async def test_verify_content_mismatch_routes_to_failure(self) -> None:
         run = MagicMock()
         run.id = 1

@@ -71,7 +71,7 @@ Coverage: `scripts/check_integration_coverage.py` lists steps no integration tes
 | IT-04 | a data error of one device (unknown location, missing `source_step_node_id`) is recorded as `code: valueerror`, kind `internal_error` | observation; tests pin placement and message, not the code |
 | IT-05 | the failure posts of the gallery workflows used `{device_name}`, which renders as nothing | **fixed** by the maintainer in all four files (now `{devices}`) |
 
-| IT-06 | `upload-config` with `verify_content` assumes the device appends one newline to an uploaded file (true on classic IOS, in `_NEWLINE_APPENDED_DEVICE_TYPES`); the lab's IOS-XE on Linux images store the bytes as sent, so the check reports `verify_failed` for a correct upload (the device's MD5 equals the MD5 of the content) | **open**; strict `xfail` (`verify-content` case) in `test_change_request_push.py`; entry in `doc/OPEN_TODOS.md` |
+| IT-06 | `upload-config` with `verify_content` assumed the device appends one newline to an uploaded file (true on classic IOS); the lab's IOS-XE on Linux images store the bytes as sent, so a correct upload ended `verify_failed` | **fixed**: for `cisco_ios` / `cisco_xe` either digest (with or without the newline) matches; unit test plus both cases of `test_change_request_push.py` |
 
 Not exercised: the SNMP workflows' failure message ("Failed to get the device of ...") needs a device that fails at `get-device-configs`.
 
@@ -86,7 +86,7 @@ Not exercised: the SNMP workflows' failure message ("Failed to get the device of
 
 ## 7. Open work
 
-1. IT-01 (app change), IT-02 (decision) and IT-06 (app change: the newline assumption of the checksum check). Optionally a test of the SNMP failure message with a dead device in the list.
+1. IT-01 (app change) and IT-02 (decision). Optionally a test of the SNMP failure message with a dead device in the list.
 
 ## 8. Traps
 
