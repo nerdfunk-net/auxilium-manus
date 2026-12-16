@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T18:07:55.923Z",
+  "exported_at": "2026-12-16T20:47:10.992Z",
   "name": "Simple run command on device",
   "description": "Simple run command on device",
   "folder": "Gallery",
@@ -146,7 +146,7 @@
           "commands": [
             "show version"
           ],
-          "parser": "ttp",
+          "parser": "textfsm",
           "network_driver_override": "",
           "pyats_source_id": "",
           "ttp_source_id": "ttp",
@@ -162,7 +162,7 @@
         },
         "disabled": false
       },
-      "selected": true,
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128

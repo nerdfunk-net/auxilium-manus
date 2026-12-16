@@ -641,6 +641,33 @@ class Tier2ReferenceTests(unittest.TestCase):
         self.assertEqual(result.findings[0].code, "source_not_found")
         svc._settings_repo.get_by_key.assert_called_once_with("sources.nautobot.missing")
 
+    def _source_findings(self, plugin_config: dict) -> list:
+        registry = _registry(_plugin("run-command", required_fields=[]))
+        svc = _service(registry)
+        svc._settings_repo.get_by_key.return_value = None
+        result = svc.validate([_node("n1", "run-command", plugin_config)], acting_user_id=None)
+        return [f.code for f in result.findings]
+
+    def test_unused_ttp_source_id_is_ignored_for_another_parser(self) -> None:
+        for parser in ("textfsm", "none", "genie"):
+            with self.subTest(parser=parser):
+                config = {"parser": parser, "ttp_source_id": "ttp"}
+                self.assertNotIn("source_not_found", self._source_findings(config))
+
+    def test_ttp_source_id_is_checked_when_the_parser_is_ttp(self) -> None:
+        config = {"parser": "TTP", "ttp_source_id": "ttp"}
+        self.assertEqual(self._source_findings(config), ["source_not_found"])
+
+    def test_pyats_source_id_is_checked_only_for_genie(self) -> None:
+        self.assertEqual(
+            self._source_findings({"parser": "genie", "pyats_source_id": "p"}),
+            ["source_not_found"],
+        )
+        self.assertEqual(self._source_findings({"parser": "textfsm", "pyats_source_id": "p"}), [])
+
+    def test_pyats_source_id_without_a_parser_field_is_still_checked(self) -> None:
+        self.assertEqual(self._source_findings({"pyats_source_id": "p"}), ["source_not_found"])
+
     def test_source_id_found_produces_no_findings(self) -> None:
         registry = _registry(_plugin("get-nautobot-devices", required_fields=[]))
         svc = _service(registry)

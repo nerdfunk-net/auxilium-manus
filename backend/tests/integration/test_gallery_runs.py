@@ -118,15 +118,14 @@ def _lab_workflow(session, admin_user, name, *, ssh_credential, nautobot_source,
 
 @pytest.mark.usefixtures("require_nautobot")
 def test_simple_run_command_on_device(session, admin_user, ssh_credential, nautobot_source) -> None:
-    """One deviation from the shipped graph: it parses with TTP, a separate container the lab
-    lacks (TextFSM here)."""
+    """As shipped. The file still names a TTP source ("ttp") although the parser is TextFSM; with
+    no TTP source configured that must not stop the run."""
     wf = _lab_workflow(
         session,
         admin_user,
         "simple-run-command-on-device",
         ssh_credential=ssh_credential,
         nautobot_source=nautobot_source,
-        overrides={"run-command-3": {"parser": "textfsm", "ttp_source_id": ""}},
     )
 
     finished = run_and_wait(session, wf.id, admin_user.id)

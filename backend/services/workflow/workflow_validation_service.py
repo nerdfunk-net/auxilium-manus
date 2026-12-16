@@ -187,6 +187,19 @@ _SOURCE_ID_FIELDS: dict[str, str] = {
     "ttp_source_id": "ttp",
 }
 
+# On a step that has a ``parser`` field, these source ids are only used (and required) for the
+# parser named here. A leftover id for another parser (``ttp_source_id`` with ``textfsm``) must not
+# fail validation when that source is not configured: many installations run neither TTP nor pyATS.
+_PARSER_GATED_SOURCES: dict[str, str] = {"ttp_source_id": "ttp", "pyats_source_id": "genie"}
+
+
+def _source_id_in_use(config_key: str, plugin_config: dict[str, Any]) -> bool:
+    needed_for = _PARSER_GATED_SOURCES.get(config_key)
+    parser = plugin_config.get("parser")
+    if needed_for is None or not isinstance(parser, str):
+        return True
+    return parser.strip().lower() == needed_for
+
 
 def _infer_credential_type(step_kind: str) -> str:
     if step_kind in _SHARED_SECRET_STEP_KINDS:
@@ -537,7 +550,11 @@ class WorkflowValidationService:
 
         for config_key, source_type in _SOURCE_ID_FIELDS.items():
             source_id = plugin_config.get(config_key)
-            if isinstance(source_id, str) and source_id.strip():
+            if (
+                isinstance(source_id, str)
+                and source_id.strip()
+                and _source_id_in_use(config_key, plugin_config)
+            ):
                 findings.extend(self._check_source_id(node_id, source_type, source_id))
 
         # A step that links a saved inventory resolves it live on every run, so a
