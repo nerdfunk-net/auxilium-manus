@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:26:03.928Z",
+  "exported_at": "2026-12-16T10:19:30.440Z",
   "name": "Initialize Batfish Network",
   "description": "Initialize Batfish Network",
   "folder": "Gallery",
@@ -41,12 +41,11 @@
         "outcomeHandleSide": "bottom",
         "incomeHandleSide": "top"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "get-device-configs-4",
@@ -88,12 +87,11 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "right"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-nautobot-devices-3",
@@ -147,12 +145,11 @@
           }
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "get-nautobot-attributes-4",
@@ -191,12 +188,11 @@
           "nautobot_source_id": "nautobot"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "fan-in-5",
@@ -227,65 +223,60 @@
         ],
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-nautobot-devices-3",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-4",
-      "targetHandle": "input",
       "id": "xy-edge__get-nautobot-devices-3success-get-nautobot-attributes-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-devices-3",
+      "target": "get-nautobot-attributes-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-attributes-4",
-      "sourceHandle": "success",
-      "target": "get-device-configs-4",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-nautobot-attributes-4success-get-device-configs-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-attributes-4",
+      "target": "get-device-configs-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-device-configs-4",
-      "sourceHandle": "success",
-      "target": "fan-in-5",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-device-configs-4success-fan-in-5input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-device-configs-4",
+      "target": "fan-in-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "fan-in-5",
-      "sourceHandle": "success",
-      "target": "batfish-init-snapshot-3",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__fan-in-5success-batfish-init-snapshot-3input",
+      "type": "waypoint",
+      "source": "fan-in-5",
+      "target": "batfish-init-snapshot-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
       "selected": false
     }
   ],

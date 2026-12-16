@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:29.681Z",
+  "exported_at": "2026-12-16T10:19:16.160Z",
   "name": "PyATS Compare with Baseline",
   "description": "PyATS Compare with Baseline",
   "folder": "Gallery",
@@ -46,12 +46,11 @@
           "credential_param": "credentials"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-pyats-snapshot-4",
@@ -94,12 +93,11 @@
         },
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "fan-in-4",
@@ -131,12 +129,11 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "left"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "git-pull-5",
@@ -174,12 +171,11 @@
           "git_repository_id": 2
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "compare-pyats-snapshot-6",
@@ -235,12 +231,11 @@
         "incomeHandleSide": "right",
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-from-user-6",
@@ -287,78 +282,72 @@
           }
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "add-pyats-testbed-2",
-      "sourceHandle": "success",
-      "target": "get-pyats-snapshot-4",
-      "targetHandle": "input",
       "id": "xy-edge__add-pyats-testbed-2success-get-pyats-snapshot-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "add-pyats-testbed-2",
+      "target": "get-pyats-snapshot-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-pyats-snapshot-4",
-      "sourceHandle": "success",
-      "target": "fan-in-4",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-pyats-snapshot-4success-fan-in-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-pyats-snapshot-4",
+      "target": "fan-in-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "fan-in-4",
-      "sourceHandle": "success",
-      "target": "git-pull-5",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__fan-in-4success-git-pull-5input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "fan-in-4",
+      "target": "git-pull-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "git-pull-5",
-      "sourceHandle": "success",
-      "target": "compare-pyats-snapshot-6",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__git-pull-5success-compare-pyats-snapshot-6input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "git-pull-5",
+      "target": "compare-pyats-snapshot-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-from-user-6",
-      "sourceHandle": "success",
-      "target": "add-pyats-testbed-2",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-from-user-6success-add-pyats-testbed-2input",
+      "type": "waypoint",
+      "source": "get-from-user-6",
+      "target": "add-pyats-testbed-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
       "selected": false
     }
   ],

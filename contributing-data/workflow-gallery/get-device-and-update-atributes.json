@@ -1,0 +1,311 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-16T10:22:34.691Z",
+  "name": "Get Device and Update Atributes",
+  "description": "Get Device and Update Atributes",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": null,
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": -18.599851083371163,
+        "y": -45.874605510543006
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "b7779f30-b08f-4d80-b5a0-8f7bbb99029c",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 1,
+          "inventory_name": "LAB",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 361.87649688548254,
+        "y": -45.874605510543006
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "d7c3cbb0-d337-4adb-a344-c8f99a632f18",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        },
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "update-attribute-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 1173.668393653283,
+        "y": 159.05003811970246
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "update-attribute",
+        "stepUuid": "7c4ae420-6f0b-43e1-9d53-f68b8d9dcf78",
+        "title": "Update Attribute",
+        "overview": "Set or transform device attributes in the workflow.",
+        "description": "Set or transform one or more in-workflow device attributes using a fixed value, a regular expression with capture groups, or a template that combines several attributes.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "attributes": []
+        },
+        "disabled": true
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "route-on-attribute-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 780.0043134854066,
+        "y": 159.05003811970246
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-on-attribute",
+        "stepUuid": "6041f92c-0559-4a50-981a-fc8b75ddfa39",
+        "title": "Route on Attribute",
+        "overview": "Branch workflow paths by attribute value.",
+        "description": "Split devices onto different paths by matching an attribute value.",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "State A"
+          },
+          {
+            "name": "unmatched"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "attribute_path": "custom.location",
+          "routes": [
+            {
+              "outcome": "State A",
+              "values": [
+                "State A"
+              ]
+            }
+          ],
+          "default_outcome": "unmatched",
+          "case_sensitive": false
+        },
+        "disabled": false
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-device-location-5",
+      "type": "workflowNode",
+      "position": {
+        "x": 361.87649688548254,
+        "y": 159.05003811970246
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-device-location",
+        "stepUuid": "f9e85bc7-37bf-4601-ab19-2eaca319a4c3",
+        "title": "Get Location of Device",
+        "overview": "Write the device's location of a chosen location type (e.g. City) to an attribute.",
+        "description": "Nautobot locations form a hierarchy (Country, State, City, Building, Room) and a device sits at the lowest level. This step walks up from the device's location, finds the one whose location type matches the configured type, and writes its name to an attribute such as custom.location, so paths and templates can use the city or building instead of an ambiguous room. A device without a location of that type fails.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "location_type": "State",
+          "target_attribute": "custom.location"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__route-on-attribute-4State A-update-attribute-3input",
+      "type": "waypoint",
+      "source": "route-on-attribute-4",
+      "target": "update-attribute-3",
+      "sourceHandle": "State A",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-2success-get-device-location-5input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-2",
+      "target": "get-device-location-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-device-location-5success-route-on-attribute-4input",
+      "type": "waypoint",
+      "source": "get-device-location-5",
+      "target": "route-on-attribute-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": []
+}

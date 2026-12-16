@@ -1,0 +1,268 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-16T10:19:49.505Z",
+  "name": "Get Device Status from CheckMK (Agent)",
+  "description": "Get Device Status from CheckMK (Agent)",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": null,
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.47768542154694,
+        "y": -455.50339729957375
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "88bdd458-c6df-4d1e-b2e1-1c6b54b2d5cf",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        },
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "route-to-agent-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.47768542154694,
+        "y": -113.18011152789366
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-to-agent",
+        "stepUuid": "bd6a9f50-15cf-46d8-8c3f-d6ae88fdc844",
+        "title": "Get State of Device",
+        "overview": "Enrich devices with the answer of an external agent.",
+        "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "agent_source_id": "checkmk",
+          "handler": "compare_device",
+          "params": {},
+          "input_paths": [
+            "device.id"
+          ],
+          "content_inputs": [],
+          "destination_path": "checkmk.agent",
+          "output_keys": [
+            "status",
+            "diff",
+            "diff_count",
+            "truncated",
+            "folder_nautobot",
+            "folder_checkmk",
+            "hostname",
+            "site"
+          ],
+          "allow_missing_outputs": true,
+          "timeout_seconds": 30
+        },
+        "disabled": false,
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.47768542154694,
+        "y": -285.2105952405654
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "6d60a076-5049-4e32-8a6c-05e4d40bcbc4",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "store-in-db-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 216.47768542154694,
+        "y": 74.33248842854033
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "store-in-db",
+        "stepUuid": "42ebd816-ee18-472c-8f91-285aced3def3",
+        "title": "Store in DB",
+        "overview": "Persist device data to the application database for later retrieval.",
+        "description": "Store all device data, attribute bags, a single attribute, or a rendered template in the application database under a storage key, keyed by device name (table device_data_records). Read it back with the Get from DB step. Concurrency-safe: rows are keyed by (device_name, storage_key), so fan-out children and independent sibling branches never collide; a concurrent writer to the same device+key is resolved via a safe upsert, no Fan In node required. Every store moves the record's last-stored time (updated_at), also when the value is unchanged; the Get Age of Backup step reads it as a \"backup checked\" marker.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "storage_key": "checkmk",
+          "content_source": "single_attribute",
+          "attribute_path": "checkmk.agent.status",
+          "allow_secret_storage": false,
+          "source_step_node_id": "",
+          "parsed_output_key": ""
+        },
+        "disabled": false
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-3input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-3success-route-to-agent-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-3",
+      "target": "route-to-agent-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__route-to-agent-2success-store-in-db-4input",
+      "type": "waypoint",
+      "source": "route-to-agent-2",
+      "target": "store-in-db-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": []
+}

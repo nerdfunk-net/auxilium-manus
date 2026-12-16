@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-13T13:21:38.874Z",
+  "exported_at": "2026-12-16T10:19:43.856Z",
   "name": "Is in CheckMK",
   "description": "Check if device is in CheckMK",
   "folder": "Gallery",
@@ -61,12 +61,11 @@
           }
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "route-to-agent-2",
@@ -122,12 +121,11 @@
           "timeout_seconds": 30
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-nautobot-attributes-3",
@@ -168,39 +166,36 @@
           "case_insensitive_lookup": false
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     }
   ],
   "canvas_edges": [
     {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-3input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-devices-1",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-3",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-3input",
       "selected": false
     },
     {
+      "id": "xy-edge__get-nautobot-attributes-3success-route-to-agent-2input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-attributes-3",
+      "target": "route-to-agent-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-attributes-3",
-      "sourceHandle": "success",
-      "target": "route-to-agent-2",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-attributes-3success-route-to-agent-2input",
       "selected": false
     }
   ],

@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:24.331Z",
+  "exported_at": "2026-12-16T10:19:18.039Z",
   "name": "Start Nautobot Job",
   "description": "test",
   "folder": "Gallery",
@@ -57,12 +57,11 @@
           }
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "start-nautobot-job-2",
@@ -514,12 +513,11 @@
         },
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "update-attribute-3",
@@ -569,12 +567,11 @@
           ]
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "check-nautobot-job-4",
@@ -616,12 +613,11 @@
           "job_uuid": "{onboarding.job_result_id}"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "start-nautobot-job-5",
@@ -1044,12 +1040,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-nautobot-attributes-6",
@@ -1089,78 +1084,72 @@
           "nautobot_source_id": "nautobot"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-from-list-1",
-      "sourceHandle": "success",
-      "target": "update-attribute-3",
-      "targetHandle": "input",
       "id": "xy-edge__get-from-list-1success-update-attribute-3input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-from-list-1",
+      "target": "update-attribute-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "update-attribute-3",
-      "sourceHandle": "success",
-      "target": "start-nautobot-job-2",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__update-attribute-3success-start-nautobot-job-2input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "update-attribute-3",
+      "target": "start-nautobot-job-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "start-nautobot-job-2",
-      "sourceHandle": "success",
-      "target": "check-nautobot-job-4",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__start-nautobot-job-2success-check-nautobot-job-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "start-nautobot-job-2",
+      "target": "check-nautobot-job-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "check-nautobot-job-4",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-6",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__check-nautobot-job-4success-get-nautobot-attributes-6input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "check-nautobot-job-4",
+      "target": "get-nautobot-attributes-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-attributes-6",
-      "sourceHandle": "success",
-      "target": "start-nautobot-job-5",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-nautobot-attributes-6success-start-nautobot-job-5input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-6",
+      "target": "start-nautobot-job-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
       "selected": false
     }
   ],

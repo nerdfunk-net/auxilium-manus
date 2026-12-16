@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:30:56.900Z",
+  "exported_at": "2026-12-16T10:19:22.339Z",
   "name": "Set SNMP config (cf)",
   "description": "Set SNMP config using custom fields",
   "folder": "Gallery",
@@ -70,12 +70,11 @@
         },
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-nautobot-attributes-2",
@@ -118,12 +117,11 @@
         "outcomeHandleSide": "right",
         "incomeHandleSide": "top"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "run-command-3",
@@ -177,12 +175,11 @@
           "retry_backoff_seconds": []
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "get-device-configs-4",
@@ -222,12 +219,11 @@
           "config_format": "running"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "parse-cisco-config-5",
@@ -266,12 +262,11 @@
         },
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "deploy-rendered-template-7",
@@ -322,12 +317,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "notify-mattermost-8",
@@ -369,12 +363,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "notify-mattermost-9",
@@ -416,12 +409,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "notify-mattermost-10",
@@ -463,12 +455,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "read-from-file-11",
@@ -514,12 +505,11 @@
           "overwrite": false
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "note-12",
@@ -528,13 +518,9 @@
         "x": 109.22942014222508,
         "y": 815.4317692425508
       },
-      "zIndex": 1,
       "width": 523,
       "height": 356,
-      "style": {
-        "width": 523,
-        "height": 356
-      },
+      "zIndex": 1,
       "data": {
         "kind": "note",
         "stepUuid": "df7695b2-1ac5-49cc-ab83-2f25eaf74ceb",
@@ -558,13 +544,15 @@
           "height": 356
         }
       },
+      "selected": false,
       "measured": {
         "width": 523,
         "height": 356
       },
-      "dragging": false,
-      "selected": false,
-      "resizing": false
+      "style": {
+        "width": 523,
+        "height": 356
+      }
     },
     {
       "id": "render-jinja-template-12",
@@ -611,143 +599,132 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "get-nautobot-attributes-2",
-      "sourceHandle": "success",
-      "target": "run-command-3",
-      "targetHandle": "input",
       "id": "xy-edge__get-nautobot-attributes-2success-run-command-3input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "run-command-3",
+      "source": "get-nautobot-attributes-2",
+      "target": "run-command-3",
       "sourceHandle": "success",
-      "target": "get-device-configs-4",
       "targetHandle": "input",
-      "id": "xy-edge__run-command-3success-get-device-configs-4input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-device-configs-4",
-      "sourceHandle": "success",
-      "target": "parse-cisco-config-5",
-      "targetHandle": "input",
-      "id": "xy-edge__get-device-configs-4success-parse-cisco-config-5input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "deploy-rendered-template-7",
-      "sourceHandle": "success",
-      "target": "notify-mattermost-8",
-      "targetHandle": "input",
-      "id": "xy-edge__deploy-rendered-template-7success-notify-mattermost-8input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "deploy-rendered-template-7",
-      "sourceHandle": "failure",
-      "target": "notify-mattermost-9",
-      "targetHandle": "input",
-      "id": "xy-edge__deploy-rendered-template-7failure-notify-mattermost-9input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
       "data": {
         "edgeStyle": "smoothstep"
       },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__run-command-3success-get-device-configs-4input",
+      "type": "waypoint",
+      "source": "run-command-3",
+      "target": "get-device-configs-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-device-configs-4success-parse-cisco-config-5input",
+      "type": "waypoint",
       "source": "get-device-configs-4",
+      "target": "parse-cisco-config-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__deploy-rendered-template-7success-notify-mattermost-8input",
+      "type": "waypoint",
+      "source": "deploy-rendered-template-7",
+      "target": "notify-mattermost-8",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__deploy-rendered-template-7failure-notify-mattermost-9input",
+      "type": "waypoint",
+      "source": "deploy-rendered-template-7",
+      "target": "notify-mattermost-9",
       "sourceHandle": "failure",
-      "target": "notify-mattermost-10",
       "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-device-configs-4failure-notify-mattermost-10input",
+      "type": "waypoint",
+      "source": "get-device-configs-4",
+      "target": "notify-mattermost-10",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
       "selected": false
     },
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-nautobot-devices-1",
-      "sourceHandle": "success",
-      "target": "read-from-file-11",
-      "targetHandle": "input",
       "id": "xy-edge__get-nautobot-devices-1success-read-from-file-11input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-devices-1",
+      "target": "read-from-file-11",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "read-from-file-11",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-2",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__read-from-file-11success-get-nautobot-attributes-2input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "read-from-file-11",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "parse-cisco-config-5",
-      "sourceHandle": "success",
-      "target": "render-jinja-template-12",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__parse-cisco-config-5success-render-jinja-template-12input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "parse-cisco-config-5",
+      "target": "render-jinja-template-12",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "render-jinja-template-12",
-      "sourceHandle": "success",
-      "target": "deploy-rendered-template-7",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__render-jinja-template-12success-deploy-rendered-template-7input",
+      "type": "waypoint",
+      "source": "render-jinja-template-12",
+      "target": "deploy-rendered-template-7",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
       "selected": false
     }
   ],

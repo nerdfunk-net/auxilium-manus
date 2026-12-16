@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-07T16:06:44.501Z",
+  "exported_at": "2026-12-16T10:19:40.341Z",
   "name": "Simple run command on device",
   "description": "Simple run command on device",
   "folder": "Gallery",
@@ -101,24 +101,23 @@
           "nautobot_source_id": "nautobot"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "run-command-3",
       "type": "workflowNode",
       "position": {
-        "x": 825.75,
-        "y": 163.83333333333334
+        "x": 833.1480251054866,
+        "y": 163.92577406382674
       },
       "zIndex": 1,
       "data": {
         "kind": "run-command",
-        "stepUuid": "ef0034f6-9e04-4bbe-9f51-e10f54757396",
+        "stepUuid": "4b5d40c6-e6b5-446d-8cbd-3c1858d21a04",
         "title": "Run Command",
         "overview": "Execute CLI commands on connected devices.",
         "description": "Execute one or more CLI commands on connected devices.",
@@ -147,9 +146,11 @@
           "commands": [
             "show version"
           ],
-          "parser": "textfsm",
+          "parser": "ttp",
           "network_driver_override": "",
           "pyats_source_id": "",
+          "ttp_source_id": "ttp",
+          "ttp_template": "",
           "parsed_output_key": "parsed",
           "execution_mode": "exec_mode",
           "write_config_after_execution": false,
@@ -158,42 +159,39 @@
           "fail_on_cli_error": true,
           "dry_run": false,
           "retry_backoff_seconds": []
-        }
+        },
+        "disabled": true
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     }
   ],
   "canvas_edges": [
     {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-2input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-devices-1",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-2",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-2input",
       "selected": false
     },
     {
+      "id": "xy-edge__get-nautobot-attributes-2success-run-command-3input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-attributes-2",
+      "target": "run-command-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
-      },
-      "source": "get-nautobot-attributes-2",
-      "sourceHandle": "success",
-      "target": "run-command-3",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-attributes-2success-run-command-3input",
-      "selected": false
+      }
     }
   ],
   "canvas_groups": [],

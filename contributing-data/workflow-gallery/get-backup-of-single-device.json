@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:45:16.350Z",
+  "exported_at": "2026-12-16T10:19:32.427Z",
   "name": "Get Backup of single Device",
   "description": "Get Backup of a single device",
   "folder": "Gallery",
@@ -45,12 +45,11 @@
           "list_of_attributes": []
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-device-configs-3",
@@ -95,12 +94,11 @@
           ]
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "fan-in-4",
@@ -132,12 +130,11 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "left"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "store-artifact-5",
@@ -146,6 +143,7 @@
         "x": 461.23109665632387,
         "y": 72.6588922744728
       },
+      "parentId": "background-13",
       "data": {
         "kind": "store-artifact",
         "stepUuid": "a17f4263-b82c-4df7-a4ad-2ac19243aff0",
@@ -186,13 +184,11 @@
           "commit_message_template": "commit {timestamp}"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-13"
+      }
     },
     {
       "id": "store-artifact-6",
@@ -201,6 +197,7 @@
         "x": 846.3683839822661,
         "y": 72.6588922744728
       },
+      "parentId": "background-13",
       "data": {
         "kind": "store-artifact",
         "stepUuid": "c0b8861a-0045-4aa6-84e9-bccfd6cf9236",
@@ -241,13 +238,11 @@
           "commit_message_template": "commit {timestamp}"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-13"
+      }
     },
     {
       "id": "git-pull-7",
@@ -256,6 +251,7 @@
         "x": 77.1183839822661,
         "y": 72.6588922744728
       },
+      "parentId": "background-13",
       "data": {
         "kind": "git-pull",
         "stepUuid": "3fb29749-b043-461b-9b4b-8bc9a4e8c359",
@@ -284,13 +280,11 @@
           "git_repository_id": 4
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false,
-      "parentId": "background-13"
+      }
     },
     {
       "id": "git-push-8",
@@ -299,6 +293,7 @@
         "x": 1224.6096405756243,
         "y": 72.6588922744728
       },
+      "parentId": "background-13",
       "data": {
         "kind": "git-push",
         "stepUuid": "0e26386b-d312-4c38-8bf1-7061c6b53557",
@@ -328,13 +323,11 @@
           "commit_message_template": "Backup of {timestamp}"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false,
-      "parentId": "background-13"
+      }
     },
     {
       "id": "notify-mattermost-9",
@@ -375,12 +368,11 @@
           "message": "Backup of {device_count} devices finished"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "notify-mattermost-10",
@@ -419,12 +411,11 @@
           "message": "Failed to get configs from {device_name}"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "notify-on-error-11",
@@ -463,12 +454,11 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "funnel-12",
@@ -494,12 +484,11 @@
         "outcomeHandleSide": "bottom",
         "incomeHandleSide": "top"
       },
+      "selected": false,
       "measured": {
         "width": 40,
         "height": 40
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "background-13",
@@ -508,13 +497,9 @@
         "x": -303.5186675476765,
         "y": 739.1691441113365
       },
-      "zIndex": -1,
       "width": 1561,
       "height": 292,
-      "style": {
-        "width": 480,
-        "height": 320
-      },
+      "zIndex": -1,
       "data": {
         "kind": "background",
         "stepUuid": "fffdd19d-f4b1-4878-8c62-4537b44dbcd1",
@@ -534,13 +519,15 @@
           "height": 292
         }
       },
+      "selected": false,
       "measured": {
         "width": 1561,
         "height": 292
       },
-      "dragging": false,
-      "selected": false,
-      "resizing": false
+      "style": {
+        "width": 480,
+        "height": 320
+      }
     },
     {
       "id": "label-14",
@@ -549,12 +536,9 @@
         "x": 8.639901539914945,
         "y": 239.59327726385527
       },
+      "parentId": "background-13",
       "width": 380,
       "height": 40,
-      "style": {
-        "width": 380,
-        "height": 40
-      },
       "data": {
         "kind": "label",
         "stepUuid": "c60b9358-5b1f-428c-96eb-0b6f6954162b",
@@ -578,13 +562,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 380,
         "height": 40
       },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-13"
+      "style": {
+        "width": 380,
+        "height": 40
+      }
     },
     {
       "id": "label-15",
@@ -593,13 +579,9 @@
         "x": 476.3414208288676,
         "y": 611.9524617647012
       },
-      "zIndex": 1,
       "width": 350,
       "height": 40,
-      "style": {
-        "width": 350,
-        "height": 40
-      },
+      "zIndex": 1,
       "data": {
         "kind": "label",
         "stepUuid": "37e5ea48-0171-4c9a-9b4a-353abdca6236",
@@ -623,12 +605,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 350,
         "height": 40
       },
-      "selected": false,
-      "dragging": false
+      "style": {
+        "width": 350,
+        "height": 40
+      }
     },
     {
       "id": "collect-statistics-16",
@@ -661,12 +646,11 @@
           "result": "failed"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "collect-statistics-17",
@@ -701,12 +685,11 @@
           "result": "success"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "collect-statistics-18",
@@ -741,12 +724,11 @@
           "result": "failed"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "get-from-user-18",
@@ -787,12 +769,11 @@
           }
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "store-in-db-19",
@@ -835,96 +816,93 @@
           "parsed_output_key": ""
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-nautobot-attributes-2",
-      "sourceHandle": "success",
-      "target": "get-device-configs-3",
-      "targetHandle": "input",
       "id": "xy-edge__get-nautobot-attributes-2success-get-device-configs-3input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-attributes-2",
+      "target": "get-device-configs-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-device-configs-3",
-      "sourceHandle": "success",
-      "target": "fan-in-4",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-device-configs-3success-fan-in-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-device-configs-3",
+      "target": "fan-in-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "store-artifact-5",
-      "sourceHandle": "success",
-      "target": "store-artifact-6",
-      "targetHandle": "input",
-      "id": "xy-edge__store-artifact-5success-store-artifact-6input",
       "selected": false
     },
     {
+      "id": "xy-edge__store-artifact-5success-store-artifact-6input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "store-artifact-5",
+      "target": "store-artifact-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__fan-in-4success-git-pull-7input",
+      "type": "waypoint",
+      "source": "fan-in-4",
+      "target": "git-pull-7",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "smoothstep"
       },
-      "source": "fan-in-4",
-      "sourceHandle": "success",
-      "target": "git-pull-7",
-      "targetHandle": "input",
-      "id": "xy-edge__fan-in-4success-git-pull-7input",
       "selected": false
     },
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "git-pull-7",
-      "sourceHandle": "success",
-      "target": "store-artifact-5",
-      "targetHandle": "input",
       "id": "xy-edge__git-pull-7success-store-artifact-5input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "git-pull-7",
+      "target": "store-artifact-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "store-artifact-6",
-      "sourceHandle": "success",
-      "target": "git-push-8",
-      "targetHandle": "input",
-      "id": "xy-edge__store-artifact-6success-git-push-8input",
       "selected": false
     },
     {
+      "id": "xy-edge__store-artifact-6success-git-push-8input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "store-artifact-6",
+      "target": "git-push-8",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__store-artifact-5failure-funnel-12input",
+      "type": "waypoint",
+      "source": "store-artifact-5",
+      "target": "funnel-12",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "straight",
         "waypoints": [
@@ -934,42 +912,39 @@
           }
         ]
       },
-      "source": "store-artifact-5",
-      "sourceHandle": "failure",
-      "target": "funnel-12",
-      "targetHandle": "input",
-      "id": "xy-edge__store-artifact-5failure-funnel-12input",
       "selected": false
     },
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "store-artifact-6",
-      "sourceHandle": "failure",
-      "target": "funnel-12",
-      "targetHandle": "input",
       "id": "xy-edge__store-artifact-6failure-funnel-12input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "store-artifact-6",
+      "target": "funnel-12",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "smoothstep"
       },
-      "source": "git-push-8",
-      "sourceHandle": "failure",
-      "target": "funnel-12",
-      "targetHandle": "input",
-      "id": "xy-edge__git-push-8failure-funnel-12input",
       "selected": false
     },
     {
+      "id": "xy-edge__git-push-8failure-funnel-12input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "git-push-8",
+      "target": "funnel-12",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__git-pull-7failure-funnel-12input",
+      "type": "waypoint",
+      "source": "git-pull-7",
+      "target": "funnel-12",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "straight",
         "waypoints": [
@@ -979,41 +954,38 @@
           }
         ]
       },
-      "source": "git-pull-7",
-      "sourceHandle": "failure",
-      "target": "funnel-12",
-      "targetHandle": "input",
-      "id": "xy-edge__git-pull-7failure-funnel-12input",
       "selected": false
     },
     {
+      "id": "xy-edge__get-device-configs-3failure-collect-statistics-16input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-device-configs-3",
+      "target": "collect-statistics-16",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "smoothstep"
       },
-      "source": "get-device-configs-3",
-      "sourceHandle": "failure",
-      "target": "collect-statistics-16",
-      "targetHandle": "input",
-      "id": "xy-edge__get-device-configs-3failure-collect-statistics-16input",
       "selected": false
     },
     {
+      "id": "xy-edge__collect-statistics-16success-notify-mattermost-10input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "collect-statistics-16",
+      "target": "notify-mattermost-10",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
-      },
-      "source": "collect-statistics-16",
-      "sourceHandle": "success",
-      "target": "notify-mattermost-10",
-      "targetHandle": "input",
-      "id": "xy-edge__collect-statistics-16success-notify-mattermost-10input"
+      }
     },
     {
+      "id": "xy-edge__get-nautobot-attributes-2failure-collect-statistics-16input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-attributes-2",
+      "target": "collect-statistics-16",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "straight",
         "waypoints": [
@@ -1027,100 +999,88 @@
           }
         ]
       },
-      "source": "get-nautobot-attributes-2",
-      "sourceHandle": "failure",
-      "target": "collect-statistics-16",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-attributes-2failure-collect-statistics-16input",
       "selected": false
     },
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "git-push-8",
-      "sourceHandle": "success",
-      "target": "collect-statistics-17",
-      "targetHandle": "input",
       "id": "xy-edge__git-push-8success-collect-statistics-17input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "git-push-8",
+      "target": "collect-statistics-17",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "funnel-12",
-      "sourceHandle": "output",
-      "target": "collect-statistics-18",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__funnel-12output-collect-statistics-18input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "funnel-12",
+      "target": "collect-statistics-18",
+      "sourceHandle": "output",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "collect-statistics-18",
-      "sourceHandle": "success",
-      "target": "notify-on-error-11",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__collect-statistics-18success-notify-on-error-11input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "collect-statistics-18",
+      "target": "notify-on-error-11",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-from-user-18",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-2",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-from-user-18success-get-nautobot-attributes-2input",
+      "type": "waypoint",
+      "source": "get-from-user-18",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
       "selected": false
     },
     {
+      "id": "xy-edge__collect-statistics-17success-store-in-db-19input",
       "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
       "source": "collect-statistics-17",
-      "sourceHandle": "success",
       "target": "store-in-db-19",
-      "targetHandle": "input",
-      "id": "xy-edge__collect-statistics-17success-store-in-db-19input"
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "store-in-db-19",
       "sourceHandle": "success",
-      "target": "notify-mattermost-9",
       "targetHandle": "input",
-      "id": "xy-edge__store-in-db-19success-notify-mattermost-9input"
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
       "data": {
         "edgeStyle": "bezier"
-      },
+      }
+    },
+    {
+      "id": "xy-edge__store-in-db-19success-notify-mattermost-9input",
+      "type": "waypoint",
       "source": "store-in-db-19",
-      "sourceHandle": "failure",
-      "target": "funnel-12",
+      "target": "notify-mattermost-9",
+      "sourceHandle": "success",
       "targetHandle": "input",
-      "id": "xy-edge__store-in-db-19failure-funnel-12input"
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    },
+    {
+      "id": "xy-edge__store-in-db-19failure-funnel-12input",
+      "type": "waypoint",
+      "source": "store-in-db-19",
+      "target": "funnel-12",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
     }
   ],
   "canvas_groups": [],

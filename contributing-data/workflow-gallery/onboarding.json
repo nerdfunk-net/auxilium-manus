@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-08T21:11:01.023Z",
+  "exported_at": "2026-12-16T10:19:39.447Z",
   "name": "Onboarding",
   "description": "Onboarding",
   "folder": "Gallery",
@@ -14,6 +14,7 @@
         "x": 770.6661707553519,
         "y": 48.894922543517495
       },
+      "parentId": "background-16",
       "data": {
         "kind": "batfish-init-snapshot",
         "stepUuid": "f8427a16-b579-4d3c-adb7-fd3cb14a2ce9",
@@ -41,13 +42,11 @@
         "incomeHandleSide": "right",
         "outcomeHandleSide": "left"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false,
-      "parentId": "background-16"
+      }
     },
     {
       "id": "get-device-configs-5",
@@ -90,12 +89,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "config-to-attributes-10",
@@ -104,6 +102,7 @@
         "x": 26.12990067101657,
         "y": 48.894922543517495
       },
+      "parentId": "background-16",
       "data": {
         "kind": "config-to-attributes",
         "stepUuid": "639b48d5-6b93-450a-aef0-d0b004290378",
@@ -146,13 +145,11 @@
         "incomeHandleSide": "right",
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-16"
+      }
     },
     {
       "id": "fan-in-9",
@@ -184,12 +181,11 @@
         "outcomeHandleSide": "left",
         "incomeHandleSide": "right"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "get-from-user-8",
@@ -233,12 +229,11 @@
           }
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "parse-cisco-config-8",
@@ -277,12 +272,11 @@
           "config_source": "running"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "update-attribute-9",
@@ -350,12 +344,11 @@
         "outcomeHandleSide": "right",
         "isGroupEntryPoint": true
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "run-command-12",
@@ -408,12 +401,11 @@
           "retry_backoff_seconds": []
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "funnel-14",
@@ -437,12 +429,11 @@
         "consumes": [],
         "outcomes": []
       },
+      "selected": false,
       "measured": {
         "width": 40,
         "height": 40
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "set-default-attributes-15",
@@ -552,12 +543,11 @@
           "nautobot_source_id": "nautobot"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "background-16",
@@ -566,13 +556,9 @@
         "x": -694.118683659883,
         "y": -24.019764437509
       },
-      "zIndex": -1,
       "width": 1158,
       "height": 200,
-      "style": {
-        "width": 480,
-        "height": 320
-      },
+      "zIndex": -1,
       "data": {
         "kind": "background",
         "stepUuid": "a1c28731-fa92-47aa-b545-e5d719f9d145",
@@ -592,13 +578,15 @@
           "height": 200
         }
       },
+      "selected": false,
       "measured": {
         "width": 1158,
         "height": 200
       },
-      "selected": false,
-      "dragging": false,
-      "resizing": false
+      "style": {
+        "width": 480,
+        "height": 320
+      }
     },
     {
       "id": "label-17",
@@ -607,12 +595,9 @@
         "x": -11.606186246059337,
         "y": -3.9162591205907518
       },
+      "parentId": "background-19",
       "width": 160,
       "height": 40,
-      "style": {
-        "width": 160,
-        "height": 40
-      },
       "data": {
         "kind": "label",
         "stepUuid": "bf9c8e63-cbc2-42f9-b02e-7cbaf09cca25",
@@ -636,13 +621,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 160,
         "height": 40
       },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-19"
+      "style": {
+        "width": 160,
+        "height": 40
+      }
     },
     {
       "id": "label-18",
@@ -651,12 +638,9 @@
         "x": -51.99022215878176,
         "y": -0.8709519872696418
       },
+      "parentId": "background-16",
       "width": 200,
       "height": 40,
-      "style": {
-        "width": 200,
-        "height": 40
-      },
       "data": {
         "kind": "label",
         "stepUuid": "c33a0ed5-51ff-446a-b170-1d3e61a63da0",
@@ -680,13 +664,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 200,
         "height": 40
       },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-16"
+      "style": {
+        "width": 200,
+        "height": 40
+      }
     },
     {
       "id": "background-19",
@@ -695,13 +681,9 @@
         "x": -314.1391899384681,
         "y": 202.36977163219103
       },
-      "zIndex": -1,
       "width": 1187,
       "height": 448,
-      "style": {
-        "width": 480,
-        "height": 320
-      },
+      "zIndex": -1,
       "data": {
         "kind": "background",
         "stepUuid": "34986d7e-f34c-4fcb-a3b7-4e065fdf9aab",
@@ -721,13 +703,15 @@
           "height": 448
         }
       },
+      "selected": false,
       "measured": {
         "width": 1187,
         "height": 448
       },
-      "selected": false,
-      "dragging": false,
-      "resizing": false
+      "style": {
+        "width": 480,
+        "height": 320
+      }
     },
     {
       "id": "start-nautobot-job-18",
@@ -736,6 +720,7 @@
         "x": 802.4844082323557,
         "y": 239.1779666745811
       },
+      "parentId": "background-19",
       "data": {
         "kind": "start-nautobot-job",
         "stepUuid": "3498347d-96fb-4735-a020-0ef212c9b949",
@@ -1146,13 +1131,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "parentId": "background-19",
-      "selected": false
+      }
     },
     {
       "id": "update-attribute-19",
@@ -1161,6 +1144,7 @@
         "x": -667.9887829888664,
         "y": 255.58765373484516
       },
+      "zIndex": 1,
       "data": {
         "kind": "update-attribute",
         "stepUuid": "251b2b32-704b-42bc-9fc0-9675a7f7154b",
@@ -1205,13 +1189,11 @@
         "outcomeHandleSide": "right",
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false,
-      "zIndex": 1
+      }
     },
     {
       "id": "label-20",
@@ -1220,13 +1202,9 @@
         "x": -681.3381542784186,
         "y": 391.5969019005624
       },
-      "zIndex": 1,
       "width": 350,
       "height": 40,
-      "style": {
-        "width": 350,
-        "height": 40
-      },
+      "zIndex": 1,
       "data": {
         "kind": "label",
         "stepUuid": "ad88b1e1-9ca0-4a29-bb3c-eedab245b9b8",
@@ -1250,12 +1228,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 350,
         "height": 40
       },
-      "dragging": false,
-      "selected": false
+      "style": {
+        "width": 350,
+        "height": 40
+      }
     },
     {
       "id": "update-nautobot-device-21",
@@ -1264,6 +1245,7 @@
         "x": 390.686677033937,
         "y": 53.21788210265413
       },
+      "parentId": "background-19",
       "data": {
         "kind": "update-nautobot-device",
         "stepUuid": "3fab1e4a-d19d-4460-bc38-643c8e395560",
@@ -1320,13 +1302,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-19"
+      }
     },
     {
       "id": "label-22",
@@ -1335,12 +1315,9 @@
         "x": 425.686677033937,
         "y": 2.3891726622950387
       },
+      "parentId": "background-19",
       "width": 250,
       "height": 40,
-      "style": {
-        "width": 250,
-        "height": 40
-      },
       "data": {
         "kind": "label",
         "stepUuid": "24431004-db0c-4d9d-a87a-ffe5653237a6",
@@ -1364,13 +1341,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 250,
         "height": 40
       },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-19"
+      "style": {
+        "width": 250,
+        "height": 40
+      }
     },
     {
       "id": "add-to-nautobot-23",
@@ -1379,6 +1358,7 @@
         "x": 390.686677033937,
         "y": 239.1779666745811
       },
+      "parentId": "background-19",
       "data": {
         "kind": "add-to-nautobot",
         "stepUuid": "2611ae8c-9bb5-4162-9f92-8f5ae46eabc3",
@@ -1472,13 +1452,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-19"
+      }
     },
     {
       "id": "notify-mattermost-23",
@@ -1518,12 +1496,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "batfish-extract-facts-24",
@@ -1532,6 +1509,7 @@
         "x": 405.89125854581334,
         "y": 48.894922543517495
       },
+      "parentId": "background-16",
       "data": {
         "kind": "batfish-extract-facts",
         "stepUuid": "363d270a-cea4-48b8-98df-755e3a7d6205",
@@ -1566,13 +1544,11 @@
         },
         "disabled": false
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "parentId": "background-16",
-      "selected": false
+      }
     },
     {
       "id": "exists-in-nautobot-24",
@@ -1581,6 +1557,7 @@
         "x": 25.91176482439846,
         "y": 53.21788210265413
       },
+      "parentId": "background-19",
       "data": {
         "kind": "exists-in-nautobot",
         "stepUuid": "5c8c8c82-73d3-42e4-9211-1e8eb72cc8cc",
@@ -1612,13 +1589,11 @@
           "nautobot_source_id": "nautobot"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-19"
+      }
     },
     {
       "id": "update-attribute-24",
@@ -1676,247 +1651,228 @@
           "success"
         ]
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "fan-in-9",
-      "sourceHandle": "success",
-      "target": "batfish-init-snapshot-4",
-      "targetHandle": "input",
       "id": "xy-edge__fan-in-9success-batfish-init-snapshot-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "fan-in-9",
+      "target": "batfish-init-snapshot-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-from-user-8",
-      "sourceHandle": "success",
-      "target": "get-device-configs-5",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-from-user-8success-get-device-configs-5input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-from-user-8",
+      "target": "get-device-configs-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-device-configs-5",
-      "sourceHandle": "success",
-      "target": "parse-cisco-config-8",
-      "targetHandle": "input",
-      "id": "xy-edge__get-device-configs-5success-parse-cisco-config-8input",
       "selected": false
     },
     {
+      "id": "xy-edge__get-device-configs-5success-parse-cisco-config-8input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-device-configs-5",
+      "target": "parse-cisco-config-8",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-from-user-8success-run-command-12input",
+      "type": "waypoint",
+      "source": "get-from-user-8",
+      "target": "run-command-12",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "straight"
       },
-      "source": "get-from-user-8",
-      "sourceHandle": "success",
-      "target": "run-command-12",
-      "targetHandle": "input",
-      "id": "xy-edge__get-from-user-8success-run-command-12input",
       "selected": false
     },
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "parse-cisco-config-8",
-      "sourceHandle": "success",
-      "target": "funnel-14",
-      "targetHandle": "input",
       "id": "xy-edge__parse-cisco-config-8success-funnel-14input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "run-command-12",
-      "sourceHandle": "success",
+      "source": "parse-cisco-config-8",
       "target": "funnel-14",
+      "sourceHandle": "success",
       "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
       "id": "xy-edge__run-command-12success-funnel-14input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "run-command-12",
+      "target": "funnel-14",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "set-default-attributes-15",
-      "sourceHandle": "success",
-      "target": "update-attribute-9",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__set-default-attributes-15success-update-attribute-9input",
+      "type": "waypoint",
+      "source": "set-default-attributes-15",
+      "target": "update-attribute-9",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
       "selected": false
     },
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "funnel-14",
-      "sourceHandle": "output",
-      "target": "set-default-attributes-15",
-      "targetHandle": "input",
       "id": "xy-edge__funnel-14output-set-default-attributes-15input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "config-to-attributes-10",
-      "sourceHandle": "success",
-      "target": "update-attribute-19",
+      "source": "funnel-14",
+      "target": "set-default-attributes-15",
+      "sourceHandle": "output",
       "targetHandle": "input",
-      "id": "xy-edge__config-to-attributes-10success-update-attribute-19input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "add-to-nautobot-23",
-      "sourceHandle": "success",
-      "target": "start-nautobot-job-18",
-      "targetHandle": "input",
-      "id": "xy-edge__add-to-nautobot-23success-start-nautobot-job-18input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "start-nautobot-job-18",
-      "sourceHandle": "success",
-      "target": "notify-mattermost-23",
-      "targetHandle": "input",
-      "id": "xy-edge__start-nautobot-job-18success-notify-mattermost-23input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "batfish-init-snapshot-4",
-      "sourceHandle": "success",
-      "target": "batfish-extract-facts-24",
-      "targetHandle": "input",
-      "id": "xy-edge__batfish-init-snapshot-4success-batfish-extract-facts-24input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "batfish-extract-facts-24",
-      "sourceHandle": "success",
-      "target": "config-to-attributes-10",
-      "targetHandle": "input",
-      "id": "xy-edge__batfish-extract-facts-24success-config-to-attributes-10input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "update-attribute-19",
-      "sourceHandle": "success",
-      "target": "exists-in-nautobot-24",
-      "targetHandle": "input",
-      "id": "xy-edge__update-attribute-19success-exists-in-nautobot-24input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "exists-in-nautobot-24",
-      "sourceHandle": "exists",
-      "target": "update-nautobot-device-21",
-      "targetHandle": "input",
-      "id": "xy-edge__exists-in-nautobot-24exists-update-nautobot-device-21input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "exists-in-nautobot-24",
-      "sourceHandle": "non_existing",
-      "target": "add-to-nautobot-23",
-      "targetHandle": "input",
-      "id": "xy-edge__exists-in-nautobot-24non_existing-add-to-nautobot-23input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "update-attribute-9",
-      "sourceHandle": "success",
-      "target": "update-attribute-24",
-      "targetHandle": "input",
-      "id": "xy-edge__update-attribute-9success-update-attribute-24input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
       "data": {
         "edgeStyle": "smoothstep"
       },
-      "source": "update-attribute-24",
+      "selected": false
+    },
+    {
+      "id": "xy-edge__config-to-attributes-10success-update-attribute-19input",
+      "type": "waypoint",
+      "source": "config-to-attributes-10",
+      "target": "update-attribute-19",
       "sourceHandle": "success",
-      "target": "fan-in-9",
       "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__add-to-nautobot-23success-start-nautobot-job-18input",
+      "type": "waypoint",
+      "source": "add-to-nautobot-23",
+      "target": "start-nautobot-job-18",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__start-nautobot-job-18success-notify-mattermost-23input",
+      "type": "waypoint",
+      "source": "start-nautobot-job-18",
+      "target": "notify-mattermost-23",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__batfish-init-snapshot-4success-batfish-extract-facts-24input",
+      "type": "waypoint",
+      "source": "batfish-init-snapshot-4",
+      "target": "batfish-extract-facts-24",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__batfish-extract-facts-24success-config-to-attributes-10input",
+      "type": "waypoint",
+      "source": "batfish-extract-facts-24",
+      "target": "config-to-attributes-10",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__update-attribute-19success-exists-in-nautobot-24input",
+      "type": "waypoint",
+      "source": "update-attribute-19",
+      "target": "exists-in-nautobot-24",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__exists-in-nautobot-24exists-update-nautobot-device-21input",
+      "type": "waypoint",
+      "source": "exists-in-nautobot-24",
+      "target": "update-nautobot-device-21",
+      "sourceHandle": "exists",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__exists-in-nautobot-24non_existing-add-to-nautobot-23input",
+      "type": "waypoint",
+      "source": "exists-in-nautobot-24",
+      "target": "add-to-nautobot-23",
+      "sourceHandle": "non_existing",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__update-attribute-9success-update-attribute-24input",
+      "type": "waypoint",
+      "source": "update-attribute-9",
+      "target": "update-attribute-24",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
       "id": "xy-edge__update-attribute-24success-fan-in-9input",
+      "type": "waypoint",
+      "source": "update-attribute-24",
+      "target": "fan-in-9",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
       "selected": false
     }
   ],

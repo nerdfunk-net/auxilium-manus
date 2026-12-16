@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:22:29.961Z",
+  "exported_at": "2026-12-16T10:19:27.060Z",
   "name": "Validate Batfish Network",
   "description": "Validate Batfish Network",
   "folder": "Gallery",
@@ -48,12 +48,11 @@
           "device_ids": []
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "note-4",
@@ -62,13 +61,9 @@
         "x": -37.9377429435244,
         "y": 42.45097056092871
       },
-      "zIndex": 1,
       "width": 434,
       "height": 305,
-      "style": {
-        "width": 434,
-        "height": 305
-      },
+      "zIndex": 1,
       "data": {
         "kind": "note",
         "stepUuid": "169fcc88-59a9-4511-9481-2eaff8744395",
@@ -92,13 +87,15 @@
           "height": 305
         }
       },
+      "selected": false,
       "measured": {
         "width": 434,
         "height": 305
       },
-      "dragging": false,
-      "selected": false,
-      "resizing": false
+      "style": {
+        "width": 434,
+        "height": 305
+      }
     },
     {
       "id": "batfish-validate-facts-4",
@@ -146,12 +143,11 @@
           "snapshot": ""
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "notify-mattermost-4",
@@ -190,39 +186,36 @@
           "message": "Validation of device {device.name} failed. Please look at the result of the workflow (batfish_validate_facts.parsed)."
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     }
   ],
   "canvas_edges": [
     {
+      "id": "xy-edge__get-nautobot-devices-3success-batfish-validate-facts-4input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-devices-3",
+      "target": "batfish-validate-facts-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-devices-3",
-      "sourceHandle": "success",
-      "target": "batfish-validate-facts-4",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-devices-3success-batfish-validate-facts-4input",
       "selected": false
     },
     {
+      "id": "xy-edge__batfish-validate-facts-4mismatch-notify-mattermost-4input",
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "batfish-validate-facts-4",
+      "target": "notify-mattermost-4",
+      "sourceHandle": "mismatch",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "batfish-validate-facts-4",
-      "sourceHandle": "mismatch",
-      "target": "notify-mattermost-4",
-      "targetHandle": "input",
-      "id": "xy-edge__batfish-validate-facts-4mismatch-notify-mattermost-4input",
       "selected": false
     }
   ],

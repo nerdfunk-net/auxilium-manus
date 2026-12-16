@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-06T12:27:23.679Z",
+  "exported_at": "2026-12-16T10:19:24.944Z",
   "name": "Check VTY",
   "description": "Check if line vty 0 4 is secured",
   "folder": "Gallery",
@@ -46,12 +46,11 @@
         },
         "disabled": true
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "route-on-content-3",
@@ -101,12 +100,11 @@
         "incomeHandleSide": "left",
         "outcomeHandleSide": "right"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "update-attribute-4",
@@ -158,12 +156,11 @@
         },
         "outcomeHandleSide": "right"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "parse-cisco-config-5",
@@ -203,12 +200,11 @@
           "config_source": "running"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "list-contains-6",
@@ -253,12 +249,11 @@
           "value": "{custom.mgmt_acl_name}"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-nautobot-attributes-7",
@@ -267,6 +262,7 @@
         "x": 386.5646849258778,
         "y": 66.4653325333054
       },
+      "parentId": "background-13",
       "data": {
         "kind": "get-nautobot-attributes",
         "stepUuid": "cfee10ba-6194-47e5-8a78-dc427588f3ae",
@@ -297,13 +293,11 @@
         "incomeHandleSide": "left",
         "outcomeHandleSide": "right"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-13"
+      }
     },
     {
       "id": "notify-mattermost-8",
@@ -342,12 +336,11 @@
           "message": "VTY of device {device.name} is not secured."
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "notify-mattermost-9",
@@ -388,12 +381,11 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "left"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "get-nautobot-devices-9",
@@ -402,6 +394,7 @@
         "x": 18.97798566680183,
         "y": 66.4653325333054
       },
+      "parentId": "background-13",
       "data": {
         "kind": "get-nautobot-devices",
         "stepUuid": "ec97dcb9-a424-4810-8529-5d32199a9c8c",
@@ -469,13 +462,11 @@
         },
         "outcomeHandleSide": "right"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false,
-      "parentId": "background-13"
+      }
     },
     {
       "id": "read-config-10",
@@ -484,6 +475,7 @@
         "x": 749.7037514209372,
         "y": 66.4653325333054
       },
+      "parentId": "background-13",
       "data": {
         "kind": "read-config",
         "stepUuid": "5980b00f-8e7d-4336-8d34-d70e6e220263",
@@ -516,13 +508,11 @@
         },
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false,
-      "parentId": "background-13"
+      }
     },
     {
       "id": "label-11",
@@ -531,13 +521,9 @@
         "x": 449.89634217029925,
         "y": -451.81046505867215
       },
-      "zIndex": 1,
       "width": 300,
       "height": 40,
-      "style": {
-        "width": 300,
-        "height": 40
-      },
+      "zIndex": 1,
       "data": {
         "kind": "label",
         "stepUuid": "d972cddd-36db-44d7-948d-013107ec3e1d",
@@ -561,12 +547,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 300,
         "height": 40
       },
-      "selected": false,
-      "dragging": false
+      "style": {
+        "width": 300,
+        "height": 40
+      }
     },
     {
       "id": "label-12",
@@ -575,12 +564,9 @@
         "x": 8.6852686896068,
         "y": 5.504688082724755
       },
+      "parentId": "background-13",
       "width": 350,
       "height": 40,
-      "style": {
-        "width": 350,
-        "height": 40
-      },
       "data": {
         "kind": "label",
         "stepUuid": "2bfe9279-5c18-4cb0-9981-4ec2b3c1321a",
@@ -604,13 +590,15 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 350,
         "height": 40
       },
-      "dragging": false,
-      "parentId": "background-13",
-      "selected": false
+      "style": {
+        "width": 350,
+        "height": 40
+      }
     },
     {
       "id": "background-13",
@@ -619,13 +607,9 @@
         "x": -326.4601309607401,
         "y": -250.62988445179008
       },
-      "zIndex": -1,
       "width": 1100,
       "height": 218,
-      "style": {
-        "width": 480,
-        "height": 320
-      },
+      "zIndex": -1,
       "data": {
         "kind": "background",
         "stepUuid": "a10dbdfe-c305-4c35-a364-156726e2778a",
@@ -645,13 +629,15 @@
           "height": 218
         }
       },
+      "selected": false,
       "measured": {
         "width": 1100,
         "height": 218
       },
-      "dragging": false,
-      "selected": false,
-      "resizing": false
+      "style": {
+        "width": 480,
+        "height": 320
+      }
     },
     {
       "id": "route-on-content-14",
@@ -701,12 +687,11 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "right"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "note-15",
@@ -715,13 +700,9 @@
         "x": -677.3563720983329,
         "y": -270.9601969390992
       },
-      "zIndex": 1,
       "width": 313,
       "height": 240,
-      "style": {
-        "width": 313,
-        "height": 240
-      },
+      "zIndex": 1,
       "data": {
         "kind": "note",
         "stepUuid": "11d4e925-7ae4-483c-86f0-45552981ac42",
@@ -745,144 +726,136 @@
           "height": 240
         }
       },
+      "selected": false,
       "measured": {
         "width": 313,
         "height": 240
       },
-      "dragging": false,
-      "selected": false,
-      "resizing": false
+      "style": {
+        "width": 313,
+        "height": 240
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "route-on-content-3",
-      "sourceHandle": "match",
-      "target": "update-attribute-4",
-      "targetHandle": "input",
       "id": "xy-edge__route-on-content-3match-update-attribute-4input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "update-attribute-4",
-      "sourceHandle": "success",
-      "target": "parse-cisco-config-5",
-      "targetHandle": "input",
-      "id": "xy-edge__update-attribute-4success-parse-cisco-config-5input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "parse-cisco-config-5",
-      "sourceHandle": "success",
-      "target": "list-contains-6",
-      "targetHandle": "input",
-      "id": "xy-edge__parse-cisco-config-5success-list-contains-6input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
       "source": "route-on-content-3",
-      "sourceHandle": "mismatch",
-      "target": "notify-mattermost-8",
-      "targetHandle": "input",
-      "id": "xy-edge__route-on-content-3mismatch-notify-mattermost-8input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "list-contains-6",
-      "sourceHandle": "mismatch",
-      "target": "notify-mattermost-9",
-      "targetHandle": "input",
-      "id": "xy-edge__list-contains-6mismatch-notify-mattermost-9input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-nautobot-devices-9",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-7",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-devices-9success-get-nautobot-attributes-7input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-nautobot-attributes-7",
-      "sourceHandle": "success",
-      "target": "read-config-10",
-      "targetHandle": "input",
-      "id": "xy-edge__get-nautobot-attributes-7success-read-config-10input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "read-config-10",
-      "sourceHandle": "success",
-      "target": "route-on-content-14",
-      "targetHandle": "input",
-      "id": "xy-edge__read-config-10success-route-on-content-14input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "route-on-content-14",
-      "sourceHandle": "mismatch",
-      "target": "route-on-content-3",
-      "targetHandle": "input",
-      "id": "xy-edge__route-on-content-14mismatch-route-on-content-3input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "route-on-content-14",
+      "target": "update-attribute-4",
       "sourceHandle": "match",
-      "target": "notify-mattermost-8",
       "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__update-attribute-4success-parse-cisco-config-5input",
+      "type": "waypoint",
+      "source": "update-attribute-4",
+      "target": "parse-cisco-config-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__parse-cisco-config-5success-list-contains-6input",
+      "type": "waypoint",
+      "source": "parse-cisco-config-5",
+      "target": "list-contains-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__route-on-content-3mismatch-notify-mattermost-8input",
+      "type": "waypoint",
+      "source": "route-on-content-3",
+      "target": "notify-mattermost-8",
+      "sourceHandle": "mismatch",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__list-contains-6mismatch-notify-mattermost-9input",
+      "type": "waypoint",
+      "source": "list-contains-6",
+      "target": "notify-mattermost-9",
+      "sourceHandle": "mismatch",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-devices-9success-get-nautobot-attributes-7input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-9",
+      "target": "get-nautobot-attributes-7",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-7success-read-config-10input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-7",
+      "target": "read-config-10",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__read-config-10success-route-on-content-14input",
+      "type": "waypoint",
+      "source": "read-config-10",
+      "target": "route-on-content-14",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__route-on-content-14mismatch-route-on-content-3input",
+      "type": "waypoint",
+      "source": "route-on-content-14",
+      "target": "route-on-content-3",
+      "sourceHandle": "mismatch",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
       "id": "xy-edge__route-on-content-14match-notify-mattermost-8input",
+      "type": "waypoint",
+      "source": "route-on-content-14",
+      "target": "notify-mattermost-8",
+      "sourceHandle": "match",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
       "selected": false
     }
   ],

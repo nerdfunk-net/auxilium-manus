@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-03T08:40:21.814Z",
+  "exported_at": "2026-12-16T10:19:19.524Z",
   "name": "Parallel Execution",
   "description": "Parallel Parseing and Batfish",
   "folder": "Gallery",
@@ -70,12 +70,11 @@
           "device_ids": []
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "get-nautobot-attributes-2",
@@ -113,12 +112,11 @@
           "nautobot_source_id": "nautobot"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "get-device-configs-3",
@@ -159,12 +157,11 @@
         },
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "selected": false
+      }
     },
     {
       "id": "parse-cisco-config-4",
@@ -173,6 +170,7 @@
         "x": 55.85403235360269,
         "y": 67.37902686011637
       },
+      "parentId": "background-8",
       "data": {
         "kind": "parse-cisco-config",
         "stepUuid": "884228dc-47db-450e-aa52-986425ac3795",
@@ -203,13 +201,11 @@
           "config_source": "running"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-8"
+      }
     },
     {
       "id": "batfish-init-snapshot-5",
@@ -218,6 +214,7 @@
         "x": 424.93344326636065,
         "y": 67.37902686011637
       },
+      "parentId": "background-8",
       "data": {
         "kind": "batfish-init-snapshot",
         "stepUuid": "290938bd-2d15-4ecb-979d-cc41b118bc54",
@@ -243,13 +240,11 @@
           "batfish_source_id": "batfish"
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "parentId": "background-8",
-      "selected": false
+      }
     },
     {
       "id": "batfish-extract-facts-6",
@@ -258,6 +253,7 @@
         "x": 424.93344326636065,
         "y": 257.9730547894411
       },
+      "parentId": "background-8",
       "data": {
         "kind": "batfish-extract-facts",
         "stepUuid": "3da13e23-3e55-4edf-96ec-426bb2bc7b49",
@@ -287,13 +283,11 @@
           "snapshot": ""
         }
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "dragging": false,
-      "parentId": "background-8",
-      "selected": false
+      }
     },
     {
       "id": "log-attributes-7",
@@ -325,12 +319,11 @@
         "incomeHandleSide": "top",
         "outcomeHandleSide": "bottom"
       },
+      "selected": false,
       "measured": {
         "width": 320,
         "height": 128
-      },
-      "selected": false,
-      "dragging": false
+      }
     },
     {
       "id": "background-8",
@@ -339,13 +332,9 @@
         "x": 247.0720703326009,
         "y": 554.1965972150753
       },
-      "zIndex": -1,
       "width": 843,
       "height": 425,
-      "style": {
-        "width": 480,
-        "height": 320
-      },
+      "zIndex": -1,
       "data": {
         "kind": "background",
         "stepUuid": "e44ebcf4-13e8-4f71-aa6f-05c29c9c712e",
@@ -365,13 +354,15 @@
           "height": 425
         }
       },
+      "selected": false,
       "measured": {
         "width": 843,
         "height": 425
       },
-      "selected": false,
-      "dragging": false,
-      "resizing": false
+      "style": {
+        "width": 480,
+        "height": 320
+      }
     },
     {
       "id": "label-9",
@@ -380,12 +371,9 @@
         "x": -16.142487042150066,
         "y": 379.92056193838823
       },
+      "parentId": "background-8",
       "width": 200,
       "height": 40,
-      "style": {
-        "width": 200,
-        "height": 40
-      },
       "data": {
         "kind": "label",
         "stepUuid": "420e385e-a849-46a9-a092-182040ef3efa",
@@ -409,105 +397,100 @@
           "height": 40
         }
       },
+      "selected": false,
       "measured": {
         "width": 200,
         "height": 40
       },
-      "selected": false,
-      "dragging": false,
-      "parentId": "background-8"
+      "style": {
+        "width": 200,
+        "height": 40
+      }
     }
   ],
   "canvas_edges": [
     {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "source": "get-nautobot-devices-1",
-      "sourceHandle": "success",
-      "target": "get-nautobot-attributes-2",
-      "targetHandle": "input",
       "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-2input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "get-nautobot-attributes-2",
-      "sourceHandle": "success",
-      "target": "get-device-configs-3",
-      "targetHandle": "input",
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-nautobot-attributes-2success-get-device-configs-3input",
-      "selected": false
-    },
-    {
       "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "get-device-configs-3",
+      "source": "get-nautobot-attributes-2",
+      "target": "get-device-configs-3",
       "sourceHandle": "success",
-      "target": "parse-cisco-config-4",
       "targetHandle": "input",
-      "id": "xy-edge__get-device-configs-3success-parse-cisco-config-4input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
       "data": {
         "edgeStyle": "bezier"
       },
-      "source": "batfish-init-snapshot-5",
-      "sourceHandle": "success",
-      "target": "batfish-extract-facts-6",
-      "targetHandle": "input",
-      "id": "xy-edge__batfish-init-snapshot-5success-batfish-extract-facts-6input",
       "selected": false
     },
     {
+      "id": "xy-edge__get-device-configs-3success-parse-cisco-config-4input",
       "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "parse-cisco-config-4",
-      "sourceHandle": "success",
-      "target": "log-attributes-7",
-      "targetHandle": "input",
-      "id": "xy-edge__parse-cisco-config-4success-log-attributes-7input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
-      "source": "batfish-extract-facts-6",
-      "sourceHandle": "success",
-      "target": "log-attributes-7",
-      "targetHandle": "input",
-      "id": "xy-edge__batfish-extract-facts-6success-log-attributes-7input",
-      "selected": false
-    },
-    {
-      "type": "waypoint",
-      "zIndex": 0,
-      "data": {
-        "edgeStyle": "smoothstep"
-      },
       "source": "get-device-configs-3",
+      "target": "parse-cisco-config-4",
       "sourceHandle": "success",
-      "target": "batfish-init-snapshot-5",
       "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__batfish-init-snapshot-5success-batfish-extract-facts-6input",
+      "type": "waypoint",
+      "source": "batfish-init-snapshot-5",
+      "target": "batfish-extract-facts-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__parse-cisco-config-4success-log-attributes-7input",
+      "type": "waypoint",
+      "source": "parse-cisco-config-4",
+      "target": "log-attributes-7",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__batfish-extract-facts-6success-log-attributes-7input",
+      "type": "waypoint",
+      "source": "batfish-extract-facts-6",
+      "target": "log-attributes-7",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
+    },
+    {
       "id": "xy-edge__get-device-configs-3success-batfish-init-snapshot-5input",
+      "type": "waypoint",
+      "source": "get-device-configs-3",
+      "target": "batfish-init-snapshot-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
       "selected": false
     }
   ],
