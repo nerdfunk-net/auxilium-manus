@@ -413,6 +413,20 @@ Not tested: the repo lock held by someone else past its 90 second acquire timeou
 
 Observation **IT-04** again: `store-artifact` with a missing `source_step_node_id` does not raise a config error; it fails each device with `code: valueerror`, kind `internal_error`.
 
+### More gallery workflows (2026-12-16)
+
+`test_gallery_more.py` (`hatchet`, `mutations`), same loader and rules as before. The loader now also carries a workflow's `static_attributes` and `run_and_wait` takes `run_inputs`.
+
+| Workflow | Result |
+|---|---|
+| `check-vty` | the configs are pushed to a scratch branch by "someone else": one secured (`access-class` naming an existing list), one without any `access-class`, one naming a list that does not exist. The workflow reads them from git and posts **only** for the two unsecured devices (`VTY of device <name> is not secured.`); the secured one is not reported (mutation-checked) |
+| `get-backup-of-single-device` | the device comes from a run input (`name,ip,driver` lines). Input: one real device and one Nautobot does not know. Result: run `success`; `get-nautobot-attributes` is `partial` (the unknown device fails there, the real one not); only the real device's two files are in git, **one** commit, one `backup_checked` marker, "Backup of 1 devices finished" and a failure post. Mutation-checked: without the unknown device the `partial` assertion fails |
+| `set-snmp-config-cf` | the desired SNMP user comes from a YAML file in git (key = the device's `snmp_credentials` custom field). Dry run (as shipped). **With the entry:** the same reconcile as the custom-context variant, new user last, the old users and communities removed where they exist. **Without an entry for the key:** no SNMPv3 line at all (existing users stay), only the SNMPv1 community is removed, and a device with nothing to change is not deployed. The devices are unchanged afterwards. Mutation-checked (a different password in the file) |
+
+**IT-05 (found, strict `xfail`):** the failure post of `get-backups` and `get-backup-of-single-device` is `Failed to get configs from {device_name}`. `notify-mattermost` knows `{devices}`, `{device_count}` and `{device.name}`, not `{device_name}`, so the post reads `Failed to get configs from ` with **no name**. The set-snmp-config workflows have the same in `Failed to get the device of {device_name}`. The fix is a one-word edit of the gallery files (`{devices}`); `test_the_failure_post_names_the_device_that_failed` expects `Failed to get configs from itest-ghost` and turns red when it is fixed (remove the marker then). Not changed here: the gallery files are yours.
+
+Numbers: whole suite with `--run-mutations`: **274 passed, 12 skipped, 2 xfailed** in about 13 minutes. 39 of 117 steps run in an integration test; the 14 that are only in the gallery need Batfish, pyATS, CheckMK agents, Nautobot jobs or the Catalyst Center.
+
 ### Findings
 
 1. **10 existing integration tests failed** (baseline run: 10 failed, 104 passed, 9 skipped). They compared against a 120-device baseline that the lab does not hold (the `devices:` list in `tests/nautobot-baseline.yaml` was empty).

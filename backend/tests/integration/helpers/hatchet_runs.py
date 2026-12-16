@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -31,14 +32,20 @@ class FinishedRun:
 
 
 def run_and_wait(
-    session: Session, workflow_id: int, user_id: int, *, timeout: float = DEFAULT_TIMEOUT_SECONDS
+    session: Session,
+    workflow_id: int,
+    user_id: int,
+    *,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    run_inputs: dict[str, Any] | None = None,
 ) -> FinishedRun:
     """Trigger a manual run and poll the database until it is finished.
 
     Raises ``TimeoutError`` with the last status, so a hung worker shows up as a failure of
     this test only.
     """
-    started = RunService(session).trigger_run(workflow_id, WorkflowRunCreate(), user_id)
+    request = WorkflowRunCreate(run_inputs=run_inputs or {})
+    started = RunService(session).trigger_run(workflow_id, request, user_id)
     repo = RunRepository(session)
     deadline = time.monotonic() + timeout
     while True:

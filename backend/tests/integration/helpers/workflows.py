@@ -59,6 +59,7 @@ def build_linear_workflow(
     nodes: list[dict[str, Any]],
     edges: list[dict[str, Any]] | None = None,
     name: str = "itest-workflow",
+    static_attributes: list[dict[str, Any]] | None = None,
 ) -> Workflow:
     """Persist a Workflow with the given canvas graph. Auto-links nodes in a
     straight line on the ``success`` handle when ``edges`` is omitted.
@@ -73,7 +74,7 @@ def build_linear_workflow(
         canvas_nodes=nodes,
         canvas_edges=edges,
         canvas_groups=[],
-        static_attributes=[],
+        static_attributes=static_attributes or [],
     )
     db.add(workflow)
     db.commit()

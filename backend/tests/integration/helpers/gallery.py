@@ -130,5 +130,10 @@ def instantiate(
         if e["source"] not in dropped and e["target"] not in dropped
     ]
     return build_linear_workflow(
-        db, creator_id=creator_id, nodes=nodes, edges=edges, name=f"itest-{name}"
+        db,
+        creator_id=creator_id,
+        nodes=nodes,
+        edges=edges,
+        name=f"itest-{name}",
+        static_attributes=data.get("static_attributes") or [],
     )

@@ -12,7 +12,6 @@ users and SNMPv1 communities the app cannot recreate (it does not know their pas
 from __future__ import annotations
 
 import json
-import re
 import uuid
 
 import pytest
@@ -20,6 +19,7 @@ import pytest
 import core.database as db_mod
 from core.passphrase_cipher import encrypt_with_passphrase
 from tests.integration.helpers import faults, gallery
+from tests.integration.helpers.devices import running_config_lines
 from tests.integration.helpers.hatchet_runs import run_and_wait
 from tests.integration.helpers.mattermost import now_ms
 from tests.integration.helpers.nautobot_context import config_context
@@ -57,30 +57,6 @@ def session(hatchet_worker):
         s.close()
 
 
-def _device_lines(pattern: str) -> dict[str, str]:
-    """``show running-config | include <pattern>`` of every lab device (passwords hidden)."""
-    from services.network.netmiko.connection import NetmikoDeviceSession
-    from tests.integration.helpers import env as env_helpers
-
-    cisco = env_helpers.cisco()
-    state = {}
-    for host in faults.healthy_hosts():
-        session = NetmikoDeviceSession(
-            host=host,
-            device_type="cisco_ios",
-            username=cisco.username,
-            password=cisco.password,
-            timeout=15,
-        )
-        session.connect()
-        try:
-            output = session._connection.send_command(f"show running-config | include {pattern}")
-        finally:
-            session.disconnect()
-        state[host] = re.sub(r"(secret|password)\s+\d\s+\S+", r"\1 <hidden>", output).strip()
-    return state
-
-
 def test_set_snmp_config_dry_run_changes_nothing(
     session, admin_user, ssh_credential, nautobot_source, mattermost_source, mattermost_session
 ) -> None:
@@ -95,7 +71,7 @@ def test_set_snmp_config_dry_run_changes_nothing(
             "access": "",
         }
     ]
-    before = _device_lines("^snmp-server")
+    before = running_config_lines("^snmp-server")
     started_ms = now_ms()
     with config_context(LAB_NAMES, {"snmp": desired}):
         wf = gallery.instantiate(
@@ -125,7 +101,7 @@ def test_set_snmp_config_dry_run_changes_nothing(
         has_community = "snmp-server community snmpcommunity RO" in before[dry["host"]]
         assert ("no snmp-server community snmpcommunity" in commands) is has_community
 
-    assert _device_lines("^snmp-server") == before, "a dry run must not change a device"
+    assert running_config_lines("^snmp-server") == before, "a dry run must not change a device"
     posts = [m for m in mattermost_session.posts_since(started_ms) if m.startswith("Configured ")]
     assert sorted(posts) == sorted(f"Configured 1 devices {{{n}}}" for n in LAB_NAMES)
 
@@ -171,7 +147,7 @@ def test_set_credentials_dry_run_shows_what_remove_other_users_would_do(
     session, admin_user, ssh_credential, nautobot_source, mattermost_source, mattermost_session
 ) -> None:
     username, password = "itestuser1", "itest-Passw0rd-1"
-    before = _device_lines("^username")
+    before = running_config_lines("^username")
     mattermost = (mattermost_source, mattermost_session.team, mattermost_session.channel)
     with config_context(LAB_NAMES, _credentials_context(username, password, remove_others="true")):
         wf = _credentials_workflow(
@@ -190,7 +166,7 @@ def test_set_credentials_dry_run_shows_what_remove_other_users_would_do(
         existing = {line.split()[1] for line in before[dry["host"]].splitlines() if line}
         assert {c.removeprefix("no username ") for c in commands[1:]} == existing, name
 
-    assert _device_lines("^username") == before, "a dry run must not change a device"
+    assert running_config_lines("^username") == before, "a dry run must not change a device"
     stored = json.dumps({k: v.output for k, v in finished.steps.items()}, default=str)
     assert password not in stored, "the decrypted password must not be stored in a step result"
 
@@ -217,7 +193,7 @@ def _in_config_mode(host: str, commands: list[str]) -> None:
 
 
 def _hosts_with_user(username: str) -> set[str]:
-    return {host for host, lines in _device_lines(f"^username {username}").items() if lines}
+    return {host for host, lines in running_config_lines(f"^username {username}").items() if lines}
 
 
 def _real_credentials_run(
@@ -261,7 +237,7 @@ def test_set_credentials_adds_a_user_and_leaves_the_others(
     session, admin_user, ssh_credential, nautobot_source, mattermost_source, mattermost_session
 ) -> None:
     """The real write: one new local user on every device, removed again in ``finally``."""
-    before = _device_lines("^username")
+    before = running_config_lines("^username")
 
     finished, hosts = _real_credentials_run(
         session,
@@ -276,7 +252,7 @@ def test_set_credentials_adds_a_user_and_leaves_the_others(
     assert finished.run.status == "success"
     assert finished.devices("deploy-rendered-template-6", "success") == LAB_NAMES
     assert hosts == set(faults.healthy_hosts()), "every device has the new user"
-    assert _device_lines("^username") == before, "the test user was not removed again"
+    assert running_config_lines("^username") == before, "the test user was not removed again"
 
 
 @pytest.mark.xfail(
