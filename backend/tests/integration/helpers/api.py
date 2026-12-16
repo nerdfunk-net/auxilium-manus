@@ -8,6 +8,7 @@ Users are created per test with a known password and removed afterwards; the see
 
 from __future__ import annotations
 
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -64,3 +65,20 @@ def token_of(client: TestClient, user: ApiUser) -> str:
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+TERMINAL_RUN_STATUSES = frozenset({"success", "failed", "cancelled"})
+
+
+def wait_for_run(
+    client: TestClient, run_id: int, headers: dict[str, str], *, timeout: float = 180
+) -> dict:
+    """Poll ``GET /runs/{id}`` until the run has finished; raises ``TimeoutError`` otherwise."""
+    deadline = time.monotonic() + timeout
+    while True:
+        run = client.get(f"{API}/runs/{run_id}", headers=headers).json()
+        if run["status"] in TERMINAL_RUN_STATUSES:
+            return run
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"run {run_id} still {run['status']!r} after {timeout:.0f}s")
+        time.sleep(1)

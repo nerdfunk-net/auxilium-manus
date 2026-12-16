@@ -17,4 +17,5 @@ crypto_policy.KDF_ITERATIONS_FLOOR = int(os.environ["KDF_ITERATIONS"])
 
 # The Hatchet SDK starts a child process that re-imports this module; only the parent runs it.
 if __name__ == "__main__":
-    runpy.run_module("hatchet.worker", run_name="__main__")
+    # The live worker by default; the background-tier worker for the schedule tests.
+    runpy.run_module(os.environ.get("ITEST_WORKER_MODULE", "hatchet.worker"), run_name="__main__")

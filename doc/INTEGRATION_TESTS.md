@@ -346,6 +346,42 @@ Findings from P4:
 
 Numbers: whole suite with `--run-mutations`: **240 passed, 12 skipped, 1 xfailed** in about 7 minutes (the 12 skips are the same as before P4).
 
+### P5: change requests and schedules (2026-12-16)
+
+**Change requests** (`test_change_requests.py`, `mutations`, `hatchet`; helper `helpers/change_requests.py`). A stage workflow (`get-from-list` for the three lab devices, `render-jinja-template`, `open-change-request`) runs through the API; the deploy workflow is `from-change-request` plus `notify-mattermost`, so **no device is configured**: the pipeline is tested, not a config push (a real push with `upload-config` + `merge-config` would be the next step; the lab devices accept it, but the contact line it would change has to be restored).
+
+| Test | Result |
+|---|---|
+| staging | status `staged`; branch `manus/cr-<run id>` on top of the base branch with **one** commit and one `.cfg` per device; the recorded commit is the branch tip; `diff_stats` 3 files / 3 additions; the diff endpoint returns the rendered lines; the base branch is untouched |
+| approve | `deploying`, then a deploy run (as the approver) that ends `success`; the change request ends `deployed` (`approved_via: ui`, approver recorded); the Mattermost post arrives |
+| second approval | 409, and exactly one deploy run exists |
+| reject | `rejected` with the reason, no deploy run, a later approve is 409 |
+| viewer | may read the change request and its diff, gets 403 on approve and reject (mutation-checked) |
+| **pinned commit** | a commit pushed to the branch after the review stops the deploy: run `failed`, the change request `failed` with `deploy_error`, no post. The unmoved case above is the control |
+
+**Schedules** (`test_schedules.py`, `hatchet`). The tests use a workflow that needs no lab device, and start the **background-tier worker** (`hatchet.dynamic_worker`, named `itest-background-worker`) themselves, after the schedule exists, because it registers the published workflows at its start.
+
+| Test | Result |
+|---|---|
+| create, edit, delete a cron schedule | stored enabled; the engine holds `workflow-<id>-schedule-<n>` while it exists and nothing after the delete |
+| invalid schedules | bad cron expression, missing cron, past `run_at`: all 400 with a clear message, **nothing registered on the engine** |
+| viewer | 403 on list, create, run now and delete (mutation-checked) |
+| run now | 202; the run is `scheduled` with `workflow_runs.schedule_id` set, ends `success`; the schedule is left alone (`last_triggered_at` empty, still enabled) |
+| one-time schedule | fires at `run_at` (20 s later), one run, `scheduled`, `schedule_id` set; the schedule is then **disabled** with `last_triggered_at` set |
+| fire-time re-check | the creator is deactivated **directly in the database** (no service disables the schedule first): at its fire the schedule is disabled and **no run starts**. The one-time test with an active creator is the control |
+| deactivating / deleting the creator | the schedule is disabled / removed (through the users API) |
+
+Notes:
+
+- `schedule_id` is not part of the run response; the tests read it from the database.
+- A killed run can leave a cron entry on the engine. The tests delete the schedules they created in `finally`, and any `workflow-<id>-schedule-*` entry of their own workflow if the delete did not. The engine of `backend/.env` holds other entries that are not the tests' (they are not touched).
+- Worker and app share one data directory in the tests (the worker's), so artifacts such as the change request diff can be read through the API. In production both share a volume.
+- A workflow created through the API without the defaults the UI fills in can fail at run time (`open-change-request` without `content_source` said "content_source '' must be one of ..."), although `POST /workflows/{id}/validate` found nothing. Not a defect for the UI, but worth knowing for API users and AI-written workflows (**IT-03**, observation).
+
+Still open from P5: Nautobot writes (create, update and delete an `itest-<uuid>` object) and a real config push through a change request.
+
+Numbers: whole suite with `--run-mutations`: **255 passed, 12 skipped, 1 xfailed** in about 12 minutes (it was 7 before P5: each fan-out, change-request and schedule test waits for real runs, and the one-time schedules wait for their fire time). 31 of 117 steps run in an integration test.
+
 ### Findings
 
 1. **10 existing integration tests failed** (baseline run: 10 failed, 104 passed, 9 skipped). They compared against a 120-device baseline that the lab does not hold (the `devices:` list in `tests/nautobot-baseline.yaml` was empty).

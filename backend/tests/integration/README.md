@@ -19,6 +19,7 @@ and never touches the 81% coverage ratchet.
 | API (in-process app) | `test_api_auth.py`, `test_api_rbac.py`, `test_api_login_limits.py`, `test_api_smoke.py` | login, tokens, forced password change, logout, refresh, the role / override rules, the login rate limit, and one full run over HTTP (create, validate, run through Hatchet, read, delete) |
 | failure and fan-out | `test_failure_routing.py`, `test_fan_out_failure.py`, `test_faults.py` | one device fails, only that device leaves through `failure` (in-process and through Hatchet) |
 | gallery | `test_gallery_validation.py`, `test_gallery_runs.py`, `test_gallery_device_writes.py` | every shipped workflow validates; several run for real on the lab |
+| change requests and schedules | `test_change_requests.py`, `test_schedules.py` | stage, review, approve, deploy and the commit pin; cron and one-time schedules, run now, fire-time checks (they start the background-tier worker) |
 | git round trip | `test_git_roundtrip.py` | write, commit, push, read back from a fresh clone |
 | Phase 2 (opt-in) | `test_mutations_optin.py` | device writes, `git-push`, Nautobot writes |
 

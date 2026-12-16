@@ -82,7 +82,7 @@ def fresh_clone(repo_dict: dict[str, Any], tmp_path: Path) -> tuple[Repo, Path]:
     A file that exists only in another working tree (the one a step wrote to) is not there.
     """
     root = tmp_path / "git-data-verify"
-    root.mkdir()
+    root.mkdir(parents=True)
     original = git_paths._GIT_DATA_ROOT
     git_paths._GIT_DATA_ROOT = root
     try:

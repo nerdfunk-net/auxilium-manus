@@ -6,12 +6,10 @@ dispatching through Hatchet to the test worker, against the three lab devices an
 
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from tests.integration.helpers import faults
-from tests.integration.helpers.api import API, bearer, lab_user, token_of
+from tests.integration.helpers.api import API, bearer, lab_user, token_of, wait_for_run
 from tests.integration.helpers.workflows import edge, node
 
 pytestmark = [
@@ -19,8 +17,6 @@ pytestmark = [
     pytest.mark.hatchet,
     pytest.mark.usefixtures("require_postgres", "require_cisco_device", "clean_tables"),
 ]
-
-TERMINAL = {"success", "failed", "cancelled"}
 
 
 def _nodes(ssh_credential, devices):
@@ -36,17 +32,6 @@ def _nodes(ssh_credential, devices):
         ),
         node("join", "fan-in", {}),
     ], [edge("list", "cmd"), edge("cmd", "join")]
-
-
-def _wait_for(client, run_id: int, headers: dict[str, str], timeout: float = 180) -> dict:
-    deadline = time.monotonic() + timeout
-    while True:
-        run = client.get(f"{API}/runs/{run_id}", headers=headers).json()
-        if run["status"] in TERMINAL:
-            return run
-        if time.monotonic() > deadline:
-            raise TimeoutError(f"run {run_id} still {run['status']!r} after {timeout:.0f}s")
-        time.sleep(1)
 
 
 def test_workflow_lifecycle_over_http(api_client, hatchet_worker, ssh_credential) -> None:
@@ -83,7 +68,7 @@ def test_workflow_lifecycle_over_http(api_client, hatchet_worker, ssh_credential
         assert started.status_code == 201
         run_id = started.json()["id"]
 
-        run = _wait_for(api_client, run_id, h_admin)
+        run = wait_for_run(api_client, run_id, h_admin)
 
         assert run["status"] == "success"
         assert {s["step_node_id"]: s["status"] for s in run["step_results"]} == {

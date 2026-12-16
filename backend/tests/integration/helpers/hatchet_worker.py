@@ -20,6 +20,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 WORKER_NAME = "itest-worker"
+BACKGROUND_WORKER_NAME = "itest-background-worker"
+OWN_WORKER_NAMES = frozenset({WORKER_NAME, BACKGROUND_WORKER_NAME})
 BACKEND = Path(__file__).resolve().parents[3]
 STARTUP_SECONDS = 60
 
@@ -28,11 +30,13 @@ class WorkerStartError(RuntimeError):
     """The test worker did not come up; the message holds the tail of its log."""
 
 
-def worker_env(work_dir: Path) -> dict[str, str]:
+def worker_env(work_dir: Path, module: str = "hatchet.worker") -> dict[str, str]:
     env = dict(os.environ)
     env.update(
         {
             "HATCHET_WORKER_NAME": WORKER_NAME,
+            "HATCHET_DYNAMIC_WORKER_NAME": BACKGROUND_WORKER_NAME,
+            "ITEST_WORKER_MODULE": module,
             "MANUS_PROCESS_ROLE": "worker",
             "DATA_DIRECTORY": str(work_dir / "data"),
             "LOG_DIRECTORY": str(work_dir / "logs"),
@@ -50,8 +54,14 @@ def _log_tail(path: Path, lines: int = 25) -> str:
 
 
 @contextmanager
-def running_worker(work_dir: Path) -> Iterator[subprocess.Popen]:
-    """Start the worker with ``work_dir`` as cwd, wait until it is up, stop it afterwards."""
+def running_worker(
+    work_dir: Path, module: str = "hatchet.worker"
+) -> Iterator[subprocess.Popen]:
+    """Start a worker with ``work_dir`` as cwd, wait until it is up, stop it afterwards.
+
+    ``module`` is ``hatchet.worker`` (the live worker) or ``hatchet.dynamic_worker`` (the
+    background-tier worker, which registers the published workflows that exist at its start).
+    """
     work_dir.mkdir(parents=True, exist_ok=True)
     (work_dir / "data").mkdir(exist_ok=True)
     log_path = work_dir / "worker.out"
@@ -59,7 +69,7 @@ def running_worker(work_dir: Path) -> Iterator[subprocess.Popen]:
         proc = subprocess.Popen(  # noqa: S603 — fixed argv, no shell
             [sys.executable, "-m", "tests.integration.helpers.worker_main"],
             cwd=work_dir,
-            env=worker_env(work_dir),
+            env=worker_env(work_dir, module),
             stdout=log,
             stderr=subprocess.STDOUT,
         )
@@ -106,6 +116,6 @@ def foreign_active_workers(*, before_start: bool = False) -> list[str]:
         {
             w.name
             for w in workers
-            if w.status.value == "ACTIVE" and (before_start or w.name != WORKER_NAME)
+            if w.status.value == "ACTIVE" and (before_start or w.name not in OWN_WORKER_NAMES)
         }
     )

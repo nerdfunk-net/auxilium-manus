@@ -75,6 +75,7 @@ _TRUNCATE_TABLES = (
     "client_data_collections",
     "device_data_records",
     "job_statistics",
+    "change_requests",
 )
 
 
@@ -267,8 +268,16 @@ def hatchet_worker(
             "them in its own database (an 'itest-worker' is one left by a killed test session). "
             "Stop it, then run the tests again."
         )
-    with hw.running_worker(tmp_path_factory.mktemp("hatchet-worker")):
-        yield
+    work_dir = tmp_path_factory.mktemp("hatchet-worker")
+    # The worker writes run artifacts (a change request's diff, command output) under its data
+    # directory and the in-process app reads them back; in production both share one volume.
+    original = _config.settings.data_directory
+    _config.settings.data_directory = work_dir / "data"
+    try:
+        with hw.running_worker(work_dir):
+            yield
+    finally:
+        _config.settings.data_directory = original
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -400,6 +409,16 @@ def nautobot_source(_seed_session: Session, require_nautobot: None) -> str:
             token=cfg.token,
             verify_ssl=cfg.verify_ssl,
         )
+
+
+@pytest.fixture
+def session_db(hatchet_worker):
+    """A database session for tests that also use the app and the Hatchet worker."""
+    session = _db.SessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
 
 
 @pytest.fixture(scope="session")

@@ -31,7 +31,7 @@ def load(name: str) -> dict[str, Any]:
     return json.loads(path.read_text())
 
 
-def _create_templates(db: Session, templates: list[dict[str, Any]], user_id: int) -> dict[int, int]:
+def create_templates(db: Session, templates: list[dict[str, Any]], user_id: int) -> dict[int, int]:
     """Create the export's templates; returns ``{id in the file: id in this database}``."""
     created: dict[int, int] = {}
     service = TemplatesService(db)
@@ -101,7 +101,7 @@ def instantiate(
     drop_kinds: frozenset[str] = frozenset(),
 ) -> Workflow:
     data = load(name)
-    template_ids = _create_templates(db, data.get("templates") or [], creator_id)
+    template_ids = create_templates(db, data.get("templates") or [], creator_id)
     dropped = {n["id"] for n in data["canvas_nodes"] if n["data"]["kind"] in drop_kinds}
 
     nodes = []
