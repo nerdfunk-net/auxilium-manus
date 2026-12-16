@@ -8,7 +8,7 @@ The integration suite answers one question: **does the app work against real sys
 
 Last full run (2026-12-16): **275 passed, 12 skipped, 1 xfailed**, about 13 minutes. Details of the setup and markers: `backend/tests/integration/README.md`.
 
-**Not covered:** the Next.js proxy (`/api/proxy/*`, needs the frontend); the repo lock held by someone else past its 90 s timeout; F7 (a batch step fails a whole chunk; needs a pyATS or Catalyst Center source); 14 gallery-only steps that need Batfish, pyATS, CheckMK agents, Nautobot jobs or Catalyst Center; a real config push through a change request.
+**Not covered:** the Next.js proxy (`/api/proxy/*`, needs the frontend); the repo lock held by someone else past its 90 s timeout; F7 (a batch step fails a whole chunk; needs a pyATS or Catalyst Center source); 14 gallery-only steps that need Batfish, pyATS, CheckMK agents, Nautobot jobs or Catalyst Center; a configuration *replace* through a change request (the push by merge is tested).
 
 ## 1. Run it
 
@@ -40,13 +40,13 @@ All under `backend/tests/integration/`.
 |---|---|---|
 | L0 services and steps | `test_nautobot_inventory`, `test_git_service`, `test_workflow_steps_{netmiko,nautobot,git}`, `test_vault_integration`, `test_run_persistence`, `test_repositories_crud`, `test_db_bootstrap` and the `*_pg` modules | one service or step against the real system |
 | L1 in-process runs (`StepRunner`) | `test_failure_routing`, `test_nautobot_writes`, `test_git_roundtrip`, `test_workflow_run_end_to_end` | whole graphs; failure placement (F1, F3, F4, F8); Nautobot create / update / dry run; git R1-R6 |
-| L2 through Hatchet (`hatchet`) | `test_fan_out_failure`, `test_git_lock`, `test_schedules`, `test_change_requests`, `test_gallery_*` | per-device and chunked fan-out (F1, F3, F5, F6, F9, F10); four concurrent pushes through the repository lock; cron and one-time schedules; change request stage, approve, reject and commit pin |
+| L2 through Hatchet (`hatchet`) | `test_fan_out_failure`, `test_git_lock`, `test_schedules`, `test_change_requests`, `test_change_request_push`, `test_gallery_*` | per-device and chunked fan-out (F1, F3, F5, F6, F9, F10); four concurrent pushes through the repository lock; cron and one-time schedules; change request stage, approve, reject and commit pin; a **real push** (`from-change-request` + `upload-config` + `merge-config`) that changes `snmp-server contact` on the three devices and puts it back |
 | L3 the app over HTTP (in-process `TestClient`) | `test_api_auth`, `test_api_rbac`, `test_api_login_limits`, `test_api_smoke`, `test_git_files_api` | login, forced password change, global logout, role and override rules, login rate limit, one full run over HTTP, the Git Files API |
 | Gallery | `test_gallery_validation` (every shipped workflow validates), `test_gallery_runs`, `test_gallery_more`, `test_gallery_device_writes` | shipped workflows run on the lab as the author wrote them; every deviation is stated in the test |
 | Guards | `test_faults`, `test_hatchet_worker_guard`, `test_seed_fixtures` | the fault helper, the "another worker is active" guard, the seed fixtures |
 | Opt-in writes | `test_mutations_optin` | scratch-branch `git-push` and the remaining write scaffolds |
 
-Helpers (`helpers/`): `env` (typed `.env.test` values), `aio` (one persistent event loop for sync tests), `seed`, `workflows`, `api` (`lab_user`, throwaway users), `faults` (`unreachable_device`, wrong credential), `devices` (read a device's running config over SSH), `gallery` (load a shipped workflow and replace only the references that exist on the author's system), `git_scratch` (scratch branch plus repository row, `push_files` for "someone else pushes"), `hatchet_worker` / `worker_main` (start and stop the test worker), `hatchet_runs` (`run_and_wait`), `change_requests`, `nautobot_context`, `nautobot_rest`, `mattermost` (log in, read the channel back).
+Helpers (`helpers/`): `env` (typed `.env.test` values), `aio` (one persistent event loop for sync tests), `seed`, `workflows`, `api` (`lab_user`, throwaway users), `faults` (`unreachable_device`, wrong credential), `devices` (read a device's running config over SSH, restore a config line, delete or look up a file), `gallery` (load a shipped workflow and replace only the references that exist on the author's system), `git_scratch` (scratch branch plus repository row, `push_files` for "someone else pushes"), `hatchet_worker` / `worker_main` (start and stop the test worker), `hatchet_runs` (`run_and_wait`), `change_requests`, `nautobot_context`, `nautobot_rest`, `mattermost` (log in, read the channel back).
 
 Coverage: `scripts/check_integration_coverage.py` lists steps no integration test runs (117 steps: 39 run, 78 not, 14 of those only in the gallery).
 
@@ -71,6 +71,8 @@ Coverage: `scripts/check_integration_coverage.py` lists steps no integration tes
 | IT-04 | a data error of one device (unknown location, missing `source_step_node_id`) is recorded as `code: valueerror`, kind `internal_error` | observation; tests pin placement and message, not the code |
 | IT-05 | the failure posts of the gallery workflows used `{device_name}`, which renders as nothing | **fixed** by the maintainer in all four files (now `{devices}`) |
 
+| IT-06 | `upload-config` with `verify_content` assumes the device appends one newline to an uploaded file (true on classic IOS, in `_NEWLINE_APPENDED_DEVICE_TYPES`); the lab's IOS-XE on Linux images store the bytes as sent, so the check reports `verify_failed` for a correct upload (the device's MD5 equals the MD5 of the content) | **open**; strict `xfail` (`verify-content` case) in `test_change_request_push.py`; entry in `doc/OPEN_TODOS.md` |
+
 Not exercised: the SNMP workflows' failure message ("Failed to get the device of ...") needs a device that fails at `get-device-configs`.
 
 ## 6. Behaviour the suite pinned
@@ -84,8 +86,7 @@ Not exercised: the SNMP workflows' failure message ("Failed to get the device of
 
 ## 7. Open work
 
-1. A real config push through a change request (`from-change-request` + `upload-config` + `merge-config`); the lab devices accept it, the changed line must be restored in `finally`.
-2. IT-01 (app change) and IT-02 (decision). Optionally a test of the SNMP failure message with a dead device in the list.
+1. IT-01 (app change), IT-02 (decision) and IT-06 (app change: the newline assumption of the checksum check). Optionally a test of the SNMP failure message with a dead device in the list.
 
 ## 8. Traps
 
@@ -96,5 +97,6 @@ Not exercised: the SNMP workflows' failure message ("Failed to get the device of
 - A shell-exported `HATCHET_CLIENT_TOKEN` can be stale; the integration `conftest.py` forces the `HATCHET_CLIENT_*` values of `backend/.env`.
 - The workers need the test KDF floor: they start through `helpers/worker_main.py`.
 - The rate-limit tests share the client address `testclient`; they clear its key before and after, or every later login is locked for a minute.
+- The lab devices have **no `flash:`** (the file system is `unix:`) and **SCP is off**; `upload-config` needs `ip scp server enable`. The push test enables it and restores it. `file_exists` raises on a refused `dir` instead of reading it as "present" (a wrong file system first made it look like the file was still there after the delete).
 - Do not start a second pytest run on the shared lab while one is running.
 - Schedules: start the background-tier worker (`itest-background-worker`) after the schedule exists, because it registers published workflows at its start. A killed run can leave a `workflow-<id>-schedule-*` entry on the engine; the tests delete their own.

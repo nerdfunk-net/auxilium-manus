@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,8 +107,12 @@ def staged_change_request(
     git_repository: dict[str, Any],
     mattermost: tuple[str, str, str],
     devices: tuple[faults.ListDevice, ...],
+    deploy_factory: Callable[[str], tuple[list, list]] | None = None,
 ) -> Iterator[StagedChangeRequest]:
     """Run the stage workflow; yield the change request it recorded (status ``staged``).
+
+    ``deploy_factory(marker)`` returns the nodes and edges of the deploy workflow; the default
+    reads the reviewed files back and posts to Mattermost (no device is configured).
 
     The scratch repository, both workflows' templates and the ``manus/cr-*`` branch the app
     pushed are removed afterwards.
@@ -119,7 +123,9 @@ def staged_change_request(
         branch = None
         try:
             template_id = gallery.create_templates(db, [TEMPLATE], admin.id)[1]
-            d_nodes, d_edges = _deploy_workflow(mattermost, marker)
+            d_nodes, d_edges = (
+                deploy_factory(marker) if deploy_factory else _deploy_workflow(mattermost, marker)
+            )
             deploy_id = _create_workflow(client, headers, "itest-cr-deploy", d_nodes, d_edges)
             s_nodes, s_edges = _stage_workflow(devices, template_id, scratch["id"], deploy_id)
             stage_id = _create_workflow(client, headers, "itest-cr-stage", s_nodes, s_edges)

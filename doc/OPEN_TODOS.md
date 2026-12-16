@@ -32,6 +32,16 @@ context and not through Decrypt Attribute. Passwords that pass through Decrypt A
 (tested). The clear text is no new exposure to whoever can read the config context in Nautobot, but run results are readable
 by more users. Decide whether config-context values that a template renders into a secret-bearing line should be redacted.
 
+
+## `upload-config` checksum check fails for a correct upload on IOS-XE on Linux (IT-06, found 2026-12-16 by the integration tests)
+
+`upload-config` with `verify_content` compares the device's `verify /md5` with the MD5 of the content **plus one `\n`**
+(`_NEWLINE_APPENDED_DEVICE_TYPES` in `workflow_steps/upload_config/executor.py`, confirmed on classic IOS). On the lab's
+`X86_64BI_LINUX` IOS-XE 17.15 images the file is stored exactly as sent (40 bytes for a 40-byte content) and the device's MD5
+equals the MD5 of the content, so the step ends every device on `verify_failed` and `merge-config` is skipped.
+Decision needed: drop the newline adjustment for these images, make it a setting, or compare against both digests.
+Test: the `verify-content` case of `test_change_request_push.py` is `xfail(strict=True)`; remove the marker when fixed.
+
 ---
 
 ## Stored canvas JSON is spread onto the DOM by React Flow (found 2026-12-15, HIGH; frontend allow-list done 2026-12-15, uncommitted; backend model open)
