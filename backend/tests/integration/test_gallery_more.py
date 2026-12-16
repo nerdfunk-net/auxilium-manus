@@ -190,11 +190,6 @@ def test_get_backup_of_single_device_backs_up_the_one_it_can_and_reports_the_oth
     assert any(m.startswith("Failed to get configs from") for m in single_backup["posts"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="IT-05: the failure post uses {device_name}, which notify-mattermost does not know "
-    "({devices} and {device.name} are the placeholders); it renders as nothing",
-)
 def test_the_failure_post_names_the_device_that_failed(single_backup) -> None:
     assert "Failed to get configs from itest-ghost" in single_backup["posts"]
 

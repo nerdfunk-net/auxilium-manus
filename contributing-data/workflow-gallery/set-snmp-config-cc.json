@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:31.405Z",
+  "exported_at": "2026-12-16T15:14:39.850Z",
   "name": "Set SNMP config (cc)",
   "description": "Set SNMP config",
   "folder": "Gallery",
@@ -493,7 +493,7 @@
           "mattermost_source_id": "mattermost",
           "team_name": "Manus",
           "channel_name": "manus",
-          "message": "Failed to get the device of {device_name}\n"
+          "message": "Failed to get the device of {devices}\n"
         }
       },
       "measured": {
