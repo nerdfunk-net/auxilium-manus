@@ -615,7 +615,7 @@ A step gets its session with `workflow_steps.common.run_session.require_session(
 `DeployResult` through one function, `workflow_steps/common/config_push.py::store_push_result` (transcript row, session-log
 row of a failure, `copy running-config startup-config` row); each step passes its own command label and summary.
 
-- **One marker list.** `services/network/netmiko/output_check.py` decides whether the device refused a line. `merge-config`
+- **One marker list.** `services/network/netmiko/output_check.py` decides whether the device refused a line (including `% Invalid ...`, a rejected value such as a too long password: label `invalid_value`). `merge-config`
   (Merge Config) uses it too (`find_copy_error`): the shared refusal markers and a `%Warning` line follow `fail_on_cli_error`
   (default on, like the two push steps); an unreadable source file (`%Error opening`) always fails the device. The stored
   message is a closed label and the line number of the output, never the device text (a refused line may echo a secret).

@@ -230,7 +230,7 @@ def _real_credentials_run(
 
 def _host_of(finished, node_id: str, handle: str) -> set[str]:
     outcome = (finished.steps[node_id].output or {})["outcomes"].get(handle) or {}
-    return {d["primary_ip4"] for d in outcome.get("devices", {}).values()}
+    return {d["primary_ip4"].split("/")[0] for d in outcome.get("devices", {}).values()}
 
 
 def test_set_credentials_adds_a_user_and_leaves_the_others(
@@ -255,11 +255,6 @@ def test_set_credentials_adds_a_user_and_leaves_the_others(
     assert running_config_lines("^username") == before, "the test user was not removed again"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="IT-01: a device that refuses the line ('% Invalid Password length - must contain 1 to "
-    "25 characters') is still reported as success; the CLI refusal marker list does not know it",
-)
 def test_set_credentials_does_not_report_success_for_a_refusing_device(
     session, admin_user, ssh_credential, nautobot_source, mattermost_source, mattermost_session
 ) -> None:
@@ -275,4 +270,8 @@ def test_set_credentials_does_not_report_success_for_a_refusing_device(
         password=f"itest-{uuid.uuid4().hex}",
     )
 
+    assert hosts, "at least one device (the L2 switch) accepts the long password"
     assert _host_of(finished, "deploy-rendered-template-6", "success") == hosts
+    refused = _host_of(finished, "deploy-rendered-template-6", "failure")
+    assert refused == set(faults.healthy_hosts()) - hosts, "the refusing devices fail, not succeed"
+    assert refused, "at least one device refuses a 38-character password"

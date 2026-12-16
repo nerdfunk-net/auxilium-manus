@@ -12,6 +12,10 @@ from dataclasses import dataclass
 _CLI_ERRORS: tuple[tuple[str, str], ...] = (
     ("invalid_input", r"^\s*%\s*Invalid input detected"),
     ("invalid_input", r"^\s*%\s*Invalid (?:input|command)\b"),  # EOS, NX-OS, Comware
+    # A rejected value: "% Invalid Password length - must contain 1 to 25 characters. Password
+    # configuration failed" (IOS accepts the line's syntax and refuses its value, IT-01). After the
+    # specific "invalid input" markers above, so those keep their label.
+    ("invalid_value", r"^\s*%\s*Invalid\b"),
     ("incomplete_command", r"^\s*%\s*Incomplete command"),
     ("ambiguous_command", r"^\s*%\s*Ambiguous command"),
     ("unknown_command", r"^\s*%\s*(?:Unknown|Unrecognized) command"),

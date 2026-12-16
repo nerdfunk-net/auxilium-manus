@@ -16,7 +16,7 @@ from services.network.netmiko.output_check import (
 POSITIVE = [
     ("% Invalid input detected at '^' marker.", "invalid_input"),
     ("% Incomplete command.", "incomplete_command"),
-    ("% Ambiguous command:  \"sh\"", "ambiguous_command"),
+    ('% Ambiguous command:  "sh"', "ambiguous_command"),
     ("% Invalid command at '^' marker.", "invalid_input"),
     ("Syntax error while parsing 'foo'", "syntax_error"),
     ("% Invalid input (at token 0: 'foo')", "invalid_input"),
@@ -25,10 +25,17 @@ POSITIVE = [
     ("Command authorization failed.", "authorization_failed"),
     ("% Unrecognized command found at '^' position.", "unknown_command"),
     ("% Bad IP address and mask", "bad_value"),
+    # IT-01: IOS refuses the value of a line whose syntax it accepted
+    (
+        "% Invalid Password length - must contain 1 to 25 chars. Password configuration failed",
+        "invalid_value",
+    ),
+    ("% Invalid hostname", "invalid_value"),
 ]
 
 NEGATIVE = [
     "% Warning: Interface is administratively down",
+    "% Interface FastEthernet0/1 changed to a routed port",
     "Router(config-if)#description % Invalid input detected",
     "description invalid input from customer",
     "Building configuration...",

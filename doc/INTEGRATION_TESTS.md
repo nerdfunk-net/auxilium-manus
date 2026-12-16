@@ -6,7 +6,7 @@ The integration suite answers one question: **does the app work against real sys
 2. **Failure semantics:** when one device misbehaves, exactly that device is routed to `failure` and the rest finish. This holds for per-device steps, chunked fan-out and write steps (the "Q3 contract" in `doc/WORKFLOW-STEPS.md`, "Which exit to use").
 3. **Round trips:** what is written to git, Nautobot or the database can be read back.
 
-Last full run (2026-12-16): **275 passed, 12 skipped, 1 xfailed**, about 13 minutes. Details of the setup and markers: `backend/tests/integration/README.md`.
+Last full run (2026-12-16): **275 passed, 12 skipped, 1 xfailed**, about 13 minutes. Since then: the push test (2 cases) was added and the `xfail` of IT-01 and IT-06 removed, each run on its own; the full run has not been repeated. Details of the setup and markers: `backend/tests/integration/README.md`.
 
 **Not covered:** the Next.js proxy (`/api/proxy/*`, needs the frontend); the repo lock held by someone else past its 90 s timeout; F7 (a batch step fails a whole chunk; needs a pyATS or Catalyst Center source); 14 gallery-only steps that need Batfish, pyATS, CheckMK agents, Nautobot jobs or Catalyst Center; a configuration *replace* through a change request (the push by merge is tested).
 
@@ -65,7 +65,7 @@ Coverage: `scripts/check_integration_coverage.py` lists steps no integration tes
 
 | Id | What | State |
 |---|---|---|
-| IT-01 | a device that refuses a config line (`% Invalid Password length ...`) is reported as `success`; the CLI refusal marker list (`services/network/netmiko/output_check.py`) does not know it | **open**; strict `xfail` in `test_gallery_device_writes.py`; entry in `doc/OPEN_TODOS.md` |
+| IT-01 | a device that refuses a config line (`% Invalid Password length ...`) was reported as `success` | **fixed**: `output_check.py` has an `invalid_value` marker for `% Invalid ...` lines (after the specific `invalid_input` ones); unit tests plus `test_set_credentials_does_not_report_success_for_a_refusing_device` (the L2 switch accepts the long password and stays on `success`, the other two now leave through `failure`) |
 | IT-02 | SNMP passwords from a config context are stored in clear text in a dry run's step output (Decrypt Attribute values are redacted) | open, a decision; `doc/OPEN_TODOS.md` |
 | IT-03 | a workflow created over the API without the UI's defaults can fail at run time although `/validate` finds nothing (`open-change-request` without `content_source`) | observation |
 | IT-04 | a data error of one device (unknown location, missing `source_step_node_id`) is recorded as `code: valueerror`, kind `internal_error` | observation; tests pin placement and message, not the code |
@@ -86,7 +86,7 @@ Not exercised: the SNMP workflows' failure message ("Failed to get the device of
 
 ## 7. Open work
 
-1. IT-01 (app change) and IT-02 (decision). Optionally a test of the SNMP failure message with a dead device in the list.
+1. IT-02 (decision: redact config-context values that a template renders into a secret-bearing line). Optionally a test of the SNMP failure message with a dead device in the list.
 
 ## 8. Traps
 

@@ -6,27 +6,9 @@ pick it up without re-deriving the context.
 
 ---
 
-## A device that refuses a configuration line is reported as `success` (IT-01, found 2026-12-16 by the integration tests)
+## SNMP passwords in a dry run's stored output (IT-02, found 2026-12-16 by the integration tests)
 
-Found by `test_gallery_device_writes.py` against the lab. **Reproduced by hand on a lab IOS device.**
-
-What happens: `deploy-rendered-template` (default `fail_on_cli_error: true`) sends `username <u> privilege 15 secret <38 characters>`.
-IOS answers `% Invalid Password length - must contain 1 to 25 characters. Password configuration failed`, the user is **not**
-created, and the step ends the device on `success` (`command_results[].success: true`). The workflow then posts
-"Credentials set for N devices". On the lab's L2 image the same line is accepted, so the result differs per device.
-
-Cause (read from `services/network/netmiko/output_check.py`): the closed refusal list (`_CLI_ERRORS`) knows invalid input,
-incomplete / ambiguous / unknown command, syntax error, authorization failed, access denied and `% Bad ...`. It has no marker
-for other `%` lines such as `% Invalid Password length` / `Password configuration failed`.
-
-Decision needed: add markers for the lines IOS prints for rejected values (for example `Invalid Password length`,
-`configuration failed`, `% Invalid ...`), or treat every line that starts with `%` after a config command as a refusal
-(wider, more false positives, for example `% Warning`). Add new labels to the closed vocabulary (no device text is stored).
-
-Test: `test_set_credentials_does_not_report_success_for_a_refusing_device` is `xfail(strict=True)`; it turns red when this is fixed,
-then remove the marker.
-
-Related, lower severity (**IT-02**, not a defect until decided): in the SNMP workflow the rendered `dry_run_results.commands`
+In the SNMP workflow the rendered `dry_run_results.commands`
 (and so the stored step output) contain the SNMPv3 auth and privacy passwords in clear text, because they come from the config
 context and not through Decrypt Attribute. Passwords that pass through Decrypt Attribute are stored as `***REDACTED***`
 (tested). The clear text is no new exposure to whoever can read the config context in Nautobot, but run results are readable
