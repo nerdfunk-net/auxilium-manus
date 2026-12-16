@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:37.516Z",
+  "exported_at": "2026-12-16T15:10:32.827Z",
   "name": "Get Backups",
   "description": "Get Backups",
   "folder": "Gallery",
@@ -471,7 +471,7 @@
           "mattermost_source_id": "mattermost",
           "team_name": "Manus",
           "channel_name": "manus",
-          "message": "Failed to get configs from {device_name}"
+          "message": "Failed to get configs from {devices}"
         }
       },
       "selected": false,
