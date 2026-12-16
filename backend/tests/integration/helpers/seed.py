@@ -163,6 +163,23 @@ def seed_ssh_credential(
     return name
 
 
+def seed_shared_secret(db: Session, *, name: str, passphrase: str) -> str:
+    """Create a global ``shared_secret`` credential (what Encrypt/Decrypt Attribute use)."""
+    _delete_credential_by_name(db, name)
+    try:
+        CredentialsService(db).create_credential(
+            name=name,
+            username="shared-secret",
+            cred_type="shared_secret",
+            password=passphrase,
+            source="general",
+            visibility="global",
+        )
+    except CredentialNameConflictError:
+        pass
+    return name
+
+
 def seed_git_repository(
     db: Session,
     *,

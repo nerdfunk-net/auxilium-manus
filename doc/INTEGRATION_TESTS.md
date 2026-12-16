@@ -292,7 +292,28 @@ How the pieces fit:
 
 Mattermost: `MATTERMOST_URL`, `_TEAM`, `_CHANNEL`, `_USERNAME`, `_PASSWORD` in `backend/.env.test`. The session logs in once (`helpers/mattermost.py`), uses the session token as the source's credential (seeded into the test database), and reads the channel back with `posts_since`, so a test proves a post arrived instead of trusting the step's status. **Every full run posts about two messages to the lab channel `manus/manus`** (the Get Backups closing message and the F10 error message). `MANUS_ITEST_SKIP=mattermost` skips these tests.
 
-Numbers: whole suite with `--run-mutations`: **204 passed, 12 skipped** in about 4 minutes. 
+More gallery workflows (same file, same loader):
+
+| Workflow | Result |
+|---|---|
+| `simple-run-command-on-device` | **Two deviations**, both stated in the test: the author left its only command step disabled in the file (switched on with `enable=`), and it parses with TTP, a container the lab lacks (`parser: textfsm`). Then: all steps and groups `success`, and `show version` parsed for all three devices. |
+| `get-device-and-update-atributes` | As shipped: `get-device-location` finds the State of each device (CityA is under State A) and all three take the `State A` route. Its `update-attribute` step is **disabled in the file**, so it does not run; the test asserts that. |
+| `check-backup-age` | After a Get Backups run on the same scratch repository: all three devices take `unmatched`, **no post**. With the marker backdated three days: all take `too_old`, one post each (`The backup of <device> is 3 days old!`). With no marker at all: all take `no_marker`, one post each (`... could not be checked ...`). Mutation-checked (marker one hour old). |
+
+### Device writes (2026-12-16)
+
+`test_gallery_device_writes.py` (`mutations`, `hatchet`). The desired state of both workflows is a **Nautobot config context** that the test creates for the three devices and deletes afterwards (`helpers/nautobot_context.py`, weight 5000; the lab's own contexts are not assigned to any device and are untouched). The loader also creates the workflows' templates in the test database and maps the credential names (`cisco - noc`, `shared-secret`).
+
+| Test | What it does | Result |
+|---|---|---|
+| `set-snmp-config-cc`, dry run | The shipped graph (its deploy step has `dry_run: true`) | The dry run lists exactly what a real run would send: remove `snmp-server user noc nocgroup v3` (lab-2), `snmpuser` (LAB), the `snmpcommunity` community (lab-2, switch), then add the new user last. Nothing on the devices changes. One "Configured 1 devices {x}" post per device. |
+| `set-credentials`, dry run with `remove_other_users: "true"` | Shipped dry run | Would add the user and **remove every other local user, `noc` included**. The decrypted password is stored as `***REDACTED***`, never in clear. |
+| `set-credentials`, real, `remove_other_users: "false"` | `dry_run` switched off (stated in the test) | The new user exists on all three devices, the others are unchanged, the test removes the user in `finally`. Mutation-checked. |
+| `set-credentials`, real, 38-character password | Strict `xfail` (**IT-01**) | IOS refuses it on two devices, the step reports `success` for all three. See `doc/OPEN_TODOS.md`. |
+
+**What is not run for real, and why.** The SNMP template removes SNMPv3 users and SNMPv1 communities that are not in the desired list. The lab has `snmpuser` (.240), `noc` (.241) and the community `snmpcommunity` (.241, .242). The app does not know the SNMPv3 passwords, so a test could not put them back. The credentials workflow with `remove_other_users: "true"` would remove `noc`, the login the app uses. Both stay dry runs. After the tests the devices hold the same users, SNMP users and communities as before (checked).
+
+Numbers: whole suite with `--run-mutations`: **210 passed, 12 skipped, 1 xfailed** in about 6 minutes. The coverage script counts 29 of 117 steps as run in an integration test (steps of a gallery workflow that a test runs are included).
 
 Findings from P3:
 
@@ -301,7 +322,7 @@ Findings from P3:
 3. The test worker shares the engine and Redis of the dev stack (decision Q8). `foreign_active_workers()` makes sure the dev worker is stopped.
 4. A fan-out test takes about 15 to 30 s (worker start once per session, about 10 s; the unreachable device about 4 s).
 
-Still open: R2, R4, R5, R7, R8 (git), the other gallery workflows (item 3 of section 8), and everything from P4 and P5.
+Still open: R2, R4, R5, R7, R8 (git), the remaining gallery workflows that the lab can serve (`check-vty`, `get-backup-of-single-device`, `set-snmp-config-cf`; the others need Batfish, pyATS, CheckMK agents or Nautobot jobs), and everything from P4 and P5.
 
 ### Findings
 
