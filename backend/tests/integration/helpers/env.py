@@ -83,6 +83,25 @@ def cisco() -> CiscoEnv:
     )
 
 
+@dataclass(frozen=True)
+class MattermostEnv:
+    url: str
+    team: str
+    channel: str
+    username: str
+    password: str
+
+
+def mattermost() -> MattermostEnv:
+    return MattermostEnv(
+        url=_require("MATTERMOST_URL").rstrip("/"),
+        team=_require("MATTERMOST_TEAM"),
+        channel=_require("MATTERMOST_CHANNEL"),
+        username=_require("MATTERMOST_USERNAME"),
+        password=_require("MATTERMOST_PASSWORD"),
+    )
+
+
 def redis_configured() -> bool:
     return bool(os.environ.get("MANUS_REDIS_HOST", "").strip())
 

@@ -8,15 +8,19 @@ end to end.
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 import core.database as db_mod
-from models.workflow_context import WorkflowContext
+from models.workflow_context import DeviceContext, DeviceStatus, WorkflowContext
 from services.artifacts import InMemoryArtifactService
 from tests.integration.helpers.aio import run as arun
 from tests.integration.helpers.workflows import build_linear_workflow, make_run, node
 from workflow_steps.get_nautobot_attributes.executor import execute as get_nautobot_attributes
 from workflow_steps.get_nautobot_devices.executor import execute as get_nautobot_devices
+
+LAB_NAMES = frozenset({"LAB.local.zz", "lab-2.local.zz", "switch.lab.zz"})
 
 pytestmark = [
     pytest.mark.integration,
@@ -78,58 +82,59 @@ def test_get_nautobot_devices_filter(run) -> None:
         {
             "nautobot_source_id": "itest",
             "inventory_type": "filter",
-            "device_filter": _filter("status", "Offline"),
+            "device_filter": _filter("tag", "lab"),
         },
     )
     ctx = next(o for o in outcomes if o.name == "success").context
-    assert len(ctx.devices) == 54
-    assert ctx.metadata["n1.total"] == 54
+    assert {d.name for d in ctx.devices.values()} >= LAB_NAMES
     assert all(d.source_id == "itest" for d in ctx.devices.values())
 
 
-def test_get_nautobot_devices_static(run) -> None:
-    active = _call(
-        get_nautobot_devices,
-        run,
-        {
-            "nautobot_source_id": "itest",
-            "inventory_type": "filter",
-            "device_filter": _filter("status", "Active"),
-        },
-    )
-    active_ctx = next(o for o in active if o.name == "success").context
-    ids = [d.id for d in active_ctx.devices.values()][:3]
-
+def test_get_nautobot_devices_filter_without_match_is_empty_success(run) -> None:
     outcomes = _call(
         get_nautobot_devices,
         run,
         {
             "nautobot_source_id": "itest",
-            "inventory_type": "static",
-            "device_ids": ids,
+            "inventory_type": "filter",
+            "device_filter": _filter("status", "Offline"),
         },
+    )
+    ctx = next(o for o in outcomes if o.name == "success").context
+    assert ctx.devices == {}
+    assert ctx.metadata["n1.total"] == 0
+
+
+def _lab_context(run) -> WorkflowContext:
+    outcomes = _call(
+        get_nautobot_devices,
+        run,
+        {
+            "nautobot_source_id": "itest",
+            "inventory_type": "filter",
+            "device_filter": _filter("tag", "lab"),
+        },
+    )
+    ctx = next(o for o in outcomes if o.name == "success").context
+    lab = {i: d for i, d in ctx.devices.items() if d.name in LAB_NAMES}
+    assert len(lab) == len(LAB_NAMES), "the three lab devices must be in Nautobot"
+    return ctx.model_copy(update={"devices": lab})
+
+
+def test_get_nautobot_devices_static(run) -> None:
+    ids = list(_lab_context(run).devices)
+
+    outcomes = _call(
+        get_nautobot_devices,
+        run,
+        {"nautobot_source_id": "itest", "inventory_type": "static", "device_ids": ids},
     )
     ctx = next(o for o in outcomes if o.name == "success").context
     assert sorted(ctx.devices) == sorted(ids)
 
 
 def test_get_nautobot_attributes(run) -> None:
-    devices_outcome = _call(
-        get_nautobot_devices,
-        run,
-        {
-            "nautobot_source_id": "itest",
-            "inventory_type": "filter",
-            "device_filter": _filter("status", "Active"),
-        },
-    )
-    ctx = next(o for o in devices_outcome if o.name == "success").context
-    # keep it small
-    small = WorkflowContext(
-        run_id=ctx.run_id,
-        workflow_id=ctx.workflow_id,
-        devices=dict(list(ctx.devices.items())[:2]),
-    )
+    ctx = _lab_context(run)
 
     # list_of_attributes is a list of attribute-GROUP keys (see
     # attribute_bag.ATTR_TO_VAR), not individual custom-field names.
@@ -137,16 +142,58 @@ def test_get_nautobot_attributes(run) -> None:
         get_nautobot_attributes,
         run,
         {"nautobot_source_id": "itest", "list_of_attributes": ["custom_fields"]},
-        ctx=small,
+        ctx=ctx,
         node_id="a1",
     )
     enriched = next(o for o in outcomes if o.name == "success").context
-    assert len(enriched.devices) == len(small.devices)
-    cfs = [
-        d.attribute_bags.get("nautobot", {}).get("custom_fields", {})
-        for d in enriched.devices.values()
-    ]
-    assert any("net" in cf or "checkmk_site" in cf for cf in cfs)
+    assert len(enriched.devices) == len(ctx.devices)
+    for device in enriched.devices.values():
+        assert device.attribute_bags["nautobot"]["custom_fields"]["net"] == "lab"
+
+
+def test_get_nautobot_attributes_routes_only_the_missing_device_to_failure(run) -> None:
+    """One device is not in Nautobot: it alone leaves through ``failure``."""
+    lab = _lab_context(run)
+    ghost = DeviceContext(
+        id=str(uuid.uuid4()),
+        name="itest-not-in-nautobot",
+        hostname="itest-not-in-nautobot",
+        source_id="itest",
+    )
+    ctx = lab.model_copy(update={"devices": {**lab.devices, ghost.id: ghost}})
+
+    outcomes = _call(
+        get_nautobot_attributes,
+        run,
+        {"nautobot_source_id": "itest", "list_of_attributes": ["custom_fields"]},
+        ctx=ctx,
+        node_id="a1",
+    )
+
+    by_name = {o.name: o.context for o in outcomes}
+    assert set(by_name["success"].devices) == set(lab.devices)
+    assert set(by_name["failure"].devices) == {ghost.id}
+    failed = by_name["failure"].devices[ghost.id]
+    assert failed.status is DeviceStatus.FAILED
+    assert failed.errors, "the failed device carries its DeviceError"
+    assert failed.errors[0].code == "not_found"
+
+
+def test_get_nautobot_attributes_all_devices_missing_leaves_success_empty(run) -> None:
+    ghost = DeviceContext(id=str(uuid.uuid4()), name="itest-ghost", hostname="itest-ghost")
+    ctx = _ctx(run).model_copy(update={"devices": {ghost.id: ghost}})
+
+    outcomes = _call(
+        get_nautobot_attributes,
+        run,
+        {"nautobot_source_id": "itest", "list_of_attributes": ["custom_fields"]},
+        ctx=ctx,
+        node_id="a1",
+    )
+
+    by_name = {o.name: o.context for o in outcomes}
+    assert by_name.get("success") is None or not by_name["success"].devices
+    assert set(by_name["failure"].devices) == {ghost.id}
 
 
 @pytest.mark.parametrize(

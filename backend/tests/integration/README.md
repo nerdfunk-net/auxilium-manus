@@ -30,10 +30,12 @@ and never touches the 81% coverage ratchet.
    | `SECRET_KEY` | JWT signing (any value while `ENV=development`) |
    | `ALLOW_LOOPBACK_SOURCE_URLS=true` | **mandatory** — Nautobot `:8080` / Gitea `:3030` are loopback |
    | `ALLOW_NETMIKO_ARBITRARY_HOSTS=true` | allow SSH to the lab device |
-   | `NAUTOBOT_HOST` / `NAUTOBOT_TOKEN` / `NAUTOBOT_VERIFY_SSL` | Nautobot lab instance (seeded with `tests/nautobot-baseline.yaml`) |
+   | `NAUTOBOT_HOST` / `NAUTOBOT_TOKEN` / `NAUTOBOT_VERIFY_SSL` | Nautobot lab instance holding the three devices of `tests/nautobot-baseline.yaml` |
    | `GIT_TEST_REPO_URL` / `GIT_TEST_REPO_TOKEN` / `GIT_TEST_REPO_BRANCH` / `GIT_TEST_REPO_VERIFY_SSL` | Gitea lab repo |
    | `CISCO_DEVICE` / `CISCO_DEVICE_USERNAME` / `CISCO_DEVICE_PASSWORD` | Cisco IOS lab device |
-   | `MANUS_ITEST_SKIP` (optional) | comma-separated lab areas to skip, e.g. `vault,cisco`. Valid: `nautobot`, `git`, `cisco`, `vault`. A typo fails the run. Use it when a lab system is offline or its credentials are wrong |
+   | `MATTERMOST_URL` / `MATTERMOST_TEAM` / `MATTERMOST_CHANNEL` / `MATTERMOST_USERNAME` / `MATTERMOST_PASSWORD` (optional) | lab Mattermost for the notification tests. The session logs in and uses the session token; the tests **post to the channel** (about two messages per full run) and read it back. Skipped when unset or with `MANUS_ITEST_SKIP=mattermost` |
+   | `LAB_DEVICE_HOSTS` (optional) | comma list of the working lab devices (all reachable with `CISCO_DEVICE_USERNAME` / `_PASSWORD`). The failure and fan-out tests need three; they skip with fewer. Default: `CISCO_DEVICE` only |
+   | `MANUS_ITEST_SKIP` (optional) | comma-separated lab areas to skip, e.g. `vault,cisco`. Valid: `nautobot`, `git`, `cisco`, `vault`, `hatchet`, `mattermost`. A typo fails the run. Use it when a lab system is offline or its credentials are wrong |
 | `MANUS_REDIS_HOST` (optional) | enables the bulk-device-cache test |
    | `VAULT_ADDR` / `VAULT_TOKEN` (optional) | OpenBao for `test_vault_integration.py`. `VAULT_TOKEN` is a root/privileged token used only to bootstrap a scratch mount + policies + AppRoles. `VAULT_KV_MOUNT` overrides the mount name (default `manus-itest`). The `docker/openbao` dev container satisfies this. |
 
@@ -74,6 +76,7 @@ single-process — no `-n auto`: the suite shares one lab device and one
 |---------------|---------|
 | `@pytest.mark.integration` | every test / module here |
 | `@pytest.mark.postgres` | needs only a PostgreSQL server (no lab); CI runs `-m postgres tests/integration`. Add it to a new module that fits. A test that uses a lab fixture (`nautobot_source`, `git_repository`, `ssh_credential`, anything calling `env_helpers.nautobot()` / `git_repo()` / `cisco()`) must not carry it: in a mixed module mark the Postgres-only tests one by one (see `test_seed_fixtures.py`), or CI errors on the missing lab values |
+| `@pytest.mark.hatchet` | dispatches runs through the Hatchet engine of `backend/.env` and starts a test worker (fixture `hatchet_worker`). **Stop the development worker first**: the session fails while another worker is active, because it would receive test runs. `-m "not hatchet"` leaves these out |
 | `@pytest.mark.mutations` | writes to the shared lab; skipped unless `--run-mutations` |
 | `--run-mutations` | enable Phase-2 mutation tests |
 | `--drop-test-db` / `MANUS_TEST_DB_DROP=1` | drop `manus_test` before the schema sync |

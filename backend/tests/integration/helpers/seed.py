@@ -18,26 +18,26 @@ from services.git.repository_service import GitRepositoryService
 from services.settings.settings_service import SettingsService
 
 
-def seed_nautobot_source(
+def _seed_token_source(
     db: Session,
     *,
+    source_type: str,
     source_id: str,
     url: str,
     token: str,
-    verify_ssl: bool = False,
-    credential_name: str = "itest-nautobot",
+    verify_ssl: bool,
+    credential_name: str,
+    credential_username: str,
 ) -> str:
-    """Create ``sources.nautobot.<id>`` exactly the way the API does.
+    """Create ``sources.<type>.<id>`` exactly the way the API does.
 
-    Since the source-credential refactor, a ``sources.nautobot.*`` setting
-    references a global vault ``Credential`` by ``credential_id``; the inline
-    ``token`` sent to ``SettingsService.create_setting`` is discarded
-    (``_normalize_source_value``). So seed the global ``token`` credential
-    first and store *its id* on the setting value — the shape
-    ``get_source_config`` / ``resolve_global_secret`` read back. Returns the
-    source id.
+    Since the source-credential refactor, a ``sources.*`` setting references a global vault
+    ``Credential`` by ``credential_id``; the inline ``token`` sent to
+    ``SettingsService.create_setting`` is discarded (``_normalize_source_value``). So seed the
+    global ``token`` credential first and store *its id* on the setting value, the shape
+    ``get_source_config`` / ``resolve_global_secret`` read back. Returns the source id.
     """
-    key = f"sources.nautobot.{source_id}"
+    key = f"sources.{source_type}.{source_id}"
     service = SettingsService(db)
     # The source goes first: the credential-in-use guard refuses to delete a credential that a
     # source setting still references.
@@ -51,7 +51,7 @@ def seed_nautobot_source(
     try:
         created = credentials.create_credential(
             name=credential_name,
-            username="nautobot",
+            username=credential_username,
             cred_type="token",
             password=token,
             source="general",
@@ -65,17 +65,55 @@ def seed_nautobot_source(
         service.create_setting(
             SettingCreate(
                 key=key,
-                value={
-                    "url": url,
-                    "verify_ssl": verify_ssl,
-                    "credential_id": credential_id,
-                },
-                description="integration-test nautobot source",
+                value={"url": url, "verify_ssl": verify_ssl, "credential_id": credential_id},
+                description=f"integration-test {source_type} source",
             )
         )
     except ConflictError:
         pass
     return source_id
+
+
+def seed_nautobot_source(
+    db: Session,
+    *,
+    source_id: str,
+    url: str,
+    token: str,
+    verify_ssl: bool = False,
+    credential_name: str = "itest-nautobot",
+) -> str:
+    return _seed_token_source(
+        db,
+        source_type="nautobot",
+        source_id=source_id,
+        url=url,
+        token=token,
+        verify_ssl=verify_ssl,
+        credential_name=credential_name,
+        credential_username="nautobot",
+    )
+
+
+def seed_mattermost_source(
+    db: Session,
+    *,
+    source_id: str,
+    url: str,
+    token: str,
+    verify_ssl: bool = True,
+    credential_name: str = "itest-mattermost",
+) -> str:
+    return _seed_token_source(
+        db,
+        source_type="mattermost",
+        source_id=source_id,
+        url=url,
+        token=token,
+        verify_ssl=verify_ssl,
+        credential_name=credential_name,
+        credential_username="mattermost",
+    )
 
 
 def _delete_credential_by_name(db: Session, name: str) -> None:

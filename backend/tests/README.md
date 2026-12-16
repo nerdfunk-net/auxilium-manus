@@ -3,7 +3,7 @@
 ```text
 backend/tests/
   conftest.py            # puts backend/ on sys.path (loaded for unit + integration)
-  nautobot-baseline.yaml # 120-device fixture the lab Nautobot is seeded from
+  nautobot-baseline.yaml # the three lab devices the Nautobot integration tests expect
   unit/                  # mocked / in-memory — the default suite (~1950 tests)
   integration/           # real devices / live services — opt-in (68 tests)
 ```
@@ -114,7 +114,7 @@ tests clear once a `devices/*.yaml` file is added to the lab Gitea repo.
 | `test_db_bootstrap.py` | 9 | `init_db()` creates all tables, idempotent re-run, no schema drift vs models, `ping_database`, declared indexes present |
 | `test_repositories_crud.py` | 7 | real-Postgres round-trips: credential encryption (`LargeBinary`), JSON columns, unique constraints, server-default timestamps, RBAC precedence |
 | `test_run_persistence.py` | 5 | `WorkflowRun` / `WorkflowStepResult` lifecycle, FK cascade on run delete, metadata-vs-content split (row vs `FilesystemArtifactService`) |
-| `test_nautobot_inventory.py` | 14 | `NautobotSourceService`: connection, `preview_inventory` (all / status / tag / location / AND / not-equals), `resolve_devices_by_ids`, name search, device details + attribute bag, custom-field catalog, bad-token error, Redis bulk cache (skipped w/o Redis). Expected counts derived from `nautobot-baseline.yaml`. |
+| `test_nautobot_inventory.py` | 14 | `NautobotSourceService`: connection, `preview_inventory` (all / status / tag / location / AND / not-equals), `resolve_devices_by_ids`, name search, device details + attribute bag, custom-field catalog, bad-token error, Redis bulk cache (skipped w/o Redis). Expected values come from `nautobot-baseline.yaml` (the three lab devices); includes a non-existing device. |
 | `test_git_service.py` | 9 | `GitRepositoryService` CRUD, live clone / `open_or_clone` idempotency / pull-reports-zero, branches+commits, content search, wrong-token `GitCommandError`, offline local clone/commit/push fallback |
 | `test_workflow_steps_netmiko.py` | 6 | direct executor calls on a real Cisco IOS device: `reachable` (ok + unreachable), `run-command` (read-only, TextFSM, **pooled-session reuse**), `get-device-configs` (running / both), unknown-credential error |
 | `test_workflow_steps_nautobot.py` | 5 | `get-nautobot-devices` (filter → 54, static → exact ids), `get-nautobot-attributes` (custom-fields bag), misconfig → `ValueError`. Doubles as coverage of `resolve_nautobot_credentials` (credential-backed source config). |

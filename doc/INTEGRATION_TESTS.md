@@ -1,0 +1,315 @@
+# Integration Tests: Gap Analysis and Plan
+
+Status: **plan agreed on Q1-Q6** (2026-12-16); see section 11. Nothing in this document is built yet.
+Facts below come from reading `backend/tests/integration/` and `doc/WORKFLOW-STEPS.md`. Nothing was run.
+The suite itself is described in `backend/tests/integration/README.md`. This file covers what is missing and in what order to add it.
+
+## 1. Goal
+
+The integration suite should answer one question: **does the app work against real systems?**
+Unit tests (81 % ratchet) already prove the logic with fakes. Integration tests must prove three things:
+
+1. **Smoke:** the stack is up and a real workflow runs from start to finish.
+2. **Failure semantics:** when one device misbehaves, exactly that device is routed to `failure`, and the rest finish.
+3. **Round trips:** data written to git, Nautobot or the database can be read back.
+
+## 2. The lab
+
+| Resource | Use |
+|---|---|
+| Nautobot with 3 devices | inventory source; `backend/tests/nautobot-baseline.yaml` lists them |
+| The same 3 devices over SSH | Netmiko steps (default credentials) |
+| PostgreSQL | `manus_test`, guarded by the `_test` suffix |
+| Git (Gitea) | `GIT_TEST_REPO_*` |
+
+The lab holds no important data, so tests may write to it. They should still use uniquely named objects (`itest-<uuid>`) and clean up, so a failed run leaves nothing behind.
+The existing `mutations` marker and `--run-mutations` flag already express that. Part of the reason is that the suite shares one lab, and a leftover object breaks the next run.
+
+## 3. What exists today
+
+18 modules, about 3,800 lines.
+
+| Area | Modules | Notes |
+|---|---|---|
+| Nautobot inventory | `test_nautobot_inventory.py` | read only |
+| Git service | `test_git_service.py` | clone, pull |
+| Database | `test_db_bootstrap`, `test_repositories_crud`, `test_run_persistence`, `*_pg.py` | Postgres only, run in CI |
+| Steps, one at a time | `test_workflow_steps_{netmiko,nautobot,git}.py` | |
+| Whole-run | `test_workflow_run_end_to_end.py` | `StepRunner.execute_all` |
+| Mutations (opt-in) | `test_mutations_optin.py` | only `git-push` to a scratch branch is real; 3 tests are `pytest.skip` scaffolds |
+| Vault | `test_vault_integration.py` | |
+
+## 4. What is missing
+
+### G1. Fan-out is never executed (largest gap)
+
+The README says "keep integration workflows linear, fan-out returns a `FanOutSignal` instead of running".
+Fan-out runs as Hatchet child workflows (`hatchet/workflows/workflow_run/fan_out_dispatch.py`, `device_group_execution.py`), and nothing in the suite touches Hatchet.
+The gallery workflows that matter most (**Get Backups**, `parallel-execution`) use fan-out: `get-nautobot-devices` with `per_device`, `chunk_size: 1`, `max_concurrency: 10`, and a Fan In before `git-pull`.
+So the production path of the main use case has no integration coverage:
+
+- child dispatch and result aggregation (`_aggregate_and_persist`)
+- `merge_fan_out_contexts`
+- `WorkflowRunDeviceGroup` progress rows
+- run status derivation after a fan-in
+
+### G2. No "one device fails" test
+
+The unit tests and the doc state the contract. No test shows it against a real unreachable device or a real login failure. See section 6.
+
+### G3. No smoke test of the running app
+
+No test shows that the app is *running*. The tests call services and `StepRunner` directly. Nothing starts the FastAPI app, logs in, calls `/api/...`, triggers a run, polls it and reads the result.
+The proxy and the Next.js layer are also untested, although `HOWTO_TEST_THE_FRONTEND.md` covers the frontend separately.
+
+### G4. Gallery workflows are not used as test input
+
+`contributing-data/workflow-gallery/*.json` are real, reviewed workflows (`auxilium-workflow-v1` export format). The tests build tiny hand-made graphs instead.
+Importing the gallery files gives two benefits:
+
+- the export format and the step contracts are tested against realistic graphs
+- a gallery file that breaks after a step change is caught
+
+Some gallery files need systems the lab lacks (CheckMK, Batfish, pyATS, Catalyst Center). Those are skipped by area, as `MANUS_ITEST_SKIP` does today.
+
+### G5. Git write round trip is only half covered
+
+`test_git_service.py` and `test_workflow_steps_git.py` cover clone and read. Only `test_git_push_to_scratch_branch` pushes, and it uses the service directly, not the steps.
+Missing: `store-artifact` then `git-push` through a workflow, read back from a fresh clone, plus the conflict cases (see section 7).
+
+### G6. The skipped mutation tests
+
+Config deploy and revert, file upload and delete, Nautobot add and remove device are scaffolds with the reason "needs a safe scratch area". The lab note above removes that blocker.
+
+### G7. Scheduling, change requests and the CI/CD webhook
+
+Schedules, change requests and the CI/CD webhook (`doc/CICD_PIPELINE.md`) have no integration test. Their behaviour depends on the database, git and Hatchet working together.
+
+### G8. Coverage is invisible
+
+There is no list of "which step has an integration test". See section 9.
+
+## 5. Proposed layers
+
+| Layer | Starts | Proves | Needs |
+|---|---|---|---|
+| L0 existing | nothing | services and steps against real systems | lab |
+| **L1 workflow run** | `StepRunner` in-process | whole graphs, linear, with branches on `failure` | lab |
+| **L2 fan-out run** | Hatchet engine + worker | children, chunking, fan-in, merge, failure routing | lab + Hatchet |
+| **L3 API smoke** | FastAPI app (ASGI client or a real port) | login, import workflow, trigger, poll, read result | lab + Hatchet |
+
+L1 can grow quickly with no new infrastructure. L2 needs Hatchet (decided in Q1: the lab Hatchet).
+
+## 6. Failure semantics: "one device of a chunk does not respond"
+
+### What the docs promise
+
+From `doc/WORKFLOW-STEPS.md`, "Which exit to use":
+
+| Situation | Promise |
+|---|---|
+| One device fails because of its own data or state | that device leaves through `failure` with a `DeviceError`; the others leave through `success`; the step is `partial` |
+| Every device fails | step is `failed`; downstream steps that need device identity are `skipped` and the run is `failed` |
+| A remote system is lost mid-loop (one source for all devices) | processed devices on `success`, unprocessed ones on `failure` |
+| Config error or bug in the step | step raises, run walk stops |
+| Fan-out child | a *reported* failure lets failure-handler branches run; a *raised* error skips the rest of that child |
+| After Fan In | failed devices flow through the merge; post-join steps run on the survivors; step is `partial` |
+
+So the expected answer is **only the failed device is routed to `failure`; it is not an error of the whole step.** What the docs leave open (see Q3) is chunked mode.
+For steps that batch devices into one remote call (pyATS: `run_batched`, chunk of 5; Catalyst Center), a failed chunk fails **all devices of that chunk**. That is by design for a batch call, and the integration test should pin it so nobody changes it by accident.
+
+### Making a device fail without touching the lab devices
+
+The lab has exactly three working devices, so failure needs an extra, deliberately bad one. Options, cheapest first:
+
+| Fault | How | Cost |
+|---|---|---|
+| Unreachable host | `get-from-list` with a fourth device on a `192.0.2.x` address (TEST-NET-1, never routed) | connect timeout and retries; set small `timeout` / retry values in the test |
+| Wrong credential | not possible per device (one credential per step); use it for the all-devices case (F3) | quick (about 2 s) |
+| Wrong driver | `network_driver` of another vendor on a real device | quick, tests the "setup rejected" path |
+| Real outage | block the port on one lab device | not automatable, skip |
+
+**Note:** `get-from-list` is the right inventory step for these tests, because it needs no Nautobot change and carries per-device IPs. Whether a mix of real and fake devices through `get-nautobot-devices` is needed too is covered by Q2.
+
+### Test matrix
+
+Each row runs once as **L1 (no fan-out)** and once as **L2 (fan-out)**. Devices: A, B, C healthy, X faulty.
+
+| # | Setup | Expected |
+|---|---|---|
+| F1 | `run-command` on A, B, C, X (unreachable) | A, B, C on `success`; X alone on `failure`; step `partial`; X's `DeviceError` has a closed `FailureInfo` code and no exception text |
+| F2 | *(dropped as a per-device case)* a step has **one** credential for all its devices, so a wrong password fails every device of the step. Covered as a whole-step case: wrong credential reference, every device `failed` with `auth_failed`, same as F3 | see F3 |
+| F3 | every device faulty | step `failed`; downstream marked `skipped`; run `failed` |
+| F4 | `failure` handle wired to `notify-on-error` or a marker step | the marker step receives X only |
+| F5 | F1 plus a post-join `store-artifact` and `git-push` after Fan In | survivors' files committed; X absent; run `partial` or `success` (pin the real value) |
+| F6 | chunked mode, `chunk_size: 2`, devices `[A, X]`, `[B, C]` | with a per-device step: A `success`, X `failure`; the second chunk untouched. **This is the question you asked.** |
+| F7 | chunked mode with a batch step (pyATS, if available) | whole chunk `[A, X]` fails; `[B, C]` succeeds |
+| F8 | step raises (bad config, e.g. a missing credential reference) | whole step `failed`; walk stops; all remaining steps `skipped`; not routed through `failure` per device |
+| F9 | fan-out with `max_concurrency: 1` and a hanging device first | the others still run after the timeout |
+
+F6 tells you whether a failed device takes the chunk down. If the answer differs from the table in section 6, that is a finding and should be filed, not hidden in the test.
+
+## 7. Git round trip
+
+All against a scratch branch (`itest/<uuid>`) that is deleted in teardown; `main` stays pristine.
+
+| # | Test |
+|---|---|
+| R1 | `store-artifact` then `git-push` through a workflow; fresh clone contains the file with the exact content |
+| R2 | `git-pull` then read the file via `read-from-file` and compare |
+| R3 | commit message follows the template (`Backup of {timestamp}`); one commit per run for N devices (Get Backups promises exactly one) |
+| R4 | second run with unchanged content: no empty commit and no error (pin the behaviour) |
+| R5 | remote moved between pull and push (another clone pushed): push is rejected or rebased, and the step reports `failure` with a safe message |
+| R6 | wrong token: `failure`, with no URL credentials in the stored message (`scrub_url_credentials`) |
+| R7 | two runs at once on the same repository: the per-repository lock serializes them (`git_repo_lock`) |
+| R8 | Git Files page API: read, edit (commit and push), history, compare on the same scratch branch |
+
+R7 needs the Redis lock. Run it only where `MANUS_REDIS_HOST` is set, like the existing cache test.
+
+## 8. More test ideas
+
+Roughly ordered by value for effort.
+
+1. **Gallery import and dry validation.** Import every gallery file through the real import path and run `WorkflowValidationService`. No devices needed. Catches contract drift immediately.
+2. **Gallery run: Get Backups** (L2). Real run on the three devices; assert one commit with 6 files; assert the statistic rows and the notification row.
+3. **Gallery run: Get Backup of Single Device, Simple Run Command on Device, Check VTY, Get Device and Update Attributes, Update Devices** (L1 or L2). `Update Devices` writes to the lab: run it only under `mutations`.
+4. **Run lifecycle:** cancel a running run (owner-only rule), delete a run, retention purge, reaper finalizing a run whose worker was lost.
+5. **Persistence of results:** `workflow_step_results` metadata and content are split; step output above `STEP_OUTPUT_VALUE_MAX_BYTES` becomes a marker; secrets never appear in stored results or events (grep the stored rows for the lab password).
+6. **Live events:** `GET /runs/{id}/events` shows `connect_attempt`, `connect_failed`, `auth_failed` for F1/F2.
+7. **Credentials:** a private credential cannot resolve in a background run (documented rule); a global one does.
+8. **Nautobot writes under `mutations`:** create, update, delete of an `itest-<uuid>` device, VLAN, prefix; always removed in `finally`.
+9. **Device writes under `mutations`:** set `snmp-server contact itest-<uuid>`, verify in the running config, remove it. Device-side cleanup must run even when the assertion fails.
+10. **Schedules and change requests:** a one-time schedule fires and creates a run with `schedule_id`; a change request deploys its staged workflow on `manus/cr-{id}`.
+11. **Startup:** `init_db` on an empty database and on one that already has the schema (idempotent); two concurrent boots (advisory lock).
+12. **Auth:** login, refresh, logout bumps `token_version`, `must_change_password` 403, rate limit on login. Cheap and API-level, so it belongs to L3.
+13. **RBAC gates:** a `viewer` token gets 403 on write routes and on run triggers.
+14. **Proxy:** one request through Next.js `/api/proxy/*` to prove the cookie-to-header path. Only if a frontend instance is part of the lab.
+
+## 9. Conventions to keep and to add
+
+Keep (from the README): tests skip when a system is down, are single-process, use `--no-cov`, close every pool, and use `itest-<uuid>` names with teardown.
+
+Add:
+
+- **Coverage matrix.** Add `INTEGRATION_COVERAGE.md` (or a table at the end of this file) mapping each step id to the test that runs it for real. A small script can diff it against `registry.yaml` and list steps with no integration test. That list is the to-do list.
+- **Failure-injection helper.** `helpers/faults.py` with `unreachable_device()`, `wrong_credential_device()`, so the matrix in section 6 stays readable.
+- **Gallery loader helper.** `helpers/gallery.py`: load a gallery file, replace its credential references and repository ids with the lab fixtures, persist it. Use the existing `credential_references` section of the export format.
+- **Markers by area**, not only by `postgres`: `lab_cisco`, `lab_nautobot`, `lab_git`, `hatchet`, so CI and you can run `-m "not hatchet"`.
+- **Time budget.** Mark tests that wait for a timeout (`slow`); keep connect timeout and retries small through config so F1 takes seconds, not minutes.
+- **Assert on codes, never on message text**, matching how the app stores failures (closed `FailureInfo` vocabulary).
+- **Pin, do not guess.** If the behaviour differs from section 6 on the first real run, record the observed behaviour in the test, add a `strict_xfail` carrying a finding id (the project's existing convention), and add the item to `doc/OPEN_TODOS.md`.
+
+## 10. Proposed phases
+
+| Phase | Content | Needs Hatchet | Effort |
+|---|---|---|---|
+| P1 | Gallery import and validation; coverage matrix script; fault helpers | no | small |
+| P2 | L1 failure matrix (F1, F2, F3, F4, F8) and git round trip (R1-R6) | no | medium |
+| P3 | Test worker on the dev Hatchet (decision Q1), then L2 (F5, F6, F9, Get Backups) | yes | large, mostly the setup |
+| P4 | L3 API smoke and auth and RBAC (items 8-13 in section 8) | partly | medium |
+| P5 | Mutation tests (device config, Nautobot), schedules, change requests | yes | medium |
+
+P1 and P2 give most of the value with no infrastructure change. P3 is the only phase with real risk.
+
+## 11. Decisions
+
+| # | Decision (2026-12-16) | Consequence |
+|---|---|---|
+| Q1 | Hatchet is part of the lab. **Local runs use the existing Hatchet** (option a); the test session starts its own worker. | P3 needs no new Docker setup locally. CI uses the same Hatchet (Q5, Q8). |
+| Q2 | Failing devices come from **`get-from-list`**. | The F-matrix needs no Nautobot change. A dead Nautobot device is not needed. |
+| Q3 | Confirmed: **only the failed devices are routed to `failure`; all successful devices go to `success`.** | F6 asserts this for chunked mode with a per-device step. If a real run shows a whole chunk failing, that is a bug to file. F7 (batch steps) still pins whole-chunk failure for pyATS and Catalyst Center. |
+| Q4 | Connect timeout and retries are configurable. | Measured in P1: retries are a step setting (`retry_backoff_seconds`, default none); the connect timeout is **not** a step setting (fixed 30 s, `DEFAULT_TIMEOUT`). In the lab an unreachable address fails after about 4 s anyway, so no setting is needed. |
+| Q5 | CI can reach the lab. | Lab tests run in CI, not only the `postgres` subset. The existing skip-when-down fixtures stay as a safety net. |
+| Q6 | Every lab device may be edited. | Mutation tests are in scope (items 8, 9, F5, R-series). They keep the `itest-<uuid>` naming and teardown, because a failed run must not break the next one. |
+| Q7 | Not answered: Ask the Net with a real model and browser checks stay **out of scope**. | |
+| Q8 | The tests may share the dev Hatchet engine with your own work. | No separate queue or tenant. Tests must only wait for runs they created (filter by run id). |
+| Q9 | The `mutations` marker and `--run-mutations` flag **stay**. | CI and the local lab command pass the flag; a machine without the lab changes nothing. |
+| Q10 | The test worker **reuses** `scripts/run_worker_dev.py`. | No second worker setup to maintain. |
+
+All questions are answered. Next step: P1 (section 10).
+
+## 12. Status
+
+### P1 (2026-12-16)
+
+| Item | File | Result |
+|---|---|---|
+| Gallery validation | `tests/integration/test_gallery_validation.py` | 64 tests pass: export shape, node ids, edge handles against the registry, and `WorkflowValidationService` (tier 2 left out, because credential, inventory and source names depend on the database). Canvas decorations (`funnel`, `note`, `executable: false`) have no outcomes and are skipped for the handle check. |
+| Coverage list | `scripts/check_integration_coverage.py` | 117 steps; **11 are run in an integration test, 106 are not**; 39 of those appear only in the gallery. `--markdown` prints a table. |
+| Fault helper | `tests/integration/helpers/faults.py`, `test_faults.py` | 3 tests pass and were mutation-checked: unreachable `192.0.2.1` fails in about 4 s (`no_route`), `127.0.0.1` at once, a wrong password in about 2 s (`auth_failed`, not retryable, password not in the message). |
+
+New optional setting: `LAB_DEVICE_HOSTS` in `backend/.env.test` (comma list; set on 2026-12-16 to the three lab devices). Default is `CISCO_DEVICE` only, so tests needing three healthy devices skip where it is not set. Nautobot lists the lab devices at `192.168.178.240`, `.241` and `.242`.
+
+### P2, first part (2026-12-16)
+
+Whole suite with `--run-mutations` and `LAB_DEVICE_HOSTS` set: **195 passed, 12 skipped**. All new tests were mutation-checked (the fault device made healthy, a valid config in F8, the push step removed, the right token in R6: each broke the test it should).
+
+| Plan | Test | Result |
+|---|---|---|
+| F1 | `test_failure_routing.py::test_f1_...` | 3 healthy + 1 unreachable device: the three leave through `success`, the unreachable one alone through `failure`; step `partial`; its `DeviceError.failure` is `connect` / `no_route`. **Q3 confirmed against real devices.** |
+| F3 | `test_f3_...` | every device fails: step `failed`, `success` empty, next step `skipped` |
+| F4 | `test_f4_...` | a step on the `success` handle sees only the healthy devices, a step on the `failure` handle only the bad one |
+| F8 | `test_f8_...` | a configuration error (unknown parser) fails the step and skips both handle branches; no device is routed to `failure` |
+| R1, R3 | `test_git_roundtrip.py::test_r1_r3_...` | 3 devices: running configs written to a scratch branch, one `git-push`; a **fresh clone** holds the three files, none empty, and exactly **one new commit** with the templated message |
+| R6 | `test_r6_...` | wrong token: `git-pull` step `failed`, the token appears nowhere in the stored output, error or failure record |
+
+New helpers: `helpers/git_scratch.py` (`scratch_repository`: branch `itest/<uuid>` plus a repository row, both removed afterwards; `delete_remote_branch` moved here from `test_mutations_optin.py`).
+
+The git tests carry the `mutations` marker (they push), so they need `--run-mutations`. The failure tests only read from devices and need `LAB_DEVICE_HOSTS`.
+
+Not done yet: R2, R4, R5, R7, R8 (git), F5 (needs a post-join git step after Fan In), F6, F7, F9 (need Hatchet, P3).
+
+### P3: fan-out through Hatchet (2026-12-16)
+
+The tests start their own worker (`python -m hatchet.worker`, named `itest-worker`) on the **test database**, dispatch runs through `RunService.trigger_run` like the app does, and poll `workflow_runs` until the run ends. Whole suite with `--run-mutations` and `LAB_DEVICE_HOSTS`: **202 passed, 12 skipped** in about 3.5 minutes. Without `LAB_DEVICE_HOSTS` the failure and fan-out tests skip. The coverage script now lists 14 of 117 steps as run in an integration test.
+
+| Plan | Test | Result |
+|---|---|---|
+| F1 | `test_fan_out_failure.py::test_f1_...` | `per_device`, 3 healthy + 1 unreachable: step `partial`; Fan In and the step after it see only the 3 survivors; one device-group row per device, only the bad one `failed`; **run `success`** (a partial step does not fail the run) |
+| F6 | `test_f6_...` | `chunked`, `chunk_size: 2`, chunks `[ok1, bad]` and `[ok2, ok3]` with a per-device step: ok1, ok2, ok3 on `success`, only `bad` on `failure`; chunk 1 is `partial`, chunk 2 `success`. **Q3 confirmed: a failed device does not take its chunk down.** |
+| F9 | `test_f9_...` | `max_concurrency: 1`, bad device first: the three after it still run |
+| F3 | `test_f3_...` | every child fails: step `failed`, Fan In and the step after it `skipped`, **run `failed`**, all groups `failed` |
+| F5 | `test_f5_...` (`mutations`) | backups with a dead device: 3 files, **1 commit** on the scratch branch, no file for the dead device; Store and Git Push ran once on the merged set |
+
+Not covered: **F7** (a batch step fails a whole chunk). It needs a pyATS or Catalyst Center source, which the lab does not have.
+
+How the pieces fit:
+
+- `helpers/hatchet_worker.py`: starts and stops the worker (own cwd, data and log directories), and `foreign_active_workers()`.
+- `helpers/worker_main.py`: launcher that applies the test KDF floor (see `tests/conftest.py`) so the worker can decrypt the credentials the tests seed.
+- `helpers/hatchet_runs.py`: `run_and_wait(...)` returns a `FinishedRun` (run, step results, device groups; `devices(node, handle)`).
+- `conftest.py`: session fixture `hatchet_worker`; marker `hatchet`; `MANUS_ITEST_SKIP=hatchet` skips it. The `HATCHET_CLIENT_*` values of `backend/.env` override the shell, because a stale token in the shell was rejected by the engine.
+- `test_hatchet_worker_guard.py`: the session **fails** when another worker is active on the engine (it would receive test runs and look for them in its own database). Tested with a stand-in, not with a real second worker.
+
+### Gallery run and Mattermost (2026-12-16)
+
+| Plan | Test | Result |
+|---|---|---|
+| gallery item 2 | `test_gallery_runs.py::test_get_backups` (`mutations`) | **The shipped Get Backups workflow runs unchanged** through Hatchet on the three lab devices: every step `success`, one device group per device (all `success`), `configs/CityA/<device>.running.cfg` and `.startup.cfg` for each (6 files, none empty) in a fresh clone of the scratch branch, **one** commit `Backup of <timestamp>`, `backup_checked` rows for the three devices (Store in DB), and the closing post `Backup of 3 devices finished` read back from the Mattermost channel |
+| F10 | `test_fan_out_failure.py::test_f10_...` | `notify-on-error` on the `failure` handle of `run-command` (fan-out, 3 healthy + 1 unreachable): exactly **one** post, `<marker> itest-unreachable failed at run-command`; nothing for the healthy devices |
+
+`helpers/gallery.py` changes only references that exist on the author's system: credential name, Nautobot source id, git repository id, the saved inventory (replaced by the same filter inline: tag `lab`) and the Mattermost source, team and channel. No step is dropped.
+
+Mattermost: `MATTERMOST_URL`, `_TEAM`, `_CHANNEL`, `_USERNAME`, `_PASSWORD` in `backend/.env.test`. The session logs in once (`helpers/mattermost.py`), uses the session token as the source's credential (seeded into the test database), and reads the channel back with `posts_since`, so a test proves a post arrived instead of trusting the step's status. **Every full run posts about two messages to the lab channel `manus/manus`** (the Get Backups closing message and the F10 error message). `MANUS_ITEST_SKIP=mattermost` skips these tests.
+
+Numbers: whole suite with `--run-mutations`: **204 passed, 12 skipped** in about 4 minutes. 
+
+Findings from P3:
+
+1. **A shell-exported `HATCHET_CLIENT_TOKEN` was invalid** (224 characters against 500 in `backend/.env`) and made the worker fail with `UNAUTHENTICATED`. `core.config` does not let `.env` override the environment. The integration `conftest.py` now forces the `HATCHET_CLIENT_*` values of `backend/.env`. Worth knowing for the dev stack too: where the shell value comes from is not known.
+2. **A run with a failed device ends `success`** when the step is `partial`. The run is `failed` only when a step has no successful device at all, or a step is skipped because every device was lost. This matches the documented rule, but it means a dashboard that looks only at run status does not show single-device failures.
+3. The test worker shares the engine and Redis of the dev stack (decision Q8). `foreign_active_workers()` makes sure the dev worker is stopped.
+4. A fan-out test takes about 15 to 30 s (worker start once per session, about 10 s; the unreachable device about 4 s).
+
+Still open: R2, R4, R5, R7, R8 (git), the other gallery workflows (item 3 of section 8), and everything from P4 and P5.
+
+### Findings
+
+1. **10 existing integration tests failed** (baseline run: 10 failed, 104 passed, 9 skipped). They compared against a 120-device baseline that the lab does not hold (the `devices:` list in `tests/nautobot-baseline.yaml` was empty).
+   **Fixed (decision 2026-12-16):** the baseline file now lists the three lab devices, and the Nautobot tests were rewritten against them. They use only those three devices plus one device that does not exist (a made-up id, never created in Nautobot). Whole non-mutation suite after the change: **188 passed, 9 skipped**.
+   Behaviour pinned for the non-existing device: a bulk read (`resolve_devices_by_ids`, name search) drops it; a detail read (`get_device_details`, `get_device_attributes`) raises `ValueError("... not found in Nautobot")`; `get-nautobot-attributes` with two lab devices and one missing routes **only the missing one** to `failure` (code `not_found`, status `FAILED`) and the lab devices to `success`. With only missing devices, `success` is empty. This is the Q3 contract, now shown against a real Nautobot.
+2. **No retry or connect-timeout setting is needed** for the failure tests, see Q4.
+3. **F2 changed**, see section 6.
+4. **`StepRunner.execute_all` leaves `WorkflowRun.status` at `pending`** (checked in P2). The in-process tests can therefore assert step statuses and per-handle devices, but not the run status; the run status needs the Hatchet path (P3). The existing end-to-end test accepts any status for the same reason.
+5. **`tests/nautobot-baseline.yaml` is in `.gitignore`** and stays there (decision 2026-12-16: it describes the private lab and must not go to the public repository). It exists only on the lab machine. In a clone without it, the Nautobot inventory tests skip with the message "nautobot-baseline.yaml missing". A CI runner that should run them needs the file placed there from outside the repository.
+6. Not done: the gallery test was not mutation-checked (the `test_faults.py` tests were).

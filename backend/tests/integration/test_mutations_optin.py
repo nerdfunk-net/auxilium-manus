@@ -15,13 +15,13 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from git import Repo
 
 import service_factory
 import services.git.paths as git_paths
 from services.credentials.credentials_service import discard_ephemeral_ssh_key
 from services.git.auth import GitAuthenticationService
 from services.git.env import build_git_env_overrides
+from tests.integration.helpers.git_scratch import delete_remote_branch
 
 pytestmark = [pytest.mark.integration, pytest.mark.mutations]
 
@@ -32,22 +32,6 @@ def git_data_root(tmp_path, monkeypatch):
     root.mkdir()
     monkeypatch.setattr(git_paths, "_GIT_DATA_ROOT", root)
     return root
-
-
-def _delete_remote_branch(repo_dict: dict, branch: str) -> None:
-    auth = GitAuthenticationService()
-    username, token, ssh_key_path = auth.resolve_credentials(repo_dict)
-    try:
-        env = build_git_env_overrides(repo_dict, username=username, token=token)
-        git_service = service_factory.build_git_service()
-        local = Repo(git_service.get_repo_path(repo_dict))
-        try:
-            with local.git.custom_environment(**env):
-                local.git.push(repo_dict["url"], "--delete", branch)
-        except Exception:  # noqa: BLE001 — best-effort teardown
-            pass
-    finally:
-        discard_ephemeral_ssh_key(ssh_key_path)
 
 
 @pytest.mark.usefixtures("require_gitea")
@@ -80,7 +64,7 @@ def test_git_push_to_scratch_branch(git_repository) -> None:
         finally:
             discard_ephemeral_ssh_key(ssh_key_path)
     finally:
-        _delete_remote_branch(repo_dict, scratch)
+        delete_remote_branch(repo_dict, scratch)
 
 
 @pytest.mark.skip(reason="Phase-2 scaffold — needs a rendered-config source step (plan §9)")

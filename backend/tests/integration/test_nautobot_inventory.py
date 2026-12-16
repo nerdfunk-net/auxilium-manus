@@ -1,19 +1,17 @@
 """Area 1 — Nautobot inventory service against the lab instance.
 
-All read-only. Expected counts are derived from ``tests/nautobot-baseline.yaml``
-(120 devices) so they cannot silently drift from the seeded lab data.
+All read-only. Expected values come from ``tests/nautobot-baseline.yaml``: the
+three lab devices. Count assertions are pinned to the *baseline-named subset* of
+the live results via ``_seeded_only``, so a drift in those devices fails the
+test and an extra hand-made device does not.
 
-The lab may also carry a handful of operator-added devices (manual app testing
-gear etc.) beyond the seeded baseline. Count assertions are therefore pinned to
-the *baseline-named subset* of the live results via ``_seeded_only`` — a drift
-in the seeded data still fails, an extra hand-made device does not.
-
-Requires: a reachable Nautobot at ``NAUTOBOT_HOST`` seeded with the baseline,
+Requires: a reachable Nautobot at ``NAUTOBOT_HOST`` holding the baseline devices,
 and ``ALLOW_LOOPBACK_SOURCE_URLS=true`` (Nautobot is on loopback).
 """
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 import pytest
@@ -98,49 +96,55 @@ def test_connection(nautobot_app, credentials) -> None:
 
 def test_preview_all_devices(source_service, baseline) -> None:
     devices, _ = arun(source_service.preview_inventory([]))
-    assert len(baseline.devices) == 120
+    assert len(baseline.devices) == 3
     seeded = _seeded_only(devices, baseline)
-    assert len(seeded) == 120
+    assert len(seeded) == 3
     assert {d.name for d in seeded} == baseline.names
 
 
-def test_filter_by_status_offline(source_service, baseline) -> None:
-    devices, _ = arun(source_service.preview_inventory([_op("status", "Offline")]))
-    assert len(devices) == baseline.count(status="Offline")
-    sample = devices[0]
+def test_filter_by_status_active(source_service, baseline) -> None:
+    devices, _ = arun(source_service.preview_inventory([_op("status", "Active")]))
+    seeded = _seeded_only(devices, baseline)
+    assert len(seeded) == baseline.count(status="Active") == 3
+    sample = seeded[0]
     assert sample.id and sample.name is not None
-    assert hasattr(sample, "primary_ip4")
+    assert sample.primary_ip4
     assert hasattr(sample, "status")
 
 
-@pytest.mark.parametrize(("tag", "_ignored"), [("Production", None), ("Staging", None)])
-def test_filter_by_tag(source_service, baseline, tag, _ignored) -> None:
+def test_filter_by_status_without_match_is_empty(source_service, baseline) -> None:
+    devices, _ = arun(source_service.preview_inventory([_op("status", "Offline")]))
+    assert _seeded_only(devices, baseline) == []
+
+
+@pytest.mark.parametrize("tag", ["lab", "Production", "Staging"])
+def test_filter_by_tag(source_service, baseline, tag) -> None:
+    # The lab devices carry only "lab"; the other two tags exist in Nautobot but match none of them.
     devices, _ = arun(source_service.preview_inventory([_op("tag", tag)]))
-    assert len(devices) == baseline.count(tag=tag)
+    assert len(_seeded_only(devices, baseline)) == baseline.count(tag=tag)
 
 
 def test_filter_by_location(source_service, baseline) -> None:
-    devices, _ = arun(source_service.preview_inventory([_op("location", "City A")]))
-    assert len(_seeded_only(devices, baseline)) == baseline.count(location="City A")
+    devices, _ = arun(source_service.preview_inventory([_op("location", "CityA")]))
+    assert len(_seeded_only(devices, baseline)) == baseline.count(location="CityA") == 3
 
 
-def test_and_composition(source_service, baseline) -> None:
+@pytest.mark.parametrize("tag", ["lab", "Staging"])
+def test_and_composition(source_service, baseline, tag) -> None:
     op = LogicalOperation(
         operation_type="AND",
         conditions=[
             LogicalCondition(field="status", operator="equals", value="Active"),
-            LogicalCondition(field="tag", operator="equals", value="Staging"),
+            LogicalCondition(field="tag", operator="equals", value=tag),
         ],
     )
     devices, _ = arun(source_service.preview_inventory([op]))
-    expected = len(
-        [
-            d
-            for d in baseline.devices
-            if d.get("status") == "Active" and "Staging" in (d.get("tags") or [])
-        ]
-    )
-    assert len(devices) == expected
+    expected = [
+        d
+        for d in baseline.devices
+        if d.get("status") == "Active" and tag in (d.get("tags") or [])
+    ]
+    assert len(_seeded_only(devices, baseline)) == len(expected)
 
 
 def test_negation_via_not_equals(source_service, baseline) -> None:
@@ -150,20 +154,32 @@ def test_negation_via_not_equals(source_service, baseline) -> None:
     devices, _ = arun(
         source_service.preview_inventory([_op("status", "Offline", operator="not_equals")])
     )
-    assert len(_seeded_only(devices, baseline)) == baseline.count(status="Active")
+    assert len(_seeded_only(devices, baseline)) == baseline.count(status="Active") == 3
 
 
-def test_resolve_devices_by_ids(source_service) -> None:
+def test_resolve_devices_by_ids(source_service, baseline) -> None:
     all_devices, _ = arun(source_service.preview_inventory([_op("status", "Active")]))
-    ids = [d.id for d in all_devices[:3]]
+    ids = [d.id for d in _seeded_only(all_devices, baseline)]
+    assert len(ids) == 3
     resolved = arun(source_service.resolve_devices_by_ids(ids))
     assert sorted(d.id for d in resolved) == sorted(ids)
 
 
+def test_device_that_does_not_exist(source_service) -> None:
+    """A device id Nautobot does not know is dropped by a bulk read and refused by a detail read."""
+    missing = str(uuid.uuid4())
+
+    assert arun(source_service.resolve_devices_by_ids([missing])) == []
+    with pytest.raises(ValueError, match="not found in Nautobot"):
+        arun(source_service.get_device_details(missing))
+    with pytest.raises(ValueError, match="not found in Nautobot"):
+        arun(source_service.get_device_attributes(missing, ["custom_fields"]))
+    assert arun(source_service.search_devices_by_name("itest-does-not-exist")) == []
+
+
 def test_search_devices_by_name(source_service) -> None:
-    devices = arun(source_service.search_devices_by_name("lab-01"))
-    assert devices
-    assert all("lab-01" in (d.name or "") for d in devices)
+    devices = arun(source_service.search_devices_by_name("lab-2"))
+    assert [d.name for d in devices] == ["lab-2.local.zz"]
 
 
 def test_get_device_details_and_attributes(source_service, baseline) -> None:
@@ -210,8 +226,7 @@ def test_bulk_device_cache_refresh(credentials, nautobot_app, baseline) -> None:
     try:
         svc = service_factory.build_nautobot_source_service(credentials, db=session)
         written = arun(svc.refresh_bulk_device_cache())
-        # Caches every device Nautobot returns — the seeded 120 plus any
-        # operator-added lab device.
-        assert written >= len(baseline.devices) == 120
+        # Caches every device Nautobot returns: the three lab devices plus any added by hand.
+        assert written >= len(baseline.devices) == 3
     finally:
         session.close()

@@ -17,11 +17,16 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 _BACKEND = Path(__file__).resolve().parents[2]
 _ENV_TEST = _BACKEND / ".env.test"
 load_dotenv(_ENV_TEST, override=True)
+# The Hatchet engine is the one of backend/.env. A token exported in the shell must not win over
+# it (a stale one is rejected by the engine as "invalid auth token").
+for _key, _value in dotenv_values(_BACKEND / ".env").items():
+    if _key.startswith("HATCHET_CLIENT_") and _value:
+        os.environ[_key] = _value
 
 # --- Rebuild the settings singleton now that .env.test is in os.environ. ------
 from core import config as _config  # noqa: E402
@@ -45,6 +50,7 @@ ENGINE = _db.engine
 from tests.integration.helpers import env as env_helpers  # noqa: E402
 from tests.integration.helpers.seed import (  # noqa: E402
     seed_git_repository,
+    seed_mattermost_source,
     seed_nautobot_source,
     seed_ssh_credential,
 )
@@ -66,6 +72,8 @@ _TRUNCATE_TABLES = (
     "client_mac_addresses",
     "client_hostnames",
     "client_data_collections",
+    "device_data_records",
+    "job_statistics",
 )
 
 
@@ -96,6 +104,9 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "postgres: needs only a PostgreSQL server (selected by the integration-postgres CI job)",
     )
+    config.addinivalue_line(
+        "markers", "hatchet: needs the Hatchet engine and starts a test worker (fan-out runs)"
+    )
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
@@ -117,7 +128,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 # Service reachability
 # --------------------------------------------------------------------------- #
 # Lab areas ``MANUS_ITEST_SKIP`` may switch off, e.g. ``MANUS_ITEST_SKIP=vault,cisco``.
-_LAB_AREAS = frozenset({"nautobot", "git", "cisco", "vault"})
+_LAB_AREAS = frozenset({"nautobot", "git", "cisco", "vault", "hatchet", "mattermost"})
 
 
 def _disabled_areas() -> frozenset[str]:
@@ -190,6 +201,16 @@ def require_gitea() -> None:
 
 
 @pytest.fixture(scope="session")
+def require_mattermost() -> None:
+    _skip_if_disabled("mattermost")
+    if not os.environ.get("MATTERMOST_URL", "").strip():
+        pytest.skip("MATTERMOST_URL is not set in backend/.env.test")
+    cfg = env_helpers.mattermost()
+    if not _http_alive(f"{cfg.url}/api/v4/system/ping"):
+        _skip_or_fail(f"Mattermost not reachable at {cfg.url}")
+
+
+@pytest.fixture(scope="session")
 def require_cisco_device() -> None:
     _skip_if_disabled("cisco")
     cisco = env_helpers.cisco()
@@ -210,6 +231,27 @@ def require_openbao() -> None:
 # --------------------------------------------------------------------------- #
 # Database lifecycle
 # --------------------------------------------------------------------------- #
+@pytest.fixture(scope="session")
+def hatchet_worker(
+    require_postgres: None, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[None]:
+    """A Hatchet worker on the test database, for fan-out tests (helpers/hatchet_worker.py)."""
+    from tests.integration.helpers import hatchet_worker as hw
+
+    _skip_if_disabled("hatchet")
+    host, _, port = os.environ.get("HATCHET_CLIENT_HOST_PORT", "").rpartition(":")
+    if not host or not _tcp_open(host, int(port)):
+        _skip_or_fail("Hatchet engine unreachable (HATCHET_CLIENT_HOST_PORT in backend/.env)")
+    foreign = hw.foreign_active_workers()
+    if foreign:
+        pytest.fail(
+            f"another Hatchet worker is active: {foreign}. It would receive test runs and look for "
+            "them in its own database. Stop it, then run the tests again."
+        )
+    with hw.running_worker(tmp_path_factory.mktemp("hatchet-worker")):
+        yield
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _bootstrap_db(request: pytest.FixtureRequest) -> None:
     """Create + schema-sync + seed the test DB once per session.
@@ -336,6 +378,26 @@ def nautobot_source(_seed_session: Session, require_nautobot: None) -> str:
             url=cfg.url,
             token=cfg.token,
             verify_ssl=cfg.verify_ssl,
+        )
+
+
+@pytest.fixture(scope="session")
+def mattermost_session(require_mattermost: None):
+    """A logged-in session on the lab Mattermost (token valid for the test session)."""
+    from tests.integration.helpers import mattermost as mm_helpers
+
+    return mm_helpers.login()
+
+
+@pytest.fixture(scope="session")
+def mattermost_source(_seed_session: Session, mattermost_session) -> str:
+    """``sources.mattermost.itest`` pointing at the lab server, with the session token."""
+    with _seed_transaction(_seed_session):
+        return seed_mattermost_source(
+            _seed_session,
+            source_id="itest-mm",
+            url=mattermost_session.base_url,
+            token=mattermost_session.token,
         )
 
 
