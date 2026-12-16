@@ -16,6 +16,10 @@ and never touches the 81% coverage ratchet.
 | 4 — Workflow steps | `test_workflow_steps_{netmiko,nautobot,git}.py` | executors that depend on external services |
 | 5 — OpenBao / Vault | `test_vault_integration.py` | `services/vault/*`, `CredentialsService` vault dispatch |
 | cross-cutting | `test_workflow_run_end_to_end.py` | `StepRunner.execute_all` |
+| API (in-process app) | `test_api_auth.py`, `test_api_rbac.py`, `test_api_login_limits.py`, `test_api_smoke.py` | login, tokens, forced password change, logout, refresh, the role / override rules, the login rate limit, and one full run over HTTP (create, validate, run through Hatchet, read, delete) |
+| failure and fan-out | `test_failure_routing.py`, `test_fan_out_failure.py`, `test_faults.py` | one device fails, only that device leaves through `failure` (in-process and through Hatchet) |
+| gallery | `test_gallery_validation.py`, `test_gallery_runs.py`, `test_gallery_device_writes.py` | every shipped workflow validates; several run for real on the lab |
+| git round trip | `test_git_roundtrip.py` | write, commit, push, read back from a fresh clone |
 | Phase 2 (opt-in) | `test_mutations_optin.py` | device writes, `git-push`, Nautobot writes |
 
 ## Setup
@@ -69,6 +73,12 @@ Always name `tests/integration` (marker filters alone won't collect it), always
 `--no-cov` (integration runs must never move the unit ratchet), and
 single-process — no `-n auto`: the suite shares one lab device and one
 `manus_test` schema.
+
+## The app in the tests
+
+`api_client` (conftest) starts the real FastAPI app in-process on the test database (Starlette `TestClient`, lifespan included, no port). `helpers/api.py::lab_user(role)` makes a throwaway user with a known password. The rate-limit tests share the client address `testclient`: they clear its key before and after.
+
+Fan-out and API smoke tests start their own Hatchet worker on the test database (`hatchet_worker`), reusing the engine of `backend/.env`. Run ids never repeat across sessions (the id sequence is moved past the current time), because a task a killed session left on the engine names a run id.
 
 ## Markers & flags
 

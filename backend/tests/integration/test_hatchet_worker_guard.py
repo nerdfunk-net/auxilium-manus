@@ -52,3 +52,12 @@ def test_our_own_and_inactive_workers_are_not_foreign(engine_workers) -> None:
     )
 
     assert hw.foreign_active_workers() == []
+
+
+def test_a_test_worker_left_by_a_killed_session_is_reported_before_the_start(
+    engine_workers,
+) -> None:
+    engine_workers(_worker(hw.WORKER_NAME, "ACTIVE"))
+
+    assert hw.foreign_active_workers(before_start=True) == [hw.WORKER_NAME]
+    assert hw.foreign_active_workers() == []

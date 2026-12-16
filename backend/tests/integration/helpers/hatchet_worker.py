@@ -93,11 +93,19 @@ def _is_up(log_path: Path) -> bool:
     return "starting worker" in text or "worker started" in text or "waiting for" in text
 
 
-def foreign_active_workers() -> list[str]:
-    """Names of active Hatchet workers on the engine other than ours (see the module docstring)."""
+def foreign_active_workers(*, before_start: bool = False) -> list[str]:
+    """Names of active Hatchet workers on the engine other than ours (see the module docstring).
+
+    ``before_start=True`` is for the check made before this session starts its own worker: an
+    active ``itest-worker`` is then one an earlier, killed session left behind, so it counts too.
+    """
     from hatchet.client import hatchet
 
     workers = hatchet.workers.list().rows or []
     return sorted(
-        {w.name for w in workers if w.status.value == "ACTIVE" and w.name != WORKER_NAME}
+        {
+            w.name
+            for w in workers
+            if w.status.value == "ACTIVE" and (before_start or w.name != WORKER_NAME)
+        }
     )

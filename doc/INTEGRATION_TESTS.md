@@ -322,7 +322,29 @@ Findings from P3:
 3. The test worker shares the engine and Redis of the dev stack (decision Q8). `foreign_active_workers()` makes sure the dev worker is stopped.
 4. A fan-out test takes about 15 to 30 s (worker start once per session, about 10 s; the unreachable device about 4 s).
 
-Still open: R2, R4, R5, R7, R8 (git), the remaining gallery workflows that the lab can serve (`check-vty`, `get-backup-of-single-device`, `set-snmp-config-cf`; the others need Batfish, pyATS, CheckMK agents or Nautobot jobs), and everything from P4 and P5.
+Still open: R2, R4, R5, R7, R8 (git), P5 (schedules, change requests, Nautobot writes), the remaining gallery workflows that the lab can serve (`check-vty`, `get-backup-of-single-device`, `set-snmp-config-cf`; the others need Batfish, pyATS, CheckMK agents or Nautobot jobs), and everything from P4 and P5.
+
+### P4: the API, auth and RBAC (2026-12-16)
+
+The real FastAPI app runs **in-process** on the test database (`api_client` in `conftest.py`: Starlette `TestClient` with the lifespan, so startup, routers, dependencies and services are the production ones; no port). Every test makes its own user with a known password (`helpers/api.py::lab_user`, deleted afterwards), so the seeded `admin`, which must change its password, is never touched.
+
+| File | Tests | What it pins |
+|---|---|---|
+| `test_api_auth.py` | 8 | login returns a working token; a wrong password and an unknown user give the **same** answer; missing and junk tokens get 401; an inactive user cannot log in; **forced password change** (403 `password_change_required` on everything but `/auth/me` and change-password, weak password refused, old token revoked, old password dead); **logout is global** (every token of the user ends); refresh gives a working session |
+| `test_api_rbac.py` | 17 | a 13-row matrix anonymous / viewer / admin over reads, writes and admin routes (the viewer's 403 and the admin's 422 / 404 show the gate comes first); **P1** an admin cannot change their own roles; a viewer cannot make themselves admin; a **deny override beats the role grant** and removing it restores access, without a new token; a viewer cannot delete an admin |
+| `test_api_login_limits.py` | 3 | after 20 failed logins the 21st gets 429, and a **correct** password is refused too; successful logins never use up the budget |
+| `test_api_smoke.py` (`hatchet`) | 1 | **the app over HTTP**: health, create a workflow, validate it (no findings), a viewer's run is refused (403), the admin's run goes through Hatchet to the test worker (three lab devices and one dead one): run `success`, steps `list` / `cmd` (`partial`) / `join`, one device group per device with only the dead one `failed`, the live events (`connect_failed` for the dead device, `connected` for the others); a viewer may read the run of a **public** workflow and list its runs but not delete it; the admin deletes run and workflow, both then 404 |
+
+Mutation checks (each broke the tests that should break): logout without revocation; every permission check passing (9 failures in the matrix and the smoke test); per-user overrides ignored; a rate limiter that never refuses. The rate-limit tests clear the IP key before and after (all clients share `testclient`, so a spent budget would lock every later login for a minute).
+
+Findings from P4:
+
+1. **A killed test session can poison the next one.** A run left on the shared Hatchet engine names a run id; the test tables restarted their ids at 1 after every test, so the next session's run 1 met the stale task and the app answered "The run was delivered to a worker twice; it was not executed again so that no device is configured twice". That is the app doing the right thing, but the test setup must not allow it. Fixed in the test setup: `clean_tables` no longer uses `RESTART IDENTITY`; the `hatchet_worker` fixture moves the run-id sequence past the current Unix time; the domain tables are emptied at session start (a half-finished session left a workflow that blocked re-seeding its credential). Reproduced and checked: a mutated run that leaves a started run behind, then a clean run right after, passes.
+2. **A killed session leaves its `itest-worker` running** (SIGTERM did not stop it; it needed `kill -9`). The guard now also reports an active `itest-worker` before a session starts its own, so an orphan is found instead of competing silently.
+3. The run of a **private** workflow is not readable by a viewer (403), as the visibility rule says; a public one is (tested).
+4. Not covered: the Next.js proxy (`/api/proxy/*` cookie-to-header path). It needs the frontend, which is not part of the test setup.
+
+Numbers: whole suite with `--run-mutations`: **240 passed, 12 skipped, 1 xfailed** in about 7 minutes (the 12 skips are the same as before P4).
 
 ### Findings
 

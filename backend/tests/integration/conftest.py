@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import socket
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -231,6 +232,22 @@ def require_openbao() -> None:
 # --------------------------------------------------------------------------- #
 # Database lifecycle
 # --------------------------------------------------------------------------- #
+def _advance_run_ids() -> None:
+    """Move the run-id sequence past the current time (seconds), so ids never repeat.
+
+    A run that an aborted session left on the engine would otherwise meet a new run with the
+    same id, and the app refuses it as "delivered to a worker twice".
+    """
+    with ENGINE.begin() as conn:
+        conn.execute(
+            text(
+                "SELECT setval(pg_get_serial_sequence('workflow_runs', 'id'), "
+                "GREATEST(nextval(pg_get_serial_sequence('workflow_runs', 'id')), :floor))"
+            ),
+            {"floor": int(time.time())},
+        )
+
+
 @pytest.fixture(scope="session")
 def hatchet_worker(
     require_postgres: None, tmp_path_factory: pytest.TempPathFactory
@@ -242,11 +259,13 @@ def hatchet_worker(
     host, _, port = os.environ.get("HATCHET_CLIENT_HOST_PORT", "").rpartition(":")
     if not host or not _tcp_open(host, int(port)):
         _skip_or_fail("Hatchet engine unreachable (HATCHET_CLIENT_HOST_PORT in backend/.env)")
-    foreign = hw.foreign_active_workers()
+    _advance_run_ids()
+    foreign = hw.foreign_active_workers(before_start=True)
     if foreign:
         pytest.fail(
             f"another Hatchet worker is active: {foreign}. It would receive test runs and look for "
-            "them in its own database. Stop it, then run the tests again."
+            "them in its own database (an 'itest-worker' is one left by a killed test session). "
+            "Stop it, then run the tests again."
         )
     with hw.running_worker(tmp_path_factory.mktemp("hatchet-worker")):
         yield
@@ -287,6 +306,9 @@ def _bootstrap_db(request: pytest.FixtureRequest) -> None:
         admin = AuthService(db).ensure_initial_admin()
         seed_rbac(db)
         RBACService(db).assign_role_to_user_by_name(admin.id, "admin")
+    # A session that was aborted half way leaves workflows behind; one of them would stop the
+    # seed fixtures from replacing the credential it uses.
+    _truncate_domain_tables()
 
 
 @pytest.fixture
@@ -309,6 +331,13 @@ def db(_bootstrap_db: None) -> Session:
         connection.close()
 
 
+def _truncate_domain_tables() -> None:
+    with ENGINE.begin() as conn:
+        # No RESTART IDENTITY: run ids must not repeat, because a task left on the shared
+        # Hatchet engine by an earlier (aborted) session names a run id (see hatchet_worker).
+        conn.execute(text(f"TRUNCATE {', '.join(_TRUNCATE_TABLES)} CASCADE"))
+
+
 @pytest.fixture
 def clean_tables(_bootstrap_db: None):
     """Truncate the domain tables a test may have committed through a service.
@@ -317,17 +346,9 @@ def clean_tables(_bootstrap_db: None):
     session-seeded source rows.
     """
 
-    def _truncate() -> None:
-        with ENGINE.begin() as conn:
-            conn.execute(
-                text(
-                    f"TRUNCATE {', '.join(_TRUNCATE_TABLES)} RESTART IDENTITY CASCADE"
-                )
-            )
-
-    _truncate()
+    _truncate_domain_tables()
     yield
-    _truncate()
+    _truncate_domain_tables()
 
 
 # --------------------------------------------------------------------------- #
@@ -379,6 +400,17 @@ def nautobot_source(_seed_session: Session, require_nautobot: None) -> str:
             token=cfg.token,
             verify_ssl=cfg.verify_ssl,
         )
+
+
+@pytest.fixture(scope="session")
+def api_client(require_postgres: None) -> Iterator[object]:
+    """The real FastAPI app, lifespan included, on the test database (no port, in-process)."""
+    from starlette.testclient import TestClient
+
+    from main import app
+
+    with TestClient(app) as client:
+        yield client
 
 
 @pytest.fixture(scope="session")
