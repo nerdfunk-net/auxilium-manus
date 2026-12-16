@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:40.341Z",
+  "exported_at": "2026-12-16T18:07:55.923Z",
   "name": "Simple run command on device",
   "description": "Simple run command on device",
   "folder": "Gallery",
@@ -160,9 +160,9 @@
           "dry_run": false,
           "retry_backoff_seconds": []
         },
-        "disabled": true
+        "disabled": false
       },
-      "selected": false,
+      "selected": true,
       "measured": {
         "width": 320,
         "height": 128

@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T15:14:40.681Z",
+  "exported_at": "2026-12-16T18:11:40.157Z",
   "name": "Set SNMP config (cf)",
   "description": "Set SNMP config using custom fields",
   "folder": "Gallery",
@@ -544,7 +544,7 @@
           "height": 356
         }
       },
-      "selected": false,
+      "selected": true,
       "measured": {
         "width": 523,
         "height": 356
@@ -603,6 +603,49 @@
       "measured": {
         "width": 320,
         "height": 128
+      }
+    },
+    {
+      "id": "label-13",
+      "type": "labelNode",
+      "position": {
+        "x": 979.4690204089682,
+        "y": 1092.105431643688
+      },
+      "width": 200,
+      "height": 40,
+      "zIndex": 1,
+      "data": {
+        "kind": "label",
+        "stepUuid": "c5c8808f-fadb-4515-b01c-6d51aa189da0",
+        "title": "Label",
+        "overview": "Place styled text on the workflow canvas.",
+        "description": "Canvas decoration — configurable text with size, font, and color. Not executed at runtime and cannot be connected to other steps.\n",
+        "artifactType": "canvas_decoration",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [],
+        "pluginConfig": {
+          "text": "Dry run (!!!)",
+          "font_size": 24,
+          "font_family": "sans",
+          "bold": true,
+          "color": "#0f172a",
+          "width": 200,
+          "height": 40
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 200,
+        "height": 40
+      },
+      "style": {
+        "width": 200,
+        "height": 40
       }
     }
   ],

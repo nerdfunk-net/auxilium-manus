@@ -118,8 +118,8 @@ def _lab_workflow(session, admin_user, name, *, ssh_credential, nautobot_source,
 
 @pytest.mark.usefixtures("require_nautobot")
 def test_simple_run_command_on_device(session, admin_user, ssh_credential, nautobot_source) -> None:
-    """Two deviations from the shipped graph: its only command step is disabled by the author
-    (switched on here), and it parses with TTP, a separate container the lab lacks (TextFSM)."""
+    """One deviation from the shipped graph: it parses with TTP, a separate container the lab
+    lacks (TextFSM here)."""
     wf = _lab_workflow(
         session,
         admin_user,
@@ -127,7 +127,6 @@ def test_simple_run_command_on_device(session, admin_user, ssh_credential, nauto
         ssh_credential=ssh_credential,
         nautobot_source=nautobot_source,
         overrides={"run-command-3": {"parser": "textfsm", "ttp_source_id": ""}},
-        enable=frozenset({"run-command-3"}),
     )
 
     finished = run_and_wait(session, wf.id, admin_user.id)
@@ -146,7 +145,7 @@ def test_simple_run_command_on_device(session, admin_user, ssh_credential, nauto
 def test_get_device_and_update_attributes(
     session, admin_user, ssh_credential, nautobot_source
 ) -> None:
-    """As shipped: Update Attribute is disabled in the file, so only the routing is exercised."""
+    """As shipped: the devices take the "State A" route and Update Attribute runs on it."""
     wf = _lab_workflow(
         session,
         admin_user,
@@ -161,7 +160,7 @@ def test_get_device_and_update_attributes(
     # CityA sits under State A in the lab, so every device takes the "State A" route.
     assert finished.devices("route-on-attribute-4", "State A") == LAB_NAMES
     assert finished.devices("route-on-attribute-4", "unmatched") == set()
-    assert "update-attribute-3" not in finished.steps, "a disabled step does not run"
+    assert finished.devices("update-attribute-3", "success") == LAB_NAMES
 
 
 def _routes(finished) -> dict[str, set[str]]:
@@ -174,11 +173,7 @@ def _routes(finished) -> dict[str, set[str]]:
 
 def _check_posts(mattermost_session, since_ms: int) -> list[str]:
     """Posts of the check-backup-age workflow (the channel is shared with other messages)."""
-    return [
-        m
-        for m in mattermost_session.posts_since(since_ms)
-        if m.startswith("The backup of ")
-    ]
+    return [m for m in mattermost_session.posts_since(since_ms) if m.startswith("The backup of ")]
 
 
 @pytest.mark.usefixtures("require_nautobot")
