@@ -19,9 +19,9 @@ import services.git.paths as git_paths
 from core.config import settings
 from repositories.run_repository import RunRepository
 from services.execution.step_runner import StepRunner
-from tests.integration.helpers import faults
+from tests.integration.helpers import faults, gallery
 from tests.integration.helpers.aio import run as arun
-from tests.integration.helpers.git_scratch import fresh_clone, scratch_repository
+from tests.integration.helpers.git_scratch import fresh_clone, push_files, scratch_repository
 from tests.integration.helpers.seed import _delete_credential_by_name, seed_git_repository
 from tests.integration.helpers.workflows import build_linear_workflow, make_run, node
 
@@ -151,3 +151,178 @@ def test_r6_wrong_token_fails_the_step_and_the_token_is_never_stored(
     assert pull.status == "failed"
     stored = json.dumps(pull.output, default=str) + str(pull.error_message) + str(pull.failure)
     assert wrong_token not in stored
+
+
+STATIC_TEMPLATE = {
+    "id": 1,
+    "name": "itest-static",
+    "template_type": "jinja2",
+    "category": "netmiko",
+    "content": "snmp-server contact itest-static\n",
+}
+DEVICE = faults.ListDevice("itest-dev", "192.0.2.50")
+
+
+def _names(result, handle: str) -> set[str]:
+    outcome = (result.output or {}).get("outcomes", {}).get(handle) or {}
+    return {d["name"] for d in outcome.get("devices", {}).values()}
+
+
+def _store_and_push(session, admin_user, scratch, template_id: int, message: str):
+    return _execute(
+        session,
+        admin_user,
+        [
+            node("list", "get-from-list", faults.list_config(DEVICE)),
+            node("render", "render-jinja-template", {"template_id": template_id}),
+            node(
+                "store",
+                "store-artifact",
+                {
+                    "destination": "git",
+                    "git_repository_id": scratch["id"],
+                    "repository_subdirectory": "static",
+                    "content_source": "rendered_template",
+                    "source_step_node_id": "render",
+                    "filename_template": "{device.name}.cfg",
+                },
+            ),
+            node(
+                "push",
+                "git-push",
+                {"git_repository_id": scratch["id"], "commit_message_template": message},
+            ),
+        ],
+    )
+
+
+def _new_commits(scratch, base_branch: str, tmp_path, name: str) -> list[str]:
+    remote, _path = fresh_clone(scratch["repository"], tmp_path / name)
+    revisions = f"origin/{base_branch}..origin/{scratch['branch']}"
+    return [c.message.strip() for c in remote.iter_commits(revisions)]
+
+
+def test_r2_a_pulled_file_is_read_into_an_attribute(
+    session, admin_user, git_repository, tmp_path
+) -> None:
+    """Someone else pushes a JSON file; ``git-pull`` fetches it and ``read-from-file`` reads it."""
+    with scratch_repository(session, git_repository) as scratch:
+        document = {"site": "itest", "vlans": [10, 20]}
+        push_files(
+            scratch["repository"], tmp_path / "other", {"data/itest.json": json.dumps(document)}
+        )
+
+        results = _execute(
+            session,
+            admin_user,
+            [
+                node("list", "get-from-list", faults.list_config(DEVICE)),
+                node("pull", "git-pull", {"git_repository_id": scratch["id"]}),
+                node(
+                    "read",
+                    "read-from-file",
+                    {
+                        "source": "git",
+                        "git_repository_id": scratch["id"],
+                        "path": "data/itest.json",
+                        "format": "auto",
+                        "destination_path": "data",
+                    },
+                ),
+            ],
+        )
+
+        assert {k: v.status for k, v in results.items()} == dict.fromkeys(results, "success")
+        (device,) = (results["read"].output or {})["outcomes"]["success"]["devices"].values()
+        assert device["attribute_bags"]["data"] == document
+
+
+def test_r4_unchanged_content_makes_no_second_commit(
+    session, admin_user, git_repository, tmp_path
+) -> None:
+    """A second run that writes the same file adds no (empty) commit and reports no error."""
+    with scratch_repository(session, git_repository) as scratch:
+        template_id = gallery.create_templates(session, [STATIC_TEMPLATE], admin_user.id)[1]
+        base = git_repository["repository"]["branch"]
+
+        first = _store_and_push(
+            session, admin_user, scratch, template_id, "itest first {timestamp}"
+        )
+        after_first = _new_commits(scratch, base, tmp_path, "one")
+        second = _store_and_push(
+            session, admin_user, scratch, template_id, "itest second {timestamp}"
+        )
+        after_second = _new_commits(scratch, base, tmp_path, "two")
+
+        assert {k: v.status for k, v in first.items()} == dict.fromkeys(first, "success")
+        assert {k: v.status for k, v in second.items()} == dict.fromkeys(second, "success")
+        assert len(after_first) == 1
+        assert after_first[0].startswith("itest first")
+        assert after_second == after_first, "the second run added nothing"
+
+
+def test_r5_a_push_after_the_remote_moved_is_rejected_and_overwrites_nothing(
+    session, admin_user, git_repository, tmp_path
+) -> None:
+    with scratch_repository(session, git_repository) as scratch:
+        template_id = gallery.create_templates(session, [STATIC_TEMPLATE], admin_user.id)[1]
+        # A local commit that is not pushed yet (store-artifact commits, does not push).
+        staged = _execute(
+            session,
+            admin_user,
+            [
+                node("list", "get-from-list", faults.list_config(DEVICE)),
+                node("render", "render-jinja-template", {"template_id": template_id}),
+                node(
+                    "store",
+                    "store-artifact",
+                    {
+                        "destination": "git",
+                        "git_repository_id": scratch["id"],
+                        "repository_subdirectory": "local",
+                        "content_source": "rendered_template",
+                        "source_step_node_id": "render",
+                        "filename_template": "{device.name}.cfg",
+                        "commit_after_write": True,
+                        "commit_message_template": "itest local",
+                    },
+                ),
+            ],
+        )
+        assert staged["store"].status == "success"
+        # Someone else pushes to the same branch before this working tree does.
+        moved = push_files(
+            scratch["repository"],
+            tmp_path / "other",
+            {"other.txt": "someone else\n"},
+            "itest moved",
+        )
+
+        results = _execute(
+            session,
+            admin_user,
+            [
+                node("list", "get-from-list", faults.list_config(DEVICE)),
+                node(
+                    "push",
+                    "git-push",
+                    {"git_repository_id": scratch["id"], "commit_before_push": False},
+                ),
+            ],
+        )
+
+        push = results["push"]
+        assert push.status == "failed"
+        assert _names(push, "failure") == {DEVICE.name}
+        assert push.failure["kind"] == "push_rejected"
+        assert push.failure["hint"] == "pull_first"
+        (error,) = [
+            d["errors"] for d in (push.output or {})["outcomes"]["failure"]["devices"].values()
+        ][0]
+        assert error["code"] == "git_operation_failed"
+        assert "rejected" in error["message"]
+        remote, _path = fresh_clone(scratch["repository"], tmp_path / "verify")
+        history = [c.hexsha for c in remote.iter_commits(f"origin/{scratch['branch']}")]
+        assert moved in history, "the other person's commit is still on the remote"
+        messages = [c.message.strip() for c in remote.iter_commits(f"origin/{scratch['branch']}")]
+        assert "itest local" not in messages, "the rejected local commit was not forced through"

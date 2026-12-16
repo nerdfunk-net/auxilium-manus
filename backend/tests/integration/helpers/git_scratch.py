@@ -91,3 +91,22 @@ def fresh_clone(repo_dict: dict[str, Any], tmp_path: Path) -> tuple[Repo, Path]:
         return local, git_service.get_repo_path(repo_dict)
     finally:
         git_paths._GIT_DATA_ROOT = original
+
+
+def push_files(
+    repo_dict: dict[str, Any], tmp_path: Path, files: dict[str, str], message: str = "itest: files"
+) -> str:
+    """Commit ``files`` (path -> text) to ``repo_dict``'s branch from a clone of its own and push.
+
+    Returns the new commit hash. This is "someone else" pushing: the working tree a workflow step
+    uses is a different clone and does not see the change until it pulls.
+    """
+    local, path = fresh_clone(repo_dict, tmp_path)
+    for relative, text in files.items():
+        target = path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    local.index.add(list(files))
+    commit = local.index.commit(message)
+    assert service_factory.build_git_service().push(repo_dict, repo=local).success
+    return commit.hexsha

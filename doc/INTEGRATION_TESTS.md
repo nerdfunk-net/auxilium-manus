@@ -378,9 +378,40 @@ Notes:
 - Worker and app share one data directory in the tests (the worker's), so artifacts such as the change request diff can be read through the API. In production both share a volume.
 - A workflow created through the API without the defaults the UI fills in can fail at run time (`open-change-request` without `content_source` said "content_source '' must be one of ..."), although `POST /workflows/{id}/validate` found nothing. Not a defect for the UI, but worth knowing for API users and AI-written workflows (**IT-03**, observation).
 
-Still open from P5: Nautobot writes (create, update and delete an `itest-<uuid>` object) and a real config push through a change request.
+Still open from P5: a real config push through a change request (git tests R2, R4, R5, R7, R8 are done).
 
-Numbers: whole suite with `--run-mutations`: **255 passed, 12 skipped, 1 xfailed** in about 12 minutes (it was 7 before P5: each fan-out, change-request and schedule test waits for real runs, and the one-time schedules wait for their fire time). 31 of 117 steps run in an integration test.
+**Nautobot writes** (`test_nautobot_writes.py`, `mutations`; helper `helpers/nautobot_rest.py`). Linear workflows through `StepRunner` against the lab Nautobot; every device is `itest-<uuid>` and is deleted in `finally` (the helper refuses any other name); the three lab devices are never changed. What a step did is checked in Nautobot over REST.
+
+| Test | Result |
+|---|---|
+| lifecycle | `exists-in-nautobot` sends the new device to `non_existing`; `add-to-nautobot` creates it with the lab's role, status, location, device type and platform; the second `exists-in-nautobot` sends it to `exists`; `update-nautobot-device` overwrites the serial; Nautobot holds exactly that; after the cleanup the device is gone |
+| dry run | `add-to-nautobot` with `dry_run` reports `would_create_device` and creates **nothing** (mutation-checked: a real create fails the test) |
+| unknown value | a location Nautobot does not know fails **that device** (`failed`, message names the location) and creates nothing |
+| mixed update | two real devices and one that does not exist: the two are updated, only the missing one leaves through `failure` (`not_found`), the step is `partial`, and an update never creates a device. The Q3 contract again, for a write step |
+
+Observation **IT-04**: the unknown location is recorded as `code: valueerror`, failure kind `internal_error` (phase `internal`). It is a data problem of one device, not an internal error; the closed failure vocabulary has no code for it. The test pins the placement and the message, not the code.
+
+A probe that left its database session open hung the next fixture teardown (`TRUNCATE` waits for the open transaction). `conftest.py` documents this; any test that opens a session itself must close it.
+
+Numbers: whole suite with `--run-mutations`: **259 passed, 12 skipped, 1 xfailed** in about 10 to 12 minutes (it was 7 before P5: each fan-out, change-request and schedule test waits for real runs, and the one-time schedules wait for their fire time). 34 of 117 steps run in an integration test.
+
+### The rest of the git tests: R2, R4, R5, R7, R8 (2026-12-16)
+
+All on scratch branches `itest/<uuid>` (deleted afterwards); "someone else" pushes through a separate clone (`helpers/git_scratch.py::push_files`).
+
+| Plan | Test | Result |
+|---|---|---|
+| R2 | `test_git_roundtrip.py::test_r2_...` | a JSON file pushed by someone else is fetched by `git-pull` and read by `read-from-file` into the attribute `data`, with the exact content |
+| R4 | `test_r4_...` | a second run that writes the **same** content succeeds and adds **no commit** (no empty commit, no error). Mutation-checked: different content in the second run adds a commit and fails the test |
+| R5 | `test_r5_...` | a local commit that is not pushed yet, then someone else pushes to the same branch: `git-push` **fails that device** (`[rejected] (fetch first)`, failure kind `push_rejected`, hint `pull_first`, code `git_operation_failed`), the other person's commit is still on the remote and the local commit was not forced through. Mutation-checked: without the other push the same step succeeds |
+| R7 | `test_git_lock.py` (`hatchet`) | **four runs started together**, each writing to its own subdirectory and pushing to the same repository: all four succeed, the remote gets exactly four commits in a straight line (no merge commits) and all four files. With the lock switched off (no usable Redis, lock not required) the runs fail in the store and push steps, so the test does depend on the lock |
+| R8 | `test_git_files_api.py` (8 tests) | the Git Files API on a scratch branch: tree, listing with last commit, file content, history (`new`), glob search; **edit** commits and pushes with the repository's author and the suffix "Edited in Auxilium Manus by <user>", the history then shows `edit` then `new`; an edit on a **stale `base_commit` is 409** and does not overwrite; a new file needs no base commit; a **viewer reads but gets 403 on edit** (mutation-checked); paths outside the repository (`../x`, `/etc/passwd`, `a/../../x`) are refused for read and write |
+
+Not tested: the repo lock held by someone else past its 90 second acquire timeout (the caller then fails with `repo_locked`): it would make the test wait 90 seconds.
+
+**A lesson about mutation checks:** two of my first mutation runs here passed because the formatter had re-wrapped the code my search string expected, so no mutation was applied. A mutation check only counts when the mutated text is verified to be in the file; the two were redone with that check and both were then caught.
+
+Observation **IT-04** again: `store-artifact` with a missing `source_step_node_id` does not raise a config error; it fails each device with `code: valueerror`, kind `internal_error`.
 
 ### Findings
 

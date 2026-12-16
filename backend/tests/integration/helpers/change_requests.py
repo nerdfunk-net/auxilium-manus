@@ -13,7 +13,11 @@ from sqlalchemy.orm import Session
 
 from tests.integration.helpers import faults, gallery
 from tests.integration.helpers.api import API, bearer, lab_user, token_of, wait_for_run
-from tests.integration.helpers.git_scratch import delete_remote_branch, scratch_repository
+from tests.integration.helpers.git_scratch import (
+    delete_remote_branch,
+    push_files,
+    scratch_repository,
+)
 from tests.integration.helpers.workflows import edge, node
 
 TEMPLATE = {
@@ -143,11 +147,5 @@ def staged_change_request(
 
 def push_extra_commit(repo_dict: dict[str, Any], tmp_path: Path, filename: str) -> None:
     """Push one more commit to ``repo_dict``'s branch (what a reviewer's late edit would do)."""
-    import service_factory
-    from tests.integration.helpers.git_scratch import fresh_clone
-
-    local, path = fresh_clone(repo_dict, tmp_path)
-    (path / filename).write_text("# added after review\n")
-    local.index.add([filename])
-    local.index.commit("itest: added after review")
-    assert service_factory.build_git_service().push(repo_dict, repo=local).success
+    files = {filename: "# added after review\n"}
+    push_files(repo_dict, tmp_path, files, "itest: added after review")
