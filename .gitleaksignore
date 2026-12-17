@@ -1,0 +1,9 @@
+# gitleaks findings in the history that were checked and are not secrets (2026-12-17, full-history scan
+# of a clean clone: `gitleaks detect --source . --config .gitleaks.toml --redact -v`). One fingerprint
+# per line: <commit>:<file>:<rule>:<line>. Current-tree exceptions belong in .gitleaks.toml instead (the other two
+# findings of that scan, a login test and a token budget, are allowlisted there).
+
+# The fixed public test vector of the agent envelope tests, at its old path (the .gitleaks.toml allowlist covers the new one).
+94f9efe627e0d212af72ea30bbad0696eee49fb2:agent/tests/fixtures/agent_envelope_vectors.json:generic-api-key:4
+# A throwaway SECRET_KEY for the isolated browser-test stack, quoted in the testing guide.
+13616140aab17d73db2c1ae8f92d7211dede978f:doc/HOWTO_TEST_THE_FRONTEND.md:generic-api-key:100

@@ -44,3 +44,22 @@ paths = [
   '''^doc/analysis/''',
   '''^doc/plans/SECURITY_FIXES\.md$''',
 ]
+
+[[allowlists]]
+description = "A token budget in code (matched on the word 'token'): only this line of this file"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+paths = [
+  '''^backend/services/ai_assistant/surfaces\.py$''',
+]
+regexes = [
+  '''max_total_tokens=DEFAULT_TURN_TOKENS''',
+]
+
+[[allowlists]]
+description = "A deliberately wrong password in a login test (fake value)"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^backend/tests/integration/test_api_auth\.py$''',
+]

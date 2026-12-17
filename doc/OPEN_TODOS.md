@@ -213,6 +213,10 @@ decision is left.
   schema). Kept on purpose; it benefits from `expected_updated_at` only if the call sends it. "Run saved version"
   (unsaved canvas) does not: it reads the stored workflow and writes nothing (2026-10-19).
 - **No undo/redo in the builder.** A product decision, not a defect.
+- **Request-model strictness and long functions are standing rules, not tasks** (decided 2026-12-17). New request models must forbid
+  unknown fields and new steps must stay under 50 lines per function; both are enforced by ratchets
+  (`backend/tests/unit/test_request_models_forbid_extra.py`, 76 legacy models; `test_step_function_length_ratchet.py`, 169 long functions in
+  118 files) that may only shrink. Convert or split when you touch that code; no dedicated cleanup.
 
 ---
 
@@ -467,46 +471,24 @@ framework (`doc/MIGRATION_SYSTEM.md`); deliberately deferred as a larger, separa
 
 ---
 
-## Finish the Phase 9 quality items that were only started
+## Public repository: D7 leftovers (the repository is public, checked 2026-12-17)
 
-**Added:** 2026-10-09 · **Area:** `backend/models/`, `backend/workflow_steps/`, `backend/services/`
+**Added:** 2026-10-09 · **Area:** repo root, `SECURITY.md`, `.gitleaks.toml`, `.gitleaksignore`, `backend/routers/git/debug.py`
 
-### Q7 — `extra="forbid"` on request models
-
-`tests/unit/test_request_models_forbid_extra.py` now enforces the rule with a `LEGACY_LENIENT`
-allow-list (76 request models left at the 2026-12-05 check; credentials is converted). Convert one domain at a time:
-add `ConfigDict(extra="forbid")`, delete the names from `LEGACY_LENIENT`, compare the keys the
-frontend sends for that domain with the model, and exercise the flow in the browser. Order:
-git repositories → workflows/runs → templates → sources → settings → the rest.
-
-### Q1 / Q10 — long functions
-
-The five worst functions were split into phase helpers (all behaviour covered by unit tests):
-`configure_replace_config._process_one_device` 257 → 92, `undefined_and_unused.execute` 200 → 63,
-`compare_pyats_snapshot._compare_one_device` 181 → 71, `git_workflow_step.run_git_workflow_step`
-158 → 100, `open_change_request.execute` 154 → 118. The 50-line target was not reached for
-`_process_one_device`, `run_git_workflow_step` and `open_change_request.execute` (long signatures,
-docstrings and metadata dicts); split further when those files are next touched. Q10 (`DeviceCommonService`
-pass-throughs, `InterfaceManagerService`, `DeviceUpdateService.update_device`, `GitService.push`) is untouched.
-Since 2026-11-26 `backend/tests/unit/test_step_function_length_ratchet.py` pins the functions of
-`workflow_steps` over 50 lines per file (170 in 119 files at the 2026-12-05 check): the count may only fall, and a split
-must lower the entry.
-
----
-
-## Before flipping the repository to public (D7 leftovers)
-
-**Added:** 2026-10-09 · **Area:** repo root, `SECURITY.md`, `backend/routers/git/debug.py`
-**Checked 2026-12-05, still open:** `SECURITY.md` offers GitHub private reporting only (no e-mail); `routers/git/debug.py` still exists.
-
-- Run `gitleaks detect` over the history. `gitleaks` is installed on the dev machine
-  (`/opt/homebrew/bin/gitleaks`), and the `secret-scan` workflow already runs `gitleaks detect --no-git` on
-  every push (green on `main` since 2026-10-19). Run any local scan on a **clean clone**: in the working tree it
-  also reads gitignored files such as `backend/.env`. (`git log --all -- '*.env' '*oidc_providers.yaml'` is
-  already empty.)
-- Add a real security contact to `SECURITY.md` if an e-mail address should be offered besides GitHub
-  private vulnerability reporting (enable that feature in the repository settings).
-- Decide whether `routers/git/debug.py` stays (dev-tools gated, 404 in production; keeping it is fine).
+- ~~Run `gitleaks detect` over the history.~~ Done 2026-12-17 on a clean clone (`gitleaks detect --source . --config .gitleaks.toml --redact -v`;
+  a scan of the working tree also reads gitignored files such as `backend/.env` and `node_modules`, so always use a clean clone): 723
+  commits, 4 hits, none a secret (a wrong password in a login test, a token budget in code, the public agent test vector at its old
+  path, a throwaway `SECRET_KEY` in the testing guide). The two current-tree hits are allowlisted in `.gitleaks.toml` (the budget by
+  path and line pattern, the test by path); the two old-commit hits are in `.gitleaksignore`. Both the history scan and the CI command
+  (`--no-git`) now report no leaks; a planted fake key in the same file is still caught. No `.env` or `oidc_providers.yaml` was ever
+  committed, and no key or certificate file is tracked. **Open decision:** CI scans only the current tree (`--no-git`); scanning the history
+  there too needs `fetch-depth: 0` and no `--no-git` in `.github/workflows/secret-scan.yml`.
+- ~~Private vulnerability reporting.~~ Done 2026-12-17: it was disabled although `SECURITY.md` points to the "Report a vulnerability"
+  button; the product owner enabled it (the API reports `enabled: true`). **Optional:** a contact e-mail in `SECURITY.md` besides it
+  (the address is the maintainer's to choose).
+- ~~Decide whether `routers/git/debug.py` stays.~~ Decided 2026-12-17: it stays. It needs `ENABLE_DEV_TOOLS` (404 otherwise), which
+  production startup refuses (`production_guards.py`), plus `git.debug:execute`; no frontend code calls it. Removing it would also
+  mean removing the `git.debug` permissions from `rbac_seed.py`.
 - ~~Confirm the restored `.github/workflows/backend-ci.yml` actually runs green on GitHub.~~ Done: green on
   `main` on 2026-10-19 (commit 8505143), after the `integration-postgres` marker fix.
 
@@ -532,8 +514,8 @@ must lower the entry.
   budget multiplies by the worker count during an outage (accepted in the plan).
 - **`nautobot/ops.py` error ladders** (checked 2026-12-05: 27 `except` clauses, no sibling `errors.py`) were left alone in Q2; if they are identical to the ISE ones, add a
   sibling `errors.py` decorator.
-- **Request-model strictness for the Secret Manager and auth models** is done; see the Q7 entry above
-  for the other 76 (count of 2026-12-05).
+- **Request-model strictness for the Secret Manager and auth models** is done; the other 76 models are covered by the standing
+  rule under "Follow-ups noted while fixing the correctness findings" (count of 2026-12-17).
 
 ---
 
