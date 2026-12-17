@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from models.workflow_canvas import clean_canvas_edges, clean_canvas_nodes
+
 WorkflowVisibility = Literal["public", "private"]
 StaticAttributeType = Literal["string", "number", "boolean", "reference", "secret", "attributes"]
 # Keys the answer of an ``attributes`` input may hold: the askable fields of a
@@ -75,7 +77,21 @@ class StaticAttributeDef(BaseModel):
         return self
 
 
-class WorkflowCreate(BaseModel):
+class _CanvasAllowList(BaseModel):
+    """Drops every canvas node/edge field the builder does not store (models/workflow_canvas.py)."""
+
+    @field_validator("canvas_nodes", check_fields=False)
+    @classmethod
+    def _allow_listed_nodes(cls, value: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+        return None if value is None else clean_canvas_nodes(value)
+
+    @field_validator("canvas_edges", check_fields=False)
+    @classmethod
+    def _allow_listed_edges(cls, value: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+        return None if value is None else clean_canvas_edges(value)
+
+
+class WorkflowCreate(_CanvasAllowList):
     name: str = Field(..., min_length=1, max_length=255)
     description: str | None = Field(None, max_length=2000)
     folder: str | None = Field("/", max_length=500)
@@ -87,7 +103,7 @@ class WorkflowCreate(BaseModel):
     is_version_controlled: bool = False
 
 
-class WorkflowUpdate(BaseModel):
+class WorkflowUpdate(_CanvasAllowList):
     name: str | None = Field(None, min_length=1, max_length=255)
     description: str | None = None
     folder: str | None = None

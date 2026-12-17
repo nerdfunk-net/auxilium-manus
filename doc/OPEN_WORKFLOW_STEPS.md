@@ -34,7 +34,8 @@ take up to `PARSE_COMMAND_TIMEOUT_SECONDS` (30 s) before it is abandoned. The cl
 
 **What goes wrong when the request is too slow or refused.** A `PyATSAPIError` (timeout, transport, 5xx) or a
 `PyATSValidationError` makes `enrich_with_genie` log a warning ("run-command genie parsing unavailable, skipping enrichment")
-and return the devices **without any parsed output, all of them**. The step still ends `success`; the run shows nothing. The
+and return the devices **without any parsed output, all of them**. The step still ends `success`; since 2026-12-17 the run
+also gets a `genie_parse_skipped` warning event (see "Done" below). The
 shim keeps parsing the abandoned request to the end and throws the result away.
 
 **Why it may matter.** Total time grows with devices x commands x parse time and nothing runs in parallel on the shim for this
@@ -54,7 +55,7 @@ large output (a routing table) adds seconds. Small runs (about 10 devices) are v
    devices). That changes what a large run produces (parsed output for the chunks that worked, where today it is all or
    nothing), so it needs a decision, a red test first and a live check against the shim.
 4. Independent of the chunking: surface the skipped enrichment in the run (a step warning or an outcome flag), because today
-   only the log shows it.
+   only the log shows it. **Done 2026-12-17** as a run event (see "Done" below).
 
 **Measurement (2026-12-06, step 1 above).** Against the lab shim container (Genie 26.10, Python 3.12, 10 CPUs), the real
 `app.parse.parse_output` handler called in-process (no HTTP, no JSON transport) with synthetic `iosxe` outputs (Genie's
@@ -77,7 +78,7 @@ switches and about right for core routers. Limits of the measurement: synthetic 
 big runs, the client-side JSON encoding and the network are not in the numbers, and two sweeps may have overlapped for a short
 time at the start (the numbers are linear, so this looks harmless; not verified). To repeat it: copy a generator of such outputs
 into the container, `docker exec -w /app -e PYTHONPATH=/app pyats-shim python -u sweep.py`, remove the files afterwards.
-Steps 2 to 4 are not done.
+Step 4 was done on 2026-12-17; steps 2 and 3 are not.
 
 **Decision 2026-12-06: leave it as it is.** Reasoning (read from the code, not tested with a real fan-out): the size of a parse
 request is the number of devices in one `run-command` execution. With fan-out on, every child runs the step with only its own
@@ -100,7 +101,7 @@ run view in a browser.
 
 **Still open.**
 - Step 2: how many devices the Genie workflows in use really send (only the maintainer knows).
-- Step 3: chunking, only when a revisit trigger below fires. Smallest shape if needed: one request per device or per
+- Step 3: chunking, only when a revisit trigger ("Revisit when" above) fires. Smallest shape if needed: one request per device or per
   chunk with `asyncio.gather` and a concurrency limit, as `enrich_with_ttp` already does per device; a failed chunk skips
   only its own devices. Open question: parsing is CPU-bound Python, so parallel requests may share about one CPU on the
   shim and gain little; measure before building.
@@ -144,8 +145,9 @@ Newest git commit of the device's backup file -> `age_days` / `last_changed` / `
 optional marker from Store in DB (`device_data_records.updated_at`) -> `marker_found` / `last_checked` / `checked_age_days`, one
 `backup_marker_missing` warning event when markers are missing (`doc/WORKFLOW-STEPS.md`). Open:
 
-- Used live by the user in workflow "Check Backup Age" (git age and marker, missing key checked); the warning event and
-  `marker_found` were added afterwards and not yet seen in a real run.
+- Used live by the user in workflow "Check Backup Age" (git age and marker, missing key checked) and confirmed working by the
+  maintainer on 2026-12-17. Not recorded: whether that run had a device without a marker, so the `backup_marker_missing`
+  warning event and `marker_found` = false in the run view may still be unseen.
 - `DeviceDataRecordRepository.upsert` now always moves `updated_at` (changes what that column means for every Store in DB user: "last stored"). Documented 2026-12-17: `doc/WORKFLOW-STEPS.md` "Store in DB: what `updated_at` means" and the Store in DB Help tab; the dashboard Stored Data card (`services/dashboard/device_data_card.py`) also reads the date and was not checked for a visible change.
 - Verified 2026-11-23: `{:gt(n)}` is false for `null`, so the gallery `check-backup-age` routes `marker_found` = false first and wires the age step's `failure`. The gallery `check-backup-age` now also wires `Get Nautobot Attributes` `failure` to a notification (confirmed by the maintainer 2026-12-17).
 - Review (2026-11-23) fixed: literal pathspec, denominator of the missing-marker warning, empty rendered marker key, `parse_repository_id`, the gallery wiring and the constant marker.
