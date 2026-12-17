@@ -254,7 +254,7 @@ report rows change. The live Catalyst Center client lookup `find_catalyst_center
 
 ## Open
 
-A UI page (`doc/OPEN_TODOS.md`), the IPv6 neighbour table and other platforms than Cisco IOS, IOS-XE and NX-OS. The list with detail is
+A UI page (`doc/OPEN_WORKFLOW_STEPS.md`), the IPv6 neighbour table and other platforms than Cisco IOS, IOS-XE and NX-OS. The list with detail is
 `doc/plans/CLIENT_DATA_CONTINUE.md`.
 
 ## Verification status

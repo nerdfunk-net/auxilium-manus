@@ -2,7 +2,7 @@
 
 Per-user read budgets, reader contracts and import direction, the token budget and the time budget.
 
-Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_TODOS.md` is the list of what is open now.
+Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_AI_TODOS.md` is the list of what is open now.
 
 ## 35a. Token budget per user and token diagnostics (2026-11-09)
 

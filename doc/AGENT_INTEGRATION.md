@@ -208,7 +208,7 @@ Permissions: `sources.agent` `read` / `write` / `delete`; writes are admin-only 
 `viewer` role does not get `read`. The step editor lists agents through `GET /sources/agent`, so a user who
 edits workflows needs `sources.agent:read` (grant it to their role), as for every other source type. Running a
 workflow needs no such permission: the worker resolves the source itself. Without the permission the editor
-says so and keeps the saved agent visible; see `doc/OPEN_TODOS.md`.
+says so and keeps the saved agent visible; see `doc/OPEN_WORKFLOW_STEPS.md`.
 
 ### 3. Run the agent
 
@@ -375,7 +375,7 @@ reverse-DNS name, else the address; the empty driver becomes the step's default)
 - Verified: unit suites (100 % of the new modules), the built image called over the real encrypted HTTP protocol against a
   fake GraphQL server (tag variable, token from the environment, fping with `NET_RAW`, IPv6 skipped, errors), and the compose
   file (`docker compose config`, route priority with two networks). Not verified: a real Nautobot (the `tags: [String]`
-  filter, token permissions) and a LAN scan from a Linux host (`doc/OPEN_TODOS.md`).
+  filter, token permissions) and a LAN scan from a Linux host (`doc/OPEN_WORKFLOW_STEPS.md`).
 
 ### `agent/checkmk-sync`
 
@@ -407,7 +407,7 @@ has no CheckMK code: the workflow is `Get from Nautobot -> Route to Agent -> Rou
   loopback / link-local / invalid primary IP is refused (REVIEW.md findings 1-9).
 - Port 6669, no `NET_RAW`, compose file in the agent directory (joins the Nautobot Docker network).
 - Verified: unit suites and the built image over the real encrypted HTTP protocol against fake Nautobot / CheckMK servers. Not verified: a real
-  Nautobot and CheckMK, the Redis transport, a real workflow, parity with cockpit on real devices (`doc/OPEN_TODOS.md`).
+  Nautobot and CheckMK, the Redis transport, a real workflow, parity with cockpit on real devices (`doc/OPEN_WORKFLOW_STEPS.md`).
 
 ### `agent/ping-range`
 
@@ -501,7 +501,7 @@ The kinds are part of the closed vocabulary in `backend/models/failure.py`
 - **Verification state.** The product owner confirmed the HTTP transport end to end (2026-10-22). The Redis
   transport, with a real `agents.acl` user on the recreated `manus-redis`, was covered by the unit suites, the
   backend↔agent interop tests (real HTTP socket, Redis through `fakeredis`) and throwaway-container tests of
-  `docker/redis/start.sh`, but not yet run live. See `doc/OPEN_TODOS.md`.
+  `docker/redis/start.sh`, but not yet run live. See `doc/OPEN_WORKFLOW_STEPS.md`.
 
 ## Where the code is
 

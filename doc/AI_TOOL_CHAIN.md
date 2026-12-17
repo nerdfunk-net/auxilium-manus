@@ -7,13 +7,13 @@ Where to read:
 - **What is true now:** `doc/ai_toolchain/REFERENCE.md` (rules, surfaces, gates, budgets and the generated catalogue of every tool).
 - **How a feature works and what was verified when:** its family file in the table below.
 - **How the design came about:** `doc/ai_toolchain/LOG.md` (frozen).
-- **What is open:** `doc/OPEN_TODOS.md`. The assistant itself is described in `doc/ai_integration/AI_ASSISTANT.md`; the permissions in `doc/claude/auth.md`.
+- **What is open:** `doc/OPEN_AI_TODOS.md`. The assistant itself is described in `doc/ai_integration/AI_ASSISTANT.md`; the permissions in `doc/claude/auth.md`.
 
 Original status line and purpose, as written when the file was a log of one design:
 
 > Status (2026-12-01): **built**, about 135 tools (§27 onwards). The file grew as a log: §1-§26 are the design notes of
 > 2026-10-28 to 2026-10-31, and a section whose design was changed says so in a banner at its top; §27 onwards record
-> what was built, newest last. For the state of a feature read its newest section and `doc/OPEN_TODOS.md`; for the
+> what was built, newest last. For the state of a feature read its newest section and `doc/OPEN_AI_TODOS.md`; for the
 > gates of a tool, `doc/claude/auth.md`. Originally: this file records the reasoning behind letting the
 > in-app AI assistant run device tasks (run a command, fetch configs, parse them with TextFSM) and
 > how to keep the door open for (a) chains longer than eight steps over many devices and (b) a later

@@ -2,7 +2,7 @@
 
 The whole-call gates share ``tools/output.gate``. Two encodings are in use today: indented
 (``indent=1``) and compact, by family. Which one a tool uses is model-facing, so this table pins it;
-a change of an encoding is a decision, not a refactor (``doc/OPEN_TODOS.md``).
+a change of an encoding is a decision, not a refactor (``doc/OPEN_AI_TODOS.md``).
 """
 
 from __future__ import annotations

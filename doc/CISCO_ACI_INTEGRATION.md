@@ -4,7 +4,7 @@ Status (2026-11-07): **built:** client, device service, source type + CRUD + tes
 (`get-aci-devices`, `get-aci-details`, `get-aci-policy`, `find-aci-endpoints`, `compare-aci-subnets`, `backup-aci-config`; see the sections
 at the end of this file), the `config-to-attributes` format `aci_details`, and **14 Ask the Net tools** (`doc/AI_TOOL_CHAIN.md` §47). The read paths were checked live against the DevNet sandbox on
 2026-11-07 (each section says what was and was not). Two code reviews (2026-11-06 and
-2026-11-07) are fixed. Open items: the "Open to-dos" section of this file and `doc/OPEN_TODOS.md`. Read-only source for the leaf and spine switches of an
+2026-11-07) are fixed. Open items: the "Open to-dos" section of this file and `doc/OPEN_AI_TODOS.md` (§47). Read-only source for the leaf and spine switches of an
 ACI fabric, usable as workflow targets and from Ask the Net. Modelled on
 [`CISCO_CATALYST_INTEGRATION.md`](./CISCO_CATALYST_INTEGRATION.md).
 

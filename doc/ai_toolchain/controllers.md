@@ -2,7 +2,7 @@
 
 Catalyst Center devices, SD-Access fabric, health, virtual networks and border handoffs, and the ACI tools.
 
-Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_TODOS.md` is the list of what is open now.
+Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_AI_TODOS.md` is the list of what is open now.
 
 ## 42. Catalyst Center tools: `find_catalyst_center_device`, `get_catalyst_center_device_details` (2026-11-03)
 

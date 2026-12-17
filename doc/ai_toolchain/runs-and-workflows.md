@@ -2,7 +2,7 @@
 
 Starting released workflows (§16), run explanations, and reports from Ask the Net.
 
-Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_TODOS.md` is the list of what is open now.
+Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_AI_TODOS.md` is the list of what is open now.
 
 ## 16. Starting released workflows
 
@@ -236,7 +236,7 @@ browser. As for the runs page, that is still open.
 ## 53. Reports from Ask the Net: `propose_report` (2026-11-13)
 
 Built and unit-tested; the Nautobot source was checked against a lab Nautobot; the browser flow was checked later on the isolated stack and the maintainer
-confirmed report writing with a real model in their own system (`doc/OPEN_TODOS.md`). "Write a report that lists the
+confirmed report writing with a real model in their own system (`doc/OPEN_AI_TODOS.md`). "Write a report that lists the
 serial numbers of the network devices" is answered from the Reports engine, so the result is an ordinary report snapshot: it
 can use a report template, be opened in the Reports app and downloaded as PDF and as raw data (CSV).
 

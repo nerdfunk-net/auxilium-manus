@@ -1899,7 +1899,7 @@ No backend change was made or is planned for this — wiring
 Routing Table/Path Check/ACL Check results into `device.parsed` (so they
 *could* legitimately appear in a per-device template) is a separate,
 deferred backend design question, tracked as an open action item in
-`doc/OPEN_TODOS.md` → "Wire Batfish Routing Table/Path Check/ACL Check
+`doc/OPEN_WORKFLOW_STEPS.md` → "Wire Batfish Routing Table/Path Check/ACL Check
 results into per-device templates". This session's fix only makes the
 editor stop lying about what already exists today.
 
@@ -2284,5 +2284,5 @@ and every question already covered by a typed step/endpoint.
   but it's backend design work (how does a single workflow-level answer
   table map onto N devices for a per-device template render?), not a
   one-line fix, and was explicitly scoped out when the editor bug above was
-  fixed. Tracked as an action item in `doc/OPEN_TODOS.md` → "Wire Batfish
+  fixed. Tracked as an action item in `doc/OPEN_WORKFLOW_STEPS.md` → "Wire Batfish
   Routing Table/Path Check/ACL Check results into per-device templates".

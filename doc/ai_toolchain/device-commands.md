@@ -2,7 +2,7 @@
 
 Confirmed device commands, TextFSM and Genie parsing, neighbour discovery (§24, §45), feature learn, ping and traceroute, walking the network, interface errors and utilization, and devices by IPv4 address.
 
-Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_TODOS.md` is the list of what is open now.
+Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_AI_TODOS.md` is the list of what is open now.
 
 ## 24. Connectivity tool: neighbours of a device (Layer 2 and Layer 3)
 
@@ -640,7 +640,7 @@ checked yet whether a command form with a template exists, which is the first st
 ## 49. Feature learn: "learn OSPF of X" (2026-11-08)
 
 Built 2026-11-08. **Checked live** later on the lab pair (two IOS routers, iBGP, AS 65000): the learn card, Genie parsing, the merged
-neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and without `detail`; what is still open is in `doc/OPEN_TODOS.md`
+neighbour table (`get_bgp_learn_result`) and `compare_bgp_learns` with and without `detail`; what is still open is in `doc/OPEN_AI_TODOS.md`
 ("Feature learn"). The command list was read from a real
 `pyats learn ospf --testbed-file ... -v` run (IOS-XE 17.15 IOL, `os: ios`, default VRF).
 

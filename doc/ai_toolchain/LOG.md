@@ -1,8 +1,8 @@
 # AI tool chain: Design log (frozen)
 
-The design notes of 2026-10-28 to 2026-10-31 (§1-§26) and the status, handover and review records of 2026-11-01 and 2026-11-02. Nothing here is updated: the current rules are in `REFERENCE.md`, the notes of a feature are in its family file, what is open is in `doc/OPEN_TODOS.md`. The Batfish MCP study (§15) and the on-hold baseline tools (§22, §23) stay here with their banners.
+The design notes of 2026-10-28 to 2026-10-31 (§1-§26) and the status, handover and review records of 2026-11-01 and 2026-11-02. Nothing here is updated: the current rules are in `REFERENCE.md`, the notes of a feature are in its family file, what is open is in `doc/OPEN_AI_TODOS.md`. The Batfish MCP study (§15) and the on-hold baseline tools (§22, §23) stay here with their banners.
 
-Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_TODOS.md` is the list of what is open now.
+Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_AI_TODOS.md` is the list of what is open now.
 
 ## 1. Goal
 

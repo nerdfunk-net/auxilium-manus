@@ -4,7 +4,7 @@ The normative description of the assistant's tools: the rules a tool follows, th
 them, the gates every call passes, the budgets, and the catalogue of every tool. It states what is
 true of the code now. How the design came about, and what was verified live on which day, is in
 `doc/AI_TOOL_CHAIN.md` (the log and the per-feature notes, found by section number through the index
-in that file); what is still open is in `doc/OPEN_TODOS.md`.
+in that file); what is still open is in `doc/OPEN_AI_TODOS.md`.
 
 The catalogue below is **generated** from the code (`backend/scripts/gen_ai_tool_catalogue.py`; the
 unit test `tests/unit/test_ai_tool_catalogue.py` fails when it is stale, when a tool is missing from
@@ -149,7 +149,7 @@ The rest of the rules for a budget (what a call costs, what is not metered) are
 | Architecture, providers, loop, data sharing, saved conversations | `doc/ai_integration/AI_ASSISTANT.md` |
 | Per-feature notes (Batfish, device commands, configs, Nautobot, neighbours, ACI, client data, learn, reports, ...) | `doc/AI_TOOL_CHAIN.md` (index at the top: section number to file) |
 | Permissions of the assistant | `doc/claude/auth.md` |
-| What is open | `doc/OPEN_TODOS.md` |
+| What is open | `doc/OPEN_AI_TODOS.md` |
 
 ## 8. Catalogue
 

@@ -2,7 +2,7 @@
 
 Parse diagnostics, device names, large interface tables, device and IP listings and `get_device_facts`.
 
-Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_TODOS.md` is the list of what is open now.
+Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_AI_TODOS.md` is the list of what is open now.
 
 ## 32. Snapshot parse diagnostics: `get_snapshot_parse_issues` (2026-11-02)
 

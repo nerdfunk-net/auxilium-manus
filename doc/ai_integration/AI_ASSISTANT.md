@@ -743,7 +743,7 @@ Decided (2026-10-10, sessions):
 Still open:
 
 - Read-only Nautobot GraphQL queries for open questions ("which devices are in City A?"); see
-  `doc/OPEN_TODOS.md` "AI assistant: Nautobot GraphQL queries".
+  `doc/OPEN_AI_TODOS.md` "AI assistant: Nautobot GraphQL queries".
 - Inventory assistant follow-ups (§15): awareness of the unsaved filter being built and the loaded
   inventory. (Proposing a filter was built 2026-10-28, see §15.)
 - Keeping a session across a full reload (not done on purpose: messages may hold device or run
