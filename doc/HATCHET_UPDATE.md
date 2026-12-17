@@ -60,8 +60,8 @@ Ordered by value for us.
    workers and a narrower one for the web process fit the least-privilege approach of the project. The
    capability names are not in the notes; read them from the dashboard first. Tracked in `doc/OPEN_TODOS.md`
    ("Hatchet: capability-scoped API tokens").
-3. **Engine-side idempotency** (`idempotency=` on `hatchet.workflow()`): analysed and tested live, see
-   "Engine-side idempotency" below. Not adopted yet.
+3. **Engine-side idempotency** (`idempotency=` on `hatchet.workflow()`): adopted for run dispatch, see
+   "Engine-side idempotency" below.
 4. **Plain typed returns** are already in use (diagnostics service). `runs.list` has no default limit
    any more, so every call passes an explicit `limit`.
 
@@ -236,11 +236,23 @@ behind, but with `max_reassignments_allowed=0` there is no redelivery after a cr
 workflow-level `fail_run` finalises), and a replay of a failed run finds it terminal already. A dashboard
 "Replay" of a running `execute_steps` is not stopped by the key, so (2) is still needed.
 
-**Open before adopting.** Decide whether a collision is an error or success for a manual trigger from
-the web (HTTP 409 or return the existing run), add tests that a duplicate delivery leaves the first
-run untouched, check the `workflow:run` event path (collision is swallowed there), and measure one
-more time what a rejected trigger costs when the engine is slow (the breaker). Independently of the
-engine key, `RunAlreadyStarted` probably should not fail a run that another delivery is executing.
+**Adopted (2026-12-17, uncommitted).** `build_workflow_execution` sets
+`StatusBasedIdempotencyConfig(key_expression="string(input.run_id)", fallback_ttl=25 h)` for the static
+`WorkflowExecution` and every `WorkflowBackground-<id>` workflow. `hatchet/workflows/dispatch.py::dispatch_workflow_run`
+is the one place both dispatch sites (`run_service.py`, `schedule_fire.py`) call the engine: an
+`IdempotencyCollisionError` returns `existing_run_external_id`, which is stored as `hatchet_run_id`, and is neither an
+error nor a `dispatch_breaker` failure. A manual trigger therefore returns the run (maintainer's decision; a 409 would
+report an error for a run that is executing). The `workflow:run` event is removed from `WorkflowExecution`.
+Live check: `test_double_delivery.py` now expects the collision from both the full definition and a bare
+`_dispatch_handle` (the key lives in the registered definition, the handle carries none, and the engine still
+rejects), and the run ends `success`; the real run also proves the expression is accepted. Layer 2 (the
+`RunAlreadyStarted` guard) stays and is reachable only through a replay.
+
+Still open (details in `doc/OPEN_TODOS.md`): key release after a purge or a queued cancel, the dynamic worker keeps
+the old definition until it restarts, no engine-status check after the first dispatch (a bad expression creates a
+`FAILED` run without raising), and the optional key on `DeviceGroupExecution`. The lost-response retry was settled by reading the SDK
+(`clients/admin.py`, `tenacity_utils.py`): a retry that meets the accepted first trigger gets a non-retryable
+`ALREADY_EXISTS`, which the SDK turns into `IdempotencyCollisionError`; not reproduced live.
 
 ## Upgrade procedure used
 
@@ -250,3 +262,12 @@ engine key, `RunAlreadyStarted` probably should not fail a run that another deli
 3. `cd docker/hatchet && docker compose pull && docker compose up -d`.
 4. Existing tokens and the generated config stay valid; the workers reconnected on their own.
 5. Run `python -m pytest tests/integration -m "not mutations" --no-cov` from `backend/`.
+
+## Deploy note: restart the background worker after a change to the run workflow
+
+`manus-worker` and `manus-background-worker` register the `WorkflowExecution` definition (task options, the
+idempotency key) when they start. The background worker re-registers its `WorkflowBackground-<id>` workflows only
+when it restarts, so after any change to `build_workflow_execution` (the key, `max_reassignments_allowed`,
+`eviction_policy`) restart **both** workers. Until then a published (background-tier) workflow keeps its old
+definition: no idempotency key, so a duplicate trigger is only stopped by the `RunAlreadyStarted` guard in
+`execute_steps`. This stays an open item in `doc/OPEN_TODOS.md` (no automatic re-registration).

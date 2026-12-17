@@ -21,7 +21,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from hatchet_sdk import Context, DurableContext
+from hatchet_sdk import Context, DurableContext, StatusBasedIdempotencyConfig
 from pydantic import BaseModel
 
 from hatchet.client import hatchet
@@ -57,6 +57,7 @@ _INTERRUPTED = (
     "The workflow task ended before the run finished (worker stopped, timeout or engine "
     "cancel). Devices may have been changed by the steps that had started."
 )
+_IDEMPOTENCY_FALLBACK_TTL = timedelta(hours=25)
 _INTERNAL = "The workflow engine hit an internal error; see the worker log for this error id."
 
 
@@ -182,9 +183,17 @@ def build_workflow_execution(
     """
     wf = hatchet.workflow(
         name=name,
-        on_events=["workflow:run"] if name == "WorkflowExecution" else None,
         input_validator=WorkflowRunInput,
         concurrency=concurrency,
+        # At most one active engine run per WorkflowRun id: the engine rejects a second trigger
+        # (a retried trigger whose response was lost, a duplicate dispatch) and the dispatch sites
+        # treat the collision as "already started". The key must be a STRING: ``input.run_id`` (an
+        # int) makes the engine create the run as FAILED. The key is released when the engine run
+        # ends; the TTL is only the safety cap and must outlive the 24 h task limit.
+        idempotency=StatusBasedIdempotencyConfig(
+            key_expression="string(input.run_id)",
+            fallback_ttl=_IDEMPOTENCY_FALLBACK_TTL,
+        ),
     )
     prepare_task = wf.task(name="prepare", execution_timeout=timedelta(seconds=30))(prepare)
     # eviction_policy=None: SDK 2.x evicts a durable task that waits longer than 15 minutes

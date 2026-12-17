@@ -85,6 +85,44 @@ To check later:
 
 ---
 
+## Hatchet: engine-side idempotency key for run dispatch (built 2026-12-17, uncommitted; the rest is open)
+
+**Added:** 2026-12-17 · **Area:** `backend/hatchet/workflows/workflow_run/__init__.py` (`build_workflow_execution`), `backend/hatchet/workflows/dispatch.py`
+(`dispatch_workflow_run`), `backend/services/execution/run_service.py`, `backend/services/execution/schedule_fire.py`,
+`backend/tests/integration/test_double_delivery.py`; background and measurements: `doc/HATCHET_UPDATE.md` ("Engine-side idempotency")
+
+**Built:** `WorkflowExecution` and every `WorkflowBackground-<id>` workflow carry
+`StatusBasedIdempotencyConfig("string(input.run_id)", fallback_ttl=25 h)`. Both dispatch sites call `dispatch_workflow_run`, which turns an
+`IdempotencyCollisionError` into "already started": `existing_run_external_id` becomes the run's `hatchet_run_id`, a warning is logged, the
+`dispatch_breaker` is not charged, and the caller gets the run (decided with the maintainer: a manual trigger returns the run, not 409; the run id is
+created inside the same request, so a collision can only be this request's own trigger). The unused `workflow:run` event is removed.
+Unit tests pin the key, the TTL (> 24 h), the missing event and the collision path at both sites (mutation-checked, 8 of 8 killed);
+`test_double_delivery.py` shows live that the full definition and a bare `_dispatch_handle` both raise a collision naming the first engine run, and that
+the run still ends `success`. The `RunAlreadyStarted` guard in `execute_steps` stays as the second layer (unit tests in `test_workflow_run_lifecycle.py`).
+
+Still open:
+- **Release when the engine run is purged, or cancelled while still queued** (point 3): not measured. If a key were held that long, a re-dispatch of that
+  `run_id` would collide; today nothing re-dispatches a `run_id`.
+- **Dynamic background worker** keeps the old definition (no key) until it restarts: a published workflow is not protected until then.
+- **A bad expression does not raise** (point 2): the engine would create the run `FAILED` and the app run would sit `pending` until the reaper. The expression
+  is pinned by a unit test and proven by a real run (`test_double_delivery.py`), but there is no check of the engine status after the first dispatch.
+- **Lost-response retry** (point 7): settled by reading the SDK, no proxy needed. Only the gRPC `TriggerWorkflow` call is retried (5 attempts, every code
+  except `UNIMPLEMENTED`, `INVALID_ARGUMENT`, `ALREADY_EXISTS`, `UNAUTHENTICATED`, `PERMISSION_DENIED`, `NOT_FOUND`); a retry that meets the accepted first trigger
+  gets `ALREADY_EXISTS` "idempotency key collision", which is not retried and which the SDK's outer handler turns into `IdempotencyCollisionError`, the
+  exception `dispatch_workflow_run` catches (`clients/admin.py` `run_workflow`, `clients/rest/tenacity_utils.py`). Two edges stay: a collision whose detail
+  does not unpack is re-raised raw (a dispatch failure), and five lost attempts leave an app run `failed` that the engine may hold (as before the key).
+  Not reproduced live; recommended not to build the gRPC fault proxy.
+- **Key on `DeviceGroupExecution`** (point 8, optional): `parent_run_id` + `child_index`; both workers that register it need the same definition, and `aio_run`
+  raises on a collision. Low value now that `execute_steps` is never reassigned. Not started.
+
+Not covered by any key: a re-executed task of the same run (that is `max_reassignments_allowed=0`), the `ScheduledWorkflowTrigger.dispatch` task (it creates a
+new `WorkflowRun` on every execution), and a dashboard "Replay" (not a trigger).
+
+How to check: `cd backend && python -m pytest -q --no-cov`; the integration suite needs the dev workers stopped:
+`python -m pytest tests/integration -m "not mutations" --no-cov` (`test_double_delivery.py` about 45 s).
+
+---
+
 ## Git Files: open decisions (built 2026-12-15)
 
 The duplicated code of the Git Files feature is merged and the close-after-Monaco delays are gone (`doc/GIT_FILES.md`,

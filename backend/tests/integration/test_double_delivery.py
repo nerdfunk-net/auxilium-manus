@@ -1,9 +1,14 @@
-"""A second engine run for a run that is already executing must not hurt the first one.
+"""A second trigger for a run that is already executing is rejected by the engine.
 
-``trigger_run`` hands a ``WorkflowRun`` to the engine once, but nothing stops a second engine run
-for the same ``run_id`` (a lost trigger response that the SDK retries, a replay, a duplicate
-dispatch). The worker has an at-most-once guard (``RunAlreadyStarted``), and the question here is
-what that guard does to the *first*, healthy delivery.
+``WorkflowExecution`` carries a status-based idempotency key (``string(input.run_id)``), so a
+second trigger for the same ``run_id`` (a lost trigger response that the SDK retries, a duplicate
+dispatch) raises ``IdempotencyCollisionError`` naming the first engine run, and starts nothing.
+Both ways of triggering are covered: the full workflow definition and the bare dispatch handle that
+background-tier workflows use (the key lives in the definition the worker registered).
+
+The second layer, the ``RunAlreadyStarted`` guard in ``execute_steps`` (reachable only through a
+replay now), is covered by unit tests (``test_redelivered_run_is_skipped_...`` in
+``test_workflow_run_lifecycle.py``).
 
 The run is slow but succeeds: one healthy lab device (``show clock``, read-only) next to the
 unreachable TEST-NET address whose connect is retried with a back-off, so the step takes ~30 s and
@@ -57,7 +62,7 @@ def _engine_status(hatchet_run_id: str) -> str:
     return f"{details.run.status} ({tasks})"
 
 
-def test_a_duplicate_delivery_leaves_the_running_run_alone(
+def test_a_duplicate_trigger_is_rejected_and_the_running_run_is_left_alone(
     session, admin_user, ssh_credential
 ) -> None:
     healthy = faults.healthy_devices(1)
@@ -100,19 +105,28 @@ def test_a_duplicate_delivery_leaves_the_running_run_alone(
     first_engine_id = run.hatchet_run_id
     _stamp(t0, f"run {run_id} is in step cmd; first engine run {first_engine_id}")
 
-    # The duplicate: a second engine run for the same WorkflowRun id.
+    # The duplicates: the engine rejects both, and names the run that holds the key.
+    from hatchet_sdk import IdempotencyCollisionError
+
+    from hatchet.workflows.dispatch import _dispatch_handle, dispatch_workflow_run
     from hatchet.workflows.run_metadata import run_additional_metadata
     from hatchet.workflows.workflow_run import WorkflowRunInput, workflow
 
-    second = workflow.run(
-        WorkflowRunInput(run_id=run_id),
-        wait_for_result=False,
-        additional_metadata=run_additional_metadata(
-            run_id=run_id, workflow_name=wf.name, trigger_type="manual"
-        ),
-    )
-    second_engine_id = str(second.workflow_run_id)
-    _stamp(t0, f"duplicate delivery sent: engine run {second_engine_id}")
+    metadata = run_additional_metadata(run_id=run_id, workflow_name=wf.name, trigger_type="manual")
+    with pytest.raises(IdempotencyCollisionError) as full:
+        workflow.run(
+            WorkflowRunInput(run_id=run_id), wait_for_result=False, additional_metadata=metadata
+        )
+    assert full.value.existing_run_external_id == first_engine_id
+    bare = _dispatch_handle(workflow.name)
+    with pytest.raises(IdempotencyCollisionError) as handle:
+        bare.run(
+            WorkflowRunInput(run_id=run_id), wait_for_result=False, additional_metadata=metadata
+        )
+    assert handle.value.existing_run_external_id == first_engine_id
+    # The app's dispatch helper turns the collision into the existing run id.
+    assert dispatch_workflow_run(workflow, run_id, metadata) == first_engine_id
+    _stamp(t0, "duplicate triggers rejected by the engine")
 
     seen: list[str] = []
     deadline = time.monotonic() + TIMEOUT_SECONDS
@@ -148,7 +162,6 @@ def test_a_duplicate_delivery_leaves_the_running_run_alone(
     _stamp(t0, f"final: run={run.status!r} error={run.error_message!r}")
     print("step results:", results)
     print("first engine run :", _engine_status(first_engine_id))
-    print("second engine run:", _engine_status(second_engine_id))
 
     # What a user should see: the duplicate is ignored, the real run finishes normally.
     assert run.status == "success", (run.status, run.error_message)

@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
+from hatchet_sdk import IdempotencyCollisionError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -182,3 +183,22 @@ class RunDispatchResilienceTests(unittest.TestCase):
         self.assertEqual(run_no_wait.call_count, 2)
         self.assertEqual(self.db.get(WorkflowRun, response.id).status, "pending")
         self.assertFalse(self.breaker.is_open())
+
+    # The engine already holds a run for this key: "already started", not a dispatch failure.
+    def test_a_collision_records_the_existing_engine_run_and_returns_the_run(self) -> None:
+        self._patch_dispatch(side_effect=IdempotencyCollisionError("engine-run-9"))
+
+        response = self._trigger()
+
+        run = self.db.get(WorkflowRun, response.id)
+        self.assertEqual((run.status, run.hatchet_run_id), ("pending", "engine-run-9"))
+
+    def test_a_collision_is_not_a_dispatch_failure(self) -> None:
+        run_no_wait = self._patch_dispatch(side_effect=IdempotencyCollisionError("engine-run-9"))
+
+        self._trigger()
+        self._trigger()
+
+        self.assertFalse(self.breaker.is_open())
+        self.assertEqual(run_no_wait.call_count, 2)
+        self.assertEqual(self.db.query(WorkflowRun).filter_by(status="failed").count(), 0)

@@ -202,3 +202,26 @@ def test_worker_path_ignores_the_breaker(db_factory) -> None:
         dispatch_breaker.reset()
     assert status != "failed"
     engine.run.assert_called_once()
+
+
+def test_collision_is_an_already_started_run_not_a_failure(db_factory) -> None:
+    from hatchet_sdk import IdempotencyCollisionError
+
+    from services.execution.dispatch_breaker import dispatch_breaker
+
+    sid, wid, uid = _seed(db_factory)
+    engine = MagicMock()
+    engine.run.side_effect = IdempotencyCollisionError("engine-run-9")
+    try:
+        with (
+            patch("hatchet.workflows.dispatch.resolve_dispatch_workflow", return_value=engine),
+            patch("services.execution.schedule_fire.WorkflowValidationService") as validation,
+        ):
+            validation.return_value.validate.return_value.has_errors = False
+            run_id, status, _ = _start(db_factory, sid, wid, uid, use_dispatch_breaker=True)
+        assert not dispatch_breaker.is_open()
+    finally:
+        dispatch_breaker.reset()
+    assert status != "failed"
+    with db_factory() as db:
+        assert db.get(WorkflowRun, run_id).hatchet_run_id == "engine-run-9"

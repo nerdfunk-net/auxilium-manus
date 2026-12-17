@@ -64,7 +64,7 @@ def main() -> None:
         ],
         lifespan=lifespan,
     )
-    logger.info("Starting Hatchet worker — listening for workflow:run events")
+    logger.info("Starting Hatchet worker")
     worker.start()
 
 

@@ -15,8 +15,10 @@ the FastAPI process, which is never a registered worker).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import logging
+from typing import TYPE_CHECKING, Any
 
+from hatchet_sdk import IdempotencyCollisionError
 from sqlalchemy.orm import Session
 
 from hatchet.client import hatchet
@@ -27,6 +29,8 @@ if TYPE_CHECKING:
     from hatchet_sdk.runnables.workflow import Workflow as HatchetWorkflow
 
     from core.models.workflows import Workflow
+
+logger = logging.getLogger(__name__)
 
 # Process-local memo of dispatch-only handles for published workflows — these
 # are lightweight client objects (no task attached), never registered as a
@@ -53,3 +57,31 @@ def resolve_dispatch_workflow(
     if tier is None:
         return workflow_execution
     return _dispatch_handle(tier.hatchet_workflow_name)
+
+
+def dispatch_workflow_run(
+    dispatch_workflow: HatchetWorkflow[WorkflowRunInput],
+    run_id: int,
+    additional_metadata: dict[str, Any],
+) -> str:
+    """Hand ``run_id`` to the engine once and return the engine run id.
+
+    The workflow carries a status-based idempotency key (``string(input.run_id)``), so the engine
+    rejects a second trigger while a run for the same id is active: a retry of a trigger whose
+    response was lost. That is "already started", not a failure: the engine run it names is the
+    one to record, and the dispatch breaker must not count it (the engine answered).
+    """
+    try:
+        ref = dispatch_workflow.run(
+            WorkflowRunInput(run_id=run_id),
+            wait_for_result=False,
+            additional_metadata=additional_metadata,
+        )
+    except IdempotencyCollisionError as exc:
+        logger.warning(
+            "Run already started in the engine run_id=%s hatchet_run_id=%s",
+            run_id,
+            exc.existing_run_external_id,
+        )
+        return str(exc.existing_run_external_id or "")
+    return str(ref.workflow_run_id or "")

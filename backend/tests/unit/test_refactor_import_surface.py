@@ -100,6 +100,31 @@ def test_hatchet_registration_snapshot() -> None:
     assert tasks["prepare"]._max_reassignments_allowed is None
 
 
+def test_run_dispatch_carries_an_engine_idempotency_key() -> None:
+    """A second trigger for the same WorkflowRun id is rejected by the engine (HATCHET_UPDATE.md).
+
+    The expression must return a string: ``input.run_id`` (an int) makes the engine create the run
+    as FAILED. The TTL is only the safety cap of a status-based key, so it must outlive the 24 h
+    task limit. Both the static and the per-published-workflow build carry it.
+    """
+    from hatchet_sdk import StatusBasedIdempotencyConfig
+
+    from hatchet.workflows.workflow_run import build_workflow_execution, workflow
+
+    for wf in (workflow, build_workflow_execution(name="WorkflowBackground-1")):
+        config = wf._config.idempotency
+        assert isinstance(config, StatusBasedIdempotencyConfig)
+        assert config.key_expression == "string(input.run_id)"
+        assert config.fallback_ttl > timedelta(hours=24)
+
+
+def test_no_unguarded_event_entry_into_the_run_workflow() -> None:
+    """``workflow:run`` was never pushed by the app; an event run bypasses the collision error."""
+    from hatchet.workflows.workflow_run import workflow
+
+    assert not workflow._config.on_events
+
+
 def test_device_group_task_is_never_reassigned() -> None:
     from hatchet.workflows.device_group_execution import child_workflow
 

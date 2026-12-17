@@ -324,9 +324,11 @@ class RunService:
         try:
             if dispatch_breaker.is_open():
                 raise EngineUnavailableError("a recent dispatch to Hatchet failed")
-            from hatchet.workflows.dispatch import resolve_dispatch_workflow
+            from hatchet.workflows.dispatch import (
+                dispatch_workflow_run,
+                resolve_dispatch_workflow,
+            )
             from hatchet.workflows.run_metadata import run_additional_metadata
-            from hatchet.workflows.workflow_run import WorkflowRunInput
 
             dispatch_workflow = resolve_dispatch_workflow(workflow, self.db)
             # Read before the commit below expires the instance.
@@ -339,13 +341,8 @@ class RunService:
             # End the read transaction first: an open one keeps a pooled connection checked out for
             # the whole Hatchet call, which takes ~17 s to fail when the engine is down (O2-01).
             self.db.commit()
-            ref = dispatch_workflow.run(
-                WorkflowRunInput(run_id=run_id),
-                wait_for_result=False,
-                additional_metadata=additional_metadata,
-            )
+            hatchet_run_id = dispatch_workflow_run(dispatch_workflow, run_id, additional_metadata)
             dispatch_breaker.record_success()
-            hatchet_run_id = str(ref.workflow_run_id or "")
             self.run_repo.record_hatchet_run_id(run, hatchet_run_id)
             logger.info("Dispatched run_id=%s hatchet_run_id=%s", run_id, hatchet_run_id)
         except Exception as exc:
