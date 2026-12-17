@@ -106,7 +106,7 @@ get-nautobot-devices → fan-in → render-jinja-template → open-change-reques
 | `filename_template` | e.g. `{device.name}.cfg` |
 | `branch_template` | default `manus/cr-{run.id}` |
 | `commit_message_template`, `title_template` | free text with `{run.id}`, `{workflow.name}` |
-| `deploy_workflow_id` | the workflow that deploys this change (may also be chosen at approval time) |
+| `deploy_workflow_id` | the workflow that deploys this change. Fixed at staging; a CR staged without one cannot be approved (409 "No deploy workflow was staged") |
 | `expires_after_hours` | TTL for an un-actioned CR (default 168) |
 
 **Placement rule:** `open-change-request` creates a branch on a shared working tree — it is
@@ -180,8 +180,9 @@ replace the last two steps with a `render-jinja-template` (re-emitting from the 
 `running_config`) + `deploy-rendered-template` — but then you are pushing re-rendered
 lines, not the exact reviewed file.
 
-Pin this workflow on the stage step's `deploy_workflow_id`, or pick it in the
-**Approve & Deploy** dialog.
+Pin this workflow on the stage step's `deploy_workflow_id`. It cannot be chosen in the
+**Approve & Deploy** dialog: approval takes no body, and a change request staged without a deploy
+workflow is refused.
 
 ### 3.4 Review and deploy
 

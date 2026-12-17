@@ -64,7 +64,8 @@ export function OpenChangeRequestHelpPanel() {
       <HelpSection title="Deploy and expiry">
         <p>
           <HelpCode>deploy_workflow_id</HelpCode> is the workflow that deploys an approved change
-          request. It is optional: the reviewer may choose one at approval time.{" "}
+          request. It is fixed when the change is staged; a change request staged without one cannot be
+          approved (the approval is refused with a conflict).{" "}
           <HelpCode>expires_after_hours</HelpCode> (default 168) is how long an un-actioned change
           request stays open; <HelpCode>0</HelpCode> disables expiry.
         </p>

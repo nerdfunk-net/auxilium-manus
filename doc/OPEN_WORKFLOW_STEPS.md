@@ -6,6 +6,38 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 
 ---
 
+## Workflow import: ids of other objects are not remapped (found 2026-12-17)
+
+**End state.** Importing a workflow (file or gallery) asks the user for every attribute that points at an object of the
+source system, so nothing silently points at nothing, or at the wrong object, on the target system.
+
+**What the importer does today** (`frontend/.../workflows/utils/workflow-import.ts`): it asks only for credentials, git
+repositories (`git_repository_id`), sources (`*_source_id`, checked for Nautobot, Mattermost, Batfish and pyATS) and
+templates, and only when the id does not exist on the target.
+
+**What it leaves alone** (id-valued settings in `registry.yaml`): `deploy_workflow_id` (Open Change Request), `workflow_id`
+(Run Workflow), `inventory_id` (a saved inventory), `connection_id` (Secret Manager). Not checked: the ACI, ISE, agent and
+Catalyst Center sources.
+
+**Why "only when missing" is wrong for these.** Database ids are small counters, so id 84 may exist on the target and be a
+different workflow. Nothing asks, and approving a change request would run the wrong workflow. These ids need a prompt (or a
+match by name) every time.
+
+**Proposed shape.**
+1. Export writes the name next to each id (Run Workflow already keeps `workflow_name`, the inventory step `inventory_name`;
+   `deploy_workflow_id` would get a `deploy_workflow_name`).
+2. Import matches by name first; an unmatched or ambiguous name opens the existing remap dialog with a list of the target's
+   workflows / inventories / connections.
+3. The dialog needs "leave empty, set later", because the deploy workflow may be imported after the stage workflow. Importing
+   the two gallery workflows together could match them to each other.
+4. Tests for each id kind, and re-export of the gallery files that carry ids.
+
+**Workaround in place.** The gallery file `open-change-request.json` has `deploy_workflow_id: null` and its notes say to select
+the imported From Change Request workflow after import. The deploy workflow cannot be chosen at approval time (the approve
+call has no body; a change request staged without one is refused with 409), so the importer must set it before the first run.
+
+---
+
 ## Set Default Attributes: Nautobot pickers and Ask at run (built 2026-12-08)
 
 Unit-tested only. To check live:

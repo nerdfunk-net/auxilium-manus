@@ -14,8 +14,9 @@ def get_config() -> dict:
         "branch_template": "manus/cr-{run.id}",
         "commit_message_template": "Change request: run {run.id}",
         "title_template": "Change request for run {run.id}",
-        # Workflow that deploys an approved change request (optional — a reviewer
-        # may also choose one at approval time).
+        # Workflow that deploys an approved change request. Fixed when the change is
+        # staged: without it the approval is refused (ConflictError), it cannot be
+        # chosen at approval time.
         "deploy_workflow_id": None,
         # TTL for an un-actioned change request; 0 disables expiry.
         "expires_after_hours": 168,

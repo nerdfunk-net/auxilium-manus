@@ -1,18 +1,18 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-17T18:04:10.624Z",
+  "exported_at": "2026-12-17T18:16:06.041Z",
   "name": "Open Change Request",
   "description": "Open Change Request",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": "# Open Change Request\n\n## Purpose\nThis workflow turns the Jinja2 configuration rendered for each device in the LAB inventory into a change request. It reads the devices from Nautobot, loads their Nautobot attributes, renders template 9 per device, and opens a per-run git branch `manus/cr-{run.id}` with one `{device.name}.cfg` file per device. It records a change request for review and does not push configuration to the devices. Approving the change request starts the deploy workflow (id 84).\n\n## Assumptions / prerequisites\n* inventory: 'LAB' (saved filter inventory)\n* git repository: git repository id 1 (see Gotchas: check this is the device-config repository)\n* nautobot: source 'nautobot'\n* Jinja2 template: library template id 9\n* deploy workflow: id 84, used to deploy approved change requests\n\n## Gotchas\n* Fan-out: 'Get from Nautobot' (get-nautobot-devices) runs one child per device. 'Open Change Request' (open-change-request) has no Fan In step before it, so each child opens its own branch, commit and change request. The step expects a Fan In before it so that one change request comes out per run. Check this before running.\n* Git writes: the step commits and pushes the branch and records a change request. It does not write to devices.\n* Approval: approving the change request dispatches deploy workflow 84 as a separate run. Un-actioned change requests expire after 8 hours.\n* No change request when nothing changed: if the rendered configs equal the base branch, the step leaves through `unchanged` and no change request is opened.\n* Empty renders: 'Render Jinja Template' (render-jinja-template) leaves through `empty` for a device with no command lines. That outcome is not connected, so the run ends there for that device.\n* Multiline values from Nautobot are rejected (allow_multiline_values is off).\n* Unresolved placeholders fail the step (strict_templates is on).\n\n## Example\nFor a device named `LAB-R1` in the LAB inventory, run 42 writes the file `LAB-R1.cfg` at the root of the repository on branch `manus/cr-42`. Commit message: \"Change request: run 42\". The change request is titled \"Change request for run 42\".\n",
+  "notes": "# Open Change Request\n\n## Purpose\nThis workflow turns the Jinja2 configuration rendered for each device in the LAB inventory into a change request. It reads the devices from Nautobot (`Get from Nautobot (get-nautobot-devices)`), loads their Nautobot attributes (`Get Nautobot Attributes (get-nautobot-attributes)`), renders template 9 per device (`Render Jinja Template (render-jinja-template)`), rejoins the devices at `Fan In (fan-in)`, and opens one per-run git branch `manus/cr-{run.id}` with one `{device.name}.cfg` file per device (`Open Change Request (open-change-request)`). It records a change request for review and does not push configuration to the devices. Approving the change request starts the deploy workflow chosen for it (see Assumptions).\n\n## Assumptions / prerequisites\n* inventory: 'LAB' (saved filter inventory)\n* git repository: git repository id 1 (see Gotchas: check this is the device-config repository)\n* nautobot: source 'nautobot'\n* Jinja2 template: library template id 9\n* deploy workflow: not set in this file, because a workflow id differs between systems. Import the 'From Change Request' workflow from the gallery as well, then select it in the `deploy_workflow_id` setting of 'Open Change Request' (open-change-request) and save. A change request staged without a deploy workflow cannot be approved\n\n## Gotchas\n* Fan-out: 'Get from Nautobot' (get-nautobot-devices) runs one child per device, and attributes and rendering run per device. 'Fan In (fan-in)' rejoins them before 'Open Change Request' (open-change-request), so one branch, commit and change request is created per run.\n* Check that every device reaches the Fan In. A device that leaves 'Render Jinja Template' through `empty` is not connected to the Fan In, so it does not join the change request.\n* Git writes: the step commits and pushes the branch and records a change request. It does not write to devices.\n* Approval: approving the change request dispatches the deploy workflow as a separate run. Un-actioned change requests expire after 8 hours.\n* No change request when nothing changed: if the rendered configs equal the base branch, the step leaves through `unchanged` and no change request is opened.\n* Empty renders: 'Render Jinja Template' (render-jinja-template) leaves through `empty` for a device with no command lines. That outcome is not connected, so the run ends there for that device.\n* Multiline values from Nautobot are rejected (allow_multiline_values is off).\n* Unresolved placeholders fail the step (strict_templates is on).\n\n## Example\nFor a device named `LAB-R1` in the LAB inventory, run 42 writes the file `LAB-R1.cfg` at the root of the repository on branch `manus/cr-42`. Commit message: \"Change request: run 42\". The change request is titled \"Change request for run 42\".",
   "canvas_nodes": [
     {
       "id": "get-nautobot-devices-1",
       "type": "workflowNode",
       "position": {
-        "x": 929.1818450207302,
-        "y": -512.7377367760284
+        "x": 931.1100459560325,
+        "y": -488.8385338874609
       },
       "zIndex": 1,
       "data": {
@@ -71,8 +71,8 @@
       "id": "get-nautobot-attributes-2",
       "type": "workflowNode",
       "position": {
-        "x": 929.1818450207302,
-        "y": -328.73773677602844
+        "x": 931.1100459560325,
+        "y": -312.8049348503168
       },
       "zIndex": 1,
       "data": {
@@ -115,8 +115,8 @@
       "id": "open-change-request-3",
       "type": "workflowNode",
       "position": {
-        "x": 929.1818450207302,
-        "y": 63.26226322397156
+        "x": 931.1100459560325,
+        "y": 224.1835626736593
       },
       "zIndex": 1,
       "data": {
@@ -154,7 +154,7 @@
           "branch_template": "manus/cr-{run.id}",
           "commit_message_template": "Change request: run {run.id}",
           "title_template": "Change request for run {run.id}",
-          "deploy_workflow_id": 84,
+          "deploy_workflow_id": null,
           "expires_after_hours": 8
         },
         "incomeHandleSide": "top",
@@ -170,7 +170,7 @@
       "id": "render-jinja-template-4",
       "type": "workflowNode",
       "position": {
-        "x": 929.1818450207302,
+        "x": 931.1100459560325,
         "y": -134.73773677602844
       },
       "zIndex": 1,
@@ -216,6 +216,42 @@
         "width": 320,
         "height": 128
       }
+    },
+    {
+      "id": "fan-in-5",
+      "type": "workflowNode",
+      "position": {
+        "x": 931.1100459560325,
+        "y": 47.765820136173105
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "fan-in",
+        "stepUuid": "5ff1440e-894f-4137-997d-3fdf00221d52",
+        "title": "Fan In",
+        "overview": "Rejoin fan-out branches into one execution path.",
+        "description": "Rejoin a fanned-out workflow into a single path. Per-device steps run in parallel child workflows up to this node; steps placed after it run once over all devices. Place git / store-artifact steps after Fan In for safe, single-commit exports.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
     }
   ],
   "canvas_edges": [
@@ -244,9 +280,21 @@
       "selected": false
     },
     {
-      "id": "xy-edge__render-jinja-template-4success-open-change-request-3input",
+      "id": "xy-edge__render-jinja-template-4success-fan-in-5input",
       "type": "waypoint",
       "source": "render-jinja-template-4",
+      "target": "fan-in-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__fan-in-5success-open-change-request-3input",
+      "type": "waypoint",
+      "source": "fan-in-5",
       "target": "open-change-request-3",
       "sourceHandle": "success",
       "targetHandle": "input",

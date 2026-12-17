@@ -265,7 +265,7 @@ function OpenChangeRequestConfigPanel({
           }
         >
           <SelectTrigger className="h-8 text-xs">
-            <SelectValue placeholder="Choose at approval time" />
+            <SelectValue placeholder="Select the deploy workflow" />
           </SelectTrigger>
           <SelectContent>
             {(workflowsData?.workflows ?? []).map((workflow) => (

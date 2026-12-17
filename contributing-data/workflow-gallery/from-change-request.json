@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-17T18:09:01.310Z",
+  "exported_at": "2026-12-17T18:12:54.701Z",
   "name": "From Change Request",
   "description": "From Change Request",
   "folder": "Gallery",
@@ -11,8 +11,8 @@
       "id": "from-change-request-1",
       "type": "workflowNode",
       "position": {
-        "x": 967.0285203163612,
-        "y": -548.398215042888
+        "x": 966.6302002682185,
+        "y": -374.7306740526309
       },
       "zIndex": 1,
       "data": {
@@ -48,7 +48,7 @@
       "id": "upload-config-2",
       "type": "workflowNode",
       "position": {
-        "x": 967.0285203163612,
+        "x": 966.6302002682185,
         "y": -188.73773677602844
       },
       "zIndex": 1,
@@ -91,51 +91,6 @@
           "inline_transfer": false,
           "verify_content": false,
           "verify_algorithm": "md5"
-        }
-      },
-      "selected": false,
-      "measured": {
-        "width": 320,
-        "height": 128
-      }
-    },
-    {
-      "id": "add-pyats-testbed-4",
-      "type": "workflowNode",
-      "position": {
-        "x": 967.0285203163612,
-        "y": -372.73773677602844
-      },
-      "zIndex": 1,
-      "data": {
-        "kind": "add-pyats-testbed",
-        "stepUuid": "fb228892-3086-4283-b59e-2389f5db6f73",
-        "title": "Add Testbed",
-        "overview": "Build a pyATS testbed from the current device list.",
-        "description": "Resolve a credential and pyATS shim source for the current device list, producing a reusable testbed bundle that downstream pyATS-backed steps (e.g. Get & Parse Config) consume without needing their own credential/source configuration.\n",
-        "artifactType": "configuration_management",
-        "requires": [
-          "identity"
-        ],
-        "requiresParsed": [],
-        "produces": [
-          "pyats_testbed"
-        ],
-        "producesParsed": [],
-        "consumes": [],
-        "outcomes": [
-          {
-            "name": "success"
-          },
-          {
-            "name": "failure"
-          }
-        ],
-        "incomeHandleSide": "top",
-        "outcomeHandleSide": "bottom",
-        "pluginConfig": {
-          "pyats_source_id": "pyats",
-          "credential_reference": "cisco - noc"
         }
       },
       "selected": false,
@@ -191,7 +146,7 @@
       "id": "merge-config-6",
       "type": "workflowNode",
       "position": {
-        "x": 967.0285203163612,
+        "x": 966.6302002682185,
         "y": 5.942215081180109
       },
       "zIndex": 1,
@@ -240,7 +195,7 @@
       "id": "run-command-6",
       "type": "workflowNode",
       "position": {
-        "x": 967.0285203163612,
+        "x": 966.6302002682185,
         "y": 192.35599761200652
       },
       "zIndex": 1,
@@ -301,30 +256,6 @@
   ],
   "canvas_edges": [
     {
-      "id": "xy-edge__from-change-request-1success-add-pyats-testbed-4input",
-      "type": "waypoint",
-      "source": "from-change-request-1",
-      "target": "add-pyats-testbed-4",
-      "sourceHandle": "success",
-      "targetHandle": "input",
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "selected": false
-    },
-    {
-      "id": "xy-edge__add-pyats-testbed-4success-upload-config-2input",
-      "type": "waypoint",
-      "source": "add-pyats-testbed-4",
-      "target": "upload-config-2",
-      "sourceHandle": "success",
-      "targetHandle": "input",
-      "data": {
-        "edgeStyle": "bezier"
-      },
-      "selected": false
-    },
-    {
       "id": "xy-edge__upload-config-2success-merge-config-6input",
       "type": "waypoint",
       "source": "upload-config-2",
@@ -341,6 +272,18 @@
       "type": "waypoint",
       "source": "merge-config-6",
       "target": "run-command-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__from-change-request-1success-upload-config-2input",
+      "type": "waypoint",
+      "source": "from-change-request-1",
+      "target": "upload-config-2",
       "sourceHandle": "success",
       "targetHandle": "input",
       "data": {
