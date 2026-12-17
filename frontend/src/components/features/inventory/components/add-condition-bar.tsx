@@ -230,9 +230,11 @@ export function AddConditionBar({
           <div className="flex space-x-2">
             <Button
               disabled={!canAddCondition}
-              onClick={() =>
-                addConditionToTree(currentField, currentOperator, currentValue, currentNegate)
-              }
+              onClick={() => {
+                addConditionToTree(currentField, currentOperator, currentValue, currentNegate);
+                // Negate applies to one add only, so the next plain condition is not inverted.
+                setCurrentNegate(false);
+              }}
               size="sm"
               title="Add Condition"
               type="button"
@@ -240,7 +242,10 @@ export function AddConditionBar({
               <Plus className="h-4 w-4" />
             </Button>
             <Button
-              onClick={() => addGroup(currentLogic as "AND" | "OR", currentNegate)}
+              onClick={() => {
+                addGroup(currentLogic as "AND" | "OR", currentNegate);
+                setCurrentNegate(false);
+              }}
               size="sm"
               title="Add Group"
               type="button"

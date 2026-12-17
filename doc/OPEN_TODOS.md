@@ -31,7 +31,7 @@ What happens:
 **Done (frontend):** `utils/canvas-allow-list.ts` is applied in `migrateCanvasState` (a stripped canvas counts as migrated, so it is
 saved clean) and in `canvasPersistPayload`; `style` keeps only numeric `width`/`height`; tests in `canvas-allow-list.test.ts`
 (mutation-checked). The import path is covered too: `parseWorkflowExportFile` and the payload of
-`executeWorkflowImportSave` run the same allow-list (file import and gallery). Not browser-checked.
+`executeWorkflowImportSave` run the same allow-list (file import and gallery). Browser-checked 2026-12-17 (load and save of a dirty row; see "Browser check" below); the import path itself was not run in a browser.
 
 **Done (backend, 2026-12-17):** `backend/models/workflow_canvas.py` (`CanvasNodeModel`, `CanvasEdgeModel`, `extra="ignore"`);
 `WorkflowCreate` / `WorkflowUpdate` run every node and edge through it (unknown fields dropped, a node without a string `id`, or an edge
@@ -157,36 +157,27 @@ configured author, not the logged-in user (the user's name is in the commit mess
 
 ---
 
-## Inventory `all_devices` field (built 2026-11-19, committed on `main`; live checks done 2026-12-17)
+## Inventory `all_devices` field: unbounded query, revisit trigger (decided 2026-12-17)
 
-Review: findings 1, 2, 4, 5 fixed, 3 not applicable (every device has a location, Nautobot 3).
+The field, its negation in the builder, the glossary editor and the live checks are done (history: commits of 2026-12-17). Only this
+decision is left.
 
-- ~~**Live check.**~~ Done (2026-12-17). Checked live by the product owner in the builder: `All Devices` + `Location not_equals`,
-  a negated group (`all_devices` AND NOT(`name contains` ...)) and a negated custom field. All worked. Ask the Net answered
-  "List all devices from nautobot but not device switch.lab.zz" correctly. A saved inventory "All Devices but not switch.lab.zz"
-  ran in a Get Backups workflow correctly. Nothing is left to check live; what stays open is the unbounded query below.
-- **Negate in the builder (fixed 2026-12-17, uncommitted).** Two bugs made a negated group look missing: the NOT badge was hidden
-  for a group that is the first item or at the root (`showsGroupLogicBadge` in `inventory/utils/group-utils.ts` now shows NOT
-  everywhere; the Logical Tree dialog calls the shared `generateConditionTreeAscii` instead of its own copy), and the Negate box
-  did nothing for "+" (Add Condition); now `addConditionToTree(..., negate)` wraps the condition in its own NOT group. The
-  checkbox stays ticked after an add (same as Group); resetting it is a UX choice. The workflow step has no builder of its own
-  (it links a saved inventory); `formatLogicalExpression` and `treeToOperations` handle a negated group at any position.
-- **Unbounded all-devices query (decided 2026-12-17: no cap for now, warning log added, uncommitted).** A cold cache plus All Devices loads the whole fleet in one GraphQL response
-  (`_query_all_devices_live`, no `limit`; same as the cache refresh). A cap or a confirmation on the preview
-  response is a product decision.
-  *Checked 2026-12-17 (3-device fleet):* after "Clear cache" a preview logs `Cache miss ... falling back to Nautobot API`, then one
-  GraphQL POST (about 100 ms) and `Retrieved 3 total devices`. A preview never writes the cache; only the 5-minute cron
-  (`RefreshNautobotDeviceCache`) and the Rebuild button do, so the cache is empty until the next tick (confirmed: it refills by
-  itself, and Rebuild shows 6 items: the bulk key plus the five field indexes). The full fetch therefore happens only in the gaps
-  (after a clear, a Redis restart, a failed refresh, before the first tick, or with caching switched off). Nothing to measure
-  on a small fleet. **Decision (product owner, 2026-12-17):** no cap, paging, lock or write-on-miss for now; the live fallback now logs
-  a WARNING (`Fetched all devices live because the bulk cache '<key>' could not serve them: N devices in X ms`, only when caching is on,
-  so a stopped cron is no longer silent). **Revisit** (cap, paging, one fetch at a time, or filling the cache on a miss) when that line
-  shows a large N or a slow X in a real environment. Unexplained and cosmetic: the clear logged
-  `0 keys removed` although the cron had written the cache four minutes earlier.
-- ~~**`get-ise-devices` is not strict.**~~ Done (checked 2026-12-05): `_resolve_devices_via_nautobot` calls `preview_inventory(..., strict=True)`, so a failed
-  evaluation no longer reads as "no devices".
-- **Glossary editor** (`glossary-filter-editor.tsx`) has its own field list without All Devices on purpose.
+- **Unbounded all-devices query.** A cold cache plus All Devices loads the whole fleet in one GraphQL response
+  (`_query_all_devices_live`, no `limit`; same as the cache refresh). The same path serves every client-side negation (for example a
+  negated custom field). A preview never writes the cache; only the 5-minute cron (`RefreshNautobotDeviceCache`) and the Rebuild
+  button do, so the full fetch happens only in the gaps: after a clear, a Redis restart, a failed refresh, before the first tick, or
+  with caching switched off. Checked 2026-12-17 on a 3-device fleet: one GraphQL POST of about 100 ms, nothing to measure.
+- **Decision (product owner, 2026-12-17):** no cap, paging, lock or write-on-miss for now. The live fallback logs a WARNING (only when
+  caching is on, so a stopped cron is no longer silent):
+  `Fetched all devices live because the bulk cache '<key>' could not serve them: N devices in X ms`.
+- **How to check:** search the backend log for `Fetched all devices live`. One line right after a cache clear is normal. A line every
+  5 minutes means the cron is not refilling the cache (look at the worker log for `Refreshed bulk cache` and for refresh failures
+  first). Nothing watches this automatically; an alert on that message would be the follow-up.
+- **Revisit when** the line shows a large N or a slow X in a real environment. Starting thresholds, **a guess, not measured**: N in the
+  low thousands, X above about 5 s, or the line repeating every few minutes. Then choose by symptom: fill the cache on a miss (the
+  line repeats, many users pay), one fetch at a time with a lock (many users hit a cold cache together), page the live query
+  (Nautobot times out or the response is too big), or cap or confirm the preview (the preview of a huge fleet is the problem).
+- **Unexplained, cosmetic:** the cache clear logged `0 keys removed` although the cron had written the cache four minutes earlier.
 
 ---
 

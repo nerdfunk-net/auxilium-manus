@@ -148,6 +148,27 @@ describe("ConditionTreeBuilder Add Condition with Negate", () => {
     expect(add(true)).toHaveBeenCalledWith("name", "contains", "switch", true);
   });
 
+  it("clears the Negate box after adding a condition", () => {
+    const setCurrentNegate = vi.fn();
+    renderBuilder(tree("AND"), "name", {
+      currentNegate: true,
+      setCurrentNegate,
+      currentValue: "switch",
+      currentOperator: "contains",
+    });
+    fireEvent.click(screen.getByTitle("Add Condition"));
+    expect(setCurrentNegate).toHaveBeenCalledWith(false);
+  });
+
+  it("clears the Negate box after adding a group", () => {
+    const setCurrentNegate = vi.fn();
+    const addGroup = vi.fn();
+    renderBuilder(tree("AND"), "", { currentNegate: true, setCurrentNegate, addGroup });
+    fireEvent.click(screen.getByTitle("Add Group"));
+    expect(addGroup).toHaveBeenCalledWith("AND", true);
+    expect(setCurrentNegate).toHaveBeenCalledWith(false);
+  });
+
   it("passes no negation when it is not ticked", () => {
     expect(add(false)).toHaveBeenCalledWith("name", "contains", "switch", false);
   });

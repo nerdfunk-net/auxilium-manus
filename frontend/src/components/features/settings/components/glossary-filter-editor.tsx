@@ -8,7 +8,11 @@ import type {
   GlossaryFilter,
   GlossaryGroup,
 } from "@/components/features/ai-assistant/types/ai-assistant";
-import { operatorRuleForField } from "@/components/features/inventory/utils/field-operators";
+import {
+  ALL_DEVICES_FIELD,
+  ALL_DEVICES_VALUE,
+  operatorRuleForField,
+} from "@/components/features/inventory/utils/field-operators";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -23,6 +27,8 @@ import { useGetNautobotDevicesFieldValuesQuery } from "@/hooks/queries/use-get-n
 
 const CUSTOM_FIELD = "cf_";
 const FIELDS: ReadonlyArray<{ value: string; label: string }> = [
+  // The whole fleet; with an excluded group it is "all devices except ...".
+  { value: ALL_DEVICES_FIELD, label: "All Devices" },
   { value: "name", label: "Name" },
   { value: "location", label: "Location" },
   { value: "role", label: "Role" },
@@ -112,7 +118,8 @@ function ConditionRow({
     onChange({
       field,
       operator: next.forcedOperator ?? next.options?.[0]?.value ?? "equals",
-      value: "",
+      // All Devices carries a fixed value; every other field starts empty.
+      value: field === ALL_DEVICES_FIELD ? ALL_DEVICES_VALUE : "",
     });
   };
 
@@ -165,14 +172,18 @@ function ConditionRow({
           ))}
         </SelectContent>
       </Select>
-      <Input
-        className="flex-1"
-        aria-label={`Condition ${index + 1} value`}
-        list={listId}
-        value={condition.value}
-        maxLength={200}
-        onChange={(e) => onChange({ ...condition, value: e.target.value })}
-      />
+      {condition.field === ALL_DEVICES_FIELD ? (
+        <span className="flex-1 text-sm text-muted-foreground">Selects every device</span>
+      ) : (
+        <Input
+          className="flex-1"
+          aria-label={`Condition ${index + 1} value`}
+          list={listId}
+          value={condition.value}
+          maxLength={200}
+          onChange={(e) => onChange({ ...condition, value: e.target.value })}
+        />
+      )}
       {data && (
         <datalist id={listId}>
           {data.values.map((v) => (

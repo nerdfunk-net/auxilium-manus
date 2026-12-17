@@ -80,8 +80,16 @@ index at the end of this file.
   note), `GET/POST/PUT/DELETE /ai/glossary` (admin only), the `get_glossary` tool gated by
   `share_inventory_data`, and an administrator card in Settings -> AI Assistant with an "Open
   glossary" dialog. Design and limits: `doc/ai_integration/AI_ASSISTANT.md` "Inventory glossary".
-- **Not verified:** a real (local) model calling `get_glossary` from a sentence like "all core
-  devices in City A", the dialogs in a browser, and the save-time check against a real Nautobot.
+- **Not verified:** the glossary with other terms and models, a glossary of hundreds of entries, and the save-time check against a
+  real Nautobot with a value-list field (the 2026-12-17 check used `all_devices` and a location).
+- **Checked live (2026-12-17):** a term `not-lab` (`all_devices` AND NOT `location equals CityB`, built in the editor with the
+  new All Devices field) was found by `get_glossary` in the **inventory assistant** ("list devices that are not-lab") and gave
+  the right devices. The editor now offers All Devices (`doc/OPEN_TODOS.md`, inventory entry).
+- **Open question: the glossary is not offered on Ask the Net (general surface).** `get_glossary` for inventory terms exists on the
+  inventory surface only, so "list devices that are not-lab" in Ask the Net is answered from guesswork (it read "lab" as a tag or
+  a name). Decide whether Ask the Net should read the glossary too. It would need the tool on the general surface (a row in
+  `general_capabilities.py`, the inventory switch as gate), a prompt line, and a way to apply a filter there (Ask the Net has
+  no filter proposal, only the read tools). Until then an administrator's term works on the Inventory page only.
 - **Deliberately not built:** per-user glossaries, free-text definitions, import / export of the
   table, groups nested deeper than one level.
 - **Workflow step aliases (built 2026-10-28, committed on `main`):** same table with `kind = workflow_step`,
