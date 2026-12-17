@@ -22,9 +22,11 @@ What happens:
   `{ ...node, data }` (`utils/migrate-canvas.ts:136`); `canvasFromWorkflowResponse` is in `utils/apply-loaded-workflow.ts`.
 - React Flow 13.1.0 spreads `node.domAttributes` onto the node wrapper `<div>` and `edge.domAttributes` onto the edge `<g>`,
   and merges `node.style` into the wrapper style. The TypeScript type omits `dangerouslySetInnerHTML` and the event handlers,
-  but that omit does not exist at runtime. A saved node with `domAttributes.dangerouslySetInnerHTML` (HTML such as an
-  `<img onerror=...>`) would be rendered by React in the builder of everyone who opens that workflow: another editor, a shared
-  workflow, an imported file. Not checked: whether 12.12 does the same (the review says yes since 12.8; `node_modules` now holds 13).
+  but that omit does not exist at runtime. The original reading was that a saved node with
+  `domAttributes.dangerouslySetInnerHTML` (HTML such as an `<img onerror=...>`) would be rendered in the builder of everyone who opens that
+  workflow: another editor, a shared workflow, an imported file. **The browser check below disproved that for 13.1.0:** the wrapper has
+  children, so React throws and the canvas does not open (no script runs); `domAttributes`, `className` and `style` do reach the DOM. Not
+  checked: whether 12.12 behaves the same (the review says it spreads `domAttributes` since 12.8; `node_modules` now holds 13).
 - `node.style` is a smaller problem of the same kind (CSS injection, for example a remote image on the card).
 - Only the builder is affected; the workflow runner does not mount React Flow.
 
@@ -108,7 +110,7 @@ To check later:
 
 ---
 
-## Hatchet: engine-side idempotency key for run dispatch (built 2026-12-17, uncommitted; the rest is open)
+## Hatchet: engine-side idempotency key for run dispatch (built and committed 2026-12-17, `7992b89f`; the rest is open)
 
 **Added:** 2026-12-17 · **Area:** `backend/hatchet/workflows/workflow_run/__init__.py` (`build_workflow_execution`), `backend/hatchet/workflows/dispatch.py`
 (`dispatch_workflow_run`), `backend/services/execution/run_service.py`, `backend/services/execution/schedule_fire.py`,
