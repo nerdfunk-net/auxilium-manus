@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:38.322Z",
+  "exported_at": "2026-12-17T10:31:05.927Z",
   "name": "Check Backup Age",
   "description": "Check Backup Age",
   "folder": "Gallery",
@@ -237,7 +237,7 @@
       "data": {
         "kind": "notify-mattermost",
         "stepUuid": "ac94ee07-c226-4039-b040-c24d92f2a00d",
-        "title": "Notify Mattermost",
+        "title": "Notify Backup to old",
         "overview": "Post a message to a Mattermost channel.",
         "description": "Posts one message to a Mattermost channel via a configured Mattermost source, team, and channel. Supports {path.to.value} placeholders resolved against the first device in context (e.g. {device.name}, {nautobot.location.name}), plus {devices} (comma-joined device names) and {device_count} for summarizing a multi-device run. Typically wired to an upstream step's success or failure outcome handle to report a workflow's outcome. Fan-out note: place after Fan In (or at the end of a non-fanned workflow) for one summary message per run; inside fan-out children it posts once per child branch. A message longer than 15 000 characters is cut and ends with the number of characters left out.\n",
         "artifactType": "control_flow",
@@ -282,7 +282,7 @@
       "data": {
         "kind": "notify-mattermost",
         "stepUuid": "4047f0f7-fd38-46f3-97c4-ce6b47028315",
-        "title": "Notify Mattermost",
+        "title": "Notify no marker or failure",
         "overview": "Post a message to a Mattermost channel.",
         "description": "Posts one message to a Mattermost channel via a configured Mattermost source, team, and channel. Supports {path.to.value} placeholders resolved against the first device in context (e.g. {device.name}, {nautobot.location.name}), plus {devices} (comma-joined device names) and {device_count} for summarizing a multi-device run. Typically wired to an upstream step's success or failure outcome handle to report a workflow's outcome. Fan-out note: place after Fan In (or at the end of a non-fanned workflow) for one summary message per run; inside fan-out children it posts once per child branch. A message longer than 15 000 characters is cut and ends with the number of characters left out.\n",
         "artifactType": "control_flow",
@@ -320,8 +320,8 @@
       "id": "note-7",
       "type": "noteNode",
       "position": {
-        "x": 420.8325353661072,
-        "y": -79.94386482355662
+        "x": -355.01884587596,
+        "y": -75.38896434659733
       },
       "width": 368,
       "height": 306,
@@ -357,6 +357,51 @@
       "style": {
         "width": 368,
         "height": 306
+      }
+    },
+    {
+      "id": "notify-mattermost-8",
+      "type": "workflowNode",
+      "position": {
+        "x": 456.3643612917163,
+        "y": 20.85330543471575
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "notify-mattermost",
+        "stepUuid": "2849be37-d03a-42d1-a51e-1802dda92549",
+        "title": "Notify Error",
+        "overview": "Post a message to a Mattermost channel.",
+        "description": "Posts one message to a Mattermost channel via a configured Mattermost source, team, and channel. Supports {path.to.value} placeholders resolved against the first device in context (e.g. {device.name}, {nautobot.location.name}), plus {devices} (comma-joined device names) and {device_count} for summarizing a multi-device run. Typically wired to an upstream step's success or failure outcome handle to report a workflow's outcome. Fan-out note: place after Fan In (or at the end of a non-fanned workflow) for one summary message per run; inside fan-out children it posts once per child branch. A message longer than 15 000 characters is cut and ends with the number of characters left out.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "left",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "mattermost_source_id": "mattermost",
+          "team_name": "manus",
+          "channel_name": "manus",
+          "message": "Failed to get attributes of {device.name} from nautobot. Could not check if the backup was done."
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
       }
     }
   ],
@@ -431,7 +476,19 @@
       "data": {
         "edgeStyle": "smart"
       },
-      "selected": true
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-3failure-notify-mattermost-8input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-3",
+      "target": "notify-mattermost-8",
+      "sourceHandle": "failure",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
     }
   ],
   "canvas_groups": [],

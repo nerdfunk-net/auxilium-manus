@@ -826,6 +826,14 @@ the step still ends `success`. `notify-mattermost` and `send-mail` end on their 
 the `FailureInfo` of the client error (`MattermostAPIError.failure`, `MailSendError.failure`: status class,
 timeout, auth, connect); an unclassified error gets `TRANSPORT_FAILED`.
 
+### Store in DB: what `updated_at` means
+
+`store-in-db` writes through `DeviceDataRecordsRepository.upsert`, which **always** moves `device_data_records.updated_at`, also when
+the new value equals the stored one (SQLAlchemy sends no UPDATE for an equal JSON value on its own, so the repository sets the date
+itself). The column therefore means "last stored", not "last changed" (changed 2026-11-23 for the `get-age-of-backup` marker). Anything
+that reads the date sees the last run of the Store in DB step: the marker of `get-age-of-backup` and the dashboard's Stored Data card (its "newest first" order and
+dates). A workflow that needs "when did the value last change" has to store the change time as part of the value.
+
 ### Names as keys
 
 Steps that store something under the device **name** (`store-in-db`, `store-for-report`, `collect-client-data`, the secret

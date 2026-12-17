@@ -146,8 +146,8 @@ optional marker from Store in DB (`device_data_records.updated_at`) -> `marker_f
 
 - Used live by the user in workflow "Check Backup Age" (git age and marker, missing key checked); the warning event and
   `marker_found` were added afterwards and not yet seen in a real run.
-- `DeviceDataRecordRepository.upsert` now always moves `updated_at` (changes what that column means for every Store in DB user: "last stored").
-- Verified 2026-11-23: `{:gt(n)}` is false for `null`, so the gallery `check-backup-age` routes `marker_found` = false first and wires the age step's `failure`. In that workflow `Get Nautobot Attributes` `failure` is still unwired (devices dropped there are not notified).
+- `DeviceDataRecordRepository.upsert` now always moves `updated_at` (changes what that column means for every Store in DB user: "last stored"). Documented 2026-12-17: `doc/WORKFLOW-STEPS.md` "Store in DB: what `updated_at` means" and the Store in DB Help tab; the dashboard Stored Data card (`services/dashboard/device_data_card.py`) also reads the date and was not checked for a visible change.
+- Verified 2026-11-23: `{:gt(n)}` is false for `null`, so the gallery `check-backup-age` routes `marker_found` = false first and wires the age step's `failure`. The gallery `check-backup-age` now also wires `Get Nautobot Attributes` `failure` to a notification (confirmed by the maintainer 2026-12-17).
 - Review (2026-11-23) fixed: literal pathspec, denominator of the missing-marker warning, empty rendered marker key, `parse_repository_id`, the gallery wiring and the constant marker.
 - No `refresh_repository` switch (always pulls); no `marker_required` switch (a missing marker is a warning, not a failure). Both left out on purpose.
 - Once seen, not reproduced: the editor did not draw a saved edge (`too_old` -> Notify) until the canvas was reopened after a run. If it

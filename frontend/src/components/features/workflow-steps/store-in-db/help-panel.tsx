@@ -29,6 +29,12 @@ export function StoreInDbHelpPanel() {
           different key leaves earlier stored data for that device untouched, so one
           device can hold several independent items (e.g. a backup and a site id).
         </p>
+        <p>
+          Every store moves the item&apos;s &quot;last stored&quot; time, even when the
+          value is identical to the one already there. A step that reads the age of an
+          item (Get Age of Backup with a marker) therefore sees when it was last stored,
+          not when its value last changed.
+        </p>
         <HelpExample>
           storage_key: site_backup
           <br />
