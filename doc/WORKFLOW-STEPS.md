@@ -1815,7 +1815,13 @@ what the staged file contains:
   the pyATS shim) makes the running config match the file exactly — it *removes* lines the
   file omits — with a device-native rollback timer and pre/post diff verification. **A
   partial file fails this step**: it either strips out everything the file doesn't mention
-  or fails `configure replace`'s own validation.
+  or fails `configure replace`'s own validation. It applies a file that is **already on the
+  device** (it never uploads): put an `upload-config` before it with the same
+  `destination_filename` and `file_system`. It requires the `pyats_testbed` capability, which
+  only `add-pyats-testbed` produces, so the chain is `from-change-request` → `add-pyats-testbed` →
+  `upload-config` → `configure-replace-config` (the canvas refuses the connection otherwise).
+  When `configure confirm` reports no pending change (`confirm_not_pending`), the failure message
+  carries the device's replies to both commands (capped), which show why the timed replace did not start.
 
 ### Optional modules
 
@@ -2701,7 +2707,9 @@ closed again (`DeviceSessionPool.close_host`) before the next level starts. Code
 the rendered configs to a per-change git branch, pushes it, stores a diff, and records a
 `ChangeRequest` row awaiting review. Approval (a UI click or a signed git webhook)
 dispatches a **separate** deploy run — an ordinary workflow that starts with
-`from-change-request`, which checks out that branch pinned to the reviewed commit. The long review is a DB
+`from-change-request`, which checks out that branch pinned to the reviewed commit. The deploy workflow is the
+stage step's `deploy_workflow_id`, fixed at staging (approval takes no body; a change request staged without one
+is refused with 409). The long review is a DB
 row, not a Hatchet pause (the `execute_steps` task is capped at 24 h). Full spec, data
 model, webhook, and API: [`doc/CICD_PIPELINE.md`](./CICD_PIPELINE.md).
 

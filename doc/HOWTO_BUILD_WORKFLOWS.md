@@ -496,8 +496,12 @@ round-trip per *run*, not per device.
 When the render should be **reviewed before it touches devices**, end the stage
 workflow with `open-change-request` instead of `git-push`: it commits the
 rendered configs to a per-change branch and records a change request. Approval
-(a UI click or a signed git webhook) then dispatches a separate deploy workflow
-(`from-change-request` → `configure-replace-config`).
+(a UI click or a signed git webhook) then dispatches a separate deploy workflow,
+which you pin on the stage step's `deploy_workflow_id` (it cannot be chosen at
+approval, and a change request staged without one cannot be approved). For a
+partial config the deploy workflow is `from-change-request` → `upload-config` →
+`merge-config`; for a complete config it is `from-change-request` →
+`add-pyats-testbed` → `upload-config` → `configure-replace-config`.
 `open-change-request` is a git step like the rest — it must sit **after the Fan
 In**. Full design: [`doc/CICD_PIPELINE.md`](./CICD_PIPELINE.md).
 
