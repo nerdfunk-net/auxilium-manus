@@ -124,9 +124,10 @@ export function ConfigureReplaceConfigHelpPanel() {
 
       <HelpSection title="destination_filename">
         <p>
-          Filename of the config file already present on the device — e.g. the
-          same <HelpCode>destination_filename</HelpCode> an upstream Upload
-          Config step wrote.
+          Must match the <HelpCode>destination_filename</HelpCode> (and{" "}
+          <HelpCode>file_system</HelpCode>) of the Upload Config step before
+          this one, which creates the file on the device. This step does not
+          upload anything; it only applies a file that is already there.
         </p>
         <HelpExample>destination_filename: startup-config-new.cfg</HelpExample>
       </HelpSection>

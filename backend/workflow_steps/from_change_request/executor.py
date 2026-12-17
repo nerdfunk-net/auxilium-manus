@@ -9,7 +9,8 @@ change-request approval (``run.change_request_id`` is set), this step:
 * loads each device's reviewed config file as ``running_config``
   (``load_configs``; read from the change request's ``manus/cr-{id}`` branch, pinned to
   the reviewed commit), so a deploy workflow can be as short as
-  ``from-change-request → upload-config → configure-replace-config``.
+  ``from-change-request → add-pyats-testbed → upload-config → configure-replace-config``
+  (``configure-replace-config`` requires the testbed capability).
 
 See ``doc/CICD_PIPELINE.md`` §3.3.
 """

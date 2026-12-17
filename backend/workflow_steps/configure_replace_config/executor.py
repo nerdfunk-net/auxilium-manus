@@ -142,6 +142,12 @@ def _has_no_pending_rollback(raw_output: Any) -> bool:
     return _NO_PENDING_ROLLBACK_MARKER in str(raw_output or "").lower()
 
 
+def _device_reply(raw_output: Any) -> str:
+    """A device's reply as it may be stored in a failure message: trimmed and capped."""
+    text = " ".join(str(raw_output or "").split())
+    return cap_shim_text(text) if text else "(empty)"
+
+
 _OUTCOME_UNKNOWN_WARNING = (
     " -- the job may still have been applied on the device; check it before re-running"
 )
@@ -289,12 +295,15 @@ async def _replace_and_confirm(
         )
 
     if _has_no_pending_rollback(confirm_entry.get("raw")):
+        replace_entry = command_entries.get(replace_command) or {}
         return Fail(
             "confirm_not_pending",
             f"Device reported no pending Rollback Confirmed Change when "
             f"'{_CONFIRM_COMMAND}' was sent -- the timed replace may have already reverted "
             f"or been confirmed by another session; verify the running configuration "
-            f"manually",
+            f"manually. Device reply to 'configure replace': "
+            f"{_device_reply(replace_entry.get('raw'))}. Device reply to "
+            f"'{_CONFIRM_COMMAND}': {_device_reply(confirm_entry.get('raw'))}",
         )
     return None
 

@@ -1,0 +1,362 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-17T18:09:01.310Z",
+  "name": "From Change Request",
+  "description": "From Change Request",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# From Change Request\n\n## Purpose\nDeploys an approved change request to the devices it covers. It rebuilds the device list and each device's reviewed config from the change request snapshot, uploads that config to each device as `deploy-config.cfg`, and merges it into the running config over SSH. Use it only for runs started by a change-request approval. For a complete config that should replace the running config, use a replace-based deploy workflow instead of this one.\n\nSteps in run order:\n1. From Change Request (from-change-request) rebuilds the device list, checks out the `manus/cr-{id}` branch and loads each device's reviewed config as `running_config`.\n2. Add Testbed (add-pyats-testbed) builds the pyATS testbed bundle from the pyATS source `pyats`. Nothing downstream consumes it in this workflow.\n3. Upload Config (upload-config) writes the `running_config` content to `unix:deploy-config.cfg` on each device, overwriting any existing file.\n4. Merge Config (merge-config) runs `copy unix:deploy-config.cfg running-config` on each device.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (ssh), used by Add Testbed, Upload Config and Merge Config\n* pyATS source: 'pyats' (Settings → Sources)\n* run trigger: the run must be dispatched by a change-request approval. From Change Request fails otherwise.\n* change request: the Open Change Request step must have captured the device snapshot and the reviewed configs, on branch `manus/cr-{id}`.\n\n## Gotchas\n* Writes to devices. Upload Config overwrites `unix:deploy-config.cfg` on every device, and Merge Config applies it to the running config. The merge is additive: lines the file omits stay on the device. There is no rollback timer.\n* Merge Config fails a device on a CLI refusal or `%Warning` line (fail_on_cli_error = true) and on `%Error opening` if the file is missing. Check the device output before retrying.\n* Order matters. Merge Config reads the file that Upload Config wrote, so the two steps must run in this order. The file name in Upload Config's `destination_filename` and Merge Config's `source_filename` must stay identical.\n* Add Testbed has no effect on the deploy path here. Remove it only if the pyATS testbed is not needed by anything else.\n* Nothing in this workflow commits to git or changes Nautobot.\n\n## Example\nFor a change request whose snapshot covers device `LAB` (reviewed config with an added ACL), the run uploads that config to `unix:deploy-config.cfg` on `LAB`, then merges it into the running config. If `LAB` answers `% Invalid input detected`, the device fails and the running config keeps its prior lines.\n",
+  "canvas_nodes": [
+    {
+      "id": "from-change-request-1",
+      "type": "workflowNode",
+      "position": {
+        "x": 967.0285203163612,
+        "y": -548.398215042888
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "from-change-request",
+        "stepUuid": "eb822890-cdac-436c-a538-5f27acc79ea6",
+        "title": "From Change Request",
+        "overview": "Start a deploy workflow from an approved change request.",
+        "description": "Inventory step for a deploy workflow. When the run was dispatched by a change-request approval it rebuilds the device list from the snapshot the Open Change Request step captured, checks out the manus/cr-{id} branch, and loads each device's reviewed config as running_config — so a deploy workflow can be just: From Change Request → Upload Config → Configure Replace Config. Fails if the run was not started by a change request. See doc/CICD_PIPELINE.md.\n",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity",
+          "running_config"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "upload-config-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 967.0285203163612,
+        "y": -188.73773677602844
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "upload-config",
+        "stepUuid": "2978f060-f870-49fd-ade8-7993d5a43bc7",
+        "title": "Upload Config",
+        "overview": "Upload a configuration file to a device via SCP.",
+        "description": "Upload content produced by an earlier step (e.g. Update Content) to a device's filesystem using Netmiko's secure-copy or inline file transfer.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "credential_source": "fixed",
+          "credential_param": "",
+          "destination_filename": "deploy-config.cfg",
+          "file_system": "unix:",
+          "overwrite": true,
+          "network_driver_override": "",
+          "socket_timeout": 10,
+          "content_source": "running_config",
+          "source_step_node_id": "",
+          "parsed_output_key": "",
+          "inline_transfer": false,
+          "verify_content": false,
+          "verify_algorithm": "md5"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "add-pyats-testbed-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 967.0285203163612,
+        "y": -372.73773677602844
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "add-pyats-testbed",
+        "stepUuid": "fb228892-3086-4283-b59e-2389f5db6f73",
+        "title": "Add Testbed",
+        "overview": "Build a pyATS testbed from the current device list.",
+        "description": "Resolve a credential and pyATS shim source for the current device list, producing a reusable testbed bundle that downstream pyATS-backed steps (e.g. Get & Parse Config) consume without needing their own credential/source configuration.\n",
+        "artifactType": "configuration_management",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "pyats_testbed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "pyats_source_id": "pyats",
+          "credential_reference": "cisco - noc"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "note-5",
+      "type": "noteNode",
+      "position": {
+        "x": 1334.8369751440362,
+        "y": -187.35220513879236
+      },
+      "width": 280,
+      "height": 180,
+      "zIndex": 1,
+      "data": {
+        "kind": "note",
+        "stepUuid": "63e0882e-d37f-4060-8bee-1c4ddb96d5ff",
+        "title": "Add Note",
+        "overview": "Place a multiline Markdown note on the workflow canvas.",
+        "description": "Canvas decoration — a resizable note whose text is written in Markdown (headings, bold, italic, lists, code, links, tables), with configurable font, font size, text and paper color. Not executed at runtime and cannot be connected to other steps.\n",
+        "artifactType": "canvas_decoration",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [],
+        "pluginConfig": {
+          "text": "## Note\n\nWe upload the \"running-config\" using scp. You have to enable SCP on the device or use the INLINE copy feature in the upload step.",
+          "font_size": 14,
+          "font_family": "sans",
+          "color": "#0f172a",
+          "background_color": "#fef9c3",
+          "width": 280,
+          "height": 180
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 280,
+        "height": 180
+      },
+      "style": {
+        "width": 280,
+        "height": 180
+      }
+    },
+    {
+      "id": "merge-config-6",
+      "type": "workflowNode",
+      "position": {
+        "x": 967.0285203163612,
+        "y": 5.942215081180109
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "merge-config",
+        "stepUuid": "44e701d9-2ad6-49a2-8cd4-1293a2ac9422",
+        "title": "Merge Config",
+        "overview": "Merge a partial config file into a device's running config over SSH.",
+        "description": "Merge a partial configuration file already staged on the device (e.g. by an upstream Upload Config step) into the running config by issuing Cisco IOS 'copy <source_filename> running-config' over SSH and answering the 'Destination filename [running-config]? ' prompt with Enter. The file's lines are layered onto the running config in the device's non-interactive batch mode; lines already on the device that the file omits are left untouched. Use this for a partial file -- a rendered template covering only a few sections, an ACL snippet, a handful of interfaces. This is an additive merge with no rollback timer -- use Configure Replace Config when the file is a complete device configuration that should replace the running config wholesale. A device fails if the copy reports '%Error opening', a CLI refusal ('% Invalid input detected', 'Command authorization failed', ...) or a '%Warning' line (the last two follow fail_on_cli_error), if it has no hostname / IP, on SSH connect / auth failure, or if prompts never clear. The stored message names a closed label and the output line, never the device text.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "credential_source": "fixed",
+          "credential_param": "",
+          "source_filename": "unix:deploy-config.cfg",
+          "network_driver_override": "",
+          "read_timeout": 60,
+          "fail_on_cli_error": true,
+          "retry_backoff_seconds": []
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "run-command-6",
+      "type": "workflowNode",
+      "position": {
+        "x": 967.0285203163612,
+        "y": 192.35599761200652
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "run-command",
+        "stepUuid": "f51263d4-eea8-4b45-b148-d8e334ad0ee7",
+        "title": "Run Command",
+        "overview": "Execute CLI commands on connected devices.",
+        "description": "Execute one or more CLI commands on connected devices.",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "credential_source": "fixed",
+          "credential_param": "",
+          "commands": [
+            "copy running-config startup-config"
+          ],
+          "parser": "none",
+          "network_driver_override": "",
+          "pyats_source_id": "",
+          "ttp_source_id": "",
+          "ttp_template": "",
+          "parsed_output_key": "parsed",
+          "execution_mode": "exec_mode",
+          "write_config_after_execution": false,
+          "read_timeout": 60,
+          "auto_confirm_prompts": true,
+          "fail_on_cli_error": true,
+          "dry_run": false,
+          "retry_backoff_seconds": []
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__from-change-request-1success-add-pyats-testbed-4input",
+      "type": "waypoint",
+      "source": "from-change-request-1",
+      "target": "add-pyats-testbed-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__add-pyats-testbed-4success-upload-config-2input",
+      "type": "waypoint",
+      "source": "add-pyats-testbed-4",
+      "target": "upload-config-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__upload-config-2success-merge-config-6input",
+      "type": "waypoint",
+      "source": "upload-config-2",
+      "target": "merge-config-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__merge-config-6success-run-command-6input",
+      "type": "waypoint",
+      "source": "merge-config-6",
+      "target": "run-command-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [
+    {
+      "name": "cisco - noc",
+      "visibility": "global",
+      "owner_username": null
+    }
+  ],
+  "templates": []
+}

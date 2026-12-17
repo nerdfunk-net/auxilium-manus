@@ -130,7 +130,8 @@ function ConfigureReplaceConfigConfigPanel({ config, onChange }: PluginConfigPan
           className="h-8 font-mono text-xs"
         />
         <p className="text-[11px] text-muted-foreground">
-          Filename of the config file already present on the device.
+          Must match the destination_filename of the Upload Config step before this one, which
+          creates the file. This step does not upload it.
         </p>
       </div>
 

@@ -1,0 +1,277 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-17T18:04:10.624Z",
+  "name": "Open Change Request",
+  "description": "Open Change Request",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Open Change Request\n\n## Purpose\nThis workflow turns the Jinja2 configuration rendered for each device in the LAB inventory into a change request. It reads the devices from Nautobot, loads their Nautobot attributes, renders template 9 per device, and opens a per-run git branch `manus/cr-{run.id}` with one `{device.name}.cfg` file per device. It records a change request for review and does not push configuration to the devices. Approving the change request starts the deploy workflow (id 84).\n\n## Assumptions / prerequisites\n* inventory: 'LAB' (saved filter inventory)\n* git repository: git repository id 1 (see Gotchas: check this is the device-config repository)\n* nautobot: source 'nautobot'\n* Jinja2 template: library template id 9\n* deploy workflow: id 84, used to deploy approved change requests\n\n## Gotchas\n* Fan-out: 'Get from Nautobot' (get-nautobot-devices) runs one child per device. 'Open Change Request' (open-change-request) has no Fan In step before it, so each child opens its own branch, commit and change request. The step expects a Fan In before it so that one change request comes out per run. Check this before running.\n* Git writes: the step commits and pushes the branch and records a change request. It does not write to devices.\n* Approval: approving the change request dispatches deploy workflow 84 as a separate run. Un-actioned change requests expire after 8 hours.\n* No change request when nothing changed: if the rendered configs equal the base branch, the step leaves through `unchanged` and no change request is opened.\n* Empty renders: 'Render Jinja Template' (render-jinja-template) leaves through `empty` for a device with no command lines. That outcome is not connected, so the run ends there for that device.\n* Multiline values from Nautobot are rejected (allow_multiline_values is off).\n* Unresolved placeholders fail the step (strict_templates is on).\n\n## Example\nFor a device named `LAB-R1` in the LAB inventory, run 42 writes the file `LAB-R1.cfg` at the root of the repository on branch `manus/cr-42`. Commit message: \"Change request: run 42\". The change request is titled \"Change request for run 42\".\n",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": 929.1818450207302,
+        "y": -512.7377367760284
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "1d28c858-9d7a-420d-b296-a43d8f6bf51e",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 1,
+          "inventory_name": "LAB",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 0,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 929.1818450207302,
+        "y": -328.73773677602844
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "844ed951-b7a2-41c2-bcad-a2400d8f6b52",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "open-change-request-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 929.1818450207302,
+        "y": 63.26226322397156
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "open-change-request",
+        "stepUuid": "6cc9a0d6-2a9f-45bb-98eb-93bbabd3dabc",
+        "title": "Open Change Request",
+        "overview": "Stage rendered configs on a branch for review before deploy.",
+        "description": "End a stage run: commit the rendered configs from an upstream render-jinja-template step to a per-change git branch (manus/cr-{run.id}), push it, store a unified diff, and record a Change Request awaiting review. Approving the change request (UI or a signed git webhook) dispatches a separate deploy run. See doc/CICD_PIPELINE.md. A per-repo Redis lock (services/git/repo_lock.py) serialises concurrent callers against the same repository so the working tree is never corrupted, but each caller still opens its own branch/commit/change request. Place it after any Fan In node (or other join point) so exactly one change request comes out, not one per fan-out child or sibling branch. When the rendered configs equal the base branch there is nothing to review: the devices leave through unchanged and no change request is opened.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "unchanged"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "git_repository_id": 1,
+          "content_source": "rendered_template",
+          "source_step_node_id": "render-jinja-template-4",
+          "parsed_output_key": "",
+          "repository_subdirectory": "",
+          "filename_template": "{device.name}.cfg",
+          "branch_template": "manus/cr-{run.id}",
+          "commit_message_template": "Change request: run {run.id}",
+          "title_template": "Change request for run {run.id}",
+          "deploy_workflow_id": 84,
+          "expires_after_hours": 8
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "render-jinja-template-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 929.1818450207302,
+        "y": -134.73773677602844
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "render-jinja-template",
+        "stepUuid": "f4be5085-85cc-4225-90b0-33264067ccf3",
+        "title": "Render Jinja Template",
+        "overview": "Render a Jinja2 template per device.",
+        "description": "Render a Jinja2 template per device and store the result for downstream steps. A device whose render has no command line (empty or only blank lines) leaves through \"empty\" instead of \"success\", so the workflow can react (for example skip the deploy); \"empty\" is emitted only when at least one device rendered nothing.\n",
+        "artifactType": "template_rendering",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [
+          "device_config"
+        ],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "empty"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "output_key": "device_config",
+          "template_id": 9,
+          "allow_multiline_values": false
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-2success-render-jinja-template-4input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-2",
+      "target": "render-jinja-template-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__render-jinja-template-4success-open-change-request-3input",
+      "type": "waypoint",
+      "source": "render-jinja-template-4",
+      "target": "open-change-request-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": [
+    {
+      "id": 9,
+      "name": "test",
+      "description": "test",
+      "notes": "",
+      "template_type": "jinja2",
+      "category": "netmiko",
+      "content": "logging source-interface Loopback0\nlogging host 192.168.178.254",
+      "variables": {},
+      "pre_run_commands": [],
+      "pre_run_use_textfsm": false,
+      "nautobot_attributes": []
+    }
+  ]
+}

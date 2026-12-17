@@ -362,6 +362,37 @@ class ConfigureReplaceConfigExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(err.code, "confirm_not_pending")
         self.assertEqual(shim.run_job.await_count, 1)
 
+    async def test_confirm_not_pending_message_carries_the_device_replies(self) -> None:
+        """The device's own words say why the timed replace never started."""
+        outcomes, _, _ = await self._run(
+            device=_device_with_testbed(),
+            run_job_side_effect=[
+                _replace_confirm_response(
+                    replace_raw="Error: unable to parse deploy-config.cfg",
+                    confirm_raw="%No Rollback Confirmed Change pending",
+                ),
+            ],
+        )
+
+        err = next(o for o in outcomes if o.name == "failure").context.devices[_DEVICE_ID].errors[0]
+        self.assertEqual(err.code, "confirm_not_pending")
+        self.assertIn("Error: unable to parse deploy-config.cfg", err.message)
+        self.assertIn("%No Rollback Confirmed Change pending", err.message)
+
+    async def test_confirm_not_pending_message_caps_a_long_device_reply(self) -> None:
+        outcomes, _, _ = await self._run(
+            device=_device_with_testbed(),
+            run_job_side_effect=[
+                _replace_confirm_response(
+                    replace_raw="x" * 50_000,
+                    confirm_raw="%No Rollback Confirmed Change pending",
+                ),
+            ],
+        )
+
+        err = next(o for o in outcomes if o.name == "failure").context.devices[_DEVICE_ID].errors[0]
+        self.assertLess(len(err.message), 5_000)
+
     async def test_source_resolution_error_fails_device(self) -> None:
         outcomes, shim, _ = await self._run(
             device=_device_with_testbed(),

@@ -17,8 +17,14 @@ export function FromChangeRequestHelpPanel() {
           the configured branch afterwards. No upstream inventory step is needed.
         </p>
         <p>
-          A typical deploy workflow is From Change Request → Upload Config → Configure Replace
-          Config.
+          For a <strong>complete</strong> device config, a typical deploy workflow is From Change
+          Request → Add Testbed → Upload Config → Configure Replace Config. Configure Replace Config
+          requires the testbed capability, which only Add Testbed provides; without it the canvas
+          refuses the connection.
+        </p>
+        <p>
+          For a <strong>partial</strong> config (a snippet), use From Change Request → Upload
+          Config → Merge Config instead; it needs no testbed.
         </p>
       </HelpSection>
 

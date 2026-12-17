@@ -2346,8 +2346,9 @@ plugins:
       configuration_input:
         - name: destination_filename
           description: >
-            Filename of the config file already present on the device (e.g.
-            the destination_filename an upstream Upload Config step wrote).
+            Must match the destination_filename of the Upload Config step before
+            this one, which creates the file on the device. This step does not
+            upload anything; it only applies a file that is already there.
           data_type: string
           required: true
           example: startup-config-new.cfg
@@ -7820,8 +7821,9 @@ plugins:
       change-request approval it rebuilds the device list from the snapshot the
       Open Change Request step captured, checks out the manus/cr-{id} branch, and
       loads each device's reviewed config as running_config — so a deploy
-      workflow can be just: From Change Request → Upload Config → Configure
-      Replace Config. Fails if the run was not started by a change request. See
+      workflow can be just: From Change Request → Add Testbed → Upload Config →
+      Configure Replace Config (complete config), or From Change Request →
+      Upload Config → Merge Config (partial config). Fails if the run was not started by a change request. See
       doc/CICD_PIPELINE.md.
     artifact_type: inventory_selector
     directory: from_change_request

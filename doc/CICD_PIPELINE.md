@@ -50,7 +50,7 @@ APPROVAL
 DEPLOY RUN (separate workflow, change_request_id=42, trigger_type=webhook|manual)
   from-change-request  (rebuilds the device list from the CR snapshot,
                         checks out manus/cr-42, loads each reviewed .cfg)
-    → upload-config → configure-replace-config → compare-pyats-snapshot
+    → add-pyats-testbed → upload-config → configure-replace-config → compare-pyats-snapshot
   run finishes → reconcile → ChangeRequest.status = deployed | failed
 ```
 
@@ -151,6 +151,9 @@ rollback):
 
 ```
 from-change-request
+  → add-pyats-testbed        (required: configure-replace-config needs the pyats_testbed
+                              capability, which only this step produces; without it the
+                              canvas refuses the connection as "Incompatible step types")
   → upload-config            (content_source: running_config  ← change from the
                               "updated_content" default; source_step_node_id is
                               then not needed. destination_filename + file_system, e.g. flash:)
