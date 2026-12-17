@@ -194,6 +194,9 @@ def build_workflow_execution(
         parents=[prepare_task],
         execution_timeout=timedelta(hours=24),
         eviction_policy=None,
+        # A lost worker fails the run (fail_run finalises it) instead of the engine replaying the
+        # walk on another worker while the first may still be talking to devices.
+        max_reassignments_allowed=0,
     )(execute_steps)
     # on_failure_task runs when any task fails or times out (e.g. the 24 h limit).
     wf.on_failure_task(name="fail_run", execution_timeout=timedelta(seconds=30))(fail_run)

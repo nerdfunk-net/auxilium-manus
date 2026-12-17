@@ -52,6 +52,57 @@ class RunDeviceGroupRepositoryTests(unittest.TestCase):
         self.assertEqual(groups[2].device_names, ["r3", "r4"])
         self.assertEqual(groups[0].node_states, {})
 
+    def test_finalise_open_device_groups_closes_only_the_open_ones(self) -> None:
+        self.repo.create_device_groups(
+            run_id=self.run_id,
+            groups=[(0, ["r1"]), (1, ["r2"]), (2, ["r3"]), (3, ["r4"]), (4, ["r5"])],
+        )
+        self.repo.mark_device_group_started(run_id=self.run_id, child_index=0)
+        self.repo.set_device_group_node_state(
+            run_id=self.run_id, child_index=0, node_id="a", state="success"
+        )
+        self.repo.set_device_group_node_state(
+            run_id=self.run_id, child_index=0, node_id="b", state="running"
+        )
+        self.repo.mark_device_group_started(run_id=self.run_id, child_index=1)
+        self.repo.finish_device_group(run_id=self.run_id, child_index=2, status="success")
+        self.repo.finish_device_group(run_id=self.run_id, child_index=3, status="partial")
+
+        self.repo.finalise_open_device_groups(self.run_id, message="worker lost")
+
+        groups = {g.child_index: g for g in self.repo.list_device_groups(self.run_id)}
+        # running: failed with the message, its running node closed, finished_at set
+        self.assertEqual(groups[0].status, "failed")
+        self.assertEqual(groups[0].error_message, "worker lost")
+        self.assertEqual(groups[0].node_states, {"a": "success", "b": "failed"})
+        self.assertIsNotNone(groups[0].finished_at)
+        self.assertEqual(groups[1].status, "failed")
+        # never started: also failed (the status list has no "skipped"), the message says so
+        self.assertEqual(groups[4].status, "failed")
+        self.assertEqual(groups[4].error_message, "Not started: worker lost")
+        self.assertIsNotNone(groups[4].finished_at)
+        # finished groups keep their result
+        self.assertEqual((groups[2].status, groups[2].error_message), ("success", None))
+        self.assertEqual(groups[3].status, "partial")
+
+    def test_finalise_open_device_groups_leaves_other_runs_alone(self) -> None:
+        other = WorkflowRun(
+            uuid="run-uuid-2",
+            workflow_id=1,
+            triggered_by_id=None,
+            status="running",
+            trigger_type="manual",
+            device_ids=[],
+        )
+        self.db.add(other)
+        self.db.commit()
+        self.repo.create_device_groups(run_id=other.id, groups=[(0, ["x"])])
+        self.repo.mark_device_group_started(run_id=other.id, child_index=0)
+
+        self.repo.finalise_open_device_groups(self.run_id, message="lost")
+
+        self.assertEqual(self.repo.list_device_groups(other.id)[0].status, "running")
+
     def test_create_device_groups_is_idempotent(self) -> None:
         self.repo.create_device_groups(run_id=self.run_id, groups=[(0, ["r1"])])
         self.repo.mark_device_group_started(run_id=self.run_id, child_index=0)

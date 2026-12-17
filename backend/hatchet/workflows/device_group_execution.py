@@ -40,7 +40,14 @@ child_workflow = hatchet.workflow(
 )
 
 
-@child_workflow.task(name="execute_device_group", execution_timeout=timedelta(hours=1))
+# max_reassignments_allowed=0: unlike execute_steps this task has no "already started" guard, so an
+# engine reassignment (missed heartbeats) would run the group against its devices a second time.
+# A failed group is already handled by the parent (counted as a failed child).
+@child_workflow.task(
+    name="execute_device_group",
+    execution_timeout=timedelta(hours=1),
+    max_reassignments_allowed=0,
+)
 async def execute_device_group(input: DeviceGroupInput, ctx: Context) -> dict[str, Any]:
     return await run_device_group(input)
 

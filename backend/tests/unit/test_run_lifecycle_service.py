@@ -35,6 +35,22 @@ class RunLifecycleTests(unittest.TestCase):
         self.assertTrue(run.error_id)
         self.assertEqual(step.status, "failed")
 
+    def test_fail_interrupted_closes_the_open_device_groups(self) -> None:
+        run = add_run(self.db)
+        self.repo.create_device_groups(run_id=run.id, groups=[(0, ["r1"]), (1, ["r2"])])
+        self.repo.mark_device_group_started(run_id=run.id, child_index=0)
+        self.assertTrue(self.service.fail_interrupted(run.id, message="lost"))
+        groups = {g.child_index: g for g in self.repo.list_device_groups(run.id)}
+        self.assertEqual(groups[0].status, "failed")
+        self.assertEqual(groups[0].error_message, "lost")
+        self.assertEqual(groups[1].status, "failed")
+
+    def test_a_run_that_was_already_terminal_keeps_its_device_groups(self) -> None:
+        run = add_run(self.db, status="cancelled")
+        self.repo.create_device_groups(run_id=run.id, groups=[(0, ["r1"])])
+        self.assertFalse(self.service.fail_interrupted(run.id, message="lost"))
+        self.assertEqual(self.repo.list_device_groups(run.id)[0].status, "pending")
+
     def test_fail_interrupted_cancels_the_active_child_runs(self) -> None:
         parent = add_run(self.db, uuid="p")
         active = add_run(self.db, uuid="c1")

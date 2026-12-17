@@ -531,6 +531,31 @@ class RunRepository:
         group.finished_at = datetime.now(UTC)
         self.db.commit()
 
+    def finalise_open_device_groups(self, run_id: int, *, message: str) -> None:
+        """A run ended without its fan-out children reporting back (worker lost, cancel).
+
+        ``running`` groups become ``failed`` with *message* and their ``running`` steps ``failed``;
+        ``pending`` groups never started and become ``failed`` too (the status list has no
+        ``skipped``), with the message prefixed so that is visible. Finished groups are untouched.
+        """
+        now = datetime.now(UTC)
+        stmt = select(WorkflowRunDeviceGroup).where(
+            WorkflowRunDeviceGroup.run_id == run_id,
+            WorkflowRunDeviceGroup.status.in_(("pending", "running")),
+        )
+        for group in self.db.execute(stmt).scalars():
+            never_started = group.status == "pending"
+            text = f"Not started: {message}" if never_started else message
+            group.status = "failed"
+            group.error_message = text[:_STEP_ROW_MESSAGE_MAX]
+            group.finished_at = now
+            # New dict, not in-place mutation: JSON columns don't track mutations.
+            group.node_states = {
+                node_id: "failed" if state == "running" else state
+                for node_id, state in (group.node_states or {}).items()
+            }
+        self.db.commit()
+
     def list_device_groups(self, run_id: int) -> list[WorkflowRunDeviceGroup]:
         stmt = (
             select(WorkflowRunDeviceGroup)

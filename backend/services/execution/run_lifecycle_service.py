@@ -46,6 +46,7 @@ class RunLifecycleService:
         if not changed:
             return False
         self.repo.finalise_open_step_results(run_id, message=message)
+        self.repo.finalise_open_device_groups(run_id, message=message)
         logger.error("Run interrupted run_id=%s error_id=%s", run_id, error_id)
         self._cancel_child_runs(run_id)
         found = self.repo.get_run_by_id(run_id)

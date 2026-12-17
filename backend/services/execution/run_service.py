@@ -803,6 +803,7 @@ class RunService:
         if not won:
             return False
         self.run_repo.finalise_open_step_results(run.id, message="Cancelled by the operator")
+        self.run_repo.finalise_open_device_groups(run.id, message="Cancelled by the operator")
         if run.hatchet_run_id:
             try:
                 from hatchet.client import hatchet

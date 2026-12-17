@@ -181,6 +181,20 @@ class RunControlTests(unittest.TestCase):
         RunRepository(self.db).update_run_status(run, status="success")
         self.assertEqual(run.status, "cancelled")
 
+    def test_cancel_closes_the_open_device_groups(self) -> None:
+        from repositories.run_repository import RunRepository
+
+        run = self._run()
+        repo = RunRepository(self.db)
+        repo.create_device_groups(run_id=run.id, groups=[(0, ["r1"]), (1, ["r2"])])
+        repo.mark_device_group_started(run_id=run.id, child_index=0)
+        self.service.cancel_run(run.id, OWNER)
+        groups = {g.child_index: g for g in repo.list_device_groups(run.id)}
+        self.assertEqual(groups[0].status, "failed")
+        self.assertEqual(groups[0].error_message, "Cancelled by the operator")
+        self.assertEqual(groups[1].status, "failed")
+        self.assertEqual(groups[1].error_message, "Not started: Cancelled by the operator")
+
     def test_list_runs_is_paged_and_reports_total(self) -> None:
         for index in range(120):
             self._run(uuid=f"page-{index}", status="success")

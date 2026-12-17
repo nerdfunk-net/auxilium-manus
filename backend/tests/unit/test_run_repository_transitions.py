@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from core.models.runs import WorkflowRun, WorkflowStepResult
+from core.models.runs import WorkflowRun, WorkflowRunDeviceGroup, WorkflowStepResult
 from core.models.users import User
 from repositories.run_repository import RunRepository, StepResultExistsError
 
@@ -16,7 +16,13 @@ from repositories.run_repository import RunRepository, StepResultExistsError
 def make_db():
     engine = create_engine("sqlite:///:memory:")
     WorkflowRun.metadata.create_all(
-        engine, tables=[User.__table__, WorkflowRun.__table__, WorkflowStepResult.__table__]
+        engine,
+        tables=[
+            User.__table__,
+            WorkflowRun.__table__,
+            WorkflowStepResult.__table__,
+            WorkflowRunDeviceGroup.__table__,
+        ],
     )
     return engine, sessionmaker(bind=engine)()
 

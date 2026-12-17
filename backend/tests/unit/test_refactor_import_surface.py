@@ -94,6 +94,18 @@ def test_hatchet_registration_snapshot() -> None:
     assert tasks["execute_steps"]._execution_timeout == timedelta(hours=24)
     # execute_steps holds live device sessions: SDK 2.x would evict it after a 15 minute wait.
     assert tasks["execute_steps"]._eviction_policy is None
+    # A lost worker must fail the run, not replay the walk on another worker (HATCHET_UPDATE.md).
+    assert tasks["execute_steps"]._max_reassignments_allowed == 0
+    # prepare only claims the run (pending -> running) and is safe to reassign.
+    assert tasks["prepare"]._max_reassignments_allowed is None
+
+
+def test_device_group_task_is_never_reassigned() -> None:
+    from hatchet.workflows.device_group_execution import child_workflow
+
+    (task,) = child_workflow.tasks
+    assert task.name == "execute_device_group"
+    assert task._max_reassignments_allowed == 0
 
 
 def test_workers_import_cleanly() -> None:
