@@ -241,7 +241,7 @@ Correlation: any pushed commit SHA equal to a `staged` CR's `commit_sha` trigger
 | Service | `backend/services/change_requests/webhook_service.py` | signature verify → correlate → approve/mark-reviewed |
 | Helper | `backend/services/git/repo_lock.py` | per-repo Redis advisory lock (fail-soft without a cache; a timeout fails the step) — shared with the git-clone/git-pull/git-push steps and store-artifact (git), not change-request-specific |
 | Helper | `backend/core/webhook_signatures.py` | `verify_github_signature`, `verify_gitlab_token` (`hmac` / `secrets.compare_digest`) |
-| Run engine | `backend/services/execution/run_service.py` | `_create_and_dispatch_run(...)` — shared by manual / approve / webhook, reuses `resolve_dispatch_workflow(...).run_no_wait(...)` |
+| Run engine | `backend/services/execution/run_service.py` | `_create_and_dispatch_run(...)` — shared by manual / approve / webhook, reuses `resolve_dispatch_workflow(...).run(..., wait_for_result=False)` |
 | Step (stage) | `backend/workflow_steps/open_change_request/` | renders → branch → commit → push → diff → `ChangeRequest`; captures the `devices` snapshot |
 | Step (deploy inventory) | `backend/workflow_steps/from_change_request/` | rebuilds `DeviceContext`s from the CR snapshot, checks out `manus/cr-{id}`, loads each `.cfg` as `running_config` |
 | Router | `backend/routers/change_requests.py` | JWT + `change_requests:read\|approve`: list / get / diff / approve / deploy / reject |

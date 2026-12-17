@@ -347,7 +347,7 @@ the worker process when triggered:
    to that user.
 5. Dispatches into the execution engine exactly like a manual "Run" click
    would, via the same resolver both paths share:
-   `resolve_dispatch_workflow(workflow, db).run_no_wait(WorkflowRunInput(run_id=run.id))`
+   `resolve_dispatch_workflow(workflow, db).run(WorkflowRunInput(run_id=run.id), wait_for_result=False, ...)`
    (`hatchet/workflows/dispatch.py`) — see "Background-tier workflows" below
    for what that resolver actually picks.
 
@@ -442,7 +442,7 @@ Both dispatch call sites — `RunService.trigger_run` (manual "Run") and
 target through one shared helper, `resolve_dispatch_workflow(workflow, db)`
 (`hatchet/workflows/dispatch.py`): unpublished → the existing
 `workflow_execution` object; published → a lightweight client handle built
-from `hatchet_workflow_name`. Both paths call `.run_no_wait()` on whichever
+from `hatchet_workflow_name`. Both paths call `.run(..., wait_for_result=False)` on whichever
 object comes back — a run doesn't know or care which tier it's on beyond that
 one lookup.
 
@@ -832,7 +832,7 @@ joined by a `change_requests` row:
    git webhook (`POST /webhooks/git/{repo_id}`, the one unauthenticated,
    non-proxy entry point, guarded by HMAC + its own per-repo+IP rate limit (60/min) + replay dedup +
    fail-closed) — atomically transitions the row and dispatches a **deploy
-   run** through the same `resolve_dispatch_workflow(...).run_no_wait(...)` path
+   run** through the same `resolve_dispatch_workflow(...).run(..., wait_for_result=False)` path
    a schedule uses. `WorkflowRun.change_request_id` links the deploy run back;
    the `from-change-request` step then checks out the change request's branch
    (pinned to the reviewed commit). Every state move is a conditional
