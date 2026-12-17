@@ -50,6 +50,41 @@ End state:
 
 ---
 
+## Hatchet: capability-scoped API tokens (found 2026-12-17, not started)
+
+**Added:** 2026-12-17 · **Area:** `docker/docker-compose.yml`, `docker/.env.example`, `docker/hatchet/create-token.sh`, `docker/README.md`, `doc/HATCHET_UPDATE.md`
+
+Engine v0.123.4 (running since 2026-12-17) gives API tokens capabilities: every REST and gRPC call must be allowed by one
+of the token's capabilities, and existing tokens keep full access (`["all"]`). Today **one** `HATCHET_CLIENT_TOKEN` serves
+`manus-web`, `manus-worker` and `manus-background-worker` (one shared env block in `docker/docker-compose.yml`), so the web
+process, which never runs a task, holds the right to register workers and the workers hold the right to everything else.
+Not adopted, because the capability names are not in the release notes and nothing has been tried.
+
+What is known (SDK 2.1.1): `CreateAPITokenRequest.capabilities` is a list of strings, for example `["worker"]` or
+`["events:push"]` (default `["all"]`), and the REST client has `api_token_capability_list` (`clients/rest/api/api_token_api.py`)
+to read the valid names from the engine.
+
+To check later:
+- List the capability names (`api_token_capability_list`, or the dashboard under Settings, API Tokens) and write them into
+  `doc/HATCHET_UPDATE.md`.
+- Work out what each process really calls and give it the narrowest set:
+  - `manus-web`: trigger runs (`run`), cancel (`runs.cancel`), read run and worker state (`runs.get/list`, `workers.list`,
+    `metrics`), create and delete crons and scheduled runs, push the batch-approval event (`events.push`), `crons.list` for the
+    status check. It must not need `worker`.
+  - `manus-worker` / `manus-background-worker`: register and run tasks (`worker`); the run reaper reads a run status
+    (`runs.aio_get_status`) and the cache rebuild and scheduled trigger start runs from inside the worker, so these may need
+    more than `worker`.
+- Create the tokens with `docker/hatchet/create-token.sh` (extend it to take capabilities, or document the `hatchet-admin token
+  create` flags), put one token per role in `docker/.env` (for example `HATCHET_CLIENT_TOKEN_WEB` and `..._WORKER`) and
+  split the shared env block. Keep a working all-capability token for the integration suite and the host-run dev stack.
+- Test with the integration suite (`-m "not mutations"`) and by hand: Run now, a cron schedule, cancel, a batch approval, the
+  diagnostics page and the Workers card. A missing capability shows as a permission error (gRPC `PERMISSION_DENIED` or HTTP 403),
+  so check the log of each container after a full run. A failure to start the worker must not be swallowed: SDK 2.1.1 now exits
+  non-zero when the worker lifespan raises.
+- Rotation: today the token is long-lived and shared; with several tokens write down who rotates which one and when.
+
+---
+
 ## Git Files: open decisions (built 2026-12-15)
 
 The duplicated code of the Git Files feature is merged and the close-after-Monaco delays are gone (`doc/GIT_FILES.md`,

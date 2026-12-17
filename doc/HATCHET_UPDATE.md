@@ -58,7 +58,8 @@ Ordered by value for us.
    worker, read-only, `runs:read`); existing tokens keep full access. Today one `HATCHET_CLIENT_TOKEN`
    serves `manus-web`, `manus-worker` and `manus-background-worker`. A worker-only token for the two
    workers and a narrower one for the web process fit the least-privilege approach of the project. The
-   capability names are not in the notes; read them from the dashboard first.
+   capability names are not in the notes; read them from the dashboard first. Tracked in `doc/OPEN_TODOS.md`
+   ("Hatchet: capability-scoped API tokens").
 3. **Engine-side idempotency** (`idempotency=` on `hatchet.workflow()`): analysed and tested live, see
    "Engine-side idempotency" below. Not adopted yet.
 4. **Plain typed returns** are already in use (diagnostics service). `runs.list` has no default limit
