@@ -1721,6 +1721,11 @@ removed, 300 characters), because run results are read by Ask the Net. Because o
 step that needs structured command output should declare `requires_parsed:
 [<parsed_output_key>]` rather than assuming the capability.
 
+Genie sends all successful devices of one execution in a single `POST /v1/parse`. If the shim is unreachable, too slow or
+refuses the request, no device gets parsed output and the step still ends `success`; it emits one `genie_parse_skipped`
+warning run event (device count and exception class, no exception text) so the run shows it. Fan-out keeps the request
+small (one child, its own devices); a large Genie run without fan-out is the risk (`doc/OPEN_WORKFLOW_STEPS.md`).
+
 **Custom TextFSM templates.** One active Git repository of category `templates` ("Templates") holds the
 user's own templates (`services/parsing/textfsm_templates.py`; the user guide is `doc/HOWTO_ADD_TEMPLATES.md`,
 keep it in step):

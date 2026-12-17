@@ -552,6 +552,68 @@ class RunCommandExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(device.status, DeviceStatus.OK)
         self.assertNotIn("parsed", device.parsed)
 
+    async def test_genie_infra_failure_emits_one_warning_run_event(self) -> None:
+        run = MagicMock()
+        run.id = 1
+        db = MagicMock()
+        event_context = MagicMock()
+        with (
+            patch("workflow_steps.common.run_session.object_session", return_value=db),
+            patch_ssh_credential("workflow_steps.run_command.executor"),
+            patch("workflow_steps.run_command.executor.NetmikoService") as netmiko_cls,
+            patch(
+                "workflow_steps.run_command.enrichment.PyATSSourceConfigService"
+            ) as source_service_cls,
+            patch("workflow_steps.run_command.enrichment.service_factory") as service_factory_mock,
+            patch(
+                "workflow_steps.run_command.enrichment.current_run_event_context",
+                return_value=event_context,
+            ),
+            patch("workflow_steps.run_command.enrichment.emit_run_event") as emit,
+        ):
+            netmiko_cls.return_value.send_commands = AsyncMock(
+                return_value=NetmikoCommandResult(
+                    success=True,
+                    output="Cisco IOS",
+                    command_outputs={"show version": "Cisco IOS"},
+                )
+            )
+            source_service_cls.return_value.resolve_credentials.return_value = MagicMock()
+            shim = MagicMock()
+            shim.parse_batch = AsyncMock(
+                side_effect=PyATSAPIError("shim timed out secret-detail", code="timeout")
+            )
+            service_factory_mock.get_pyats_app_service.return_value = shim
+
+            outcomes = await execute(
+                config={
+                    "credential_reference": "lab-ssh",
+                    "commands": ["show version"],
+                    "parser": "genie",
+                    "pyats_source_id": "lab-pyats",
+                },
+                context=WorkflowContext(
+                    run_id="run-uuid-1",
+                    workflow_id="wf-1",
+                    devices={"device-1": _device()},
+                ),
+                run=run,
+                artifact_service=InMemoryArtifactService(),
+                node_id="node-1",
+                device_sessions=MagicMock(),
+            )
+
+        # the step still succeeds, but the operator is told the parsed output is missing
+        self.assertEqual(outcomes[0].context.devices["device-1"].status, DeviceStatus.OK)
+        emit.assert_called_once()
+        self.assertIs(emit.call_args.args[0], event_context)
+        kwargs = emit.call_args.kwargs
+        self.assertEqual(kwargs["kind"], "genie_parse_skipped")
+        self.assertEqual(kwargs["level"], "warning")
+        message = str(kwargs["message"])
+        self.assertIn("1 device", message)
+        self.assertNotIn("secret-detail", message)
+
     async def test_textfsm_no_match_records_per_command_error_without_failing_device(
         self,
     ) -> None:

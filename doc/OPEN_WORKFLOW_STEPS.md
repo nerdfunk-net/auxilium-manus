@@ -20,10 +20,11 @@ Known limits, deliberate for now:
 
 ---
 
-## IMPORTANT, needs investigation: `run-command` with `parser: genie` parses every device in one shim request (found 2026-12-05)
+## `run-command` with `parser: genie` parses every device in one shim request (found 2026-12-05)
 
-**Status: open, measured 2026-12-06 (see "Measurement" below), chunking not built, left as it is for now (decided 2026-12-06).** Do not forget it: at larger fan-outs it can silently lose all Genie
-parsing. A first look is below; the next step is a measurement, not a fix.
+**Status (2026-12-17): the silent failure is now visible (step 4 built); chunking (step 3) is not built and stays deferred.**
+Summary: with `parser: genie` all successful devices of one step execution go to the shim in one `POST /v1/parse`, which
+parses them one after the other. If that request is too slow or refused, every device of the step loses its Genie output.
 
 **What the code does.** `workflow_steps/run_command/enrichment.py::enrich_with_genie` sends the raw output of **every
 successful device** of the step in one `POST /v1/parse` (`PyATSShimService.parse_batch`, `services/pyats/client.py`). The shim
@@ -88,6 +89,23 @@ with 5000-route tables). **Not measured:** 10 children sending a request at the 
 requests probably share about one CPU and each takes longer than alone (worst case about 2 to 12 s, still under 30 s).
 **Revisit when:** a Genie step runs without fan-out on a big inventory, a `chunk_size` of 100 or more is used, or the worker log
 shows "run-command genie parsing unavailable, skipping enrichment".
+
+**Done 2026-12-17 (step 4).** When `enrich_with_genie` skips the enrichment (`PyATSAPIError`, `PyATSValidationError`,
+unknown source), it now also emits one run event `genie_parse_skipped` (level `warning`) through `emit_run_event`
+(`workflow_steps/run_command/enrichment.py::_report_genie_skipped`, same pattern as `backup_marker_missing`). The message
+names the number of devices and the exception class, never the exception text; the step still ends `success` and the
+devices stay `OK`. Test: `test_genie_infra_failure_emits_one_warning_run_event` in `tests/unit/test_run_command_executor.py`.
+Not done: a step-level outcome flag (the run event is the only signal), and the event was not seen in a real run or in the
+run view in a browser.
+
+**Still open.**
+- Step 2: how many devices the Genie workflows in use really send (only the maintainer knows).
+- Step 3: chunking, only when a revisit trigger below fires. Smallest shape if needed: one request per device or per
+  chunk with `asyncio.gather` and a concurrency limit, as `enrich_with_ttp` already does per device; a failed chunk skips
+  only its own devices. Open question: parsing is CPU-bound Python, so parallel requests may share about one CPU on the
+  shim and gain little; measure before building.
+- Not measured: 10 fan-out children sending a request at the same moment, JSON encoding and network time, real device
+  output instead of synthetic output.
 
 **Mitigations that need no code.** Raise the pyATS source `timeout` towards 120 s for sources used by big Genie runs; parse
 fewer commands per step; use `textfsm` where it covers the case (it runs in the backend and has no request limit); watch the

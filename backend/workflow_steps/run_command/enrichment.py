@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 import service_factory
 from models.workflow_context import Capability, DeviceContext
+from services.execution.run_events_reporter import current_run_event_context, emit_run_event
 from services.network.pyats.platform import UnsupportedPlatformError, resolve_pyats_os
 from services.parsing.textfsm_templates import NO_NTC_MATCH
 from services.pyats.common.exceptions import PyATSAPIError, PyATSValidationError
@@ -116,6 +117,29 @@ async def enrich_with_ttp(
     return enriched
 
 
+async def _report_genie_skipped(*, device_count: int, exc: Exception) -> None:
+    """One warning run event: the step ends ``success`` without parsed output, so say so.
+
+    Only the error class is named: the exception text is another system's and stays in the log.
+    """
+    context = current_run_event_context()
+    if context is None:
+        return
+    noun = "device" if device_count == 1 else "devices"
+    message = (
+        f"Genie parsing was skipped for {device_count} {noun} ({type(exc).__name__}): "
+        "the commands succeeded, but their output has no parsed result."
+    )
+    # emit_run_event is a blocking database write: keep it off the event loop.
+    await asyncio.to_thread(
+        emit_run_event,
+        context,
+        kind="genie_parse_skipped",
+        message=message,
+        level="warning",
+    )
+
+
 async def enrich_with_genie(
     *,
     success_devices: dict[str, DeviceContext],
@@ -167,6 +191,7 @@ async def enrich_with_genie(
             run_id,
             exc,
         )
+        await _report_genie_skipped(device_count=len(payload), exc=exc)
         return success_devices
 
     raw_results: dict[str, Any] = response.get("results") or {}
