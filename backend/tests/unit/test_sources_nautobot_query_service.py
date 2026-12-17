@@ -66,6 +66,9 @@ def _seed(svc: NautobotSourceQueryService, devices: list[dict]) -> None:
     )
 
 
+_QUERY_LOGGER = "services.sources.nautobot.query_service"
+
+
 def _service(graphql=None, cache=None) -> NautobotSourceQueryService:
     nautobot = MagicMock()
     nautobot.graphql_query = AsyncMock(return_value=graphql or {"data": {"devices": []}})
@@ -125,6 +128,31 @@ class CachedDeviceListTests(unittest.IsolatedAsyncioTestCase):
         svc = _service(graphql={"data": {"devices": [_gql_device("a", "r1")]}}, cache=cache)
         devices = await svc._get_all_devices_cached()
         self.assertEqual(len(devices), 1)
+
+    async def test_live_fallback_with_a_cache_logs_a_warning_with_the_count(self) -> None:
+        svc = _service(graphql={"data": {"devices": [_gql_device("a", "r1")]}}, cache=_cache())
+        with self.assertLogs(_QUERY_LOGGER, level="WARNING") as logs:
+            await svc._get_all_devices_cached()
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("1 devices in", logs.output[0])
+        self.assertIn(svc._bulk_cache_key, logs.output[0])
+
+    async def test_unreadable_cache_also_logs_the_live_fetch(self) -> None:
+        cache = MagicMock()
+        cache.hvals_json.side_effect = RuntimeError("redis down")
+        svc = _service(graphql={"data": {"devices": [_gql_device("a", "r1")]}}, cache=cache)
+        with self.assertLogs(_QUERY_LOGGER, level="WARNING") as logs:
+            await svc._get_all_devices_cached()
+        self.assertTrue(any("Fetched all devices live" in line for line in logs.output))
+
+    async def test_no_warning_when_caching_is_off_or_the_cache_hits(self) -> None:
+        off = _service(graphql={"data": {"devices": [_gql_device("a", "r1")]}})
+        with self.assertNoLogs(_QUERY_LOGGER, level="WARNING"):
+            await off._get_all_devices_cached()
+        warm = _service(cache=_cache())
+        _seed(warm, [{"id": "a", "name": "r1"}])
+        with self.assertNoLogs(_QUERY_LOGGER, level="WARNING"):
+            await warm._get_all_devices_cached()
 
     async def test_refresh_bulk_cache_without_cache_returns_zero(self) -> None:
         self.assertEqual(await _service().refresh_bulk_cache(), 0)

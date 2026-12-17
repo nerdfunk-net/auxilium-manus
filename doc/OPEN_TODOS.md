@@ -171,7 +171,7 @@ Review: findings 1, 2, 4, 5 fixed, 3 not applicable (every device has a location
   did nothing for "+" (Add Condition); now `addConditionToTree(..., negate)` wraps the condition in its own NOT group. The
   checkbox stays ticked after an add (same as Group); resetting it is a UX choice. The workflow step has no builder of its own
   (it links a saved inventory); `formatLogicalExpression` and `treeToOperations` handle a negated group at any position.
-- **Unbounded all-devices query.** A cold cache plus All Devices loads the whole fleet in one GraphQL response
+- **Unbounded all-devices query (decided 2026-12-17: no cap for now, warning log added, uncommitted).** A cold cache plus All Devices loads the whole fleet in one GraphQL response
   (`_query_all_devices_live`, no `limit`; same as the cache refresh). A cap or a confirmation on the preview
   response is a product decision.
   *Checked 2026-12-17 (3-device fleet):* after "Clear cache" a preview logs `Cache miss ... falling back to Nautobot API`, then one
@@ -179,7 +179,10 @@ Review: findings 1, 2, 4, 5 fixed, 3 not applicable (every device has a location
   (`RefreshNautobotDeviceCache`) and the Rebuild button do, so the cache is empty until the next tick (confirmed: it refills by
   itself, and Rebuild shows 6 items: the bulk key plus the five field indexes). The full fetch therefore happens only in the gaps
   (after a clear, a Redis restart, a failed refresh, before the first tick, or with caching switched off). Nothing to measure
-  on a small fleet; decide on a cap or a warning when a large Nautobot exists. Unexplained and cosmetic: the clear logged
+  on a small fleet. **Decision (product owner, 2026-12-17):** no cap, paging, lock or write-on-miss for now; the live fallback now logs
+  a WARNING (`Fetched all devices live because the bulk cache '<key>' could not serve them: N devices in X ms`, only when caching is on,
+  so a stopped cron is no longer silent). **Revisit** (cap, paging, one fetch at a time, or filling the cache on a miss) when that line
+  shows a large N or a slow X in a real environment. Unexplained and cosmetic: the clear logged
   `0 keys removed` although the cron had written the cache four minutes earlier.
 - ~~**`get-ise-devices` is not strict.**~~ Done (checked 2026-12-05): `_resolve_devices_via_nautobot` calls `preview_inventory(..., strict=True)`, so a failed
   evaluation no longer reads as "no devices".

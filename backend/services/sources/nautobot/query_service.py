@@ -177,7 +177,19 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
                     exc,
                 )
 
+        fetch_started = time.perf_counter()
         devices = await self._query_all_devices_live()
+        if self._cache_service is not None:
+            # The cache is switched on but could not serve the list (empty or unreadable). The
+            # 5-minute refresh normally keeps it full, so say so: a stopped refresh would
+            # otherwise hide behind this unbounded fetch (no limit, the whole fleet at once).
+            logger.warning(
+                "Fetched all devices live because the bulk cache '%s' could not serve them: "
+                "%s devices in %.0f ms",
+                self._bulk_cache_key,
+                len(devices),
+                (time.perf_counter() - fetch_started) * 1000,
+            )
         self._devices_cache = devices
         return devices
 
