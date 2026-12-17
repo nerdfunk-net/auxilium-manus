@@ -55,6 +55,14 @@ export function countInventoriesInGroup(
   return inventories.filter((inv) => (inv.group_path ?? "") === target).length;
 }
 
+/**
+ * Whether a group shows its logic badge. AND / OR join the group to its previous sibling, so
+ * they mean nothing on a first item; NOT negates the group itself, so it shows everywhere.
+ */
+export function showsGroupLogicBadge(logic: ConditionGroup["logic"], isFirst: boolean): boolean {
+  return logic === "NOT" || !isFirst;
+}
+
 export function generateConditionTreeAscii(conditionTree: ConditionTree): string {
   const lines: string[] = [];
   lines.push(`ROOT (${conditionTree.internalLogic})`);
@@ -75,7 +83,7 @@ export function generateConditionTreeAscii(conditionTree: ConditionTree): string
 
     if ("type" in item && item.type === "group") {
       const group = item as ConditionGroup;
-      const logicBadge = !isFirst ? `[${group.logic}] ` : "";
+      const logicBadge = showsGroupLogicBadge(group.logic, isFirst) ? `[${group.logic}] ` : "";
       lines.push(`${prefix}${connector}${logicBadge}GROUP (${group.internalLogic})`);
 
       if (group.items.length === 0) {

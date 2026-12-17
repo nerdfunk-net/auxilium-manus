@@ -67,7 +67,7 @@ export function InventoryHelpContent() {
         <div className="space-y-4 p-6">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
             <li>Select a field, operator, and value in the condition row.</li>
-            <li>Choose a connector (AND/OR) and optionally Negate (NOT) for groups.</li>
+            <li>Choose a connector (AND/OR) for a group, and optionally tick Negate (NOT): a new group becomes a NOT group, and <Badge variant="secondary">+</Badge> adds the condition inside its own NOT group.</li>
             <li>Click <Badge variant="secondary">+</Badge> to add a condition or <Badge variant="secondary">+ Group</Badge> for nested logic.</li>
             <li>Click a group in the expression tree to add conditions inside it.</li>
             <li>Pick <strong>All Devices</strong> as the field to start from every device, then add conditions to exclude some.</li>

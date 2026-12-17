@@ -91,6 +91,37 @@ describe("addConditionToTree", () => {
     ]);
   });
 
+  it("wraps the condition in its own NOT group when negated", () => {
+    const { result } = setup();
+    act(() => result.current.addConditionToTree("name", "contains", "switch", true));
+    expect(result.current.conditionTree.items).toHaveLength(1);
+    expect(result.current.conditionTree.items[0]).toMatchObject({
+      type: "group",
+      logic: "NOT",
+      internalLogic: "AND",
+      items: [{ field: "name", operator: "contains", value: "switch" }],
+    });
+  });
+
+  it("puts the negated condition inside the targeted group, as a NOT group of its own", () => {
+    const { result } = setup(nestedTree());
+    act(() => result.current.setCurrentGroupPath(["g1"]));
+    act(() => result.current.addConditionToTree("site", "eq", "x", true));
+    const g1 = groupById(result.current.conditionTree, "g1")!;
+    expect(g1.items).toHaveLength(3);
+    expect(g1.items[2]).toMatchObject({
+      type: "group",
+      logic: "NOT",
+      items: [{ field: "site", value: "x" }],
+    });
+  });
+
+  it("adds a plain condition when negate is not set", () => {
+    const { result } = setup();
+    act(() => result.current.addConditionToTree("name", "eq", "r1", false));
+    expect(result.current.conditionTree.items[0]).not.toHaveProperty("type");
+  });
+
   it("adds into the targeted nested group and nowhere else", () => {
     const { result } = setup(nestedTree());
     act(() => result.current.setCurrentGroupPath(["g1", "g2"]));

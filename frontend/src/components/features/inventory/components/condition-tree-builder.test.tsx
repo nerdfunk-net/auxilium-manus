@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ConditionItem, ConditionTree } from "../types/device-selector";
+import type { ConditionGroup, ConditionItem, ConditionTree } from "../types/device-selector";
 import { ALL_DEVICES_OR_MESSAGE } from "../utils/all-devices-conflicts";
 import { ConditionTreeBuilder } from "./condition-tree-builder";
 
@@ -13,13 +13,20 @@ const item = (field: string, operator = "equals", value = "true"): ConditionItem
   value,
 });
 
-const tree = (internalLogic: "AND" | "OR", ...items: ConditionItem[]): ConditionTree => ({
+const tree = (
+  internalLogic: "AND" | "OR",
+  ...items: (ConditionItem | ConditionGroup)[]
+): ConditionTree => ({
   type: "root",
   internalLogic,
   items,
 });
 
-function renderBuilder(conditionTree: ConditionTree, currentField = "") {
+function renderBuilder(
+  conditionTree: ConditionTree,
+  currentField = "",
+  overrides: Record<string, unknown> = {},
+) {
   const noop = vi.fn();
   const props = {
     conditionTree,
@@ -70,7 +77,7 @@ function renderBuilder(conditionTree: ConditionTree, currentField = "") {
     selectionMode: false,
     onToggleSelectionMode: noop,
   };
-  return render(<ConditionTreeBuilder {...(props as unknown as ComponentProps<typeof ConditionTreeBuilder>)} />);
+  return render(<ConditionTreeBuilder {...({ ...props, ...overrides } as unknown as ComponentProps<typeof ConditionTreeBuilder>)} />);
 }
 
 const button = (name: RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -97,5 +104,51 @@ describe("ConditionTreeBuilder with All Devices", () => {
     expect(screen.getByText("Selects every device")).toBeTruthy();
     expect(screen.queryByPlaceholderText(/enter all_devices/i)).toBeNull();
     expect(screen.queryByDisplayValue("Every device")).toBeNull();
+  });
+});
+
+describe("ConditionTreeBuilder group badges", () => {
+  const group = (logic: ConditionGroup["logic"]): ConditionGroup => ({
+    id: `g-${logic}`,
+    type: "group",
+    logic,
+    internalLogic: "AND",
+    items: [item("name", "contains", "switch")],
+  });
+
+  const groupElement = () => screen.getByRole("group", { name: /condition group/i });
+
+  it("shows NOT on a negated group that is the first item at the root", () => {
+    renderBuilder(tree("AND", group("NOT"), item("all_devices")));
+    expect(within(groupElement()).getByText("NOT")).toBeTruthy();
+  });
+
+  it("shows no connector badge on a first root group that is not negated", () => {
+    renderBuilder(tree("AND", group("AND"), item("all_devices")));
+    const badges = within(groupElement());
+    expect(badges.queryByText("AND")).toBeNull();
+    expect(badges.queryByText("NOT")).toBeNull();
+  });
+});
+
+describe("ConditionTreeBuilder Add Condition with Negate", () => {
+  const add = (currentNegate: boolean) => {
+    const addConditionToTree = vi.fn();
+    renderBuilder(tree("AND"), "name", {
+      addConditionToTree,
+      currentNegate,
+      currentValue: "switch",
+      currentOperator: "contains",
+    });
+    fireEvent.click(screen.getByTitle("Add Condition"));
+    return addConditionToTree;
+  };
+
+  it("passes Negate on when it is ticked", () => {
+    expect(add(true)).toHaveBeenCalledWith("name", "contains", "switch", true);
+  });
+
+  it("passes no negation when it is not ticked", () => {
+    expect(add(false)).toHaveBeenCalledWith("name", "contains", "switch", false);
   });
 });

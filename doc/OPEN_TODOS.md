@@ -10,7 +10,7 @@ This file holds everything that is neither AI nor a workflow step. Split 2026-12
 
 ---
 
-## Stored canvas JSON is spread onto the DOM by React Flow (found 2026-12-15, HIGH; frontend allow-list done 2026-12-15, backend allow-list and repair script built 2026-12-17, uncommitted; stored rows not yet repaired)
+## Stored canvas JSON is spread onto the DOM by React Flow (found 2026-12-15, HIGH; frontend allow-list done 2026-12-15, backend allow-list and repair script built and committed 2026-12-17; browser-checked; repair found nothing; only a manual-sync note open)
 
 Found in the review of the React Flow 13 update (`doc/analysis/REVIEW.md`, finding 3). It is **not caused by**
 that update and needs its own change. Read from the library source, **never exploited or run**.
@@ -35,11 +35,12 @@ saved clean) and in `canvasPersistPayload`; `style` keeps only numeric `width`/`
 
 **Done (backend, 2026-12-17):** `backend/models/workflow_canvas.py` (`CanvasNodeModel`, `CanvasEdgeModel`, `extra="ignore"`);
 `WorkflowCreate` / `WorkflowUpdate` run every node and edge through it (unknown fields dropped, a node without a string `id`, or an edge
-without `source` / `target`, is a 422; `canvas_groups` is not covered, it is not rendered as a React Flow node). `backend/scripts/strip_canvas_fields.py`
+without `source` / `target`, is a 422; `canvas_groups` is not covered on purpose: `synthesizeGroupNode` in `canvas-group-projection.ts` builds the React Flow group node field by field
+(no spread of the stored group), so a stored group's extra fields never reach the DOM; checked 2026-12-17). `backend/scripts/strip_canvas_fields.py`
 cleans stored rows (dry run by default, `--apply` writes; keeps `updated_at`). Tests: `tests/unit/test_workflow_canvas_allow_list.py`
-(mutation-checked). **Still open:** run the script against the real database; a workflow released for Ask the Net whose canvas
-changes no longer matches its release stamp (the stamp hashes the canvas) and must be released again; git-versioned workflows keep
-the old file until their next save. The two allow-lists (frontend and backend) are kept in step by hand.
+(mutation-checked). The script was run on the real database and found nothing to repair (2026-12-17); had it changed a workflow released for Ask the
+Net, the release would no longer match its stamp (the stamp hashes the canvas). **Still open:** the two allow-lists (frontend
+`canvas-allow-list.ts`, backend `models/workflow_canvas.py`) are kept in step by hand; a field added to one must be added to the other.
 
 End state:
 - An allow-list of node and edge fields, applied when loading (`migrateCanvasState`) **and** in the save payload, so a later
@@ -59,17 +60,17 @@ End state:
 - Who can write it: anyone with `workflows:write` (and the AI collaboration path `backend/scripts/ai_workflow_apply.py`);
   who is hit: anyone who opens the workflow. Decide the severity with that in mind (`doc/claude/auth.md`).
 
+**Browser check (2026-12-17, isolated stack, React Flow 13.1.0).** Sanitizer switched off in a scratch copy:
+- `domAttributes`, `className` and `style` of a stored node reached the DOM: `data-*` and `title` attributes, the class, an
+  outline and a remote `background-image` URL (a request beacon). A string `onClick` did nothing.
+- `dangerouslySetInnerHTML` is **not** an XSS: the node wrapper has children, so React throws "Can only set one of `children`
+  or `props.dangerouslySetInnerHTML`", the canvas shows "Canvas render error" and the workflow cannot be opened (denial of
+  service for whoever opens it; the edge `<g>` has children too). No script execution was shown, so the severity is closer to
+  MEDIUM than HIGH.
 
-**Browser check (2026-12-17, isolated stack, React Flow 13.1.0):** with the sanitizer switched off in a scratch copy, a stored
-node with `domAttributes`, `className` and `style` reached the DOM: arbitrary attributes (`data-*`, `title`), the class, a
-red outline and a remote `background-image` URL (a request beacon). A string `onClick` did nothing (React ignores a non-function
-handler). **`dangerouslySetInnerHTML` is not an XSS here:** the node wrapper already has children, so React throws
-"Can only set one of `children` or `props.dangerouslySetInnerHTML`", the canvas shows "Canvas render error" and the workflow
-cannot be opened (a denial of service for whoever opens it; the edge `<g>` has children too). The real impact is therefore a
-workflow that cannot be opened, plus attribute, class and CSS injection (remote image requests); no script execution was shown.
-With the sanitizer on, the same row opened normally, injected nothing, and Save wrote it back clean. API: a POST and a PUT
-with `domAttributes` / `className` / `style` came back without them. The repair script found nothing to repair on the real
-database (2026-12-17). The severity "HIGH" was set before this check; with no script execution shown it is closer to MEDIUM.
+Sanitizer on: the same row opened normally, injected nothing, and Save wrote it back clean. API: POST and PUT with those fields
+came back without them. The repair script found nothing on the real database.
+
 ---
 
 ## Hatchet: capability-scoped API tokens (found 2026-12-17, not started)

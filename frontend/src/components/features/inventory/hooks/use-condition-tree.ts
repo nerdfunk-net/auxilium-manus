@@ -46,13 +46,24 @@ export function useConditionTree() {
   );
 
   const addConditionToTree = useCallback(
-    (field: string, operator: string, value: string) => {
-      const newCondition: ConditionItem = {
+    (field: string, operator: string, value: string, negate = false) => {
+      const condition: ConditionItem = {
         id: generateId(),
         field,
         operator,
         value,
       };
+      // Negate wraps the one condition in its own NOT group (the same shape "Group" + Negate
+      // builds by hand), because a single condition has no NOT of its own.
+      const newCondition: ConditionItem | ConditionGroup = negate
+        ? {
+            id: generateId(),
+            type: "group",
+            logic: "NOT",
+            internalLogic: "AND",
+            items: [condition],
+          }
+        : condition;
 
       setConditionTree((prevTree) => {
         const newTree = { ...prevTree };

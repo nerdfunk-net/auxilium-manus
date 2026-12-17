@@ -36,7 +36,12 @@ interface ConditionTreeBuilderProps {
   ) => void;
   currentGroupPath: string[];
   setCurrentGroupPath: (path: string[]) => void;
-  addConditionToTree: (field: string, operator: string, value: string) => void;
+  addConditionToTree: (
+    field: string,
+    operator: string,
+    value: string,
+    negate?: boolean,
+  ) => void;
   addGroup: (logic: "AND" | "OR", negate: boolean) => void;
   removeItemFromTree: (id: string) => void;
   updateGroupLogic: (id: string, logic: "AND" | "OR") => void;

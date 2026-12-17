@@ -27,7 +27,12 @@ interface AddConditionBarProps {
   ) => void;
   currentGroupPath: string[];
   getCurrentTargetName: () => string;
-  addConditionToTree: (field: string, operator: string, value: string) => void;
+  addConditionToTree: (
+    field: string,
+    operator: string,
+    value: string,
+    negate?: boolean,
+  ) => void;
   addGroup: (logic: "AND" | "OR", negate: boolean) => void;
   onShowLogicalTree: () => void;
   currentField: string;
@@ -225,7 +230,9 @@ export function AddConditionBar({
           <div className="flex space-x-2">
             <Button
               disabled={!canAddCondition}
-              onClick={() => addConditionToTree(currentField, currentOperator, currentValue)}
+              onClick={() =>
+                addConditionToTree(currentField, currentOperator, currentValue, currentNegate)
+              }
               size="sm"
               title="Add Condition"
               type="button"

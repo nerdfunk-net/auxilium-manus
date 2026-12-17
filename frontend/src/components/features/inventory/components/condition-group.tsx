@@ -71,7 +71,7 @@ export function ConditionGroup({
       title="Click to add conditions to this group"
     >
       <div className="mb-2 flex items-center gap-2">
-        {!isFirst && !isAtRoot ? (
+        {group.logic === "NOT" || (!isFirst && !isAtRoot) ? (
           <Badge className={getLogicBadgeColor(group.logic)}>{group.logic}</Badge>
         ) : null}
         <Badge
