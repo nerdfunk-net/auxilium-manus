@@ -157,16 +157,30 @@ configured author, not the logged-in user (the user's name is in the commit mess
 
 ---
 
-## Inventory `all_devices` field (built 2026-11-19, committed on `main`)
+## Inventory `all_devices` field (built 2026-11-19, committed on `main`; live checks done 2026-12-17)
 
 Review: findings 1, 2, 4, 5 fixed, 3 not applicable (every device has a location, Nautobot 3).
 
-- **Live check.** Unit-tested only. Build `All Devices` + `Location not_equals X` and `All Devices` + a negated
-  `name equals` group in the builder, compare the preview count with Nautobot, save, run a workflow on it; ask
-  Ask the Net for "all devices but the device X".
+- ~~**Live check.**~~ Done (2026-12-17). Checked live by the product owner in the builder: `All Devices` + `Location not_equals`,
+  a negated group (`all_devices` AND NOT(`name contains` ...)) and a negated custom field. All worked. Ask the Net answered
+  "List all devices from nautobot but not device switch.lab.zz" correctly. A saved inventory "All Devices but not switch.lab.zz"
+  ran in a Get Backups workflow correctly. Nothing is left to check live; what stays open is the unbounded query below.
+- **Negate in the builder (fixed 2026-12-17, uncommitted).** Two bugs made a negated group look missing: the NOT badge was hidden
+  for a group that is the first item or at the root (`showsGroupLogicBadge` in `inventory/utils/group-utils.ts` now shows NOT
+  everywhere; the Logical Tree dialog calls the shared `generateConditionTreeAscii` instead of its own copy), and the Negate box
+  did nothing for "+" (Add Condition); now `addConditionToTree(..., negate)` wraps the condition in its own NOT group. The
+  checkbox stays ticked after an add (same as Group); resetting it is a UX choice. The workflow step has no builder of its own
+  (it links a saved inventory); `formatLogicalExpression` and `treeToOperations` handle a negated group at any position.
 - **Unbounded all-devices query.** A cold cache plus All Devices loads the whole fleet in one GraphQL response
   (`_query_all_devices_live`, no `limit`; same as the cache refresh). A cap or a confirmation on the preview
   response is a product decision.
+  *Checked 2026-12-17 (3-device fleet):* after "Clear cache" a preview logs `Cache miss ... falling back to Nautobot API`, then one
+  GraphQL POST (about 100 ms) and `Retrieved 3 total devices`. A preview never writes the cache; only the 5-minute cron
+  (`RefreshNautobotDeviceCache`) and the Rebuild button do, so the cache is empty until the next tick (confirmed: it refills by
+  itself, and Rebuild shows 6 items: the bulk key plus the five field indexes). The full fetch therefore happens only in the gaps
+  (after a clear, a Redis restart, a failed refresh, before the first tick, or with caching switched off). Nothing to measure
+  on a small fleet; decide on a cap or a warning when a large Nautobot exists. Unexplained and cosmetic: the clear logged
+  `0 keys removed` although the cron had written the cache four minutes earlier.
 - ~~**`get-ise-devices` is not strict.**~~ Done (checked 2026-12-05): `_resolve_devices_via_nautobot` calls `preview_inventory(..., strict=True)`, so a failed
   evaluation no longer reads as "no devices".
 - **Glossary editor** (`glossary-filter-editor.tsx`) has its own field list without All Devices on purpose.
