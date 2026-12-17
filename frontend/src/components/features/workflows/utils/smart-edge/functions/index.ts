@@ -14,6 +14,7 @@ export {
   pathfindingAStarDiagonal,
   pathfindingAStarNoDiagonal,
   pathfindingJumpPointNoDiagonal,
+  pathfindingTurnAStar,
   NO_PATH_FOUND_ERROR,
   type PathFindingFunction,
 } from "./generatePath";

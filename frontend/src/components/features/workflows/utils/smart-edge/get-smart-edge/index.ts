@@ -20,6 +20,7 @@ import {
   CORRIDOR_MARGIN_CELLS,
   buildCorridorAttempt,
 } from "../routing/corridor";
+import type { MoveDirection } from "../pathfinding/flatTurnAStar";
 import type { Node, EdgeProps, Rect } from "@xyflow/react";
 
 /**
@@ -90,6 +91,18 @@ interface RouteAttempt {
 const isNoPathFoundError = (error: unknown): boolean =>
   error instanceof Error && error.message === NO_PATH_FOUND_ERROR;
 
+/** Direction of travel when leaving a handle on the given side. */
+const exitDirection = (side: Direction): MoveDirection =>
+  ({ top: "up", bottom: "down", left: "left", right: "right" })[
+    side
+  ] as MoveDirection;
+
+/** Direction of travel when arriving at a handle on the given side. */
+const entryDirection = (side: Direction): MoveDirection =>
+  ({ top: "down", bottom: "up", left: "right", right: "left" })[
+    side
+  ] as MoveDirection;
+
 /** Builds a grid from a corridor (or full-graph) bounding-box result and
  * routes it, sharing the create-grid-then-generate-path shape across every
  * rung of the ladder and the final full-graph run. */
@@ -110,7 +123,13 @@ const routeOnBoxes = (
     gridRatio,
   );
 
-  return { graphBox, fullPath: generatePath(grid, start, end) };
+  return {
+    graphBox,
+    fullPath: generatePath(grid, start, end, {
+      startDirection: exitDirection(source.position),
+      endDirection: entryDirection(target.position),
+    }),
+  };
 };
 
 /** The final rung of the ladder: every node and avoid area, exactly like the

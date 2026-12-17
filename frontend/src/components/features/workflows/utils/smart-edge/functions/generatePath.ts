@@ -1,5 +1,7 @@
 import { findPathAStar } from "../pathfinding/flatAStar";
 import { findPathJumpPoint } from "../pathfinding/flatJumpPoint";
+import { findPathTurnAStar } from "../pathfinding/flatTurnAStar";
+import type { MoveDirection } from "../pathfinding/flatTurnAStar";
 import type { FlatGrid } from "../pathfinding/flatGrid";
 import type { XYPosition } from "@xyflow/react";
 
@@ -12,7 +14,22 @@ export type PathFindingFunction = (
   grid: FlatGrid,
   start: XYPosition,
   end: XYPosition,
+  directions?: PathDirections,
 ) => number[][];
+
+/**
+ * Local addition: the direction of travel when leaving `start` and when
+ * arriving at `end`. Finders that do not care about turns ignore it.
+ */
+export interface PathDirections {
+  startDirection: MoveDirection;
+  endDirection: MoveDirection;
+}
+
+const DEFAULT_DIRECTIONS: PathDirections = {
+  startDirection: "down",
+  endDirection: "down",
+};
 
 export const NO_PATH_FOUND_ERROR = "No path found";
 
@@ -50,4 +67,26 @@ export const pathfindingJumpPointNoDiagonal: PathFindingFunction = (
     throw new Error(NO_PATH_FOUND_ERROR);
   }
   return jumpPointPath;
+};
+
+/** Orthogonal A* with a penalty per turn: the fewest-turns route. */
+export const pathfindingTurnAStar: PathFindingFunction = (
+  grid,
+  start,
+  end,
+  directions = DEFAULT_DIRECTIONS,
+) => {
+  const path = findPathTurnAStar(
+    grid,
+    start.x,
+    start.y,
+    end.x,
+    end.y,
+    directions.startDirection,
+    directions.endDirection,
+  );
+  if (path.length === 0) {
+    throw new Error(NO_PATH_FOUND_ERROR);
+  }
+  return path;
 };

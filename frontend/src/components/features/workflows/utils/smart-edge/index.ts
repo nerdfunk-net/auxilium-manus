@@ -5,5 +5,6 @@
 export { getSmartEdge } from "./get-smart-edge";
 export {
   pathfindingJumpPointNoDiagonal,
+  pathfindingTurnAStar,
   svgDrawSmoothStepLinePath,
 } from "./functions";

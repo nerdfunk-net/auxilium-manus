@@ -13,7 +13,7 @@ import {
 } from "@xyflow/react";
 import {
   getSmartEdge,
-  pathfindingJumpPointNoDiagonal,
+  pathfindingTurnAStar,
   svgDrawSmoothStepLinePath,
 } from "../../utils/smart-edge";
 import { toSmartEdgeObstacle } from "../../utils/smart-edge-obstacles";
@@ -44,9 +44,9 @@ const SMART_EDGE_OPTIONS = {
   nodePadding: 20,
   gridRatio: 10,
   drawEdge: svgDrawSmoothStepLinePath(),
-  // Jump-point search returns only the corner points of an orthogonal route;
-  // the default (diagonal A*) returns every grid cell and draws a staircase.
-  generatePath: pathfindingJumpPointNoDiagonal,
+  // Orthogonal A* with a penalty per turn: fewest turns, corner points only
+  // (the default diagonal A* returns every cell and draws a staircase).
+  generatePath: pathfindingTurnAStar,
 };
 
 function buildPath(

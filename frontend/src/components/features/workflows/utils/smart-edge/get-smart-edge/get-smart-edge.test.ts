@@ -9,6 +9,7 @@ import {
 import {
   NO_PATH_FOUND_ERROR,
   pathfindingAStarNoDiagonal,
+  pathfindingTurnAStar,
   svgDrawStraightLinePath,
 } from "../functions";
 import type { XYPosition, Node } from "@xyflow/react";
@@ -452,5 +453,49 @@ describe("getSmartEdge corridor parity with the pre-corridor full-grid output", 
     );
     expect(result.edgeCenterX).toBe(380);
     expect(result.edgeCenterY).toBe(250);
+  });
+
+  it("routes the screenshot case with two turns and a vertical entry", () => {
+    const nodes = [
+      testNode("age", 37, 28, 506, 202),
+      testNode("route", 37, 338, 506, 203),
+      testNode("notify", 343, 657, 509, 201),
+    ];
+
+    const result = getSmartEdge({
+      nodes,
+      sourceX: 375,
+      sourceY: 229,
+      targetX: 598,
+      targetY: 657,
+      sourcePosition: Position.Bottom,
+      targetPosition: Position.Top,
+      options: {
+        gridRatio: 10,
+        nodePadding: 20,
+        drawEdge: svgDrawStraightLinePath,
+        generatePath: pathfindingTurnAStar,
+      },
+    });
+
+    expect(result).not.toBeInstanceOf(Error);
+    if (result instanceof Error) return;
+
+    const points = [[375, 229], ...result.points, [598, 657]].filter(
+      (point, index, all) =>
+        index === 0 ||
+        point[0] !== all[index - 1][0] ||
+        point[1] !== all[index - 1][1],
+    );
+    let turns = 0;
+    for (let index = 1; index < points.length - 1; index++) {
+      const horizontalIn = points[index - 1][1] === points[index][1];
+      const horizontalOut = points[index][1] === points[index + 1][1];
+      if (horizontalIn !== horizontalOut) turns++;
+    }
+    expect(turns).toBe(2);
+    const last = points[points.length - 1];
+    const beforeLast = points[points.length - 2];
+    expect(beforeLast[0]).toBe(last[0]);
   });
 });
