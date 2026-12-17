@@ -18,11 +18,17 @@ interface GroupConnectionDialogProps {
 }
 
 /** Lets the user pick which step inside a collapsed group a new connection attaches to. */
-export function GroupConnectionDialog({ pending, onResolve }: GroupConnectionDialogProps) {
+export function GroupConnectionDialog({
+  pending,
+  onResolve,
+}: GroupConnectionDialogProps) {
   const isInput = pending?.side === "input";
 
   return (
-    <Dialog open={pending !== null} onOpenChange={(open) => (open ? undefined : onResolve(null))}>
+    <Dialog
+      open={pending !== null}
+      onOpenChange={(open) => (open ? undefined : onResolve(null))}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Choose a step in the group</DialogTitle>
@@ -32,16 +38,20 @@ export function GroupConnectionDialog({ pending, onResolve }: GroupConnectionDia
               : "Connect from which step output inside the group?"}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           {pending?.candidates.map((candidate) => (
             <Button
-              className="h-auto justify-start gap-2 py-2 text-left"
+              className="h-auto w-full min-w-0 justify-start gap-2 overflow-hidden whitespace-normal py-2 text-left"
               key={`${candidate.nodeId}:${candidate.handle}`}
               onClick={() => onResolve(candidate)}
               variant="outline"
             >
-              <span className="min-w-0 flex-1 truncate font-medium">{candidate.title}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{candidate.kind}</span>
+              <span className="min-w-0 flex-1 break-words font-medium">
+                {candidate.title}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {candidate.kind}
+              </span>
             </Button>
           ))}
         </div>
