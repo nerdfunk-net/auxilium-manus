@@ -68,6 +68,52 @@ def test_startup_warnings() -> None:
     )
 
 
+def test_debug_log_level_warns_outside_development() -> None:
+    kwargs = {
+        "docs_enabled": False,
+        "allow_loopback_source_urls": False,
+        "max_request_body_bytes": 1,
+    }
+    warned = collect_startup_warnings(environment="production", log_level="DEBUG", **kwargs)
+    assert len(warned) == 1 and "LOG_LEVEL=DEBUG" in warned[0]
+    assert collect_startup_warnings(environment="production", log_level=" debug ", **kwargs)
+    assert collect_startup_warnings(environment="production", log_level="INFO", **kwargs) == []
+    assert collect_startup_warnings(environment="development", log_level="DEBUG", **kwargs) == []
+
+
+def test_content_logging_third_parties_are_muted_by_default() -> None:
+    from core import logging_config
+    from core.muted_loggers import DEFAULT_MUTED_LOGGERS
+    from models import logging_settings
+
+    for name in ("anthropic", "httpx", "httpx2", "netmiko", "paramiko"):
+        assert DEFAULT_MUTED_LOGGERS[name] == "WARNING"
+    # One list for the process start and the Logging page, not two copies that drift apart.
+    assert logging_config.DEFAULT_MUTED_LOGGERS is DEFAULT_MUTED_LOGGERS
+    assert logging_settings.DEFAULT_MUTED_LOGGERS is DEFAULT_MUTED_LOGGERS
+
+
+def test_the_default_mutes_reach_the_logging_config(monkeypatch, tmp_path) -> None:
+    import logging
+
+    from core import logging_config
+    from core.config import settings
+    from core.muted_loggers import DEFAULT_MUTED_LOGGERS
+
+    monkeypatch.setattr(settings, "log_directory", tmp_path)
+    config = logging_config._build_log_config(
+        "app",
+        default_level="DEBUG",
+        workflow_log_enabled=False,
+        workflow_log_level="DEBUG",
+        workflow_log_max_bytes=1_048_576,
+        workflow_log_backup_count=1,
+        muted_loggers=DEFAULT_MUTED_LOGGERS,
+    )
+    for name in ("anthropic", "httpx", "httpx2"):
+        assert config["loggers"][name]["level"] == logging.WARNING
+
+
 def _import_config(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     backend = Path(__file__).resolve().parents[2]
     dropped = {"ENV", "SECRET_KEY", "KDF_ITERATIONS"}

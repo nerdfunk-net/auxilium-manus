@@ -7,6 +7,7 @@ import logging.config
 from typing import Any
 
 from core.config import settings
+from core.muted_loggers import DEFAULT_MUTED_LOGGERS
 
 # Canonical process names passed to configure_logging() / reconfigure_logging().
 # Each maps to its own "<name>.log" sink so processes sharing one LOG_DIRECTORY
@@ -16,20 +17,6 @@ from core.config import settings
 APP_PROCESS_NAME = "app"
 WORKER_PROCESS_NAME = "worker"
 BACKGROUND_WORKER_PROCESS_NAME = "worker-background"
-
-# Third-party loggers that are noisy at INFO/DEBUG and drown out application
-# logs (grpc DEBUG chatter from Hatchet's client, netmiko/paramiko per-command
-# tracing, etc). Overridable at runtime via the Settings / Logging page.
-DEFAULT_MUTED_LOGGERS: dict[str, str] = {
-    "watchfiles": "WARNING",
-    "watchfiles.main": "WARNING",
-    "netmiko": "WARNING",
-    "paramiko": "WARNING",
-    "paramiko.transport": "WARNING",
-    "grpc": "WARNING",
-    "grpc._cython.cygrpc": "WARNING",
-    "hpack": "WARNING",
-}
 
 # Logger name prefixes that make up "workflow execution" output: step
 # start/finish/failure from the runner, plus every workflow_steps/*/executor.py

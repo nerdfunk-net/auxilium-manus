@@ -47,6 +47,7 @@ CONTROLLED = (
     "DOCS_ENABLED",
     "ALLOW_LOOPBACK_SOURCE_URLS",
     "MAX_REQUEST_BODY_BYTES",
+    "LOG_LEVEL",
     "MANUS_PROCESS_ROLE",
     "VAULT_ENABLED",
     "VAULT_ADDR",
@@ -223,6 +224,7 @@ def test_development_is_an_explicit_choice_and_skips_the_guards(start) -> None:
         ("DOCS_ENABLED", "true", "DOCS_ENABLED"),
         ("ALLOW_LOOPBACK_SOURCE_URLS", "true", "ALLOW_LOOPBACK_SOURCE_URLS"),
         ("MAX_REQUEST_BODY_BYTES", "0", "MAX_REQUEST_BODY_BYTES"),
+        ("LOG_LEVEL", "DEBUG", "LOG_LEVEL=DEBUG"),
     ],
 )
 def test_deliberate_relaxations_start_with_a_warning(

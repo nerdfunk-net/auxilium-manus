@@ -526,8 +526,16 @@ already there). Connect retries already log through `services/network/netmiko/co
 run-event table stays the source of the run page.
 
 Things to know, nothing measured at scale (revisit if they bite):
+- **Content of the logs (checked 2026-12-17).** A scan of every logging call in `workflow_steps`, `services`, `core` and `hatchet` with
+  sensitive-looking argument names found no password, token, key, rendered template or device output being logged (names, ids, counts and
+  `"<present>"` only). Two steps log author-chosen text on purpose: `log-message` (secret-valued placeholders come out redacted) and
+  `log-attributes` to stdout (secrets redacted by `redact_secrets_in_data`); provider error bodies are logged short. The scan finds names, not
+  values, so a value logged under a neutral variable name would not show. Hardening done the same day: `anthropic`, `httpx` and `httpx2` are muted
+  to WARNING by default next to `netmiko` / `paramiko` (`core/muted_loggers.py`, one list for the process start and the Logging page; at DEBUG
+  the Anthropic SDK logs the whole request and netmiko every channel read), and startup warns about `LOG_LEVEL=DEBUG` outside development
+  (`collect_startup_warnings`). A list already saved on the Settings Logging page replaces the defaults, so check that page once.
 - **Volume.** What is forwarded is whatever the root logger emits (`LOG_LEVEL`, default INFO; the `.env.example` development value is DEBUG,
-  which would forward every library debug line, so do not run a production worker at DEBUG). A 300-device fan-out is the case to try: look for
+  which forwards the remaining library debug lines, so use INFO outside development). A 300-device fan-out is the case to try: look for
   `log queue is full` in the worker log (none in the logs of 2026-12-17) and count the lines per `execute_device_group` task.
 - **Audience and redaction.** Our logging handlers have no redaction filter. The lines carry run uuids, file paths, repository and host names, URLs
   of sources (for example the Mattermost host), device names. The Hatchet dashboard is a second store with the Hatchet admin audience

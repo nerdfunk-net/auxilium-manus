@@ -428,6 +428,7 @@ class Settings:
             docs_enabled=self.docs_enabled,
             allow_loopback_source_urls=self.allow_loopback_source_urls,
             max_request_body_bytes=self.max_request_body_bytes,
+            log_level=self.log_level,
         ):
             logger.warning("Startup configuration: %s", message)
 

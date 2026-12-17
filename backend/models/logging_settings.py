@@ -4,17 +4,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator
 
-VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+from core.muted_loggers import DEFAULT_MUTED_LOGGERS
 
-DEFAULT_MUTED_LOGGERS: dict[str, str] = {
-    "watchfiles": "WARNING",
-    "netmiko": "WARNING",
-    "paramiko": "WARNING",
-    "paramiko.transport": "WARNING",
-    "grpc": "WARNING",
-    "grpc._cython.cygrpc": "WARNING",
-    "hpack": "WARNING",
-}
+VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 def _validate_level(value: str) -> str:

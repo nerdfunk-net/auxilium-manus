@@ -68,6 +68,7 @@ def collect_startup_warnings(
     docs_enabled: bool,
     allow_loopback_source_urls: bool,
     max_request_body_bytes: int,
+    log_level: str = "INFO",
 ) -> list[str]:
     """Deliberate policy relaxations: logged once per setting, never refused."""
     if environment == "development":
@@ -79,6 +80,11 @@ def collect_startup_warnings(
         out.append("ALLOW_LOOPBACK_SOURCE_URLS=true relaxes the SSRF policy for loopback targets")
     if max_request_body_bytes == 0:
         out.append("MAX_REQUEST_BODY_BYTES=0 disables the request body limit")
+    if log_level.strip().upper() == "DEBUG":
+        out.append(
+            "LOG_LEVEL=DEBUG writes every library debug line to the log files and, from a "
+            "worker, to the Hatchet task log (a second store); use INFO"
+        )
     return out
 
 
