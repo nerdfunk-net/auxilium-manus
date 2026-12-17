@@ -59,9 +59,8 @@ Ordered by value for us.
    serves `manus-web`, `manus-worker` and `manus-background-worker`. A worker-only token for the two
    workers and a narrower one for the web process fit the least-privilege approach of the project. The
    capability names are not in the notes; read them from the dashboard first.
-3. **Engine-side idempotency** (`idempotency=` on `hatchet.workflow()`, TTL-based or status-based). Seen
-   in the SDK signature only. It could make the engine refuse a second dispatch of the same run; today
-   only the application does. Read the documentation before using it.
+3. **Engine-side idempotency** (`idempotency=` on `hatchet.workflow()`): analysed and tested live, see
+   "Engine-side idempotency" below. Not adopted yet.
 4. **Plain typed returns** are already in use (diagnostics service). `runs.list` has no default limit
    any more, so every call passes an explicit `limit`.
 
@@ -84,9 +83,10 @@ What a reassignment did before:
 
 - `execute_steps`: guarded in the application. `prepare` claims the run (`pending` to `running`) and a
   second start raises `RunAlreadyStarted` (the run already has step results or is being executed), which
-  `execute_steps` turns into "The run was delivered to a worker twice; it was not executed again". The
-  devices were safe, but the run failed with a message that does not say a worker was lost, and the
-  first worker, if only its heartbeat was starved, kept running unnoticed.
+  `execute_steps` turned into "The run was delivered to a worker twice; it was not executed again" and
+  failed the run (that handler is gone, see "Engine-side idempotency"). The devices were safe, but the
+  run failed with a message that does not say a worker was lost, and the first worker, if only its
+  heartbeat was starved, kept running unnoticed.
 - `execute_device_group` (the fan-out child): **no guard.** `run_device_group` loads the run and the
   graph and calls `execute_subgraph` against the devices. A reassigned child would have run the group
   on its devices a second time.
@@ -138,6 +138,108 @@ status list (`pending | running | success | partial | failed`, also in the front
 `skipped`; finished groups are untouched. Unit tests cover the repository method, `fail_interrupted`,
 a run that was already terminal and the operator cancel; removing either call fails a test.
 `test_worker_loss.py` also asserts the groups end `failed`; that live re-run is still to be done.
+
+## Engine-side idempotency
+
+Source: https://docs.hatchet.run/v1/idempotency (a dedicated page exists; the SDK docstrings are thin)
+plus a live experiment on 2026-12-17 against engine v0.123.4 with throwaway `scratch-idem-*` workflows
+and a scratch worker (stopped and deleted afterwards).
+
+**What it is.** A workflow (or standalone task) gets a CEL expression that must return a string. A
+trigger whose key equals the key of an earlier run is rejected by the engine. Two strategies:
+
+| Strategy | Key is held | Use |
+|---|---|---|
+| `TTLBasedIdempotencyConfig(key_expression, ttl)` | from the first accepted trigger until `ttl` has passed, finished or not | debouncing |
+| `StatusBasedIdempotencyConfig(key_expression, fallback_ttl)` | while the owning run is active; released when it reaches a terminal status; `fallback_ttl` is only a safety cap | at most one active run per key |
+
+**Measured behaviour.**
+
+- Status-based: a duplicate trigger during the run is rejected, a different key is accepted, and after
+  the run completed the same key is accepted again.
+- TTL-based (20 s): a duplicate 3 s after the first run had finished is rejected; 11 s after is
+  rejected; 25 s after the first (14 s after the last rejected one) is accepted. So the window is
+  fixed from the first accepted run and rejected duplicates do not extend it (the docs example reads
+  ambiguously; one sample).
+- A collision does not create a run. `run(...)` / `aio_run(...)` raise
+  `hatchet_sdk.IdempotencyCollisionError` with `.existing_run_external_id`, the id of the run that
+  holds the key, so the caller can treat it as "already started" and keep that id. Event-triggered
+  runs swallow the collision (no error, no second run). Bulk triggers have
+  `BulkTriggerIdempotencyCollisionError`.
+- The expression must return a string. `input.run_id` (an int) is not accepted: since v0.123.4 the run
+  is created as `FAILED` with "output must evaluate to a string: got double" (it is not dropped and
+  nothing is raised at the caller). `string(input.run_id)` works, also for 1797497573 and
+  2147483647 (distinct values are distinct keys; JSON numbers are doubles in CEL, exact up to 2^53).
+- `additional_metadata.run_id` works as a key as well, but a trigger without that metadata key (a
+  dashboard replay, an event trigger) would then fail its expression.
+- The SDK retries `TriggerWorkflow` with tenacity (`clients/admin.py`). If the engine accepted a
+  trigger and the response was lost, the retry would now be rejected with a collision that names the
+  run we wanted; without the key it starts a second engine run.
+
+**Where it would help us.**
+
+1. *Dispatch of a `WorkflowRun`* (`WorkflowExecution` and the dynamic `WorkflowBackground-<id>`
+   workflows, both built by `build_workflow_execution`). Today a second delivery of the same `run_id`
+   is stopped only inside the worker: `prepare` fails its `pending` to `running` claim and
+   `execute_all` raises `RunAlreadyStarted` because step results exist. **That handler then calls
+   `fail_interrupted(run_id, _DELIVERED_TWICE)`, which would also mark the healthy first delivery's
+   run `failed`, close its step rows and cancel its child runs while it keeps executing.** (Read from
+   the code: `execute_steps` in `workflow_run/__init__.py`, `runner.py:140`,
+   `RunLifecycleService.fail_interrupted`; not reproduced with a real double delivery.) A status-based
+   key `string(input.run_id)` with a `fallback_ttl` above the 24 h task limit would reject the second
+   delivery at trigger time. The callers (`run_service.py`, `schedule_fire.py`) would catch
+   `IdempotencyCollisionError` and record `existing_run_external_id` as the run's `hatchet_run_id`.
+2. *Fan-out children* (`DeviceGroupExecution`): a key such as
+   `string(int(input.parent_run_id)) + ":" + string(int(input.child_index))` would stop a replayed
+   parent from spawning the same group twice. `aio_run` would raise on a collision, so the dispatcher
+   must catch it and wait for the existing run. Lower value now that `execute_steps` is never
+   reassigned. The SDK also has `child_key` on `run()`; not used by us.
+
+**What it does not cover.** It dedupes triggers, not task re-execution. A reassigned or replayed task
+of the same run is not a new trigger (that is what `max_reassignments_allowed=0` is for), so the
+`ScheduledWorkflowTrigger.dispatch` task, which creates a new `WorkflowRun` row on every execution,
+is not protected by a key on its workflow. A manual dashboard "Replay" is not a trigger either.
+
+**Reproduced** (2026-12-17, `tests/integration/test_double_delivery.py`): a
+run with one healthy device and one unreachable device held about 32 s by a retry back-off; a second
+engine run for the same `run_id` was sent 0.1 s after the first was inside the step.
+
+| After the duplicate | What happened |
+|---|---|
+| about 1 s | the run row is `failed` ("The run was delivered to a worker twice ...") and the running step is `failed`; the first engine run is still `RUNNING` |
+| about 33 s | the first delivery finishes its walk normally (engine `COMPLETED`) |
+| end | the run stays `failed` (terminal states are sticky), the `cmd` step row says `partial` but carries the "delivered twice" error text |
+
+So a duplicate delivery makes the operator see a failed run while the real one keeps configuring
+devices for another half minute, and the step rows end inconsistent. A fan-out run would also have its
+device groups closed as `failed` (the stale-groups fix) while the children still execute. The first
+engine run lists a completed `fail_run` task as well; I did not investigate why.
+
+**Fixed (app guard, 2026-12-17):** `execute_steps` no longer finalises the run on `RunAlreadyStarted`
+and no longer raises: it logs a warning and returns `{"skipped": True, "reason": "already_started"}`
+(the `_DELIVERED_TWICE` message is removed). Raising would not do: the engine would fail the task and
+the workflow-level `fail_run` would finalise the healthy run as well. Verified with
+`test_double_delivery.py` (no longer an xfail): the run ends `success`, the step `partial` without a
+stale error, the first engine run `COMPLETED`, and the duplicate's `execute_steps` returns the skipped
+result in a few milliseconds (its `fail_run` is shown `COMPLETED` but is `SKIPPED`: no start time, a
+`SKIPPED` event, empty output, so the function does not run). Unit tests:
+`test_redelivered_run_is_skipped_and_the_running_run_is_left_alone`,
+`test_redelivery_is_logged_without_the_exception_text`. What this does not do: a first delivery that
+crashed leaves its rows `running`; that case is `fail_run` (engine fails the task, no reassignment)
+and the run reaper.
+
+Two layers close it, and they are independent (the engine key, layer 1, is still open): (1) the engine key above keeps a duplicate trigger from
+starting at all; (2) the `RunAlreadyStarted` handler in `execute_steps` does not finalise a run that
+another delivery is executing (done). The handler exists for a crashed delivery that leaves `running` rows
+behind, but with `max_reassignments_allowed=0` there is no redelivery after a crash any more (the
+workflow-level `fail_run` finalises), and a replay of a failed run finds it terminal already. A dashboard
+"Replay" of a running `execute_steps` is not stopped by the key, so (2) is still needed.
+
+**Open before adopting.** Decide whether a collision is an error or success for a manual trigger from
+the web (HTTP 409 or return the existing run), add tests that a duplicate delivery leaves the first
+run untouched, check the `workflow:run` event path (collision is swallowed there), and measure one
+more time what a rejected trigger costs when the engine is slow (the breaker). Independently of the
+engine key, `RunAlreadyStarted` probably should not fail a run that another delivery is executing.
 
 ## Upgrade procedure used
 

@@ -50,12 +50,35 @@ class WorkflowRunLifecycleTests(unittest.TestCase):
         self.db.refresh(run)
         self.assertEqual((run.status, run.error_message), ("failed", wf_run._INTERRUPTED))
 
-    def test_redelivered_run_is_failed_with_fixed_message(self) -> None:
+    def test_redelivered_run_is_skipped_and_the_running_run_is_left_alone(self) -> None:
+        """A second delivery of a run another delivery is executing must not touch the run.
+
+        Raising would make the engine fail this task and the workflow-level ``fail_run`` would
+        then finalise the healthy run; finalising here would do the same (reproduced live in
+        ``tests/integration/test_double_delivery.py``).
+        """
         run = add_run(self.db)
-        with self.assertRaises(RunAlreadyStarted):
-            self._execute(run, RunAlreadyStarted("x"))
+        step = RunRepository(self.db).create_step_result(
+            run_id=run.id, step_node_id="a", step_type="x", step_name="a"
+        )
+        step.status = "running"
+        self.db.commit()
+
+        result = self._execute(run, RunAlreadyStarted("x"))
+
         self.db.refresh(run)
-        self.assertEqual((run.status, run.error_message), ("failed", wf_run._DELIVERED_TWICE))
+        self.db.refresh(step)
+        self.assertEqual(result, {"run_id": run.id, "skipped": True, "reason": "already_started"})
+        self.assertEqual((run.status, run.error_message), ("running", None))
+        self.assertEqual(step.status, "running")
+
+    def test_redelivery_is_logged_without_the_exception_text(self) -> None:
+        run = add_run(self.db)
+        with self.assertLogs(wf_run.logger, level="WARNING") as logs:
+            self._execute(run, RunAlreadyStarted("secret-looking detail"))
+        text = "\n".join(logs.output)
+        self.assertIn(f"run_id={run.id}", text)
+        self.assertNotIn("secret-looking detail", text)
 
     def test_cancelled_run_stays_cancelled_after_worker_error(self) -> None:
         run = add_run(self.db, status="cancelled")

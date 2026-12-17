@@ -237,7 +237,7 @@ def _advance_run_ids() -> None:
     """Move the run-id sequence past the current time (seconds), so ids never repeat.
 
     A run that an aborted session left on the engine would otherwise meet a new run with the
-    same id, and the app refuses it as "delivered to a worker twice".
+    same id, and the app treats one of the two as a duplicate delivery and skips it.
     """
     with ENGINE.begin() as conn:
         conn.execute(

@@ -57,10 +57,6 @@ _INTERRUPTED = (
     "The workflow task ended before the run finished (worker stopped, timeout or engine "
     "cancel). Devices may have been changed by the steps that had started."
 )
-_DELIVERED_TWICE = (
-    "The run was delivered to a worker twice; it was not executed again so that no device "
-    "is configured twice."
-)
 _INTERNAL = "The workflow engine hit an internal error; see the worker log for this error id."
 
 
@@ -102,8 +98,13 @@ async def execute_steps(input: WorkflowRunInput, ctx: DurableContext) -> dict:
         _finalise_interrupted(input.run_id, _INTERRUPTED)
         raise
     except RunAlreadyStarted:
-        _finalise_interrupted(input.run_id, _DELIVERED_TWICE)
-        raise
+        # A second delivery of a run another delivery is executing (a retried trigger, a
+        # replay). It must change nothing: finalising here would fail the healthy run, and
+        # raising would make the engine fail this task, whose on-failure task finalises it too.
+        # A crashed first delivery is not covered by this branch: the engine fails the task
+        # (max_reassignments_allowed=0), fail_run finalises it, and the reaper is the net.
+        logger.warning("Run already started, duplicate delivery ignored run_id=%s", input.run_id)
+        return {"run_id": input.run_id, "skipped": True, "reason": "already_started"}
     except Exception:
         # The message is a constant: str(exc) can carry device text or secrets.
         logger.exception("Workflow execution failed run_id=%s", input.run_id)
