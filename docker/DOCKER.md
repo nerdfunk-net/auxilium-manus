@@ -156,12 +156,15 @@ best-effort, and the per-username budget is the control that cannot be spoofed.
 
 ## Request body size
 
-The backend answers `413` when a request declares a `Content-Length` above
-`MAX_REQUEST_BODY_BYTES` (default 25 MiB, `0` disables). This does **not** cover chunked
-uploads without a `Content-Length`, so also limit the body in the reverse proxy in front
+The backend answers `413` when a request body is above `MAX_REQUEST_BODY_BYTES` (default
+25 MiB, `0` disables): at once when a `Content-Length` above the limit is declared, and for a
+chunked upload without a `Content-Length` as soon as the bytes read pass the limit (it never
+buffers more than the limit plus one chunk). Still limit the body in the reverse proxy in front
 of the frontend (port 3000), e.g. nginx `client_max_body_size 25m;` or Traefik's
-`buffering` middleware `maxRequestBodyBytes`. Certificate uploads are separately capped at
-64 KiB. Raise `MAX_REQUEST_BODY_BYTES` (and the proxy limit) if a legitimate CSV, inventory
+`buffering` middleware `maxRequestBodyBytes`, so an oversize upload is refused before it
+reaches the Next.js server. The Next.js `/api/proxy` also counts the bytes of an incoming body and answers `413` above
+`MAX_PROXY_BODY_BYTES` (default 25 MiB) before it forwards anything, so the backend limit is a second layer: it matters
+when something reaches the backend directly. Certificate uploads are separately capped at 64 KiB. Raise `MAX_REQUEST_BODY_BYTES` (and the proxy limit) if a legitimate CSV, inventory
 or template import is larger.
 
 ## AI assistant (streaming and local models)

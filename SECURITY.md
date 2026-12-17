@@ -20,8 +20,10 @@ inventory with those credentials. Source tokens, git tokens and SSH keys are not
 Collaborators who can push to a repository that Manus clones are trusted; a `viewer` can read files
 inside a repository, never outside it. Grant `workflows:write` and `workflows:execute` as you would
 grant device access. People who can write templates (`templates:write`) are trusted at the worker level too:
-`render-jinja-template` runs their template in a sandbox on the worker and the render is not bounded in time
-or memory (the AI assistant's renders are isolated, see `doc/OPEN_TODOS.md`).
+every render of author Jinja (the template editor's preview, the report renderer and the workflow steps such as
+`render-jinja-template`) runs in a sandbox inside a separate child process with its own CPU and memory limits, killed after
+10 seconds (`doc/WORKFLOW-STEPS.md`, "Author templates and replace rules"). A template author can still make renders fail or
+use worker capacity for up to that time; the limits are documented in `core/isolated_process.py` and were not load-tested.
 
 ## What you must provide
 
@@ -53,7 +55,8 @@ beyond application log lines; logout ends every session of the user (an idle tim
 browser's cookie); DNS names are resolved once by the URL policy and again by the client
 (administrator-set source and repository URLs only); refresh tokens are not single-use; templates,
 report definitions, global inventories and global credentials have no per-object owner check:
-whoever holds the write or delete permission can change another user's item.
+whoever holds the write or delete permission can change another user's item. `/health/ready` reports OpenBao in its body (`vault.ok`) but stays 200 when OpenBao is down, so a failing
+vault does not take the whole instance out of rotation; alert on `vault.ok == false`.
 
 ## Rotating `CREDENTIAL_ENCRYPTION_KEY`
 

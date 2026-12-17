@@ -20,6 +20,7 @@ if not logging.root.handlers:
     configure_logging("app")
 
 import service_factory
+from core.body_limit import RequestBodyLimitMiddleware
 from core.database import SessionLocal, init_db, ping_database
 from hatchet.worker_services import start_all
 from models.health import ReadyResponse
@@ -180,17 +181,8 @@ async def domain_error_handler(_request: Request, exc: DomainError) -> JSONRespo
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
-@app.middleware("http")
-async def limit_request_body(request: Request, call_next):
-    """413 for a declared Content-Length above MAX_REQUEST_BODY_BYTES (S15).
-
-    Chunked uploads without a Content-Length are not covered; enforce a limit in the
-    reverse proxy as well (docker/DOCKER.md, "Request body size")."""
-    limit = settings.max_request_body_bytes
-    declared = request.headers.get("content-length")
-    if limit and declared and declared.isdigit() and int(declared) > limit:
-        return JSONResponse(status_code=413, content={"detail": "Request body too large"})
-    return await call_next(request)
+# 413 for a request body above MAX_REQUEST_BODY_BYTES, declared or streamed (S15).
+app.add_middleware(RequestBodyLimitMiddleware)
 
 
 app.include_router(auth_router, prefix=settings.api_prefix)

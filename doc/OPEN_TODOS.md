@@ -213,6 +213,18 @@ decision is left.
   schema). Kept on purpose; it benefits from `expected_updated_at` only if the call sends it. "Run saved version"
   (unsaved canvas) does not: it reads the stored workflow and writes nothing (2026-10-19).
 - **No undo/redo in the builder.** A product decision, not a defect.
+- **Report data identifies devices by name (by design, decided 2026-12-17).** `report_data_records` is keyed by (dataset, device name); a clash
+  inside one `store-for-report` step fails the second device, but two same-named devices in different runs share one history. The dataset
+  name is fixed (no per-device template), so the only separation is a dataset per location; the guidance is in `doc/REPORTS.md` "Known
+  limits" and the step's help panel. Reopen if histories are seen to mix: the fix is a device identity (Nautobot id) stored with each row,
+  with a run warning when a name arrives with a different id.
+- **Hardening follow-ups of the Phase 1-9 reviews: closed 2026-12-17.** Built: `core/body_limit.py` counts streamed (chunked) bodies and
+  answers 413 above `MAX_REQUEST_BODY_BYTES` (`docker/DOCKER.md` still recommends a proxy limit). It is a second layer: the Next.js `/api/proxy` already counts incoming bytes
+  (`api-proxy.ts`, `MAX_PROXY_BODY_BYTES`), so the backend limit matters only when something reaches the backend directly. Accepted, not tasks: `/health/ready`
+  stays 200 when OpenBao is down (now in `SECURITY.md`; alert on `vault.ok == false`); the login 429 keeps its fixed message without
+  `Retry-After` (two budgets with different windows); the per-process rate-limit fallback when Redis is down (in `doc/claude/auth.md`);
+  the 25 `except` clauses of `routers/sources/nautobot/ops.py` stay as they are (they are not the ISE ladders, a decorator would save
+  about 20 lines).
 - **Request-model strictness and long functions are standing rules, not tasks** (decided 2026-12-17). New request models must forbid
   unknown fields and new steps must stay under 50 lines per function; both are enforced by ratchets
   (`backend/tests/unit/test_request_models_forbid_extra.py`, 76 legacy models; `test_step_function_length_ratchet.py`, 169 long functions in
@@ -481,8 +493,9 @@ framework (`doc/MIGRATION_SYSTEM.md`); deliberately deferred as a larger, separa
   path, a throwaway `SECRET_KEY` in the testing guide). The two current-tree hits are allowlisted in `.gitleaks.toml` (the budget by
   path and line pattern, the test by path); the two old-commit hits are in `.gitleaksignore`. Both the history scan and the CI command
   (`--no-git`) now report no leaks; a planted fake key in the same file is still caught. No `.env` or `oidc_providers.yaml` was ever
-  committed, and no key or certificate file is tracked. **Open decision:** CI scans only the current tree (`--no-git`); scanning the history
-  there too needs `fetch-depth: 0` and no `--no-git` in `.github/workflows/secret-scan.yml`.
+  committed, and no key or certificate file is tracked. **Decided 2026-12-17: CI stays as it is** (current tree only, `--no-git`). The maintainer
+  never used production names, tokens or passwords in the repository, and the one-off history scan found nothing real; scanning the
+  history in CI would need `fetch-depth: 0` and no `--no-git` in `.github/workflows/secret-scan.yml` if that ever changes.
 - ~~Private vulnerability reporting.~~ Done 2026-12-17: it was disabled although `SECURITY.md` points to the "Report a vulnerability"
   button; the product owner enabled it (the API reports `enabled: true`). **Optional:** a contact e-mail in `SECURITY.md` besides it
   (the address is the maintainer's to choose).
@@ -494,102 +507,33 @@ framework (`doc/MIGRATION_SYSTEM.md`); deliberately deferred as a larger, separa
 
 ---
 
-## Hardening follow-ups noted in the Phase 1–9 reviews
+## Hatchet task log: our application logs are already forwarded (found 2026-12-17, decided: keep)
 
-**Added:** 2026-10-09
+**Added:** 2026-10-18 (as "mirror run events with `ctx.log`") · **Area:** `backend/core/logging_config.py`, Hatchet SDK 2.1.1 (`worker/runner/utils/capture_logs.py`)
 
-- **Chunked request bodies are unbounded in the app** (checked 2026-12-05: `main.py::limit_request_body` still only reads the declared length). `limit_request_body` only checks a declared
-  `Content-Length`; certificate uploads are bounded after Starlette spools them. Either enforce a limit
-  in the reverse proxy (`docker/DOCKER.md`) or add an ASGI body-size limiter that counts streamed bytes.
-- ~~**Management AppRole material is still in the worker environment.**~~ Done (checked 2026-12-05): `production_guards`
-  requires `VAULT_MANAGE_ROLE_ID` / `VAULT_MANAGE_SECRET_ID` only for `process_role == "web"`; a worker is not given them.
-- **`/health/ready` stays 200 when OpenBao is down** (checked 2026-12-05: still the case, `check_readiness` gets a `vault_status`) (V12 decision). Alert on `vault.ok == false`, or add
-  an opt-in setting that makes vault readiness blocking.
-- **A private inventory created between a rename/delete and the user change can still be orphaned**
-  (`created_by` is not an FK). Closed by the "Inventory ownership by user id" entry above.
-- ~~**No 429-specific message in the frontend.**~~ Done 2026-10-19: `useApi` builds "Please wait N seconds" from
-  `Retry-After`. The login route (`app/api/auth/login/route.ts`, checked 2026-12-05) answers 429 with a fixed "Too many login
-  attempts" and does not pass `Retry-After` on.
-- **Per-process fallback for the rate limiters** when Redis is down is per-API-worker, so the effective
-  budget multiplies by the worker count during an outage (accepted in the plan).
-- **`nautobot/ops.py` error ladders** (checked 2026-12-05: 27 `except` clauses, no sibling `errors.py`) were left alone in Q2; if they are identical to the ISE ones, add a
-  sibling `errors.py` decorator.
-- **Request-model strictness for the Secret Manager and auth models** is done; the other 76 models are covered by the standing
-  rule under "Follow-ups noted while fixing the correctness findings" (count of 2026-12-17).
+The old entry assumed the Hatchet dashboard's task log was empty for our runs and planned to send warning and error run events with
+`ctx.log(...)`. That is not the case. Checked 2026-12-17 in the dashboard after a backup run: every task (`execute_steps`,
+`execute_device_group`, `WorkflowBackground-<id>`) shows our log lines, one per `logging` record, with the level
+(`2026-12-17 15:45:22,522 - services.execution.step_runner.runner - INFO - Step finished node_id=... status=success`).
 
----
+Why: the SDK adds a `LogForwardingHandler` to `ClientConfig.logger`, which is the **root logger** (`getLogger()`), for the worker's lifetime
+(`disable_log_capture` defaults to `False` and we never set it). Every record a task emits, from any module, goes to that task's log at its own
+level, in the format of our first root handler. One `PutLog` gRPC call per line, through a queue of `log_queue_size` = 1000 lines; a full queue
+drops the line and logs `log queue is full, dropping log message`.
 
-## Report datasets identify devices by name
+**Decision (product owner, 2026-12-17): keep the forwarding as it is; no `ctx.log` plumbing** (it can only send INFO and would duplicate what is
+already there). Connect retries already log through `services/network/netmiko/connection.py` (`logger.warning`), so they appear too; the
+run-event table stays the source of the run page.
 
-`report_data_records` rows are keyed by `(dataset, device name)`. `store-for-report` fails a second
-device with the same name inside one step, but two devices with the same name at different locations
-share one history across runs, because the report catalogue identifies devices by name. By design
-for now; an author qualifies the dataset name (`interfaces_{location}`) to keep them apart. The same
-rule holds for `store-in-db` / `get-from-db` (records are shared across workflows by name; a
-`storage_key` placeholder separates same-named devices).
-
----
-
-## Isolate Jinja rendering outside the AI assistant — DONE (checked 2026-12-05)
-
-Every render of author Jinja runs in a killable child process (`core/isolated_process.py`, `core/jinja_worker.py`): the template
-editor's preview (`POST /templates/render`, through `services/ai_assistant/render_isolated.py`), the report renderer, and the
-workflow steps (`workflow_steps/common/jinja_render.py`, 10 s per job, 4 children per worker). `services/templates/templates_service.py`
-no longer renders at all. The details of the step side are in `doc/WORKFLOW-STEPS.md` "Author templates and replace rules".
-
----
-
-## Mirror run events into the Hatchet task log (`ctx.log`)
-
-**Added:** 2026-10-18 · **Area:** `backend/services/execution/run_events_reporter.py`,
-**Checked 2026-12-05, still open:** no `ctx.log` call in `hatchet/workflows/workflow_run/`.
-`backend/services/execution/step_runner/runner.py`, `step_runner/subgraph.py`, `backend/hatchet/workflows/`
-
-### What we have
-
-Run events (connect retries, per-device failures) go only to our own `workflow_run_events` table via
-`emit_run_event()`, and the run page reads them from there. Nothing is written to the Hatchet task log, so
-the log tab of a task in the Hatchet dashboard is empty for our runs. The operator view (run metadata, the
-"Engine details" panel, the Workers card, "Open in Hatchet", see `doc/ARCHITECTURAL_OVERVIEW.md` → "Hatchet
-run labelling and operator diagnostics") shows engine status, tasks, errors and fan-out children, but no log
-lines.
-
-### End state
-
-Warning and error run events are also sent to the Hatchet task log with `ctx.log(...)`, so a person working in
-the Hatchet dashboard sees a run's problems next to its metadata. Behind a switch that defaults to off.
-
-### Why it is deferred
-
-Small, but with trade-offs that need a decision (read from the SDK source, not measured):
-
-- **Cost.** `ctx.log()` only queues the line (`queue.Queue(maxsize=log_queue_size)`, default 1000) and returns;
-  a background thread sends it. Executors and device sessions never wait on the network. But the sender makes
-  one gRPC `PutLog` call per line with retries and no batching, and a full queue drops the line (it logs a
-  warning, never blocks). A 500-device backup with about 5 events per device is roughly 2,500 calls; a burst
-  such as many devices failing to connect at once is when lines would be lost. `ctx.log` also writes each line
-  to the worker's Python log, so the worker log would see every event twice.
-- **Redaction.** The Hatchet log is a second store with a possibly wider audience. Messages must go through
-  the same redaction as run events before they are sent, and some event messages can carry device output or
-  exception text; check each kind.
-- **Fan-out.** Each device group is its own Hatchet task, so hundreds of groups give hundreds of small log
-  tabs. It helps only when you already know which group to open.
-- **Little extra value.** The run page already shows per-device events from our table, and the operator view
-  shows failed groups and error text.
-
-### When we revisit
-
-If operators ask for run problems in the Hatchet dashboard. Then:
-
-1. Add an optional `hatchet_log` callable to `RunEventContext` (`run_events_reporter.py`); `emit_run_event`
-   calls it after the database write inside its existing try/except, so it stays best-effort.
-2. Bind `ctx.log` where the context is bound: `step_runner/runner.py` (~line 495) and `step_runner/subgraph.py`
-   (~line 96). `StepRunner` does not see the Hatchet `Context` today, so thread it in from the task functions
-   (`execute_steps`, `execute_device_group`).
-3. Send only `warning` and `error` events (not connect and progress lines), redacted, one line each:
-   `[warning] r1.lab: connect retry 2/3`. Add an environment variable (default off) to enable it.
-4. Tests with a fake log callable: the happy path, and a failing or full `ctx.log` never breaking the run.
-   Check a fan-out run with many failing devices against a real engine for dropped lines.
+Things to know, nothing measured at scale (revisit if they bite):
+- **Volume.** What is forwarded is whatever the root logger emits (`LOG_LEVEL`, default INFO; the `.env.example` development value is DEBUG,
+  which would forward every library debug line, so do not run a production worker at DEBUG). A 300-device fan-out is the case to try: look for
+  `log queue is full` in the worker log (none in the logs of 2026-12-17) and count the lines per `execute_device_group` task.
+- **Audience and redaction.** Our logging handlers have no redaction filter. The lines carry run uuids, file paths, repository and host names, URLs
+  of sources (for example the Mattermost host), device names. The Hatchet dashboard is a second store with the Hatchet admin audience
+  (`SECURITY.md` already requires it to be private) and Hatchet's own log retention applies. Anything the app must not log (secrets, raw git
+  URLs) must never be logged in the first place; the existing rules (`scrub_url_credentials`, `unwrap_secret`) apply here too.
+- **Switch.** `HATCHET_CLIENT_DISABLE_LOG_CAPTURE=true` turns the forwarding off (not tried). Use it if the volume or the audience becomes a problem.
 
 ---
 

@@ -39,6 +39,12 @@ export function StoreForReportHelpPanel() {
           datasets (for example <HelpCode>inventory</HelpCode> and{" "}
           <HelpCode>interfaces</HelpCode>).
         </p>
+        <p>
+          Rows are keyed by dataset and <em>device name</em>. Two devices with the same
+          name (for example at different locations) share one history, and in one step
+          the second one fails. The dataset is a fixed lowercase name, not a template:
+          keep hostnames unique, or use a separate dataset per location.
+        </p>
         <HelpExample>dataset: inventory</HelpExample>
       </HelpSection>
 

@@ -281,6 +281,7 @@ field-based metrics; run those as a separate query.
 
 ## Known limits
 
+* Devices are identified by name. Rows are keyed by (dataset, device name), and Nautobot allows one name at several locations, so two devices with one name share one history across runs, and the same step writing both fails the second (`duplicate_device_name`). `dataset` is a fixed lowercase name, not a per-device template (`interfaces_{location}` is refused): keep hostnames unique, or give each location its own dataset name in its own step or workflow (a report then reads each dataset on its own). `store-in-db` / `get-from-db` records are shared across workflows by name too, but their `storage_key` is a per-device template, so `{nautobot.location.name}` there separates same-named devices.
 * Field types come from the newest 200 rows; a later stray `"N/A"` in a number field counts as empty.
 * `report_data_records` is purged daily by age (`REPORT_DATA_RETENTION_DAYS`, default 365, 0 keeps all) by the `purge_report_data` task of the retention cron; the newest collection of each device and dataset is always kept, so a rarely collected device never disappears from "latest" queries.
 * The Send Mail workflow step sends through the shared SMTP sender (`services/mail/smtp_sender.py`) but still resolves its credential as the run's user, while report mail resolves only a global one.
