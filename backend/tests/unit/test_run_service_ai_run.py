@@ -37,7 +37,7 @@ class TriggerAiRunTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.service = RunService(self.db)
         patcher = patch(
-            "hatchet.workflows.workflow_run.workflow.run_no_wait",
+            "hatchet.workflows.workflow_run.workflow.run",
             return_value=MagicMock(workflow_run_id="h-1"),
         )
         patcher.start()

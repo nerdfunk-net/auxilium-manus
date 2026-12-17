@@ -125,7 +125,7 @@ class RunControlTests(unittest.TestCase):
             self.service.approve_batch(run.id, OTHER)
         with self.assertRaises(AccessDeniedError):
             self.service.approve_all(run.id, OTHER)
-        self.hatchet.event.push.assert_not_called()
+        self.hatchet.events.push.assert_not_called()
 
     def test_other_user_cannot_delete_finished_run(self) -> None:
         run = self._run(status="success")

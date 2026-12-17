@@ -1,6 +1,6 @@
 """Wrapper workflow that Hatchet cron/scheduled triggers dispatch into.
 
-`hatchet.cron.create`/`hatchet.scheduled.create` replay a fixed `input` payload
+`hatchet.crons.create`/`hatchet.scheduled.create` replay a fixed `input` payload
 on every fire — they don't call back into the app to mint a fresh WorkflowRun
 row first. This workflow is that missing glue: it looks up the WorkflowSchedule
 row referenced by its input, creates a new WorkflowRun for the target workflow,

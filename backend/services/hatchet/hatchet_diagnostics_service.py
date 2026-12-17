@@ -13,8 +13,8 @@ from collections.abc import Awaitable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from hatchet_sdk.clients.rest.exceptions import NotFoundException
-from hatchet_sdk.clients.rest.models.v1_task_status import V1TaskStatus
+from hatchet_sdk import RunStatus
+from hatchet_sdk.clients.rest.exceptions import NotFoundError
 from hatchet_sdk.clients.rest.models.worker_status import WorkerStatus
 
 from hatchet.client import hatchet
@@ -38,21 +38,17 @@ logger = logging.getLogger(__name__)
 EXPECTED_WORKERS: tuple[str, ...] = (WORKER_NAME, DYNAMIC_WORKER_NAME)
 
 _ACTIVE_RUN_STATUSES = frozenset({"pending", "running", "paused"})
-_ENGINE_TERMINAL = frozenset(
-    {V1TaskStatus.COMPLETED.value, V1TaskStatus.FAILED.value, V1TaskStatus.CANCELLED.value}
-)
-_PROBLEM_STATUSES = [V1TaskStatus.FAILED, V1TaskStatus.CANCELLED]
-_ACTIVE_STATUSES = [V1TaskStatus.RUNNING, V1TaskStatus.QUEUED]
-_ENGINE_LIVE = frozenset({V1TaskStatus.QUEUED.value, V1TaskStatus.RUNNING.value})
+_ENGINE_TERMINAL = frozenset({"COMPLETED", "FAILED", "CANCELLED"})
+_PROBLEM_STATUSES: list[RunStatus] = ["FAILED", "CANCELLED"]
+_ACTIVE_STATUSES: list[RunStatus] = ["RUNNING", "QUEUED"]
+_ENGINE_LIVE = frozenset({"QUEUED", "RUNNING"})
 
 _MAX_TEXT = 2000
 _MAX_EVENTS = 200
 # Completed groups are only counted; the rows are the ones that need attention.
 _MAX_PROBLEM_ROWS = 100
 _MAX_ACTIVE_ROWS = 50
-# The SDK warns about plain list windows of 7 days or more and offers a per-day paginated list.
-_PLAIN_LIST_WINDOW = timedelta(days=7)
-# Bounds the per-day requests for a very long run; beyond it the summary is marked truncated.
+# Bounds the time range of the child listing; beyond it the summary is marked truncated.
 _MAX_SPAN = timedelta(days=30)
 # Children are created before the run finishes; this slack covers clock skew.
 _FINISH_SLACK = timedelta(minutes=5)
@@ -155,7 +151,7 @@ def _child_info(task: Any) -> HatchetChildRun:
     metadata = task.additional_metadata or {}
     child_index = metadata.get("child_index")
     return HatchetChildRun(
-        hatchet_run_id=task.workflow_run_external_id,
+        hatchet_run_id=task.workflow_run_id,
         name=task.display_name,
         status=_enum_value(task.status),
         child_index=None if child_index is None else str(child_index),
@@ -177,7 +173,7 @@ class HatchetDiagnosticsService:
             )
         try:
             details = await _bounded(hatchet.runs.aio_get(hatchet_run_id))
-        except NotFoundException:
+        except NotFoundError:
             return HatchetRunDiagnostics(
                 engine_reachable=True,
                 message="The engine has no record of this run (never dispatched, or purged).",
@@ -273,7 +269,7 @@ class HatchetDiagnosticsService:
             for task in spawning:
                 metrics = await _bounded(
                     hatchet.metrics.aio_get_task_metrics(
-                        since=since, until=until, parent_task_external_id=task.task_external_id
+                        since=since, until=until, parent_task_run_id=task.task_external_id
                     )
                 )
                 for key in _COUNT_KEYS:
@@ -288,7 +284,7 @@ class HatchetDiagnosticsService:
         run: WorkflowRunResponse,
         since: datetime,
         until: datetime,
-        statuses: list[V1TaskStatus],
+        statuses: list[RunStatus],
         limit: int,
     ) -> list[HatchetChildRun] | None:
         try:
@@ -303,7 +299,7 @@ class HatchetDiagnosticsService:
         run: WorkflowRunResponse,
         since: datetime,
         until: datetime,
-        statuses: list[V1TaskStatus],
+        statuses: list[RunStatus],
         limit: int,
     ) -> list[Any]:
         kwargs: dict[str, Any] = {
@@ -315,10 +311,8 @@ class HatchetDiagnosticsService:
             "limit": limit,
             "include_payloads": False,
         }
-        if until - since < _PLAIN_LIST_WINDOW:
-            return list((await hatchet.runs.aio_list(**kwargs)).rows or [])
-        # A run that lasted a week or more: the SDK queries it one day at a time.
-        return list(await hatchet.runs.aio_list_with_pagination(**kwargs))
+        # SDK 2.x applies limit and offset across the whole time range (newest first).
+        return list(await hatchet.runs.aio_list(**kwargs))
 
     async def get_workers(self) -> HatchetWorkersResponse:
         try:
@@ -331,7 +325,7 @@ class HatchetDiagnosticsService:
                 missing_workers=list(EXPECTED_WORKERS),
             )
 
-        rows = listing.rows or []
+        rows = listing
         workers = [self._worker_info(w) for w in rows]
         active_names = [w.name for w in rows if w.status == WorkerStatus.ACTIVE]
         missing = [

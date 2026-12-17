@@ -86,7 +86,7 @@ async def _check_rest_reachable() -> tuple[bool, str]:
     server_url claim no longer matches where the Hatchet API is deployed).
     """
     try:
-        await hatchet.cron.aio_list(limit=1)
+        await hatchet.crons.aio_list(limit=1)
         return True, ""
     except Exception as exc:
         return False, f"REST API unreachable at {hatchet.config.server_url}: {exc}"

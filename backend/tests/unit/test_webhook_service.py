@@ -113,7 +113,7 @@ class GitWebhookServiceTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         p = patch(
-            "hatchet.workflows.workflow_run.workflow.run_no_wait", return_value=fake_ref
+            "hatchet.workflows.workflow_run.workflow.run", return_value=fake_ref
         )
         self.mock_run_no_wait = p.start()
         self.addCleanup(p.stop)

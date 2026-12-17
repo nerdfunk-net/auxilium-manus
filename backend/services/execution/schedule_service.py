@@ -5,8 +5,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from hatchet_sdk.clients.rest.exceptions import NotFoundError as HatchetNotFoundError
 from hatchet_sdk.clients.rest.exceptions import (
-    NotFoundException,
     RestTransportError,
     ServiceException,
 )
@@ -213,10 +213,10 @@ class ScheduleService:
         """
         try:
             if cron_id:
-                hatchet.cron.delete(cron_id)
+                hatchet.crons.delete(cron_id)
             if scheduled_id:
                 hatchet.scheduled.delete(scheduled_id)
-        except NotFoundException:
+        except HatchetNotFoundError:
             logger.info(
                 "Hatchet schedule entry already gone for schedule_id=%s workflow_id=%s "
                 "(cron_id=%s scheduled_id=%s) — nothing to remove",
@@ -254,7 +254,7 @@ class ScheduleService:
         }
         try:
             if schedule.schedule_type == "cron":
-                result = hatchet.cron.create(
+                result = hatchet.crons.create(
                     workflow_name=_TARGET_WORKFLOW_NAME,
                     # An update registers the new entry while the old one still exists, so its
                     # name must differ (Hatchet keeps cron name + expression unique).
@@ -265,7 +265,7 @@ class ScheduleService:
                     input=trigger_input,
                     additional_metadata={"workflow_id": schedule.workflow_id},
                 )
-                self.repo.set_hatchet_ids(schedule, hatchet_cron_id=str(result.metadata.id))
+                self.repo.set_hatchet_ids(schedule, hatchet_cron_id=str(result.id))
             else:
                 if schedule.run_at is None:
                     raise ValidationFailedError("run_at is required for a one-time schedule")
@@ -275,9 +275,7 @@ class ScheduleService:
                     input=trigger_input,
                     additional_metadata={"workflow_id": schedule.workflow_id},
                 )
-                self.repo.set_hatchet_ids(
-                    schedule, hatchet_scheduled_id=str(result.metadata.id)
-                )
+                self.repo.set_hatchet_ids(schedule, hatchet_scheduled_id=str(result.id))
         except ValidationError as exc:
             # The engine SDK validated the request; its raw text names library classes and echoes
             # input values, so only the field and the rule reach the user. The rest is logged.

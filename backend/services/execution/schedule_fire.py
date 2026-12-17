@@ -53,7 +53,7 @@ def start_scheduled_run(
     # Imported here: these pull in the Hatchet workflow objects, which the web process
     # only needs when a run is actually started.
     from hatchet.workflows.dispatch import resolve_dispatch_workflow
-    from hatchet.workflows.run_metadata import run_trigger_options
+    from hatchet.workflows.run_metadata import run_additional_metadata
     from hatchet.workflows.workflow_run import WorkflowRunInput
 
     run_repo = RunRepository(db)
@@ -136,7 +136,7 @@ def start_scheduled_run(
             raise EngineUnavailableError("a recent dispatch to Hatchet failed")
         dispatch_workflow = resolve_dispatch_workflow(workflow, db)
         # Read before the commit below expires the instances.
-        trigger_options = run_trigger_options(
+        additional_metadata = run_additional_metadata(
             run_id=run_id,
             workflow_name=workflow.name,
             trigger_type="scheduled",
@@ -144,8 +144,10 @@ def start_scheduled_run(
         # End the read transaction first: an open one keeps a pooled connection checked out for
         # the whole Hatchet call, which takes ~17 s to fail when the engine is down (O2-01).
         db.commit()
-        ref = dispatch_workflow.run_no_wait(
-            WorkflowRunInput(run_id=run_id), options=trigger_options
+        ref = dispatch_workflow.run(
+            WorkflowRunInput(run_id=run_id),
+            wait_for_result=False,
+            additional_metadata=additional_metadata,
         )
         if use_dispatch_breaker:
             dispatch_breaker.record_success()

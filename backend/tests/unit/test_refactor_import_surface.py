@@ -88,9 +88,12 @@ def test_hatchet_registration_snapshot() -> None:
     tasks = {t.name: t for t in workflow.tasks}
     # CF-01: the workflow-level on-failure task finalises runs the walk could not (DN-B).
     assert set(tasks) == {"prepare", "execute_steps", "fail_run-on-failure"}
-    assert tasks["execute_steps"].parents == [tasks["prepare"]]
-    assert tasks["prepare"].execution_timeout == timedelta(seconds=30)
-    assert tasks["execute_steps"].execution_timeout == timedelta(hours=24)
+    # SDK 2.x keeps these on private attributes; the public surface no longer exposes them.
+    assert tasks["execute_steps"]._parents == [tasks["prepare"]]
+    assert tasks["prepare"]._execution_timeout == timedelta(seconds=30)
+    assert tasks["execute_steps"]._execution_timeout == timedelta(hours=24)
+    # execute_steps holds live device sessions: SDK 2.x would evict it after a 15 minute wait.
+    assert tasks["execute_steps"]._eviction_policy is None
 
 
 def test_workers_import_cleanly() -> None:

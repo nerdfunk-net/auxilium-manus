@@ -113,7 +113,7 @@ class RunDispatchResilienceTests(unittest.TestCase):
         self.workflow_id = workflow.id
 
     def _patch_dispatch(self, **kwargs):
-        run_no_wait = patch("hatchet.workflows.workflow_run.workflow.run_no_wait", **kwargs)
+        run_no_wait = patch("hatchet.workflows.workflow_run.workflow.run", **kwargs)
         mock = run_no_wait.start()
         self.addCleanup(run_no_wait.stop)
         return mock

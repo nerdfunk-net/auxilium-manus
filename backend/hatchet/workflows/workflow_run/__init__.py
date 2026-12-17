@@ -186,8 +186,14 @@ def build_workflow_execution(
         concurrency=concurrency,
     )
     prepare_task = wf.task(name="prepare", execution_timeout=timedelta(seconds=30))(prepare)
+    # eviction_policy=None: SDK 2.x evicts a durable task that waits longer than 15 minutes
+    # (a child run, a batch approval) and replays it later. execute_steps keeps live device
+    # sessions and run state in this process, so it must never be evicted (SDK 1.x had no eviction).
     wf.durable_task(
-        name="execute_steps", parents=[prepare_task], execution_timeout=timedelta(hours=24)
+        name="execute_steps",
+        parents=[prepare_task],
+        execution_timeout=timedelta(hours=24),
+        eviction_policy=None,
     )(execute_steps)
     # on_failure_task runs when any task fails or times out (e.g. the 24 h limit).
     wf.on_failure_task(name="fail_run", execution_timeout=timedelta(seconds=30))(fail_run)

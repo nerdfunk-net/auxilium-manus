@@ -325,12 +325,12 @@ class RunService:
             if dispatch_breaker.is_open():
                 raise EngineUnavailableError("a recent dispatch to Hatchet failed")
             from hatchet.workflows.dispatch import resolve_dispatch_workflow
-            from hatchet.workflows.run_metadata import run_trigger_options
+            from hatchet.workflows.run_metadata import run_additional_metadata
             from hatchet.workflows.workflow_run import WorkflowRunInput
 
             dispatch_workflow = resolve_dispatch_workflow(workflow, self.db)
             # Read before the commit below expires the instance.
-            trigger_options = run_trigger_options(
+            additional_metadata = run_additional_metadata(
                 run_id=run_id,
                 workflow_name=workflow.name,
                 trigger_type=trigger_type,
@@ -339,8 +339,10 @@ class RunService:
             # End the read transaction first: an open one keeps a pooled connection checked out for
             # the whole Hatchet call, which takes ~17 s to fail when the engine is down (O2-01).
             self.db.commit()
-            ref = dispatch_workflow.run_no_wait(
-                WorkflowRunInput(run_id=run_id), options=trigger_options
+            ref = dispatch_workflow.run(
+                WorkflowRunInput(run_id=run_id),
+                wait_for_result=False,
+                additional_metadata=additional_metadata,
             )
             dispatch_breaker.record_success()
             hatchet_run_id = str(ref.workflow_run_id or "")
@@ -922,7 +924,7 @@ class RunService:
             # worker side (hatchet/workflows/workflow_run.py) — see the
             # STEP_EVENT_LOOKBACK docstring in services/execution/run_events.py
             # for why this is needed.
-            hatchet.event.push(event_key, {}, scope=event_key)
+            hatchet.events.push(event_key, {}, scope=event_key)
         except Exception:
             logger.error(
                 "Failed to push batch approval event run_id=%s event_key=%s",

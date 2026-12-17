@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
-from hatchet_sdk import Context, EmptyModel
+from hatchet_sdk import Context
 
 from core.config import settings
 from hatchet.client import hatchet
@@ -21,13 +21,13 @@ workflow = hatchet.workflow(name="RunReaper", on_crons=[settings.run_reaper_cron
 
 
 @workflow.task(name="reap_stuck_runs")
-async def reap_stuck_runs(input: EmptyModel, ctx: Context) -> dict:
+async def reap_stuck_runs(input: None, ctx: Context) -> dict:
     from core.database import SessionLocal
     from services.execution.run_lifecycle_service import RunLifecycleService
 
     async def engine_status(hatchet_run_id: str) -> str | None:
         try:
-            return str((await hatchet.runs.aio_get_status(hatchet_run_id)).value)
+            return str(await hatchet.runs.aio_get_status(hatchet_run_id))
         except Exception:  # noqa: BLE001 - engine unreachable or run unknown: leave the row
             logger.debug("Engine status unavailable hatchet_run_id=%s", hatchet_run_id)
             return None

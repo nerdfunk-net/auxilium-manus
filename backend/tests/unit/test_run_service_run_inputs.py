@@ -50,11 +50,11 @@ class RunServiceRunInputsTests(unittest.TestCase):
         self.service = RunService(self.db)
 
         fake_ref = MagicMock(workflow_run_id="hatchet-run-1")
-        run_no_wait_patch = patch(
-            "hatchet.workflows.workflow_run.workflow.run_no_wait", return_value=fake_ref
+        run_mock_patch = patch(
+            "hatchet.workflows.workflow_run.workflow.run", return_value=fake_ref
         )
-        self.mock_run_no_wait = run_no_wait_patch.start()
-        self.addCleanup(run_no_wait_patch.stop)
+        self.mock_run_mock = run_mock_patch.start()
+        self.addCleanup(run_mock_patch.stop)
 
     def _make_workflow(self, static_attributes: list[dict] | None) -> Workflow:
         workflow = Workflow(
@@ -77,7 +77,7 @@ class RunServiceRunInputsTests(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("vlan_id", ctx.exception.detail)
-        self.mock_run_no_wait.assert_not_called()
+        self.mock_run_mock.assert_not_called()
 
     def test_trigger_run_400_on_unknown_run_input_key(self) -> None:
         workflow = self._make_workflow(STATIC_ATTRIBUTES)
@@ -103,7 +103,7 @@ class RunServiceRunInputsTests(unittest.TestCase):
         self.assertEqual(
             response.run_inputs, {"vlan_id": 100, "note": "n/a", "confirm": True}
         )
-        self.mock_run_no_wait.assert_called_once()
+        self.mock_run_mock.assert_called_once()
 
     def test_trigger_run_with_no_static_attributes_ignores_empty_run_inputs(self) -> None:
         workflow = self._make_workflow(None)
@@ -113,7 +113,7 @@ class RunServiceRunInputsTests(unittest.TestCase):
         )
 
         self.assertEqual(response.run_inputs, {})
-        self.mock_run_no_wait.assert_called_once()
+        self.mock_run_mock.assert_called_once()
 
 
 if __name__ == "__main__":

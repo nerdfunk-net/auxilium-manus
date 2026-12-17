@@ -17,10 +17,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from hatchet_sdk import DurableContext
-from hatchet_sdk.types.trigger import TriggerWorkflowOptions
 
 from hatchet.workflows.device_group_execution import DeviceGroupInput, child_workflow
-from hatchet.workflows.run_metadata import device_group_trigger_options
+from hatchet.workflows.run_metadata import device_group_additional_metadata
 from hatchet.workflows.workflow_run.aggregation import _aggregate_and_persist
 from hatchet.workflows.workflow_run.batch_approval import (
     _batch_needs_approval_gate,
@@ -136,20 +135,22 @@ async def _run_groups(
         index_offset=index_offset,
     )
 
-    def _options(inp: DeviceGroupInput) -> TriggerWorkflowOptions:
-        return device_group_trigger_options(
+    def _metadata(inp: DeviceGroupInput) -> dict[str, str]:
+        return device_group_additional_metadata(
             parent_run_id=inp.parent_run_id, child_index=inp.child_index
         )
 
     if max_concurrency <= 0:
-        tasks = [child_workflow.aio_run(inp, options=_options(inp)) for inp in child_inputs]
+        tasks = [
+            child_workflow.aio_run(inp, additional_metadata=_metadata(inp)) for inp in child_inputs
+        ]
         return list(await asyncio.gather(*tasks, return_exceptions=True))
 
     semaphore = asyncio.Semaphore(max_concurrency)
 
     async def _run_one(inp: DeviceGroupInput) -> dict[str, Any]:
         async with semaphore:
-            return await child_workflow.aio_run(inp, options=_options(inp))
+            return await child_workflow.aio_run(inp, additional_metadata=_metadata(inp))
 
     tasks = [_run_one(inp) for inp in child_inputs]
     return list(await asyncio.gather(*tasks, return_exceptions=True))

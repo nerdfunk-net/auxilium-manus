@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 
-from hatchet_sdk import Context, EmptyModel
+from hatchet_sdk import Context
 
 from core.source_keys import NAUTOBOT_KEY_PREFIX
 from hatchet.client import hatchet
@@ -98,10 +98,10 @@ async def refresh_nautobot_device_caches(*, force: bool) -> dict[str, int]:
 
 
 @workflow.task(name="refresh_all_sources")
-async def refresh_all_sources(input: EmptyModel, ctx: Context) -> dict[str, int]:
+async def refresh_all_sources(input: None, ctx: Context) -> dict[str, int]:
     return await refresh_nautobot_device_caches(force=False)
 
 
 @rebuild_workflow.task(name="rebuild_all_sources")
-async def rebuild_all_sources(input: EmptyModel, ctx: Context) -> dict[str, int]:
+async def rebuild_all_sources(input: None, ctx: Context) -> dict[str, int]:
     return await refresh_nautobot_device_caches(force=True)

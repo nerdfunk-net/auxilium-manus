@@ -8,9 +8,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from hatchet_sdk.clients.rest.exceptions import NotFoundException
+from hatchet_sdk.clients.rest.exceptions import NotFoundError
 from hatchet_sdk.clients.rest.models.v1_task_event_type import V1TaskEventType
-from hatchet_sdk.clients.rest.models.v1_task_status import V1TaskStatus
 from hatchet_sdk.clients.rest.models.worker_status import WorkerStatus
 
 from hatchet.dynamic_worker_config import DYNAMIC_WORKER_NAME
@@ -42,7 +41,7 @@ def _run(
 def _task(**kw: object) -> SimpleNamespace:
     base = {
         "display_name": "execute_steps",
-        "status": V1TaskStatus.RUNNING,
+        "status": "RUNNING",
         "attempt": 1,
         "retry_count": 0,
         "started_at": NOW,
@@ -50,14 +49,14 @@ def _task(**kw: object) -> SimpleNamespace:
         "duration": None,
         "error_message": None,
         "additional_metadata": {},
-        "workflow_run_external_id": "child-1",
+        "workflow_run_id": "child-1",
         "task_external_id": "task-1",
         "num_spawned_children": 0,
     }
     return SimpleNamespace(**{**base, **kw})
 
 
-def _details(status: V1TaskStatus, tasks: list, events: list | None = None) -> SimpleNamespace:
+def _details(status: str, tasks: list, events: list | None = None) -> SimpleNamespace:
     return SimpleNamespace(
         run=SimpleNamespace(status=status), tasks=tasks, task_events=events or []
     )
@@ -81,21 +80,21 @@ def _metrics(**kw: int) -> SimpleNamespace:
     return SimpleNamespace(**{**base, **kw})
 
 
-def _group(index: int, status: V1TaskStatus) -> SimpleNamespace:
+def _group(index: int, status: str) -> SimpleNamespace:
     return _task(
         display_name="execute_device_group",
         status=status,
         additional_metadata={"child_index": index},
-        workflow_run_external_id=f"child-{index}",
+        workflow_run_id=f"child-{index}",
     )
 
 
 def _list_by_status(failed: list, active: list) -> AsyncMock:
     """aio_list stand-in: the problem query gets *failed*, the active query gets *active*."""
 
-    async def _list(**kw: object) -> SimpleNamespace:
+    async def _list(**kw: object) -> list:
         statuses = kw["statuses"]
-        return SimpleNamespace(rows=failed if V1TaskStatus.FAILED in statuses else active)
+        return failed if "FAILED" in statuses else active
 
     return AsyncMock(side_effect=_list)
 
@@ -127,7 +126,7 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         link = patch.object(svc, "dashboard_run_url", return_value="http://hatchet/run/hr-1")
         link.start()
         self.addCleanup(link.stop)
-        self.client.runs.aio_list = AsyncMock(return_value=SimpleNamespace(rows=[]))
+        self.client.runs.aio_list = AsyncMock(return_value=[])
         self.client.metrics.aio_get_task_metrics = AsyncMock(return_value=_metrics())
 
     async def test_never_dispatched_run_does_not_call_the_engine(self) -> None:
@@ -148,15 +147,15 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             attempt=1,
         )
         self.client.runs.aio_get = AsyncMock(
-            return_value=_details(V1TaskStatus.RUNNING, [_task()], [event])
+            return_value=_details("RUNNING", [_task()], [event])
         )
         child = _task(
             display_name="execute_device_group",
-            status=V1TaskStatus.FAILED,
+            status="FAILED",
             additional_metadata={"child_index": 3},
             workflow_run_external_id="child-9",
         )
-        self.client.runs.aio_list = AsyncMock(return_value=SimpleNamespace(rows=[child]))
+        self.client.runs.aio_list = AsyncMock(return_value=[child])
 
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
 
@@ -174,7 +173,7 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
     async def test_error_text_is_scrubbed_and_capped(self) -> None:
         long_error = "failed https://user:hunter2@git.example/x.git " + "x" * 5000
         self.client.runs.aio_get = AsyncMock(
-            return_value=_details(V1TaskStatus.FAILED, [_task(error_message=long_error)])
+            return_value=_details("FAILED", [_task(error_message=long_error)])
         )
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run(status="failed"))
         error = result.tasks[0].error_message or ""
@@ -182,12 +181,12 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(error), 2001)
 
     async def test_mismatch_is_reported(self) -> None:
-        self.client.runs.aio_get = AsyncMock(return_value=_details(V1TaskStatus.FAILED, []))
+        self.client.runs.aio_get = AsyncMock(return_value=_details("FAILED", []))
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run(status="running"))
         self.assertIsNotNone(result.mismatch)
 
     async def test_unknown_run_in_engine(self) -> None:
-        self.client.runs.aio_get = AsyncMock(side_effect=NotFoundException(status=404))
+        self.client.runs.aio_get = AsyncMock(side_effect=NotFoundError(status=404))
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
         self.assertTrue(result.engine_reachable)
         self.assertIn("no record", result.message)
@@ -200,7 +199,7 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("hunter2", result.model_dump_json())
 
     async def test_child_lookup_failure_keeps_the_rest(self) -> None:
-        self.client.runs.aio_get = AsyncMock(return_value=_details(V1TaskStatus.RUNNING, [_task()]))
+        self.client.runs.aio_get = AsyncMock(return_value=_details("RUNNING", [_task()]))
         self.client.runs.aio_list = AsyncMock(side_effect=RuntimeError("boom"))
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
         self.assertTrue(result.engine_reachable)
@@ -211,7 +210,7 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
     def _fan_out(self, metrics: SimpleNamespace, failed: list, active: list) -> None:
         parent = _task(num_spawned_children=412, task_external_id="parent-task")
         self.client.runs.aio_get = AsyncMock(
-            return_value=_details(V1TaskStatus.RUNNING, [_task(), parent])
+            return_value=_details("RUNNING", [_task(), parent])
         )
         self.client.metrics.aio_get_task_metrics = AsyncMock(return_value=metrics)
         self.client.runs.aio_list = _list_by_status(failed, active)
@@ -219,8 +218,8 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
     async def test_counts_come_from_metrics_and_completed_groups_are_not_listed(self) -> None:
         self._fan_out(
             _metrics(completed=380, failed=1, running=2),
-            failed=[_group(7, V1TaskStatus.FAILED)],
-            active=[_group(9, V1TaskStatus.RUNNING), _group(8, V1TaskStatus.RUNNING)],
+            failed=[_group(7, "FAILED")],
+            active=[_group(9, "RUNNING"), _group(8, "RUNNING")],
         )
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
         summary = result.child_summary
@@ -233,12 +232,12 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         # Only tasks that spawned children are asked for metrics.
         self.client.metrics.aio_get_task_metrics.assert_awaited_once()
         kwargs = self.client.metrics.aio_get_task_metrics.await_args.kwargs
-        self.assertEqual(kwargs["parent_task_external_id"], "parent-task")
+        self.assertEqual(kwargs["parent_task_run_id"], "parent-task")
 
     async def test_truncated_when_more_groups_failed_than_listed(self) -> None:
         self._fan_out(
             _metrics(completed=300, failed=112),
-            failed=[_group(i, V1TaskStatus.FAILED) for i in range(100)],
+            failed=[_group(i, "FAILED") for i in range(100)],
             active=[],
         )
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
@@ -247,7 +246,7 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.child_summary.listed, 100)
 
     async def test_metrics_failure_falls_back_to_listed_rows(self) -> None:
-        self._fan_out(_metrics(), failed=[_group(1, V1TaskStatus.FAILED)], active=[])
+        self._fan_out(_metrics(), failed=[_group(1, "FAILED")], active=[])
         self.client.metrics.aio_get_task_metrics = AsyncMock(side_effect=RuntimeError("down"))
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
         self.assertFalse(result.child_summary.exact)
@@ -255,7 +254,7 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.child_summary.completed, 0)
 
     async def test_no_spawning_task_skips_metrics(self) -> None:
-        self.client.runs.aio_get = AsyncMock(return_value=_details(V1TaskStatus.RUNNING, [_task()]))
+        self.client.runs.aio_get = AsyncMock(return_value=_details("RUNNING", [_task()]))
         self.client.runs.aio_list = _list_by_status([], [])
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
         self.client.metrics.aio_get_task_metrics.assert_not_called()
@@ -265,10 +264,10 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
     async def test_one_failing_list_keeps_the_other_bucket(self) -> None:
         self._fan_out(_metrics(failed=1, running=1), failed=[], active=[])
 
-        async def _list(**kw: object) -> SimpleNamespace:
-            if V1TaskStatus.FAILED in kw["statuses"]:
+        async def _list(**kw: object) -> list:
+            if "FAILED" in kw["statuses"]:
                 raise RuntimeError("boom")
-            return SimpleNamespace(rows=[_group(2, V1TaskStatus.RUNNING)])
+            return [_group(2, "RUNNING")]
 
         self.client.runs.aio_list = AsyncMock(side_effect=_list)
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
@@ -285,7 +284,7 @@ class RunDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             attempt=1,
         )
         self.client.runs.aio_get = AsyncMock(
-            return_value=_details(V1TaskStatus.RUNNING, [_task()], [event] * 201)
+            return_value=_details("RUNNING", [_task()], [event] * 201)
         )
         result = await HatchetDiagnosticsService().get_run_diagnostics(_run())
         self.assertTrue(result.events_truncated)
@@ -304,10 +303,9 @@ class LongRunTests(unittest.IsolatedAsyncioTestCase):
         link.start()
         self.addCleanup(link.stop)
         parent = _task(num_spawned_children=3, task_external_id="parent-task")
-        self.client.runs.aio_get = AsyncMock(return_value=_details(V1TaskStatus.RUNNING, [parent]))
+        self.client.runs.aio_get = AsyncMock(return_value=_details("RUNNING", [parent]))
         self.client.metrics.aio_get_task_metrics = AsyncMock(return_value=_metrics(completed=3))
-        self.client.runs.aio_list = AsyncMock(return_value=SimpleNamespace(rows=[]))
-        self.client.runs.aio_list_with_pagination = AsyncMock(return_value=[])
+        self.client.runs.aio_list = AsyncMock(return_value=[])
 
     async def test_window_follows_the_runs_whole_span(self) -> None:
         finished = NOW + timedelta(days=9)
@@ -315,15 +313,9 @@ class LongRunTests(unittest.IsolatedAsyncioTestCase):
         kwargs = self.client.metrics.aio_get_task_metrics.await_args.kwargs
         self.assertEqual(kwargs["since"], NOW)
         self.assertGreaterEqual(kwargs["until"], finished)
-        # A span of a week or more is queried through the SDK's per-day pagination.
-        self.client.runs.aio_list.assert_not_called()
-        self.assertEqual(self.client.runs.aio_list_with_pagination.await_count, 2)
-        self.assertFalse(result.child_summary.truncated)
-
-    async def test_short_run_uses_the_plain_list(self) -> None:
-        await HatchetDiagnosticsService().get_run_diagnostics(_run())
-        self.client.runs.aio_list_with_pagination.assert_not_called()
+        # SDK 2.x lists the whole span in one call per status bucket.
         self.assertEqual(self.client.runs.aio_list.await_count, 2)
+        self.assertFalse(result.child_summary.truncated)
 
     async def test_span_beyond_the_cap_is_marked_truncated(self) -> None:
         finished = NOW + timedelta(days=45)
@@ -352,7 +344,7 @@ class WorkersTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_all_expected_workers_active(self) -> None:
         rows = [_worker(WORKER_NAME), _worker(DYNAMIC_WORKER_NAME)]
-        self.client.workers.aio_list = AsyncMock(return_value=SimpleNamespace(rows=rows))
+        self.client.workers.aio_list = AsyncMock(return_value=rows)
         result = await HatchetDiagnosticsService().get_workers()
         self.assertEqual(result.missing_workers, [])
         self.assertEqual(result.workers[0].slots_used, 3)
@@ -361,13 +353,13 @@ class WorkersTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_inactive_or_absent_worker_is_missing(self) -> None:
         rows = [_worker(WORKER_NAME), _worker(DYNAMIC_WORKER_NAME, status=WorkerStatus.INACTIVE)]
-        self.client.workers.aio_list = AsyncMock(return_value=SimpleNamespace(rows=rows))
+        self.client.workers.aio_list = AsyncMock(return_value=rows)
         result = await HatchetDiagnosticsService().get_workers()
         self.assertEqual(result.missing_workers, [DYNAMIC_WORKER_NAME])
 
     async def test_same_name_rows_keep_distinct_ids(self) -> None:
         rows = [_worker(WORKER_NAME), _worker(WORKER_NAME, status=WorkerStatus.INACTIVE)]
-        self.client.workers.aio_list = AsyncMock(return_value=SimpleNamespace(rows=rows))
+        self.client.workers.aio_list = AsyncMock(return_value=rows)
         result = await HatchetDiagnosticsService().get_workers()
         self.assertEqual(len({w.id for w in result.workers}), 2)
 
@@ -377,14 +369,14 @@ class WorkersTests(unittest.IsolatedAsyncioTestCase):
             _worker(WORKER_NAME, status=WorkerStatus.INACTIVE),
             _worker(DYNAMIC_WORKER_NAME),
         ]
-        self.client.workers.aio_list = AsyncMock(return_value=SimpleNamespace(rows=rows))
+        self.client.workers.aio_list = AsyncMock(return_value=rows)
         result = await HatchetDiagnosticsService().get_workers()
         self.assertEqual(result.missing_workers, [WORKER_NAME])
 
     async def test_namespace_prefix_is_ignored(self) -> None:
         self.client.config.namespace = "dev_"
         rows = [_worker(f"dev_{WORKER_NAME}"), _worker(f"dev_{DYNAMIC_WORKER_NAME}")]
-        self.client.workers.aio_list = AsyncMock(return_value=SimpleNamespace(rows=rows))
+        self.client.workers.aio_list = AsyncMock(return_value=rows)
         result = await HatchetDiagnosticsService().get_workers()
         self.assertEqual(result.missing_workers, [])
 
@@ -393,7 +385,7 @@ class WorkersTests(unittest.IsolatedAsyncioTestCase):
             WORKER_NAME, slot_config={"default": SimpleNamespace(available=None, limit=10)}
         )
         self.client.workers.aio_list = AsyncMock(
-            return_value=SimpleNamespace(rows=[unknown, _worker(DYNAMIC_WORKER_NAME)])
+            return_value=[unknown, _worker(DYNAMIC_WORKER_NAME)]
         )
         result = await HatchetDiagnosticsService().get_workers()
         self.assertTrue(result.engine_reachable)

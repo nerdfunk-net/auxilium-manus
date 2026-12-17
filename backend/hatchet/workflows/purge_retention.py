@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 
-from hatchet_sdk import Context, EmptyModel
+from hatchet_sdk import Context
 
 from core.config import settings
 from hatchet.client import hatchet
@@ -41,7 +41,7 @@ workflow = hatchet.workflow(
 
 
 @workflow.task(name="purge_retention")
-async def purge_retention(input: EmptyModel, ctx: Context) -> dict:
+async def purge_retention(input: None, ctx: Context) -> dict:
     from core.database import SessionLocal
     from services.execution.retention_service import RetentionService
 
@@ -69,7 +69,7 @@ async def purge_retention(input: EmptyModel, ctx: Context) -> dict:
 
 
 @workflow.task(name="reconcile_change_requests")
-async def reconcile_change_requests(input: EmptyModel, ctx: Context) -> dict:
+async def reconcile_change_requests(input: None, ctx: Context) -> dict:
     from core.database import SessionLocal
     from services.change_requests.change_request_service import ChangeRequestService
 
@@ -84,7 +84,7 @@ async def reconcile_change_requests(input: EmptyModel, ctx: Context) -> dict:
 
 
 @workflow.task(name="purge_ai_conversations")
-async def purge_ai_conversations(input: EmptyModel, ctx: Context) -> dict:
+async def purge_ai_conversations(input: None, ctx: Context) -> dict:
     from core.database import SessionLocal
     from services.ai_assistant.conversation_service import AiConversationService
 
@@ -98,7 +98,7 @@ async def purge_ai_conversations(input: EmptyModel, ctx: Context) -> dict:
 
 
 @workflow.task(name="purge_report_data")
-async def purge_report_data(input: EmptyModel, ctx: Context) -> dict:
+async def purge_report_data(input: None, ctx: Context) -> dict:
     from core.database import SessionLocal
     from services.report_data.report_data_service import ReportDataService
 
@@ -114,7 +114,7 @@ async def purge_report_data(input: EmptyModel, ctx: Context) -> dict:
 
 
 @workflow.task(name="purge_client_data")
-async def purge_client_data(input: EmptyModel, ctx: Context) -> dict:
+async def purge_client_data(input: None, ctx: Context) -> dict:
     from core.database import SessionLocal
     from services.client_data.client_data_service import ClientDataService
 

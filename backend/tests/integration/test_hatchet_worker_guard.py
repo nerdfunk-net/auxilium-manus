@@ -25,7 +25,7 @@ def engine_workers(monkeypatch):
     import hatchet.client as client
 
     def _set(*workers: SimpleNamespace) -> None:
-        stand_in = SimpleNamespace(list=lambda: SimpleNamespace(rows=list(workers)))
+        stand_in = SimpleNamespace(list=lambda: list(workers))
         # ``workers`` is a read-only property of the client, so it is replaced on the class.
         monkeypatch.setattr(type(client.hatchet), "workers", property(lambda _self: stand_in))
 

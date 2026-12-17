@@ -6,10 +6,10 @@ by workflow_id, no behavior change. Published ("background tier") workflows
 dispatch into their own dedicated Hatchet workflow name, registered by the
 second worker process (hatchet/dynamic_worker.py); this module never imports
 dynamic_worker.py — it just builds a lightweight client-side Workflow handle
-for the name, which is all `.run_no_wait()` needs. Triggering a run is a pure
+for the name, which is all `.run(wait_for_result=False)` needs. Triggering a run is a pure
 client -> engine call keyed by workflow name; it does not require the calling
 process to itself be a registered worker for that name (RunService.trigger_run
-already proves this today, calling workflow_execution.run_no_wait(...) from
+already proves this today, calling workflow_execution.run(..., wait_for_result=False) from
 the FastAPI process, which is never a registered worker).
 """
 
@@ -46,7 +46,7 @@ def resolve_dispatch_workflow(
     workflow: Workflow, db: Session
 ) -> HatchetWorkflow[WorkflowRunInput]:
     """Return the Hatchet Workflow object trigger_run/dispatch should call
-    .run_no_wait(WorkflowRunInput(run_id=...)) on for this Workflow row."""
+    .run(WorkflowRunInput(run_id=...), wait_for_result=False) on for this Workflow row."""
     from repositories.background_tier_repository import BackgroundTierRepository
 
     tier = BackgroundTierRepository(db).get_by_workflow_id(workflow.id)

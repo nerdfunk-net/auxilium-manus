@@ -82,7 +82,7 @@ class RunServiceApprovalTests(unittest.TestCase):
         with self.assertRaises(DomainError) as ctx:
             self.service.approve_batch(run_id=run.id, user_id=USER_ID)
         self.assertEqual(ctx.exception.status_code, 409)
-        self.mock_hatchet.event.push.assert_not_called()
+        self.mock_hatchet.events.push.assert_not_called()
 
     def test_approve_batch_pushes_correct_event_key(self) -> None:
         run = self._make_run(
@@ -92,8 +92,8 @@ class RunServiceApprovalTests(unittest.TestCase):
 
         self.service.approve_batch(run_id=run.id, user_id=USER_ID)
 
-        self.mock_hatchet.event.push.assert_called_once()
-        args, kwargs = self.mock_hatchet.event.push.call_args
+        self.mock_hatchet.events.push.assert_called_once()
+        args, kwargs = self.mock_hatchet.events.push.call_args
         expected_key = batch_approval_event_key(run.uuid, 2)
         self.assertEqual(args[0], expected_key)
         self.assertEqual(kwargs.get("scope"), expected_key)
@@ -110,12 +110,12 @@ class RunServiceApprovalTests(unittest.TestCase):
             self.db.refresh(run)
             observed["auto_approve_remaining"] = run.approval_state.get("auto_approve_remaining")
 
-        self.mock_hatchet.event.push.side_effect = _capture_push
+        self.mock_hatchet.events.push.side_effect = _capture_push
 
         self.service.approve_all(run_id=run.id, user_id=USER_ID)
 
         self.assertTrue(observed["auto_approve_remaining"])
-        self.mock_hatchet.event.push.assert_called_once()
+        self.mock_hatchet.events.push.assert_called_once()
 
     def test_approve_all_pushes_next_batch_index(self) -> None:
         run = self._make_run(
@@ -126,8 +126,8 @@ class RunServiceApprovalTests(unittest.TestCase):
         self.service.approve_all(run_id=run.id, user_id=USER_ID)
 
         expected_key = batch_approval_event_key(run.uuid, 1)
-        self.mock_hatchet.event.push.assert_called_once()
-        args, _kwargs = self.mock_hatchet.event.push.call_args
+        self.mock_hatchet.events.push.assert_called_once()
+        args, _kwargs = self.mock_hatchet.events.push.call_args
         self.assertEqual(args[0], expected_key)
 
     def test_approve_batch_404_for_missing_run(self) -> None:

@@ -90,8 +90,8 @@ class RefreshRoutineTests(unittest.IsolatedAsyncioTestCase):
 
 class WorkflowDefinitionTests(unittest.TestCase):
     def test_cron_workflow_is_unchanged_and_rebuild_has_no_schedule(self) -> None:
-        cron = cache_devices.workflow.to_proto()
-        rebuild = cache_devices.rebuild_workflow.to_proto()
+        cron = cache_devices.workflow._to_proto()
+        rebuild = cache_devices.rebuild_workflow._to_proto()
 
         self.assertEqual(cron.name, "RefreshNautobotDeviceCache")
         self.assertEqual(list(cron.cron_triggers), ["*/5 * * * *"])

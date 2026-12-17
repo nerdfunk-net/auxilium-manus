@@ -62,11 +62,11 @@ class RunServicePreRunValidationTests(unittest.TestCase):
         self.service = RunService(self.db)
 
         fake_ref = MagicMock(workflow_run_id="hatchet-run-1")
-        run_no_wait_patch = patch(
-            "hatchet.workflows.workflow_run.workflow.run_no_wait", return_value=fake_ref
+        run_mock_patch = patch(
+            "hatchet.workflows.workflow_run.workflow.run", return_value=fake_ref
         )
-        self.mock_run_no_wait = run_no_wait_patch.start()
-        self.addCleanup(run_no_wait_patch.stop)
+        self.mock_run_mock = run_mock_patch.start()
+        self.addCleanup(run_mock_patch.stop)
 
     def _make_workflow(self, nodes: list | None = None) -> Workflow:
         workflow = Workflow(
@@ -97,7 +97,7 @@ class RunServicePreRunValidationTests(unittest.TestCase):
 
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("credential_reference_not_found", ctx.exception.detail)
-        self.mock_run_no_wait.assert_not_called()
+        self.mock_run_mock.assert_not_called()
         self.assertEqual(self.db.query(WorkflowRun).count(), 0)
 
     def test_clean_validation_allows_dispatch(self) -> None:
@@ -112,7 +112,7 @@ class RunServicePreRunValidationTests(unittest.TestCase):
                 workflow_id=workflow.id, data=WorkflowRunCreate(), user_id=USER_ID
             )
 
-        self.mock_run_no_wait.assert_called_once()
+        self.mock_run_mock.assert_called_once()
         self.assertEqual(self.db.query(WorkflowRun).count(), 1)
         self.assertIsNotNone(response.id)
 
@@ -131,7 +131,7 @@ class RunServicePreRunValidationTests(unittest.TestCase):
                 workflow_id=workflow.id, data=WorkflowRunCreate(), user_id=USER_ID
             )
 
-        self.mock_run_no_wait.assert_called_once()
+        self.mock_run_mock.assert_called_once()
 
     def test_acting_user_id_passed_through_is_the_triggering_user(self) -> None:
         workflow = self._make_workflow()
@@ -229,7 +229,7 @@ class RunServiceLinkedInventoryGateTests(unittest.TestCase):
         self.assertIn("inventory_not_found", ctx.exception.detail)
         self.assertIn("Full lab env", ctx.exception.detail)
         self.assertIn("does not exist", ctx.exception.detail)
-        self.mock_run_no_wait.assert_not_called()
+        self.mock_run_mock.assert_not_called()
         self.assertEqual(self.db.query(WorkflowRun).count(), 0)
 
     def test_an_existing_inventory_lets_the_run_dispatch(self) -> None:
@@ -237,7 +237,7 @@ class RunServiceLinkedInventoryGateTests(unittest.TestCase):
 
         response = self._trigger(self._workflow_linking(inventory_id=1, inventory_name="LAB"))
 
-        self.mock_run_no_wait.assert_called_once()
+        self.mock_run_mock.assert_called_once()
         self.assertIsNotNone(response.id)
 
     def test_a_step_with_no_inventory_is_not_blocked_by_this_check(self) -> None:
@@ -246,7 +246,7 @@ class RunServiceLinkedInventoryGateTests(unittest.TestCase):
         self._trigger(self._workflow_linking())
 
         self.inventories.get_inventory_as.assert_not_called()
-        self.mock_run_no_wait.assert_called_once()
+        self.mock_run_mock.assert_called_once()
 
 
 if __name__ == "__main__":

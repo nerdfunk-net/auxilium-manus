@@ -57,7 +57,7 @@ class ChildRunTests(unittest.TestCase):
                     findings=[], has_errors=False
                 )
         self.dispatch = patch(
-            "hatchet.workflows.workflow_run.workflow.run_no_wait",
+            "hatchet.workflows.workflow_run.workflow.run",
             return_value=MagicMock(workflow_run_id="hatchet-child"),
         ).start()
         self.hatchet = patch("hatchet.client.hatchet", new=MagicMock()).start()

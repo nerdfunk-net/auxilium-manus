@@ -111,7 +111,7 @@ def foreign_active_workers(*, before_start: bool = False) -> list[str]:
     """
     from hatchet.client import hatchet
 
-    workers = hatchet.workers.list().rows or []
+    workers = hatchet.workers.list()
     return sorted(
         {
             w.name

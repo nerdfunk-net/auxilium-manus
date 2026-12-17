@@ -67,7 +67,7 @@ def _workflow_body() -> dict:
 def _cron_names(workflow_id: int) -> list[str]:
     from hatchet.client import hatchet
 
-    rows = hatchet.cron.list().rows or []
+    rows = hatchet.crons.list()
     return [c.name for c in rows if f"workflow-{workflow_id}-schedule-" in (c.name or "")]
 
 
@@ -82,9 +82,9 @@ def _schedules(client, headers, workflow_id: int) -> Iterator[list[dict]]:
             client.delete(f"{API}/schedules/{schedule['id']}", headers=headers)
         from hatchet.client import hatchet
 
-        for cron in hatchet.cron.list().rows or []:
+        for cron in hatchet.crons.list():
             if f"workflow-{workflow_id}-schedule-" in (cron.name or ""):
-                hatchet.cron.delete(cron.metadata.id)
+                hatchet.crons.delete(cron.id)
 
 
 def _create(client, headers, created: list[dict], workflow_id: int, **body) -> dict:

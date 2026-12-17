@@ -32,37 +32,37 @@ def _service(*, enabled: bool = True, cache=MagicMock()) -> CacheSettingsService
 
 def _trigger(run_id: str = "hatchet-run-1"):
     return patch(
-        "hatchet.workflows.cache_devices.rebuild_workflow.run_no_wait",
+        "hatchet.workflows.cache_devices.rebuild_workflow.run",
         return_value=MagicMock(workflow_run_id=run_id),
     )
 
 
 class RebuildServiceTests(unittest.TestCase):
     def test_starts_the_rebuild_workflow_and_returns_its_run_id(self) -> None:
-        with _trigger("abc") as run_no_wait:
+        with _trigger("abc") as run_mock:
             response = _service().rebuild()
 
-        run_no_wait.assert_called_once()
+        run_mock.assert_called_once()
         self.assertEqual(response, CacheRebuildResponse(started=True, hatchet_run_id="abc"))
 
     def test_refuses_when_redis_is_not_connected(self) -> None:
-        with _trigger() as run_no_wait, self.assertRaises(ConflictError) as ctx:
+        with _trigger() as run_mock, self.assertRaises(ConflictError) as ctx:
             _service(cache=None).rebuild()
 
         self.assertIn("Redis", ctx.exception.detail)
-        run_no_wait.assert_not_called()
+        run_mock.assert_not_called()
 
     def test_refuses_when_caching_is_disabled(self) -> None:
-        with _trigger() as run_no_wait, self.assertRaises(ConflictError) as ctx:
+        with _trigger() as run_mock, self.assertRaises(ConflictError) as ctx:
             _service(enabled=False).rebuild()
 
         self.assertIn("disabled", ctx.exception.detail.lower())
-        run_no_wait.assert_not_called()
+        run_mock.assert_not_called()
 
     def test_engine_failure_is_a_generic_500_without_leaking_the_cause(self) -> None:
         with (
             patch(
-                "hatchet.workflows.cache_devices.rebuild_workflow.run_no_wait",
+                "hatchet.workflows.cache_devices.rebuild_workflow.run",
                 side_effect=RuntimeError("grpc://secret-host:7077 refused"),
             ),
             self.assertRaises(HTTPException) as ctx,

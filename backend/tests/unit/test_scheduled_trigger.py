@@ -120,7 +120,7 @@ def test_dispatch_failure_marks_run_failed(db_factory, monkeypatch) -> None:
     monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
     sid, wid, _ = _seed(db_factory)
     boom = MagicMock()
-    boom.run_no_wait.side_effect = RuntimeError("hatchet down password=hunter2")
+    boom.run.side_effect = RuntimeError("hatchet down password=hunter2")
     with patch("hatchet.workflows.dispatch.resolve_dispatch_workflow", return_value=boom):
         result = _fire(db_factory, sid, wid)
     assert result["status"] == "failed"
@@ -136,7 +136,7 @@ def test_fired_run_records_the_schedule_that_started_it(db_factory, monkeypatch)
     monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
     sid, wid, _ = _seed(db_factory)
     boom = MagicMock()
-    boom.run_no_wait.side_effect = RuntimeError("engine down")
+    boom.run.side_effect = RuntimeError("engine down")
     with patch("hatchet.workflows.dispatch.resolve_dispatch_workflow", return_value=boom):
         result = _fire(db_factory, sid, wid)
     with db_factory() as db:
@@ -179,7 +179,7 @@ def test_open_breaker_fails_run_now_fast_without_calling_hatchet(db_factory) -> 
         dispatch_breaker.reset()
     assert status == "failed"
     assert message == "Workflow execution engine unavailable"
-    engine.run_no_wait.assert_not_called()
+    engine.run.assert_not_called()
 
 
 def test_worker_path_ignores_the_breaker(db_factory) -> None:
@@ -187,7 +187,7 @@ def test_worker_path_ignores_the_breaker(db_factory) -> None:
 
     sid, wid, uid = _seed(db_factory)
     engine = MagicMock()
-    engine.run_no_wait.return_value.workflow_run_id = "hr-1"
+    engine.run.return_value.workflow_run_id = "hr-1"
     dispatch_breaker.record_failure()
     try:
         with (
@@ -201,4 +201,4 @@ def test_worker_path_ignores_the_breaker(db_factory) -> None:
     finally:
         dispatch_breaker.reset()
     assert status != "failed"
-    engine.run_no_wait.assert_called_once()
+    engine.run.assert_called_once()

@@ -101,11 +101,9 @@ class CacheSettingsService:
         if not self._load().enabled:
             raise ConflictError("Device caching is disabled; enable it before rebuilding.")
         try:
-            from hatchet_sdk import EmptyModel
-
             from hatchet.workflows.cache_devices import rebuild_workflow
 
-            ref = rebuild_workflow.run_no_wait(EmptyModel())
+            ref = rebuild_workflow.run(wait_for_result=False)
         except Exception as exc:
             raise_internal_server_error(logger, "Failed to start cache rebuild", exc)
         logger.info("Cache rebuild started hatchet_run_id=%s", ref.workflow_run_id)

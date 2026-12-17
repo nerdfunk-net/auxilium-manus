@@ -63,7 +63,7 @@ class ScheduleServiceCreateTests(unittest.TestCase):
     def setUp(self) -> None:
         p = patch("services.execution.schedule_service.hatchet")
         self.hatchet = p.start()
-        self.hatchet.cron.create.return_value = MagicMock(metadata=MagicMock(id="cron-xyz"))
+        self.hatchet.crons.create.return_value = MagicMock(id="cron-xyz")
         self.addCleanup(p.stop)
         bt = patch("services.execution.schedule_service.BackgroundTierService")
         self.bg_cls = bt.start()
@@ -95,7 +95,7 @@ class ScheduleServiceCreateTests(unittest.TestCase):
         svc = _service()
         svc.repo.create.return_value = _schedule_row(id=3, workflow_id=10)
         svc.create_schedule(self._create_data(), user_id=7)
-        kwargs = self.hatchet.cron.create.call_args.kwargs
+        kwargs = self.hatchet.crons.create.call_args.kwargs
         self.assertEqual(kwargs["cron_name"], "workflow-10-schedule-3")
         self.assertEqual(kwargs["input"], {"workflow_id": 10, "schedule_id": 3})
 
@@ -163,12 +163,12 @@ class ScheduleServiceListDeleteTests(unittest.TestCase):
             svc.delete_schedule(999, user_id=7)
 
     def test_delete_hatchet_entry_tolerates_404(self) -> None:
-        from hatchet_sdk.clients.rest.exceptions import NotFoundException
+        from hatchet_sdk.clients.rest.exceptions import NotFoundError
 
         svc = _service()
         row = _schedule_row(id=5, hatchet_scheduled_id="sched-gone")
         with patch("services.execution.schedule_service.hatchet") as hatchet_mock:
-            hatchet_mock.scheduled.delete.side_effect = NotFoundException(
+            hatchet_mock.scheduled.delete.side_effect = NotFoundError(
                 http_resp=None, body='{"message":"scheduled workflow run not found"}'
             )
             # Must not raise — the entry is already gone, which is the goal.
@@ -218,7 +218,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
     def setUp(self) -> None:
         p = patch("services.execution.schedule_service.hatchet")
         self.hatchet = p.start()
-        self.hatchet.cron.create.return_value = MagicMock(metadata=MagicMock(id="cron-xyz"))
+        self.hatchet.crons.create.return_value = MagicMock(id="cron-xyz")
         self.addCleanup(p.stop)
         bt = patch("services.execution.schedule_service.BackgroundTierService")
         self.bg_cls = bt.start()
@@ -244,7 +244,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
     # --- all-or-nothing registration (C1-05) ---------------------------------
 
     def test_create_with_hatchet_down_leaves_no_row(self) -> None:
-        self.hatchet.cron.create.side_effect = RuntimeError("hatchet down")
+        self.hatchet.crons.create.side_effect = RuntimeError("hatchet down")
         svc = _service()
         row = _schedule_row()
         svc.repo.create.return_value = row
@@ -266,7 +266,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         svc.repo.delete.assert_called_once_with(row)
 
     def test_update_with_hatchet_down_disables_the_schedule_and_removes_old_entry(self) -> None:
-        self.hatchet.cron.create.side_effect = RuntimeError("hatchet down")
+        self.hatchet.crons.create.side_effect = RuntimeError("hatchet down")
         svc = _service()
         existing = _schedule_row(id=3, hatchet_cron_id="old-cron")
         svc.repo.get_by_id.return_value = existing
@@ -277,7 +277,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
             c for c in svc.repo.update.call_args_list if c.kwargs.get("enabled") is False
         ]
         self.assertEqual(len(disable_calls), 1)
-        self.hatchet.cron.delete.assert_called_once_with("old-cron")
+        self.hatchet.crons.delete.assert_called_once_with("old-cron")
 
     # --- a failed registration undoes the publish it caused (O4-04) -------------
 
@@ -296,7 +296,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         )
 
     def test_failed_create_unpublishes_a_tier_it_created(self) -> None:
-        self.hatchet.cron.create.side_effect = RuntimeError("hatchet down")
+        self.hatchet.crons.create.side_effect = RuntimeError("hatchet down")
         svc = _service()
         svc.tier_repo.get_by_workflow_id.return_value = None  # not published before
         svc.repo.create.return_value = _schedule_row()
@@ -305,7 +305,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         self.bg_cls.return_value.unpublish_for_workflow_unchecked.assert_called_once_with(10)
 
     def test_failed_create_keeps_a_tier_that_already_existed(self) -> None:
-        self.hatchet.cron.create.side_effect = RuntimeError("hatchet down")
+        self.hatchet.crons.create.side_effect = RuntimeError("hatchet down")
         svc = _service()
         svc.tier_repo.get_by_workflow_id.return_value = MagicMock(concurrency_limit=1)
         svc.repo.create.return_value = _schedule_row()
@@ -315,7 +315,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         self.assertEqual(self.bg_cls.return_value.publish.call_count, 1)  # limit unchanged
 
     def test_failed_create_restores_the_previous_concurrency_limit(self) -> None:
-        self.hatchet.cron.create.side_effect = RuntimeError("hatchet down")
+        self.hatchet.crons.create.side_effect = RuntimeError("hatchet down")
         svc = _service()
         svc.tier_repo.get_by_workflow_id.return_value = MagicMock(concurrency_limit=5)
         svc.repo.create.return_value = _schedule_row()
@@ -333,7 +333,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         self.bg_cls.return_value.unpublish_for_workflow_unchecked.assert_not_called()
 
     def test_failed_update_unpublishes_a_tier_it_created(self) -> None:
-        self.hatchet.cron.create.side_effect = RuntimeError("hatchet down")
+        self.hatchet.crons.create.side_effect = RuntimeError("hatchet down")
         svc = _service()
         svc.tier_repo.get_by_workflow_id.return_value = None
         existing = _schedule_row(id=3)
@@ -344,7 +344,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         self.bg_cls.return_value.unpublish_for_workflow_unchecked.assert_called_once_with(10)
 
     def test_failed_update_restores_the_previous_concurrency_limit(self) -> None:
-        self.hatchet.cron.create.side_effect = RuntimeError("hatchet down")
+        self.hatchet.crons.create.side_effect = RuntimeError("hatchet down")
         svc = _service()
         svc.tier_repo.get_by_workflow_id.return_value = MagicMock(concurrency_limit=2)
         existing = _schedule_row(id=3)
@@ -359,7 +359,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
     # --- an unreachable engine is a 503, not a generic 500 (O4-09) ----------------
 
     def test_create_with_engine_unreachable_answers_503(self) -> None:
-        self.hatchet.cron.create.side_effect = RestConnectionError("connection refused")
+        self.hatchet.crons.create.side_effect = RestConnectionError("connection refused")
         svc = _service()
         svc.repo.create.return_value = _schedule_row()
         with self.assertRaises(HTTPException) as caught:
@@ -369,7 +369,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         svc.repo.delete.assert_called_once()  # still all-or-nothing
 
     def test_create_with_engine_5xx_answers_503(self) -> None:
-        self.hatchet.cron.create.side_effect = ServiceException(status=503, reason="Unavailable")
+        self.hatchet.crons.create.side_effect = ServiceException(status=503, reason="Unavailable")
         svc = _service()
         svc.repo.create.return_value = _schedule_row()
         with self.assertRaises(HTTPException) as caught:
@@ -377,7 +377,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 503)
 
     def test_create_with_engine_rejecting_the_request_stays_500(self) -> None:
-        self.hatchet.cron.create.side_effect = ApiException(status=400, reason="Bad Request")
+        self.hatchet.crons.create.side_effect = ApiException(status=400, reason="Bad Request")
         svc = _service()
         svc.repo.create.return_value = _schedule_row()
         with self.assertRaises(HTTPException) as caught:
@@ -393,7 +393,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         try:
             _Probe(tenant="pwtest")
         except ValidationError as exc:
-            self.hatchet.cron.create.side_effect = exc
+            self.hatchet.crons.create.side_effect = exc
         svc = _service()
         svc.repo.create.return_value = _schedule_row()
         with self.assertRaises(ValidationFailedError) as caught:
@@ -405,7 +405,7 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
         svc.repo.delete.assert_called_once()  # still all-or-nothing
 
     def test_update_with_engine_unreachable_answers_503(self) -> None:
-        self.hatchet.cron.create.side_effect = RestTimeoutError("timed out")
+        self.hatchet.crons.create.side_effect = RestTimeoutError("timed out")
         svc = _service()
         existing = _schedule_row(id=3)
         svc.repo.get_by_id.return_value = existing
@@ -416,18 +416,18 @@ class ScheduleServiceUpdateTests(unittest.TestCase):
 
     def test_update_registers_new_entry_before_deleting_old(self) -> None:
         order: list[str] = []
-        self.hatchet.cron.create.side_effect = lambda **_k: (
+        self.hatchet.crons.create.side_effect = lambda **_k: (
             order.append("create"),
-            MagicMock(metadata=MagicMock(id="new-cron")),
+            MagicMock(id="new-cron"),
         )[1]
-        self.hatchet.cron.delete.side_effect = lambda _id: order.append("delete")
+        self.hatchet.crons.delete.side_effect = lambda _id: order.append("delete")
         svc = _service()
         existing = _schedule_row(id=3, hatchet_cron_id="old-cron")
         svc.repo.get_by_id.return_value = existing
         svc.repo.update.return_value = existing
         svc.update_schedule(3, WorkflowScheduleUpdate(cron_expression="0 9 * * *"), user_id=7)
         self.assertEqual(order, ["create", "delete"])
-        name = self.hatchet.cron.create.call_args.kwargs["cron_name"]
+        name = self.hatchet.crons.create.call_args.kwargs["cron_name"]
         self.assertTrue(name.startswith("workflow-10-schedule-3-"))
 
     # --- a fired one-time schedule stays editable (C1-13) ----------------------
