@@ -48,6 +48,7 @@ from services.execution.reference_resolver import REF_RESOLVERS, ReferenceValida
 from services.execution.step_runner import graph_resolution as _gr
 from services.git.repository_service import GitRepositoryService
 from services.plugin_registry.plugin_registry_service import PluginRegistryService
+from services.workflow.device_filter import selects_every_device
 from services.workflow_context.attribute_expression.route_values import (
     classify_values,
     outcome_problem,
@@ -570,6 +571,22 @@ class WorkflowValidationService:
             findings.extend(
                 self._check_inventory(
                     node_id, inventory_id, plugin_config.get("inventory_name"), acting_user_id
+                )
+            )
+
+        if step_kind == "get-nautobot-devices" and selects_every_device(plugin_config):
+            findings.append(
+                ValidationFinding(
+                    node_id=node_id,
+                    tier=2,
+                    severity="error",
+                    code="no_inventory_selected",
+                    message=(
+                        "No inventory is selected and the device filter has no condition, which "
+                        "would select every device in Nautobot. Select an inventory or add a "
+                        "filter condition (use the all_devices field to select all devices on "
+                        "purpose)."
+                    ),
                 )
             )
 

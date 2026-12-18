@@ -79,6 +79,15 @@ def _node(node_id: str, kind: str, plugin_config: dict | None = None) -> dict:
     return {"id": node_id, "data": {"kind": kind, "pluginConfig": plugin_config or {}}}
 
 
+_FILTER_WITH_CONDITION = {
+    "id": "root",
+    "logic": "AND",
+    "negate": False,
+    "items": [{"id": "1", "field": "name", "operator": "contains", "value": "lab"}],
+}
+_EMPTY_FILTER = {"id": "root", "logic": "AND", "negate": False, "items": []}
+
+
 def _edge(source: str, target: str, source_handle: str = "success") -> dict:
     return {
         "id": f"{source}->{target}",
@@ -674,7 +683,13 @@ class Tier2ReferenceTests(unittest.TestCase):
         svc._settings_repo.get_by_key.return_value = MagicMock()
 
         result = svc.validate(
-            [_node("n1", "get-nautobot-devices", {"nautobot_source_id": "nautobot"})],
+            [
+                _node(
+                    "n1",
+                    "get-nautobot-devices",
+                    {"nautobot_source_id": "nautobot", "device_filter": _FILTER_WITH_CONDITION},
+                )
+            ],
             acting_user_id=None,
         )
 
@@ -777,11 +792,16 @@ class Tier2InventoryReferenceTests(unittest.TestCase):
             with self.subTest(inventory_id=empty):
                 self.inventories.get_inventory_as.reset_mock()
 
-                result = self._validate({"inventory_id": empty})
+                result = self._validate(
+                    {"inventory_id": empty, "device_filter": _FILTER_WITH_CONDITION}
+                )
 
                 self.assertEqual(result.findings, [])
                 self.inventories.get_inventory_as.assert_not_called()
-        no_config = self.svc.validate([_node("n1", "get-nautobot-devices", {})], acting_user_id=1)
+        no_config = self.svc.validate(
+            [_node("n1", "get-nautobot-devices", {"device_filter": _FILTER_WITH_CONDITION})],
+            acting_user_id=1,
+        )
         self.assertEqual(no_config.findings, [])
 
     def test_every_broken_step_is_reported_against_its_own_node(self) -> None:
@@ -804,6 +824,67 @@ class Tier2InventoryReferenceTests(unittest.TestCase):
 
         self.assertEqual(finding.code, "inventory_not_found")
         self.inventories.get_inventory_as.assert_called_once_with(2, None)
+
+
+class Tier2NoInventorySelectedTests(unittest.TestCase):
+    """A get-nautobot-devices step with no inventory and no filter condition would select every
+    device in Nautobot. The executor refuses it; the validator reports it before the run."""
+
+    def setUp(self) -> None:
+        self.svc = _service(_registry(_plugin("get-nautobot-devices", required_fields=[])))
+
+    def _validate(self, config: dict, *, kind: str = "get-nautobot-devices"):
+        return self.svc.validate([_node("n1", kind, config)], acting_user_id=1)
+
+    def test_no_inventory_and_an_empty_filter_is_an_error_on_the_node(self) -> None:
+        for name, config in (
+            ("no config", {}),
+            ("empty group", {"device_filter": _EMPTY_FILTER}),
+            ("none", {"device_filter": None}),
+            ("blank id", {"inventory_id": "", "device_filter": _EMPTY_FILTER}),
+            ("zero id", {"inventory_id": 0, "device_filter": _EMPTY_FILTER}),
+            (
+                "nested empty group",
+                {"device_filter": {**_EMPTY_FILTER, "items": [dict(_EMPTY_FILTER)]}},
+            ),
+        ):
+            with self.subTest(config=name):
+                result = self._validate(config)
+
+                self.assertTrue(result.has_errors)
+                (finding,) = result.findings
+                self.assertEqual(finding.code, "no_inventory_selected")
+                self.assertEqual(
+                    (finding.tier, finding.severity, finding.node_id), (2, "error", "n1")
+                )
+                self.assertIn("Select an inventory", finding.message)
+
+    def test_a_selected_inventory_a_condition_or_a_run_parameter_is_fine(self) -> None:
+        inventories = patch("services.sources.nautobot.persistence_service.InventoryService")
+        users = patch("services.workflow.saved_inventory.UserRepository")
+        with (
+            patch("repositories.inventory_repository.InventoryRepository"),
+            inventories as service,
+            users as user_repo,
+        ):
+            user_repo.return_value.get_by_id.return_value = MagicMock(username="alice")
+            service.return_value.get_inventory_as.return_value = {"id": 3, "is_active": True}
+            for name, config in (
+                ("saved inventory", {"inventory_id": 3, "device_filter": _EMPTY_FILTER}),
+                ("condition", {"device_filter": _FILTER_WITH_CONDITION}),
+                ("run parameter", {"inventory_source": "run_param", "inventory_param": "inv"}),
+                ("empty static list", {"inventory_type": "static", "device_ids": []}),
+            ):
+                with self.subTest(config=name):
+                    codes = [f.code for f in self._validate(config).findings]
+                    self.assertNotIn("no_inventory_selected", codes)
+
+    def test_other_steps_are_not_checked(self) -> None:
+        svc = _service(_registry(_plugin("run-command", required_fields=[])))
+
+        result = svc.validate([_node("n1", "run-command", {})], acting_user_id=1)
+
+        self.assertEqual(result.findings, [])
 
 
 class Tier3CapabilityFlowTests(unittest.TestCase):

@@ -10,6 +10,7 @@ from core.models.runs import WorkflowRun
 from models.sources_nautobot import DeviceInfo, LogicalCondition, LogicalOperation
 from models.workflow_context import StepOutcome, WorkflowContext
 from services.artifacts import ArtifactService
+from services.workflow.device_filter import filter_has_condition
 from services.workflow.saved_inventory import acting_username
 from workflow_steps.common.device_builders import device_context_from_nautobot
 from workflow_steps.common.fan_out import inventory_metadata
@@ -212,6 +213,16 @@ async def execute(
     else:
         # Ad-hoc selection with no saved inventory (imported / AI-written workflows):
         # the filter stored in the step is the definition.
+        if not filter_has_condition(device_filter):
+            # An empty filter evaluates to every device in Nautobot. A step that selects
+            # "nothing" by accident must never turn into "the whole network" for the steps
+            # behind it, so refuse; an intentional all-devices run uses the all_devices field.
+            raise ValueError(
+                "get-nautobot-devices: no inventory is selected and the device filter has no "
+                "condition, which would select every device in Nautobot. Select an inventory "
+                "or add a filter condition (use the all_devices field to select all devices "
+                "on purpose)."
+            )
         operations = _filter_tree_to_operations(device_filter)
         logger.info(
             "get-nautobot-devices run_id=%s source_id=%s inventory_type=filter operations=%d",

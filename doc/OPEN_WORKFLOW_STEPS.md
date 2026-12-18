@@ -14,10 +14,13 @@ preselects by name, offers "Leave empty, set later", links gallery workflows imp
 ids. Rules and the table of settings: `doc/HOWTO_BUILD_WORKFLOWS.md` "Exporting and importing workflows".
 
 Open:
-- **Browser check** on the isolated stack: manual import and gallery import (`open-change-request.json` with
-  `from-change-request.json`, expecting the stage workflow to point at the new deploy workflow), a file whose `workflow_id`
-  exists on the target as a different workflow, "Leave empty", the Nautobot-id warning, and an export of a workflow with a git
-  step (the `git_repositories` list) and one with a deploy workflow (`deploy_workflow_name`).
+- **Browser pass done 2026-12-18** on the isolated stack (`doc/HOWTO_TEST_THE_FRONTEND.md` section 3): manual import with every
+  reference kind (saved ids checked through the API), gallery import of both change-request workflows (the deploy link points at
+  the workflow created first), Back after "Leave empty", export of an old canvas (names filled) and its round trip (all rows
+  preselected), and a user without sources / credentials / git permission (permission message, no select, no retries). Not
+  covered: a run of the change request (runs cannot execute on that stack), real Nautobot / Mattermost sources (the test
+  sources point at `example.com`), and an import of the whole gallery at once. `GET /workflows/null` (422) on every builder load
+  is older than this work.
 - **Gallery files carry no names for git repositories** (no `git_repositories` list), so those rows have no preselection.
   `open-change-request.json` carries the placeholder `deploy_workflow_id` 999999 next to `deploy_workflow_name`; the other
   gallery files still carry `inventory_id` 1 / 3 and were not stripped: without an id the step falls back to its ad-hoc filter,

@@ -180,6 +180,56 @@ class AdHocSnapshotStillWorksTests(unittest.IsolatedAsyncioTestCase):
                 service.preview_inventory.assert_awaited_once()
 
 
+_EMPTY_GROUP = {"id": "root", "logic": "AND", "negate": False, "items": []}
+
+
+class EmptySelectionIsRefusedTests(unittest.IsolatedAsyncioTestCase):
+    """No inventory and no condition must fail, never expand to every device in Nautobot."""
+
+    async def test_no_inventory_and_an_empty_filter_fails_before_nautobot_is_queried(self) -> None:
+        for name, filter_config in (
+            ("empty group", {"device_filter": _EMPTY_GROUP}),
+            ("empty dict", {"device_filter": {}}),
+            ("missing", {}),
+            ("none", {"device_filter": None}),
+        ):
+            with self.subTest(device_filter=name):
+                service = _source_service()
+                with self.assertRaisesRegex(ValueError, "no inventory"):
+                    await _run(_config(**filter_config), service)
+                service.preview_inventory.assert_not_awaited()
+
+    async def test_an_empty_or_zero_inventory_id_does_not_reopen_the_all_devices_path(self) -> None:
+        for empty in (None, 0, ""):
+            with self.subTest(inventory_id=empty):
+                service = _source_service()
+                with self.assertRaisesRegex(ValueError, "no inventory"):
+                    await _run(_config(inventory_id=empty, device_filter=_EMPTY_GROUP), service)
+                service.preview_inventory.assert_not_awaited()
+
+    async def test_a_group_holding_only_empty_groups_is_refused_too(self) -> None:
+        nested = {"id": "root", "logic": "AND", "negate": False, "items": [dict(_EMPTY_GROUP)]}
+        service = _source_service()
+        with self.assertRaisesRegex(ValueError, "no inventory"):
+            await _run(_config(device_filter=nested), service)
+        service.preview_inventory.assert_not_awaited()
+
+    async def test_a_saved_inventory_with_an_empty_copy_is_not_affected(self) -> None:
+        service = _source_service()
+        context = await _run(_config(inventory_id=42, device_filter=_EMPTY_GROUP), service)
+        self.assertEqual(list(context.devices), ["live-1", "live-2"])
+
+    async def test_a_filter_with_a_condition_is_not_affected(self) -> None:
+        service = _source_service()
+        context = await _run(_config(device_filter=_TREE), service)
+        self.assertEqual(list(context.devices), ["snap"])
+
+    async def test_an_empty_static_list_still_selects_nothing(self) -> None:
+        service = _source_service(static=[])
+        context = await _run(_config(inventory_type="static", device_ids=[]), service)
+        self.assertEqual(context.devices, {})
+
+
 class ErrorTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_deleted_inventory_fails_the_step_and_names_it(self) -> None:
         service = _source_service()

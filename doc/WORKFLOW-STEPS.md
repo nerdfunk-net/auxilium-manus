@@ -1861,6 +1861,12 @@ def get_config() -> dict:
     }
 ```
 
+`get-nautobot-devices` refuses an empty selection: with no `inventory_id` (and no run-parameter
+inventory) and a `device_filter` that holds no condition at any depth, the step raises `ValueError`
+before Nautobot is queried. An empty filter would otherwise evaluate to every device, and a forgotten
+inventory must not become "the whole network" for the steps behind it. To select all devices on
+purpose, use the `all_devices` filter field. An empty `static` list still selects nothing.
+
 Sub-packages are allowed for complex steps that need to split logic across multiple
 modules (e.g. `get_nautobot_devices/nautobot/`).
 
@@ -2709,7 +2715,7 @@ the rendered configs to a per-change git branch, pushes it, stores a diff, and r
 dispatches a **separate** deploy run — an ordinary workflow that starts with
 `from-change-request`, which checks out that branch pinned to the reviewed commit. The deploy workflow is the
 stage step's `deploy_workflow_id`, fixed at staging (approval takes no body; a change request staged without one
-is refused with 409). The long review is a DB
+is refused with 409). The step also stores `deploy_workflow_name` (display and export only, never used to find the workflow): an import matches the deploy workflow by that name, see `doc/HOWTO_BUILD_WORKFLOWS.md` "Exporting and importing workflows". The long review is a DB
 row, not a Hatchet pause (the `execute_steps` task is capped at 24 h). Full spec, data
 model, webhook, and API: [`doc/CICD_PIPELINE.md`](./CICD_PIPELINE.md).
 

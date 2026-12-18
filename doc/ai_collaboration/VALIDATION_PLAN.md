@@ -116,6 +116,13 @@ instead of mid-run. It reuses `reference_resolver`'s inventory resolver (whose
 step). Because the pre-run gate and the scheduled trigger both call the validator, a run
 with a deleted inventory is refused before a run row is created.
 
+**No inventory selected — ✅ built 2026-12-18.** A `get-nautobot-devices` step with no inventory
+(no `inventory_id`, not `run_param`, not a `static` list) and a `device_filter` without a condition
+at any depth would select every device in Nautobot. The executor refuses it, and the validator
+reports it before the run as the Tier 2 **error** `no_inventory_selected`
+(`services/workflow/device_filter.py::selects_every_device`, shared with the executor). An ad-hoc
+step that really means "all devices" uses the `all_devices` filter field.
+
 **Dangling step references — ✅ built 2026-12-03.** A step that declares `source_step_node_id`
 (`deploy-rendered-template`, `batfish-validate-facts`, ...) and whose value names no node on the
 canvas (the step it pointed at was deleted or replaced) gets the Tier 2 **error**

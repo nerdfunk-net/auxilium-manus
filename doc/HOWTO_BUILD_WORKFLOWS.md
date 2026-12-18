@@ -781,10 +781,12 @@ source system is shown in the import dialog**, and Import stays disabled until e
 | Template | `template_id` | a template the file embeds is matched by name or created (the dialog lists which names already exist: the local template is used and the file's version is **not** imported, content is not compared); an id a file references without embedding it is asked, per file |
 
 Rules worth knowing:
+- A row is labelled with the name from the file when that name is unique in its section; the id of the file (a counter of
+  another system) is shown only when the file has no name or two references share one.
 - A database id is **always asked**, even when the same number exists on the target (it can be a different object).
   Preselection only comes from a name match, and the user can change it.
 - Every id row offers **Leave empty, set later**, except when the list behind it could not be loaded (a permission problem
-  is not an answer). A choice that is no longer offered (a gallery batch that changed) is dropped, and an id that ends up
+  is not an answer: the dialog says so, names the affected references and blocks the import until the list can be loaded). A choice that is no longer offered (a gallery batch that changed) is dropped, and an id that ends up
   unanswered is saved empty: the id of the file is never kept. Going back in the gallery dialog clears all choices. Set `deploy_workflow_id` before the first run: a change request staged
   without one is refused.
 - Gallery import of several files offers each file as a target ("imported together") and creates the files in dependency
