@@ -49,7 +49,7 @@ export function DeviceCard({
   const [showAttributeBags, setShowAttributeBags] = useState(false);
   const [showConfigs, setShowConfigs] = useState(false);
   const [showCommands, setShowCommands] = useState(false);
-  const [showParsedTemplates, setShowParsedTemplates] = useState(true);
+  const [showParsedTemplates, setShowParsedTemplates] = useState(false);
   const attributeBags = device.attribute_bags ?? {};
   const attributeBagNames = Object.keys(attributeBags).filter(
     (bagName) => Object.keys(attributeBags[bagName] ?? {}).length > 0,

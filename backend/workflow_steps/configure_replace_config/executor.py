@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import service_factory
@@ -76,6 +77,7 @@ from core.models.runs import WorkflowRun
 from models.failure import FailureInfo
 from models.workflow_context import (
     Capability,
+    CommandResult,
     DeviceContext,
     DeviceStatus,
     StepOutcome,
@@ -94,6 +96,11 @@ from workflow_steps.common.pyats_batch import resolve_source_credentials
 from workflow_steps.common.run_logging import log_run_id
 from workflow_steps.common.run_session import require_session
 from workflow_steps.common.step_flags import parse_bool_flag, parse_int_flag
+from workflow_steps.configure_replace_config.command_output import (
+    device_with_command_rows,
+    has_no_pending_rollback,
+    store_command_rows,
+)
 from workflow_steps.configure_replace_config.config import get_config
 from workflow_steps.configure_replace_config.diff_checks import (
     Target,
@@ -121,7 +128,6 @@ _MIN_JOB_TIMEOUT_SECONDS = 30
 _MAX_JOB_TIMEOUT_SECONDS = 600
 _MAX_TIMEOUT_MINUTES = 120
 _ARCHIVE_NOT_CONFIGURED_MARKER = "turn config archive on"
-_NO_PENDING_ROLLBACK_MARKER = "no rollback confirmed change pending"
 
 
 def _is_archive_not_configured_error(message: str | None) -> bool:
@@ -131,15 +137,6 @@ def _is_archive_not_configured_error(message: str | None) -> bool:
     Rollback Confirmed Change'.
     """
     return _ARCHIVE_NOT_CONFIGURED_MARKER in (message or "").lower()
-
-
-def _has_no_pending_rollback(raw_output: Any) -> bool:
-    """True when 'configure confirm' reports no pending timed change --
-    e.g. Cisco IOS's '%No Rollback Confirmed Change pending'. This means the
-    timer already expired (device reverted) or another session already
-    confirmed it; either way this run can't vouch for the outcome.
-    """
-    return _NO_PENDING_ROLLBACK_MARKER in str(raw_output or "").lower()
 
 
 def _device_reply(raw_output: Any) -> str:
@@ -239,16 +236,52 @@ def _prepare_target(
     )
 
 
+def _reply_failure(
+    entries: dict[str, dict[str, Any]], *, replace_command: str, timeout_minutes: int
+) -> Fail | None:
+    """The ``Fail`` the device's replies amount to, or None when the replace was confirmed."""
+    replace_entry = entries.get(replace_command) or {}
+    if replace_entry.get("error"):
+        return _replace_failure(replace_entry["error"])
+
+    confirm_entry = entries.get(_CONFIRM_COMMAND) or {}
+    if confirm_entry.get("error"):
+        return Fail(
+            "confirm_failed",
+            f"'configure replace' succeeded but sending '{_CONFIRM_COMMAND}' on the same "
+            f"connection failed ({cap_shim_text(str(confirm_entry['error']))}); device will "
+            f"auto-revert after "
+            f"{timeout_minutes} minute(s)",
+            failure=COMMAND_FAILED,
+        )
+    if has_no_pending_rollback(confirm_entry.get("raw")):
+        return Fail(
+            "confirm_not_pending",
+            f"Device reported no pending Rollback Confirmed Change when "
+            f"'{_CONFIRM_COMMAND}' was sent -- the timed replace may have already reverted "
+            f"or been confirmed by another session; verify the running configuration "
+            f"manually. Device reply to 'configure replace': "
+            f"{_device_reply(replace_entry.get('raw'))}. Device reply to "
+            f"'{_CONFIRM_COMMAND}': {_device_reply(confirm_entry.get('raw'))}",
+        )
+    return None
+
+
 async def _replace_and_confirm(
     target: Target,
     *,
     device_id: str,
+    node_id: str,
+    context_run_id: str,
+    artifact_service: ArtifactService,
     destination_filename: str,
     file_system: str,
     timeout_minutes: int,
-) -> Fail | None:
+) -> tuple[Fail | None, list[CommandResult]]:
     """Send ``configure replace`` + ``configure confirm`` on one connection.
-    Returns a ``Fail``, or None when the replace was confirmed."""
+
+    Returns a ``Fail`` (or None when the replace was confirmed) and the command rows of the
+    replies the device gave -- none when the job itself was lost."""
     replace_command = (
         f"configure replace {file_system}{destination_filename} force time {timeout_minutes}"
     )
@@ -260,21 +293,28 @@ async def _replace_and_confirm(
         replace_command,
     )
     started = time.monotonic()
+    commands = [replace_command, _CONFIRM_COMMAND]
     job = await run_shim_job(
         target.shim,
         target.shim_credentials,
         operation="execute",
         shim_device=target.shim_device,
-        commands=[replace_command, _CONFIRM_COMMAND],
+        commands=commands,
         timeout=target.job_timeout,
     )
     if not job.ok:
-        return _replace_failure(job.error, failure=job.failure, outcome_unknown=job.outcome_unknown)
-    command_entries = job.entries
-
-    replace_error = (command_entries.get(replace_command) or {}).get("error")
-    if replace_error:
-        return _replace_failure(replace_error)
+        failed = _replace_failure(
+            job.error, failure=job.failure, outcome_unknown=job.outcome_unknown
+        )
+        return failed, []
+    rows = await store_command_rows(
+        job.entries,
+        commands,
+        device_id=device_id,
+        node_id=node_id,
+        context_run_id=context_run_id,
+        artifact_service=artifact_service,
+    )
     logger.info(
         "%s replace returned device=%s host=%s elapsed=%.1fs",
         STEP_ID,
@@ -282,30 +322,10 @@ async def _replace_and_confirm(
         target.bag.get("host"),
         time.monotonic() - started,
     )
-
-    confirm_entry = command_entries.get(_CONFIRM_COMMAND) or {}
-    if confirm_entry.get("error"):
-        return Fail(
-            "confirm_failed",
-            f"'configure replace' succeeded but sending '{_CONFIRM_COMMAND}' on the same "
-            f"connection failed ({cap_shim_text(str(confirm_entry['error']))}); device will "
-            f"auto-revert after "
-            f"{timeout_minutes} minute(s)",
-            failure=COMMAND_FAILED,
-        )
-
-    if _has_no_pending_rollback(confirm_entry.get("raw")):
-        replace_entry = command_entries.get(replace_command) or {}
-        return Fail(
-            "confirm_not_pending",
-            f"Device reported no pending Rollback Confirmed Change when "
-            f"'{_CONFIRM_COMMAND}' was sent -- the timed replace may have already reverted "
-            f"or been confirmed by another session; verify the running configuration "
-            f"manually. Device reply to 'configure replace': "
-            f"{_device_reply(replace_entry.get('raw'))}. Device reply to "
-            f"'{_CONFIRM_COMMAND}': {_device_reply(confirm_entry.get('raw'))}",
-        )
-    return None
+    failed = _reply_failure(
+        job.entries, replace_command=replace_command, timeout_minutes=timeout_minutes
+    )
+    return failed, rows
 
 
 def _confirmed_result(
@@ -397,15 +417,20 @@ async def _process_one_device(
             return pre.skipped
         pre_diff_artifact_ref = pre.artifact_ref
 
-    failed = await _replace_and_confirm(
+    failed, rows = await _replace_and_confirm(
         target,
         device_id=device_id,
+        node_id=node_id,
+        context_run_id=context_run_id,
+        artifact_service=artifact_service,
         destination_filename=destination_filename,
         file_system=file_system,
         timeout_minutes=timeout_minutes,
     )
+    # From here on the device carries the replies, whether it succeeds or fails.
+    device = device_with_command_rows(device, node_id, rows)
     if failed is not None:
-        return failed
+        return replace(failed, device=device) if rows else failed
 
     if verify_diff_after_replace:
         failed = await verify_after_replace(

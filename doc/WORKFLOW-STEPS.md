@@ -1822,6 +1822,9 @@ what the staged file contains:
   `upload-config` → `configure-replace-config` (the canvas refuses the connection otherwise).
   When `configure confirm` reports no pending change (`confirm_not_pending`), the failure message
   carries the device's replies to both commands (capped), which show why the timed replace did not start.
+  The replies are also kept as command output (`device.command_results[node_id]`, one row per command with the
+  full reply in a `command_output` artifact, like Run Command; a failed command or a "no pending" reply is a
+  failed row), on success and on every failure after the job ran (`command_output.py`). A lost job has none.
 
 ### Optional modules
 
