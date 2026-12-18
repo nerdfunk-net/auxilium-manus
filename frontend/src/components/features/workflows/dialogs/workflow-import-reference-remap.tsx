@@ -65,9 +65,19 @@ export function WorkflowImportReferenceRemap({
       {isLoading ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : loadFailed || (options.length === 0 && !allowEmpty) ? (
-        <p className="text-xs text-warning-foreground">
-          {loadFailed ? "The list could not be loaded, probably because you don't have permission to view it. Ask an administrator for access." : emptyMessage}
-        </p>
+        <div className="grid gap-1.5">
+          <p className="text-xs text-warning-foreground">
+            {loadFailed ? "The list could not be loaded, probably because you don't have permission to view it. Ask an administrator for access." : emptyMessage}
+          </p>
+          {/* Say which references cannot be answered, so the user knows what to ask for. */}
+          {loadFailed
+            ? requirements.map((requirement) => (
+                <span key={requirement.key} className="font-mono text-xs font-medium">
+                  {requirement.label}
+                </span>
+              ))
+            : null}
+        </div>
       ) : (
         requirements.map((requirement) => (
           <div key={requirement.key} className="grid gap-1.5">

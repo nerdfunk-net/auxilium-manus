@@ -29,6 +29,18 @@ const EMPTY_MESSAGE: Record<keyof DatabaseIds, string> = {
   connection_id: "No Secret Manager connections configured. Add one in Settings → Secret Manager first.",
 };
 
+/** The name alone when it is unique in the section: the id in the file belongs to another system and
+ * says nothing to the user (a gallery file carries a placeholder). With no name, or when two
+ * references share one, the id is what tells them apart. */
+function requirementLabel(
+  requirement: { id: number; name: string | null },
+  all: readonly { id: number; name: string | null }[],
+): string {
+  if (!requirement.name) return `#${requirement.id} in the file`;
+  const shared = all.filter((other) => other.name === requirement.name).length > 1;
+  return shared ? `${requirement.name} (#${requirement.id} in the file)` : requirement.name;
+}
+
 interface WorkflowImportDatabaseIdRemapProps {
   databaseIds: DatabaseIds;
 }
@@ -47,7 +59,7 @@ export function WorkflowImportDatabaseIdRemap({ databaseIds }: WorkflowImportDat
             description={DESCRIPTION[key]}
             requirements={section.requirements.map((r) => ({
               key: String(r.id),
-              label: r.name ? `${r.name} (#${r.id} in the file)` : `#${r.id} in the file`,
+              label: requirementLabel(r, section.requirements),
               hint: r.suggestedId !== null ? "Matched by name; change it if that is wrong." : undefined,
             }))}
             options={section.options}

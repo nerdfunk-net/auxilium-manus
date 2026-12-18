@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Credential } from "@/components/features/settings/credentials/types";
 
 import { WorkflowImportCredentialRemap } from "./workflow-import-credential-remap";
+import { WorkflowImportDatabaseIdRemap } from "./workflow-import-database-id-remap";
 import { WorkflowImportNautobotIdWarning } from "./workflow-import-nautobot-id-warning";
 import { WorkflowImportReferenceRemap } from "./workflow-import-reference-remap";
 
@@ -128,5 +129,70 @@ describe("WorkflowImportNautobotIdWarning", () => {
     );
     expect(screen.getByText("Check the inputs passed to started workflows")).toBeTruthy();
     expect(screen.getByText("Run backup: inventory, cred")).toBeTruthy();
+  });
+});
+
+describe("failed list shows which references are affected", () => {
+  it("names each reference under the permission message, without a select", () => {
+    render(
+      <WorkflowImportReferenceRemap
+        title="Git repository mapping"
+        description="d"
+        requirements={[
+          { key: "7", label: "configs (#7 in the file)" },
+          { key: "8", label: "#8 in the file" },
+        ]}
+        options={[]}
+        value={{}}
+        onChange={noop}
+        emptyMessage="none"
+        allowEmpty
+        loadFailed
+      />,
+    );
+    expect(screen.getByText(/could not be loaded/)).toBeTruthy();
+    expect(screen.getByText("configs (#7 in the file)")).toBeTruthy();
+    expect(screen.getByText("#8 in the file")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
+
+describe("WorkflowImportDatabaseIdRemap labels", () => {
+  const kind = { configKey: "deploy_workflow_id", valueType: "number", group: "database-id", label: "Deploy workflow" };
+  const section = (requirements: { id: number; name: string | null; suggestedId: number | null }[]) =>
+    ({
+      deploy_workflow_id: {
+        kind,
+        requirements,
+        options: [],
+        value: {},
+        onChange: noop,
+        isLoading: false,
+        loadFailed: false,
+      },
+    }) as never;
+
+  it("shows just the name when it is unique, so a placeholder id is not displayed", () => {
+    render(<WorkflowImportDatabaseIdRemap databaseIds={section([{ id: 999999, name: "From Change Request", suggestedId: null }])} />);
+    expect(screen.getByText("From Change Request")).toBeTruthy();
+    expect(screen.queryByText(/999999/)).toBeNull();
+  });
+
+  it("keeps the id when two references share a name", () => {
+    render(
+      <WorkflowImportDatabaseIdRemap
+        databaseIds={section([
+          { id: 3, name: "Deploy", suggestedId: null },
+          { id: 4, name: "Deploy", suggestedId: null },
+        ])}
+      />,
+    );
+    expect(screen.getByText("Deploy (#3 in the file)")).toBeTruthy();
+    expect(screen.getByText("Deploy (#4 in the file)")).toBeTruthy();
+  });
+
+  it("falls back to the id when the file carries no name", () => {
+    render(<WorkflowImportDatabaseIdRemap databaseIds={section([{ id: 7, name: null, suggestedId: null }])} />);
+    expect(screen.getByText("#7 in the file")).toBeTruthy();
   });
 });

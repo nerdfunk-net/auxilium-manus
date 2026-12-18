@@ -285,7 +285,7 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
           <DialogDescription>
             {step === "select"
               ? 'Select one or more example workflows to import into the "Gallery" folder.'
-              : "Some selected workflows reference credentials, git repositories, or sources that don't exist here yet. Choose a replacement for each before importing."}
+              : "Ids and names in the selected workflows come from another system. Confirm what each reference should point to here before importing."}
           </DialogDescription>
         </DialogHeader>
 
