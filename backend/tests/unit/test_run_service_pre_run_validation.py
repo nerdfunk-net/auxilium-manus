@@ -240,13 +240,25 @@ class RunServiceLinkedInventoryGateTests(unittest.TestCase):
         self.mock_run_mock.assert_called_once()
         self.assertIsNotNone(response.id)
 
-    def test_a_step_with_no_inventory_is_not_blocked_by_this_check(self) -> None:
+    def test_a_step_with_its_own_filter_is_not_blocked_by_this_check(self) -> None:
         self.inventories.get_inventory_as.return_value = None
+        condition = {"id": "1", "field": "name", "operator": "contains", "value": "lab"}
+        device_filter = {"id": "root", "logic": "AND", "negate": False, "items": [condition]}
 
-        self._trigger(self._workflow_linking())
+        self._trigger(self._workflow_linking(device_filter=device_filter))
 
         self.inventories.get_inventory_as.assert_not_called()
         self.mock_run_mock.assert_called_once()
+
+    def test_a_step_with_no_inventory_and_no_filter_condition_refuses_the_run(self) -> None:
+        workflow = self._workflow_linking()
+
+        with self.assertRaises(ValidationFailedError) as ctx:
+            self._trigger(workflow)
+
+        self.assertIn("no_inventory_selected", ctx.exception.detail)
+        self.mock_run_mock.assert_not_called()
+        self.assertEqual(self.db.query(WorkflowRun).count(), 0)
 
 
 if __name__ == "__main__":
