@@ -7803,6 +7803,13 @@ plugins:
           data_type: integer
           required: false
           example: 7
+        - name: deploy_workflow_name
+          description: >
+            Name of the selected deploy workflow, shown in the builder only. A workflow export
+            carries it so an import can match the deploy workflow by name; it is never used to
+            find the workflow at run time.
+          data_type: string
+          required: false
         - name: expires_after_hours
           description: TTL for an un-actioned change request; 0 disables expiry.
           data_type: integer

@@ -20,15 +20,29 @@ import { useWorkflowCheckNameMutation } from "@/hooks/queries/use-workflow-check
 import { useWorkflowGalleryListQuery } from "@/hooks/queries/use-workflow-gallery-query";
 import { useWorkflowMutations } from "@/hooks/queries/use-workflow-mutations";
 
+import {
+  batchTargetId,
+  countUnresolvedBatchLinks,
+  describeGalleryResult,
+  orderByBatchDependencies,
+  type GalleryImportResult,
+  resolveBatchTargets,
+} from "../utils/workflow-import-batch";
+import { staticAttributeReferenceNodes } from "../utils/workflow-import-static-attributes";
+import { summarizeTemplateImport } from "../utils/workflow-import-templates";
+import { WorkflowImportTemplateSummary } from "./workflow-import-template-summary";
+import type { TemplateListResponse } from "@/components/features/templates/types";
+import { collectChildRunInputReferences, collectNautobotIdReferences } from "../utils/workflow-import-nautobot-ids";
 import { useWorkflowImportRemap } from "../hooks/use-workflow-import-remap";
 import type { WorkflowExportFile } from "../types/workflow-export";
 import { parseWorkflowExportFile } from "../utils/workflow-import";
 import { WorkflowImportCredentialRemap } from "./workflow-import-credential-remap";
-import { WorkflowImportReferenceRemap } from "./workflow-import-reference-remap";
+import { WorkflowImportDatabaseIdRemap } from "./workflow-import-database-id-remap";
+import { WorkflowImportNautobotIdWarning } from "./workflow-import-nautobot-id-warning";
+import { WorkflowImportSourceRemap } from "./workflow-import-source-remap";
 import { executeWorkflowImportSave } from "./workflow-import-save";
 
 const GALLERY_FOLDER = "Gallery";
-const SOURCE_TYPES = ["nautobot", "mattermost", "batfish", "pyats", "ttp"] as const;
 
 interface WorkflowGalleryDialogProps {
   open: boolean;
@@ -39,6 +53,9 @@ type GalleryStep = "select" | "remap";
 
 const EMPTY_CANVAS_NODES_LIST: Record<string, unknown>[][] = [];
 const EMPTY_CREDENTIAL_REFS_LIST: WorkflowExportFile["credential_references"][] = [];
+const EMPTY_NAMES: string[] = [];
+const EMPTY_ID_LISTS: number[][] = [];
+const EMPTY_GIT_REFS: WorkflowExportFile["git_repositories"] = [];
 
 export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogProps) {
   const { data: listData, isLoading: listLoading } = useWorkflowGalleryListQuery({
@@ -66,8 +83,13 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
     [templatesData?.templates],
   );
 
+  // Each file's canvas plus stand-ins for the reference defaults of its run inputs.
   const canvasNodesList = useMemo(
-    () => parsedFiles?.map((file) => file.canvas_nodes) ?? EMPTY_CANVAS_NODES_LIST,
+    () =>
+      parsedFiles?.map((file) => [
+        ...file.canvas_nodes,
+        ...staticAttributeReferenceNodes(file.static_attributes),
+      ]) ?? EMPTY_CANVAS_NODES_LIST,
     [parsedFiles],
   );
   const credentialReferencesList = useMemo(
@@ -77,10 +99,43 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
     [parsedFiles],
   );
 
+  const gitRepositoryRefs = useMemo(
+    () => parsedFiles?.flatMap((file) => file.git_repositories) ?? EMPTY_GIT_REFS,
+    [parsedFiles],
+  );
+  // Per file: a template one file embeds is not asked for another file that only references it.
+  const exportedTemplateIdsList = useMemo(
+    () => parsedFiles?.map((file) => file.templates.map((t) => t.id)) ?? EMPTY_ID_LISTS,
+    [parsedFiles],
+  );
+  const nautobotIdReferences = useMemo(
+    () => collectNautobotIdReferences(canvasNodesList.flat()),
+    [canvasNodesList],
+  );
+  const childRunInputs = useMemo(
+    () => collectChildRunInputReferences(canvasNodesList.flat()),
+    [canvasNodesList],
+  );
+  const templateSummary = useMemo(
+    () =>
+      summarizeTemplateImport(
+        parsedFiles?.flatMap((file) => file.templates.map((t) => t.name)) ?? EMPTY_NAMES,
+        existingTemplates.map((t) => t.name),
+      ),
+    [parsedFiles, existingTemplates],
+  );
+  const batchWorkflowNames = useMemo(
+    () => parsedFiles?.map((file) => file.name) ?? EMPTY_NAMES,
+    [parsedFiles],
+  );
+
   const remap = useWorkflowImportRemap({
     canvasNodesList,
     credentialReferencesList,
     enabled: open && step === "remap",
+    batchWorkflowNames,
+    gitRepositoryRefs,
+    exportedTemplateIdsList,
   });
 
   const toggleSelected = useCallback((id: string) => {
@@ -120,6 +175,8 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
           ),
         ),
       );
+      // A new selection starts with a clean mapping: earlier choices belong to another batch.
+      remap.resetRemapState();
       setParsedFiles(files);
       setStep("remap");
     } catch (error) {
@@ -131,21 +188,23 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
     } finally {
       setIsFetchingFiles(false);
     }
-  }, [selectedIds, apiCall, toast]);
+  }, [selectedIds, apiCall, toast, remap]);
 
   const handleImport = useCallback(async () => {
     if (!parsedFiles || !remap.canProceed) return;
 
     setIsImporting(true);
     setProgress({ done: 0, total: parsedFiles.length });
-    const imported: string[] = [];
-    const skipped: string[] = [];
+    const result: GalleryImportResult = { imported: [], skipped: [], failed: [], clearedLinks: 0 };
 
     try {
-      const { credentialRemap, gitRepositoryRemap, sourceRemaps } =
-        remap.buildRemapArgs();
+      const { credentialRemap, sourceRemaps, databaseIdRemaps } = remap.buildRemapArgs();
 
-      for (const file of parsedFiles) {
+      // Workflows that point at each other (stage -> deploy) are created in dependency order, so the
+      // id of the one created first can be written into the other.
+      const createdIds = new Map<number, number>();
+
+      for (const file of orderByBatchDependencies(parsedFiles, databaseIdRemaps)) {
         try {
           const check = await checkName.mutateAsync({
             name: file.name,
@@ -153,11 +212,16 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
             visibility: file.visibility,
           });
           if (!check.available) {
-            skipped.push(file.name);
+            result.skipped.push(file.name);
             continue;
           }
 
-          await executeWorkflowImportSave({
+          // The list from before the batch started does not know the templates an earlier file created.
+          const latestTemplates = await apiCall<TemplateListResponse>("templates")
+            .then((response) => response.templates)
+            .catch(() => existingTemplates);
+
+          const created = await executeWorkflowImportSave({
             importFile: file,
             values: {
               name: file.name,
@@ -165,19 +229,24 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
               folder: GALLERY_FOLDER,
               visibility: file.visibility,
             },
-            existingTemplates,
+            existingTemplates: latestTemplates,
             templatesToCreateCount: file.templates.length,
             credentialRemap,
-            gitRepositoryRemap,
             sourceRemaps,
+            databaseIdRemaps: resolveBatchTargets(databaseIdRemaps, createdIds),
             apiCall,
             queryClient,
             createWorkflow: createWorkflow.mutateAsync,
             updateWorkflow: updateWorkflow.mutateAsync,
           });
-          imported.push(file.name);
-        } catch {
-          skipped.push(file.name);
+          result.clearedLinks += countUnresolvedBatchLinks(file, databaseIdRemaps, createdIds);
+          createdIds.set(batchTargetId(parsedFiles.indexOf(file)), created.id);
+          result.imported.push(file.name);
+        } catch (error) {
+          result.failed.push({
+            name: file.name,
+            message: error instanceof Error ? error.message : "unknown error",
+          });
         } finally {
           setProgress((previous) =>
             previous ? { ...previous, done: previous.done + 1 } : previous,
@@ -186,12 +255,9 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
       }
 
       toast({
-        title: "Gallery import finished",
-        description:
-          `Imported ${imported.length} workflow${imported.length === 1 ? "" : "s"}` +
-          (skipped.length > 0
-            ? `; skipped ${skipped.length} (already exist): ${skipped.join(", ")}`
-            : "."),
+        title: result.failed.length > 0 ? "Gallery import finished with errors" : "Gallery import finished",
+        description: describeGalleryResult(result),
+        variant: result.failed.length > 0 ? "destructive" : "default",
       });
       handleClose();
     } finally {
@@ -290,51 +356,24 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
                 />
               ) : null}
 
-              {remap.gitRepository.requirements.length > 0 ? (
-                <WorkflowImportReferenceRemap
-                  title="Git repository mapping"
-                  description="These workflows reference a git repository that doesn't exist here. Choose a replacement before importing."
-                  requirements={remap.gitRepository.requirements.map((r) => ({
-                    key: String(r.id),
-                    label: `Repository #${r.id}`,
-                  }))}
-                  options={remap.gitRepository.options}
-                  value={remap.gitRepository.value}
-                  onChange={remap.gitRepository.onChange}
-                  isLoading={remap.gitRepository.isLoading}
-                  loadFailed={remap.gitRepository.loadFailed}
-                  emptyMessage="No git repositories configured. Add one in Settings → Git Repositories first."
-                />
-              ) : null}
+              <WorkflowImportDatabaseIdRemap databaseIds={remap.databaseIds} />
 
-              {SOURCE_TYPES.map((sourceType) => {
-                const section = remap.sources[sourceType];
-                if (section.requirements.length === 0) return null;
-                const label = sourceType.charAt(0).toUpperCase() + sourceType.slice(1);
-                return (
-                  <WorkflowImportReferenceRemap
-                    key={sourceType}
-                    title={`${label} source mapping`}
-                    description={`These workflows reference a ${label} source that isn't configured here. Choose a replacement before importing.`}
-                    requirements={section.requirements.map((r) => ({
-                      key: r.sourceId,
-                      label: r.sourceId,
-                    }))}
-                    options={section.options}
-                    value={section.value}
-                    onChange={section.onChange}
-                    isLoading={section.isLoading}
-                    loadFailed={section.loadFailed}
-                    emptyMessage={`No ${label} sources configured. Add one in Settings → Sources first.`}
-                  />
-                );
-              })}
+              <WorkflowImportSourceRemap sources={remap.sources} subject="These workflows reference" />
+
+              <WorkflowImportNautobotIdWarning references={nautobotIdReferences} childRunInputs={childRunInputs} />
+
+              {templateSummary.reuse.length + templateSummary.create.length > 0 ? (
+                <WorkflowImportTemplateSummary summary={templateSummary} />
+              ) : null}
             </div>
             <DialogFooter className="shrink-0 pt-4">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setStep("select")}
+                onClick={() => {
+                  remap.resetRemapState();
+                  setStep("select");
+                }}
                 disabled={isImporting}
               >
                 Back

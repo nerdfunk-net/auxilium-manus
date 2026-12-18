@@ -18,6 +18,8 @@ def get_config() -> dict:
         # staged: without it the approval is refused (ConflictError), it cannot be
         # chosen at approval time.
         "deploy_workflow_id": None,
+        # Display name of that workflow; an export carries it so an import can match by name.
+        "deploy_workflow_name": "",
         # TTL for an un-actioned change request; 0 disables expiry.
         "expires_after_hours": 168,
         "strict_templates": True,

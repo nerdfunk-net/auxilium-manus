@@ -7,18 +7,49 @@ import { useToast } from "@/hooks/use-toast";
 import { saveTextFile } from "@/lib/file-utils";
 import type { CredentialListResponse } from "@/components/features/settings/credentials/types";
 import type { Template } from "@/components/features/templates/types";
-import type { WorkflowResponse } from "@/components/features/workflows/types/workflow-persistence";
+import type { ReferenceTarget } from "@/components/features/workflows/utils/workflow-import";
+import type { WorkflowListResponse, WorkflowResponse } from "@/components/features/workflows/types/workflow-persistence";
 import {
   WORKFLOW_EXPORT_FORMAT,
   type WorkflowExportFile,
 } from "@/components/features/workflows/types/workflow-export";
 import {
   buildCredentialExportReferences,
+  buildGitRepositoryExportRefs,
+  collectGitRepositoryIdsFromCanvas,
   buildWorkflowExportTemplates,
   collectCredentialReferencesFromCanvas,
   collectTemplateIdsFromCanvas,
+  fillReferenceNames,
+  namedReferenceKeysMissingName,
   slugifyWorkflowName,
 } from "@/components/features/workflows/utils/workflow-export";
+
+/** Lists of the objects an id in the canvas can point at, fetched only for the kinds that need a name. */
+async function fetchReferenceTargets(
+  apiCall: <T>(path: string, init?: RequestInit) => Promise<T>,
+  configKeys: readonly string[],
+): Promise<Record<string, ReferenceTarget[]>> {
+  const result: Record<string, ReferenceTarget[]> = {};
+  const wantsWorkflows = configKeys.some((k) => k === "workflow_id" || k === "deploy_workflow_id");
+  if (wantsWorkflows) {
+    const list = await apiCall<WorkflowListResponse>("workflows").catch(() => null);
+    const targets = (list?.workflows ?? []).map((w) => ({ id: w.id, name: w.name }));
+    result.workflow_id = targets;
+    result.deploy_workflow_id = targets;
+  }
+  if (configKeys.includes("inventory_id")) {
+    const list = await apiCall<{ inventories: ReferenceTarget[] }>("sources/nautobot").catch(() => null);
+    result.inventory_id = (list?.inventories ?? []).map((i) => ({ id: i.id, name: i.name }));
+  }
+  if (configKeys.includes("connection_id")) {
+    const list = await apiCall<{ connections: ReferenceTarget[] }>("secret-manager/connections").catch(
+      () => null,
+    );
+    result.connection_id = (list?.connections ?? []).map((c) => ({ id: c.id, name: c.name }));
+  }
+  return result;
+}
 
 export function useWorkflowExportMutation() {
   const { apiCall } = useApi();
@@ -34,7 +65,12 @@ export function useWorkflowExportMutation() {
         ),
       ]);
 
-      const canvasNodes = wf.canvas_nodes ?? [];
+      const rawCanvasNodes = wf.canvas_nodes ?? [];
+      // Older canvases store an id without the name; the importer matches by name.
+      const canvasNodes = fillReferenceNames(
+        rawCanvasNodes,
+        await fetchReferenceTargets(apiCall, namedReferenceKeysMissingName(rawCanvasNodes)),
+      );
       const credentialNames = collectCredentialReferencesFromCanvas(canvasNodes);
       const credentialReferences = buildCredentialExportReferences(
         credentialNames,
@@ -50,6 +86,17 @@ export function useWorkflowExportMutation() {
         )
       ).filter((template): template is Template => template !== null);
 
+      // Names of the git repositories the canvas points at, so an import can match them by name.
+      const gitRepositoryIds = collectGitRepositoryIdsFromCanvas(canvasNodes);
+      const gitRepositories =
+        gitRepositoryIds.length === 0
+          ? []
+          : await apiCall<{ repositories: { id: number; name: string; category: string }[] }>(
+              "git-repositories",
+            )
+              .then((response) => response.repositories ?? [])
+              .catch(() => []);
+
       const envelope: WorkflowExportFile = {
         export_format: WORKFLOW_EXPORT_FORMAT,
         exported_at: new Date().toISOString(),
@@ -64,6 +111,7 @@ export function useWorkflowExportMutation() {
         static_attributes: wf.static_attributes ?? [],
         credential_references: credentialReferences,
         templates: buildWorkflowExportTemplates(templateIds, templates),
+        git_repositories: buildGitRepositoryExportRefs(gitRepositoryIds, gitRepositories),
       };
 
       saveTextFile(

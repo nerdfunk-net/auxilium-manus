@@ -764,3 +764,39 @@ useful for verification/check-style workflows, less so for pure ETL ones.
    valuable than one workflow having an exhaustive wiki while the rest have
    nothing — a skim pass across many workflows depends on knowing where to
    look, not on any single file being thorough.
+
+## Exporting and importing workflows (file and gallery)
+
+An export file carries the canvas plus a few sidecars (`credential_references`, `templates`, `git_repositories`). Ids in a
+step are counters of the source system's database, so the importer never trusts them: **every reference to an object of the
+source system is shown in the import dialog**, and Import stays disabled until each row is answered.
+
+| Reference | Settings | Preselected when |
+|---|---|---|
+| Credential | `credential_reference`, and the default of a `reference` run input | a **global** credential of that name exists; your own private one is preselected only when the file's sidecar says you own it (another user's, or a file with no sidecar, never) |
+| Source (slug) | `nautobot_`, `mattermost_`, `batfish_`, `pyats_`, `ttp_`, `aci_`, `ise_`, `agent_`, `catalyst_center_` + `source_id` | a source with that id exists |
+| Workflow, deploy workflow | `workflow_id`, `deploy_workflow_id` | exactly one workflow has the stored name (`workflow_name`, `deploy_workflow_name`) |
+| Saved inventory, Secret Manager connection | `inventory_id` (also the default of an inventory `reference` run input), `connection_id` | exactly one has the stored name (`inventory_name`, `connection_name`) |
+| Git repository | `git_repository_id` | exactly one has the name **and category** in the file's `git_repositories` list |
+| Template | `template_id` | a template the file embeds is matched by name or created (the dialog lists which names already exist: the local template is used and the file's version is **not** imported, content is not compared); an id a file references without embedding it is asked, per file |
+
+Rules worth knowing:
+- A database id is **always asked**, even when the same number exists on the target (it can be a different object).
+  Preselection only comes from a name match, and the user can change it.
+- Every id row offers **Leave empty, set later**, except when the list behind it could not be loaded (a permission problem
+  is not an answer). A choice that is no longer offered (a gallery batch that changed) is dropped, and an id that ends up
+  unanswered is saved empty: the id of the file is never kept. Going back in the gallery dialog clears all choices. Set `deploy_workflow_id` before the first run: a change request staged
+  without one is refused.
+- Gallery import of several files offers each file as a target ("imported together") and creates the files in dependency
+  order, so a stage workflow can point at the deploy workflow imported with it.
+- Export fills names for ids that older canvases stored without one. A step that stores an id should also store the name
+  (`workflow-steps/<step>/index.tsx`), and a new id-valued setting must be added to
+  `frontend/.../workflows/utils/workflow-reference-kinds.ts`: `workflow-reference-kinds.test.ts` compares that table with
+  `backend/workflow_steps/registry.yaml` and fails on a setting it does not know.
+- `start-workflow` steps that pass `run_inputs` are listed in a warning: what an input holds (an inventory id, a credential
+  name) depends on the started workflow, so the importer cannot ask for it.
+- A gallery batch creates the files one at a time and re-reads the template list before each, so a template name two files
+  share is created once. The toast names each failure with its reason and counts the links left empty.
+- Ids of **Nautobot objects** (`job_id`, `device_ids`, ids in a device filter, literal `ip_id` / `vlan_id` / `prefix_id` /
+  `device_id`) cannot be translated. The dialog lists the steps that carry them as a warning; check them against the
+  Nautobot of the target system.

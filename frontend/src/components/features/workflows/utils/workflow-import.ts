@@ -11,15 +11,16 @@ import {
   WORKFLOW_EXPORT_FORMAT,
   type WorkflowExportCredentialRef,
   type WorkflowExportFile,
+  type WorkflowExportGitRepositoryRef,
   type WorkflowExportTemplate,
 } from "../types/workflow-export";
 import {
   collectCredentialReferencesFromCanvas,
-  collectGitRepositoryIdsFromCanvas,
   collectSourceIdsFromCanvas,
   toNumericId,
 } from "./workflow-export";
 import { sanitizeCanvasEdgeRows, sanitizeCanvasNodeRows } from "./canvas-allow-list";
+import type { ReferenceKind } from "./workflow-reference-kinds";
 
 export class WorkflowImportParseError extends Error {}
 
@@ -72,17 +73,26 @@ export interface CredentialRemapRequirement {
   visibility: WorkflowExportCredentialRef["visibility"] | "unknown";
   owner_username: string | null;
   credentialType: RequiredCredentialType;
-}
-
-export interface GitRepositoryRemapRequirement {
-  id: number;
+  /** A usable credential of this name exists here: it is preselected, the user may still replace it. */
+  exists: boolean;
 }
 
 export interface SourceRemapRequirement {
   sourceId: string;
+  /** The source exists on the target: it is preselected, the user may still replace it. */
+  exists: boolean;
 }
 
-export type SourceRemapType = "nautobot" | "mattermost" | "batfish" | "pyats" | "ttp";
+export type SourceRemapType =
+  | "nautobot"
+  | "mattermost"
+  | "batfish"
+  | "pyats"
+  | "ttp"
+  | "aci"
+  | "ise"
+  | "agent"
+  | "catalyst_center";
 
 export const SOURCE_CONFIG_KEY_BY_TYPE: Record<SourceRemapType, string> = {
   nautobot: "nautobot_source_id",
@@ -90,7 +100,13 @@ export const SOURCE_CONFIG_KEY_BY_TYPE: Record<SourceRemapType, string> = {
   batfish: "batfish_source_id",
   pyats: "pyats_source_id",
   ttp: "ttp_source_id",
+  aci: "aci_source_id",
+  ise: "ise_source_id",
+  agent: "agent_source_id",
+  catalyst_center: "catalyst_center_source_id",
 };
+
+export const SOURCE_REMAP_TYPES = Object.keys(SOURCE_CONFIG_KEY_BY_TYPE) as SourceRemapType[];
 
 /**
  * Determine which Credential.type a given credential_reference name must
@@ -169,6 +185,24 @@ function parseWorkflowTemplates(raw: unknown): WorkflowExportTemplate[] {
   return templates;
 }
 
+function parseGitRepositoryRefs(raw: unknown): WorkflowExportGitRepositoryRef[] {
+  if (!Array.isArray(raw)) return [];
+  const refs: WorkflowExportGitRepositoryRef[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) continue;
+    const record = item as Record<string, unknown>;
+    const id = toNumericId(record.id);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    if (typeof record.name !== "string" || !record.name.trim()) continue;
+    refs.push({
+      id,
+      name: record.name.trim(),
+      category: typeof record.category === "string" ? record.category : "",
+    });
+  }
+  return refs;
+}
+
 export function parseWorkflowExportFile(raw: unknown): WorkflowExportFile {
   if (typeof raw !== "object" || raw === null) {
     throw new WorkflowImportParseError(
@@ -231,6 +265,7 @@ export function parseWorkflowExportFile(raw: unknown): WorkflowExportFile {
       : [],
     credential_references: parseCredentialReferences(obj.credential_references),
     templates: parseWorkflowTemplates(obj.templates),
+    git_repositories: parseGitRepositoryRefs(obj.git_repositories),
   };
 }
 
@@ -240,22 +275,20 @@ function credentialNeedsRemap(
   visibleCredentials: Credential[],
   currentUsername: string,
 ): boolean {
-  const hasVisibleName = visibleCredentials.some(
-    (credential) => credential.name === name,
+  const hasGlobal = visibleCredentials.some(
+    (credential) => credential.name === name && credential.visibility === "global",
   );
   const hasOwnPrivate = visibleCredentials.some(
     (credential) =>
       credential.name === name && credential.visibility === "private",
   );
 
-  // Legacy files without sidecar metadata: keep when the name is visible.
-  if (!meta) {
-    return !hasVisibleName;
-  }
+  // Legacy files, or a file whose sidecar dropped the entry: nothing says who owned it, so only a
+  // global credential of that name is offered. A private one is the importer's own, and binding a
+  // step to it must be a choice, not a default.
+  if (!meta) return !hasGlobal;
 
-  if (meta.visibility === "global") {
-    return !hasVisibleName;
-  }
+  if (meta.visibility === "global") return !hasGlobal;
 
   // Private: always remap when owner is missing or belongs to another user.
   if (
@@ -270,7 +303,8 @@ function credentialNeedsRemap(
 }
 
 /**
- * Decide which exported credential names must be remapped before import save.
+ * Every credential name the canvas references, flagged with whether a usable credential of that
+ * name exists here (then it is preselected). A private credential of another user never counts.
  */
 export function buildCredentialRemapRequirements(
   exportMeta: WorkflowExportCredentialRef[],
@@ -286,21 +320,13 @@ export function buildCredentialRemapRequirements(
 
   for (const name of canvasNames) {
     const meta = metaByName.get(name);
-    if (
-      !credentialNeedsRemap(
-        name,
-        meta,
-        visibleCredentials,
-        currentUsername,
-      )
-    ) {
-      continue;
-    }
+    const exists = !credentialNeedsRemap(name, meta, visibleCredentials, currentUsername);
     requirements.push({
       name,
       visibility: meta?.visibility ?? "unknown",
       owner_username: meta?.owner_username ?? null,
       credentialType: inferCredentialType(canvasNodes, name),
+      exists,
     });
   }
 
@@ -308,23 +334,8 @@ export function buildCredentialRemapRequirements(
 }
 
 /**
- * Decide which canvas-referenced git_repository_id values must be remapped:
- * any id not present among the target environment's active git repositories.
- */
-export function buildGitRepositoryRemapRequirements(
-  canvasNodes: Record<string, unknown>[],
-  availableRepositoryIds: number[],
-): GitRepositoryRemapRequirement[] {
-  const available = new Set(availableRepositoryIds);
-  return collectGitRepositoryIdsFromCanvas(canvasNodes)
-    .filter((id) => !available.has(id))
-    .map((id) => ({ id }));
-}
-
-/**
- * Decide which canvas-referenced source ids (nautobot/mattermost/batfish/
- * pyats `*_source_id`) must be remapped: any id not present among the
- * target environment's configured sources of that type.
+ * Every canvas-referenced source id of one `*_source_id` key, flagged with whether the target has a
+ * source of that id. Existing ones are shown preselected; missing ones need a replacement.
  */
 export function buildSourceRemapRequirements(
   canvasNodes: Record<string, unknown>[],
@@ -332,9 +343,10 @@ export function buildSourceRemapRequirements(
   availableSourceIds: string[],
 ): SourceRemapRequirement[] {
   const available = new Set(availableSourceIds);
-  return collectSourceIdsFromCanvas(canvasNodes, configKey)
-    .filter((sourceId) => !available.has(sourceId))
-    .map((sourceId) => ({ sourceId }));
+  return collectSourceIdsFromCanvas(canvasNodes, configKey).map((sourceId) => ({
+    sourceId,
+    exists: available.has(sourceId),
+  }));
 }
 
 /**
@@ -375,37 +387,86 @@ export function applyStringFieldRemap(
   });
 }
 
+/** An object of the target system an imported id can point at. */
+export interface ReferenceTarget {
+  id: number;
+  name: string;
+  /** Git repositories only: the category, so a same-named repository of another category is not suggested. */
+  category?: string;
+}
+
+export interface DatabaseIdRemapRequirement {
+  /** The id in the file (an id of the source system). */
+  id: number;
+  /** The name the file carries next to the id, if any. */
+  name: string | null;
+  /** The target whose name equals `name`, when exactly one does. */
+  suggestedId: number | null;
+}
+
+function pluginConfigOf(node: Record<string, unknown>): Record<string, unknown> | null {
+  const data = node.data;
+  if (typeof data !== "object" || data === null) return null;
+  const pluginConfig = (data as Record<string, unknown>).pluginConfig;
+  if (typeof pluginConfig !== "object" || pluginConfig === null) return null;
+  return pluginConfig as Record<string, unknown>;
+}
+
 /**
- * Rewrite a flat numeric pluginConfig field (oldId → newId map). Used for
- * template_id and git_repository_id.
+ * Every id of `kind` in the canvas, to be confirmed by the user. Unlike the git and source
+ * checks this never filters by "exists on the target": a database id is a counter, so the same
+ * number can be a different object there. A target whose name equals the exported name is
+ * suggested (preselected in the dialog), never applied silently.
  */
-export function applyNumericFieldRemap(
+export function buildDatabaseIdRemapRequirements(
   canvasNodes: Record<string, unknown>[],
-  configKey: string,
-  remap: ReadonlyMap<number, number>,
-): Record<string, unknown>[] {
-  if (remap.size === 0) {
-    return canvasNodes.map((node) => structuredClone(node));
+  kind: ReferenceKind,
+  targets: ReferenceTarget[],
+  /** Names for ids whose step stores none (the export's git repository list). */
+  fallbackNames: ReadonlyMap<number, string> = new Map(),
+): DatabaseIdRemapRequirement[] {
+  const found = new Map<number, string | null>();
+  for (const node of canvasNodes) {
+    const config = pluginConfigOf(node);
+    if (!config) continue;
+    const raw = config[kind.configKey];
+    if (raw === null || raw === undefined || raw === "") continue;
+    const id = toNumericId(raw);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    const rawName = kind.nameKey ? config[kind.nameKey] : undefined;
+    const name =
+      typeof rawName === "string" && rawName.trim() ? rawName.trim() : (fallbackNames.get(id) ?? null);
+    if (!found.has(id) || found.get(id) === null) found.set(id, name);
   }
 
+  return [...found.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([id, name]) => {
+      const matches = name === null ? [] : targets.filter((target) => target.name === name);
+      return { id, name, suggestedId: matches.length === 1 ? matches[0].id : null };
+    });
+}
+
+/**
+ * Rewrite `kind`'s id (and its companion name) in a deep copy of the canvas. A target of `null`
+ * means "leave empty, set later": the id becomes null and the name empty.
+ */
+export function applyDatabaseIdRemap(
+  canvasNodes: Record<string, unknown>[],
+  kind: ReferenceKind,
+  remap: ReadonlyMap<number, ReferenceTarget | null>,
+): Record<string, unknown>[] {
   return canvasNodes.map((node) => {
     const cloned = structuredClone(node) as Record<string, unknown>;
-    const data = cloned.data;
-    if (typeof data !== "object" || data === null) return cloned;
-
-    const dataRecord = data as Record<string, unknown>;
-    const pluginConfig = dataRecord.pluginConfig;
-    if (typeof pluginConfig !== "object" || pluginConfig === null) {
-      return cloned;
-    }
-
-    const config = pluginConfig as Record<string, unknown>;
-    const raw = config[configKey];
+    const config = pluginConfigOf(cloned);
+    if (!config) return cloned;
+    const raw = config[kind.configKey];
     if (raw === null || raw === undefined || raw === "") return cloned;
     const oldId = toNumericId(raw);
     if (!Number.isInteger(oldId) || !remap.has(oldId)) return cloned;
-
-    config[configKey] = remap.get(oldId) ?? null;
+    const target = remap.get(oldId) ?? null;
+    config[kind.configKey] = target ? target.id : null;
+    if (kind.nameKey) config[kind.nameKey] = target ? target.name : "";
     return cloned;
   });
 }

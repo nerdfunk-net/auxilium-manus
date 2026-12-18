@@ -6,7 +6,12 @@ import type { CatalystCenterSourceListResponse } from "@/components/features/set
 import { useApi } from "@/hooks/use-api";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useCatalystCenterSourcesQuery() {
+interface UseSourcesQueryOptions {
+  enabled?: boolean;
+}
+
+export function useCatalystCenterSourcesQuery(options: UseSourcesQueryOptions = {}) {
+  const { enabled = true } = options;
   const { apiCall } = useApi();
 
   return useQuery({
@@ -15,6 +20,7 @@ export function useCatalystCenterSourcesQuery() {
       apiCall<CatalystCenterSourceListResponse>("sources/catalyst_center", {
         method: "GET",
       }),
+    enabled,
     staleTime: 30 * 1000,
   });
 }

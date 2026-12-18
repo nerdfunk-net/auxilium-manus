@@ -18,6 +18,8 @@ export interface WorkflowImportReferenceRequirement {
   /** Old value (git_repository_id as a string, or a source_id). */
   key: string;
   label: string;
+  /** Extra line under the label, for example "matched by name". */
+  hint?: string;
 }
 
 interface WorkflowImportReferenceRemapProps {
@@ -31,7 +33,11 @@ interface WorkflowImportReferenceRemapProps {
   /** The list of available targets could not be fetched (for example a 403). */
   loadFailed?: boolean;
   emptyMessage: string;
+  /** Offer "Leave empty, set later" as a choice (value `LEAVE_EMPTY_VALUE`). */
+  allowEmpty?: boolean;
 }
+
+export const LEAVE_EMPTY_VALUE = "__leave_empty__";
 
 /** Generic "pick a replacement for this reference" section, reused for
  * git_repository_id and every nautobot/mattermost/batfish/pyats
@@ -48,6 +54,7 @@ export function WorkflowImportReferenceRemap({
   isLoading = false,
   loadFailed = false,
   emptyMessage,
+  allowEmpty = false,
 }: WorkflowImportReferenceRemapProps) {
   return (
     <div className="grid gap-3 rounded-md border p-3">
@@ -57,7 +64,7 @@ export function WorkflowImportReferenceRemap({
       </div>
       {isLoading ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
-      ) : options.length === 0 ? (
+      ) : loadFailed || (options.length === 0 && !allowEmpty) ? (
         <p className="text-xs text-warning-foreground">
           {loadFailed ? "The list could not be loaded, probably because you don't have permission to view it. Ask an administrator for access." : emptyMessage}
         </p>
@@ -67,6 +74,9 @@ export function WorkflowImportReferenceRemap({
             <span className="font-mono text-xs font-medium">
               {requirement.label}
             </span>
+            {requirement.hint ? (
+              <span className="text-xs text-muted-foreground">{requirement.hint}</span>
+            ) : null}
             <Select
               value={value[requirement.key] ?? ""}
               onValueChange={(selected: string) =>
@@ -77,6 +87,9 @@ export function WorkflowImportReferenceRemap({
                 <SelectValue placeholder="Select replacement" />
               </SelectTrigger>
               <SelectContent>
+                {allowEmpty ? (
+                  <SelectItem value={LEAVE_EMPTY_VALUE}>Leave empty, set later</SelectItem>
+                ) : null}
                 {options.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}

@@ -2,7 +2,10 @@ import type { Credential } from "@/components/features/settings/credentials/type
 import type { Template } from "@/components/features/templates/types";
 import { templateToExportPayload } from "@/components/features/templates/utils/template-export";
 
+import type { ReferenceTarget } from "./workflow-import";
+import { DATABASE_ID_REFERENCE_KINDS } from "./workflow-reference-kinds";
 import type {
+  WorkflowExportGitRepositoryRef,
   WorkflowExportCredentialRef,
   WorkflowExportTemplate,
 } from "../types/workflow-export";
@@ -162,4 +165,75 @@ export function buildWorkflowExportTemplates(
   }
 
   return result;
+}
+
+function pluginConfigOf(node: Record<string, unknown>): Record<string, unknown> | null {
+  const data = node.data;
+  if (typeof data !== "object" || data === null) return null;
+  const config = (data as Record<string, unknown>).pluginConfig;
+  return typeof config === "object" && config !== null ? (config as Record<string, unknown>) : null;
+}
+
+const NAMED_KINDS = DATABASE_ID_REFERENCE_KINDS.filter((kind) => kind.nameKey);
+
+function hasName(config: Record<string, unknown>, nameKey: string): boolean {
+  const name = config[nameKey];
+  return typeof name === "string" && name.trim() !== "";
+}
+
+/**
+ * The config keys (`workflow_id`, `deploy_workflow_id`, `inventory_id`, `connection_id`) of ids the
+ * canvas stores without the name of what they point at. Export fetches a list only for these.
+ */
+export function namedReferenceKeysMissingName(canvasNodes: Record<string, unknown>[]): string[] {
+  const keys = new Set<string>();
+  for (const node of canvasNodes) {
+    const config = pluginConfigOf(node);
+    if (!config) continue;
+    for (const kind of NAMED_KINDS) {
+      const id = toNumericId(config[kind.configKey]);
+      if (Number.isInteger(id) && id > 0 && !hasName(config, kind.nameKey as string)) {
+        keys.add(kind.configKey);
+      }
+    }
+  }
+  return [...keys];
+}
+
+/**
+ * Deep copy of the canvas in which every id of a named kind carries the target's name. The importer
+ * matches by that name, so a file exported from an older canvas matches too. A name the step already
+ * stores is kept.
+ */
+export function fillReferenceNames(
+  canvasNodes: Record<string, unknown>[],
+  targetsByConfigKey: Record<string, readonly ReferenceTarget[]>,
+): Record<string, unknown>[] {
+  return canvasNodes.map((node) => {
+    const cloned = structuredClone(node) as Record<string, unknown>;
+    const config = pluginConfigOf(cloned);
+    if (!config) return cloned;
+    for (const kind of NAMED_KINDS) {
+      const nameKey = kind.nameKey as string;
+      const id = toNumericId(config[kind.configKey]);
+      if (!Number.isInteger(id) || id <= 0 || hasName(config, nameKey)) continue;
+      const target = targetsByConfigKey[kind.configKey]?.find((t) => t.id === id);
+      if (target) config[nameKey] = target.name;
+    }
+    return cloned;
+  });
+}
+
+/** Name and category of every referenced git repository we know; unknown ids are left out. */
+export function buildGitRepositoryExportRefs(
+  repositoryIds: readonly number[],
+  repositories: readonly { id: number; name: string; category: string }[],
+): WorkflowExportGitRepositoryRef[] {
+  const byId = new Map(repositories.map((repository) => [repository.id, repository] as const));
+  const refs: WorkflowExportGitRepositoryRef[] = [];
+  for (const id of repositoryIds) {
+    const repository = byId.get(id);
+    if (repository) refs.push({ id, name: repository.name, category: repository.category });
+  }
+  return refs;
 }

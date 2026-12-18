@@ -1,0 +1,138 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { WORKFLOW_EXPORT_FORMAT } from "../types/workflow-export";
+import { SOURCE_REMAP_TYPES } from "../utils/workflow-import";
+import { executeWorkflowImportSave } from "./workflow-import-save";
+
+const file = {
+  export_format: WORKFLOW_EXPORT_FORMAT,
+  exported_at: "",
+  name: "W",
+  description: null,
+  folder: null,
+  visibility: "private" as const,
+  notes: null,
+  canvas_nodes: [
+    {
+      id: "n1",
+      data: { kind: "start-workflow", pluginConfig: { workflow_id: 84, workflow_name: "Backup" } },
+    },
+  ],
+  canvas_edges: [],
+  canvas_groups: [],
+  static_attributes: [],
+  credential_references: [],
+  templates: [],
+  git_repositories: [],
+};
+
+async function run(databaseIdRemaps?: Parameters<typeof executeWorkflowImportSave>[0]["databaseIdRemaps"]) {
+  const createWorkflow = vi.fn().mockResolvedValue({ id: 1 });
+  await executeWorkflowImportSave({
+    importFile: file,
+    values: { name: "W", description: "", folder: "/", visibility: "private" },
+    existingTemplates: [],
+    templatesToCreateCount: 0,
+    credentialRemap: new Map(),
+    sourceRemaps: Object.fromEntries(SOURCE_REMAP_TYPES.map((type) => [type, new Map()])) as never,
+    databaseIdRemaps,
+    apiCall: vi.fn().mockResolvedValue({}),
+    queryClient: { invalidateQueries: vi.fn() } as never,
+    createWorkflow,
+    updateWorkflow: vi.fn(),
+  });
+  return createWorkflow.mock.calls[0][0].canvas_nodes[0].data.pluginConfig;
+}
+
+describe("executeWorkflowImportSave database ids", () => {
+  it("writes the confirmed target id and name into the saved canvas", async () => {
+    const config = await run({ workflow_id: new Map([[84, { id: 3, name: "Backup v2" }]]) });
+    expect(config).toMatchObject({ workflow_id: 3, workflow_name: "Backup v2" });
+  });
+
+  it("writes null for 'leave empty'", async () => {
+    const config = await run({ workflow_id: new Map([[84, null]]) });
+    expect(config.workflow_id).toBeNull();
+  });
+
+  it("leaves the id untouched without a remap", async () => {
+    expect((await run()).workflow_id).toBe(84);
+  });
+});
+
+describe("executeWorkflowImportSave template ids", () => {
+  const templateFile = {
+    ...file,
+    canvas_nodes: [
+      { id: "a", data: { kind: "render", pluginConfig: { template_id: 5 } } },
+      { id: "b", data: { kind: "render", pluginConfig: { template_id: 6 } } },
+    ],
+    templates: [
+      {
+        id: 5,
+        name: "embedded",
+        description: "",
+        notes: "",
+        template_type: "jinja2",
+        category: "netmiko",
+        content: "x",
+        variables: {},
+        pre_run_commands: [],
+        pre_run_use_textfsm: false,
+        nautobot_attributes: [],
+      },
+    ],
+  } as never;
+
+  it("matches embedded templates by name and applies the user's choice for the rest, in one pass", async () => {
+    const createWorkflow = vi.fn().mockResolvedValue({ id: 1 });
+    await executeWorkflowImportSave({
+      importFile: templateFile,
+      values: { name: "W", description: "", folder: "/", visibility: "private" },
+      // "embedded" exists here as id 6: the file's template 5 becomes 6, and the chosen target for the
+      // template the file lacks (6) is 5. A chained rewrite would end with both on the same id.
+      existingTemplates: [{ id: 6, name: "embedded" }] as never,
+      templatesToCreateCount: 0,
+      credentialRemap: new Map(),
+      sourceRemaps: Object.fromEntries(SOURCE_REMAP_TYPES.map((type) => [type, new Map()])) as never,
+      databaseIdRemaps: { template_id: new Map([[6, { id: 5, name: "chosen" }]]) },
+      apiCall: vi.fn().mockResolvedValue({}),
+      queryClient: { invalidateQueries: vi.fn() } as never,
+      createWorkflow,
+      updateWorkflow: vi.fn(),
+    });
+    const nodes = createWorkflow.mock.calls[0][0].canvas_nodes;
+    expect(nodes.map((n: { data: { pluginConfig: { template_id: number } } }) => n.data.pluginConfig.template_id)).toEqual([
+      6, 5,
+    ]);
+  });
+});
+
+describe("executeWorkflowImportSave reference defaults of run inputs", () => {
+  it("remaps an inventory id and a credential name in static attributes", async () => {
+    const createWorkflow = vi.fn().mockResolvedValue({ id: 1 });
+    await executeWorkflowImportSave({
+      importFile: {
+        ...file,
+        canvas_nodes: [],
+        static_attributes: [
+          { name: "inv", type: "reference", ref_kind: "inventory", default: 1, required: false },
+          { name: "cred", type: "reference", ref_kind: "credential", default: "lab", required: false },
+          { name: "plain", type: "string", default: "keep", required: false },
+        ],
+      } as never,
+      values: { name: "W", description: "", folder: "/", visibility: "private" },
+      existingTemplates: [],
+      templatesToCreateCount: 0,
+      credentialRemap: new Map([["lab", "mine"]]),
+      sourceRemaps: Object.fromEntries(SOURCE_REMAP_TYPES.map((type) => [type, new Map()])) as never,
+      databaseIdRemaps: { inventory_id: new Map([[1, { id: 42, name: "Core" }]]) },
+      apiCall: vi.fn().mockResolvedValue({}),
+      queryClient: { invalidateQueries: vi.fn() } as never,
+      createWorkflow,
+      updateWorkflow: vi.fn(),
+    });
+    const saved = createWorkflow.mock.calls[0][0].static_attributes;
+    expect(saved.map((a: { default: unknown }) => a.default)).toEqual([42, "mine", "keep"]);
+  });
+});

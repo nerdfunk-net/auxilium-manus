@@ -6,13 +6,19 @@ import type { AciSourceListResponse } from "@/components/features/settings/types
 import { useApi } from "@/hooks/use-api";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useAciSourcesQuery() {
+interface UseSourcesQueryOptions {
+  enabled?: boolean;
+}
+
+export function useAciSourcesQuery(options: UseSourcesQueryOptions = {}) {
+  const { enabled = true } = options;
   const { apiCall } = useApi();
 
   return useQuery({
     queryKey: queryKeys.sourcesAci.list(),
     queryFn: async () =>
       apiCall<AciSourceListResponse>("sources/aci", { method: "GET" }),
+    enabled,
     staleTime: 30 * 1000,
   });
 }

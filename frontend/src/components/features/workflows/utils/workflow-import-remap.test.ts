@@ -5,10 +5,8 @@ import type { Template } from "@/components/features/templates/types";
 
 import { WORKFLOW_EXPORT_FORMAT } from "../types/workflow-export";
 import {
-  applyNumericFieldRemap,
   applyStringFieldRemap,
   buildCredentialRemapRequirements,
-  buildGitRepositoryRemapRequirements,
   buildSourceRemapRequirements,
   parseWorkflowExportFile,
   resolveWorkflowTemplatesOnImport,
@@ -16,6 +14,8 @@ import {
 } from "./workflow-import";
 import {
   buildCredentialExportReferences,
+  buildGitRepositoryExportRefs,
+  collectGitRepositoryIdsFromCanvas,
   buildWorkflowExportTemplates,
   collectCredentialReferencesFromCanvas,
   collectTemplateIdsFromCanvas,
@@ -168,14 +168,14 @@ describe("parseWorkflowExportFile", () => {
 describe("buildCredentialRemapRequirements", () => {
   const nodes = [node("run-command", { credential_reference: "lab" })];
 
-  it("keeps a visible global credential", () => {
+  it("lists a visible global credential as existing (preselected, still shown)", () => {
     const reqs = buildCredentialRemapRequirements(
       [{ name: "lab", visibility: "global", owner_username: null }],
       nodes,
       [cred("lab", "global")],
       "me",
     );
-    expect(reqs).toEqual([]);
+    expect(reqs).toMatchObject([{ name: "lab", exists: true }]);
   });
 
   it("requires a remap for a global credential that is not visible here", () => {
@@ -185,34 +185,56 @@ describe("buildCredentialRemapRequirements", () => {
       [],
       "me",
     );
-    expect(req).toMatchObject({ name: "lab", visibility: "global", credentialType: "ssh" });
+    expect(req).toMatchObject({
+      name: "lab",
+      visibility: "global",
+      credentialType: "ssh",
+      exists: false,
+    });
   });
 
-  it("keeps my own private credential only while it still exists", () => {
+  it("preselects my own private credential only while it still exists", () => {
     const meta = [{ name: "lab", visibility: "private" as const, owner_username: "me" }];
-    expect(buildCredentialRemapRequirements(meta, nodes, [cred("lab", "private", "me")], "me")).toEqual([]);
-    expect(buildCredentialRemapRequirements(meta, nodes, [], "me")).toHaveLength(1);
+    expect(
+      buildCredentialRemapRequirements(meta, nodes, [cred("lab", "private", "me")], "me")[0].exists,
+    ).toBe(true);
+    expect(buildCredentialRemapRequirements(meta, nodes, [], "me")[0].exists).toBe(false);
   });
 
-  it("does not accept a global credential of the same name for my private one", () => {
+  it("does not preselect a global credential of the same name for my private one", () => {
     const meta = [{ name: "lab", visibility: "private" as const, owner_username: "me" }];
-    expect(buildCredentialRemapRequirements(meta, nodes, [cred("lab", "global")], "me")).toHaveLength(1);
+    expect(buildCredentialRemapRequirements(meta, nodes, [cred("lab", "global")], "me")[0].exists).toBe(
+      false,
+    );
   });
 
   it.each([["alice"], [null]])(
-    "always remaps a private credential owned by %j",
+    "never preselects a private credential owned by %j",
     (owner) => {
       const meta = [{ name: "lab", visibility: "private" as const, owner_username: owner }];
       expect(
-        buildCredentialRemapRequirements(meta, nodes, [cred("lab", "private", "me")], "me"),
-      ).toHaveLength(1);
+        buildCredentialRemapRequirements(meta, nodes, [cred("lab", "private", "me")], "me")[0].exists,
+      ).toBe(false);
     },
   );
 
-  it("treats a legacy file (no sidecar) as keep-when-visible", () => {
-    expect(buildCredentialRemapRequirements([], nodes, [cred("lab", "global")], "me")).toEqual([]);
+  it("treats a legacy file (no sidecar) as preselect-when-visible", () => {
+    expect(buildCredentialRemapRequirements([], nodes, [cred("lab", "global")], "me")[0].exists).toBe(true);
     const [req] = buildCredentialRemapRequirements([], nodes, [], "me");
     expect(req).toMatchObject({ visibility: "unknown", owner_username: null });
+  });
+
+  it("does not preselect a private credential for a global one of the file", () => {
+    const meta = [{ name: "lab", visibility: "global" as const, owner_username: null }];
+    expect(buildCredentialRemapRequirements(meta, nodes, [cred("lab", "private", "me")], "me")[0].exists).toBe(
+      false,
+    );
+  });
+
+  it("does not preselect my private credential for a file that names no owner", () => {
+    expect(
+      buildCredentialRemapRequirements([], nodes, [cred("lab", "private", "me")], "me")[0].exists,
+    ).toBe(false);
   });
 
   it("infers the required credential type from the step kind", () => {
@@ -234,24 +256,15 @@ describe("buildCredentialRemapRequirements", () => {
   });
 });
 
-describe("git repository and source remap requirements", () => {
-  it("lists only ids missing in the target environment", () => {
-    const nodes = [
-      node("a", { git_repository_id: 1 }),
-      node("b", { git_repository_id: 2 }),
-      node("c", { git_repository_id: 2 }),
-    ];
-    expect(buildGitRepositoryRemapRequirements(nodes, [1])).toEqual([{ id: 2 }]);
-    expect(buildGitRepositoryRemapRequirements(nodes, [1, 2])).toEqual([]);
-  });
-
-  it("lists only source ids missing in the target environment", () => {
+describe("source remap requirements", () => {
+  it("lists every referenced source id and flags the ones that exist on the target", () => {
     const nodes = [
       node("a", { nautobot_source_id: "nb-1" }),
       node("b", { nautobot_source_id: "nb-2" }),
     ];
     expect(buildSourceRemapRequirements(nodes, "nautobot_source_id", ["nb-1"])).toEqual([
-      { sourceId: "nb-2" },
+      { sourceId: "nb-1", exists: true },
+      { sourceId: "nb-2", exists: false },
     ]);
   });
 });
@@ -293,58 +306,6 @@ describe("applyStringFieldRemap", () => {
     expect(() =>
       applyStringFieldRemap(nodes, "credential_reference", new Map([["a", "b"]])),
     ).not.toThrow();
-  });
-});
-
-describe("applyNumericFieldRemap", () => {
-  const ids = (nodes: Node[]) =>
-    nodes.map((n) => ((n.data as Node).pluginConfig as Node).template_id);
-
-  it("remaps numbers and numeric strings", () => {
-    const result = applyNumericFieldRemap(
-      [node("a", { template_id: 1 }), node("b", { template_id: "2" })],
-      "template_id",
-      new Map([
-        [1, 10],
-        [2, 20],
-      ]),
-    );
-    expect(ids(result)).toEqual([10, 20]);
-  });
-
-  it("applies a swap in a single pass (1<->2) without chaining", () => {
-    const result = applyNumericFieldRemap(
-      [node("a", { template_id: 1 }), node("b", { template_id: 2 })],
-      "template_id",
-      new Map([
-        [1, 2],
-        [2, 1],
-      ]),
-    );
-    expect(ids(result)).toEqual([2, 1]);
-  });
-
-  it("leaves unmapped, empty and non-integer values alone", () => {
-    const result = applyNumericFieldRemap(
-      [
-        node("a", { template_id: 99 }),
-        node("b", { template_id: "" }),
-        node("c", { template_id: null }),
-        node("d", { template_id: "x" }),
-        node("e", { template_id: 1.5 }),
-        node("f", { template_id: true }),
-      ],
-      "template_id",
-      new Map([[1, 10]]),
-    );
-    expect(ids(result)).toEqual([99, "", null, "x", 1.5, true]);
-  });
-
-  it("does not mutate the input", () => {
-    const original = [node("a", { template_id: 1 })];
-    const snapshot = structuredClone(original);
-    applyNumericFieldRemap(original, "template_id", new Map([[1, 2]]));
-    expect(original).toEqual(snapshot);
   });
 });
 
@@ -423,6 +384,10 @@ describe("export -> import round trip", () => {
         [cred("lab", "global")],
       ),
       templates: buildWorkflowExportTemplates(collectTemplateIdsFromCanvas(canvasNodes), [template]),
+      git_repositories: buildGitRepositoryExportRefs(
+        collectGitRepositoryIdsFromCanvas(canvasNodes),
+        [{ id: 3, name: "configs", category: "device_configs" }],
+      ),
     };
 
     const parsed = parseWorkflowExportFile(JSON.parse(JSON.stringify(file)));

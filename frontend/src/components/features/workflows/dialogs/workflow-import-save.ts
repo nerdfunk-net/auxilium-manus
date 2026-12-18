@@ -9,22 +9,22 @@ import type {
   WorkflowResponse,
 } from "../types/workflow-persistence";
 import {
-  applyNumericFieldRemap,
+  applyDatabaseIdRemap,
   applyStringFieldRemap,
   resolveWorkflowTemplatesOnImport,
+  SOURCE_CONFIG_KEY_BY_TYPE,
+  type ReferenceTarget,
+  type SourceRemapType,
 } from "../utils/workflow-import";
+import {
+  applyNodesToStaticAttributes,
+  staticAttributeReferenceNodes,
+} from "../utils/workflow-import-static-attributes";
+import { DATABASE_ID_REFERENCE_KINDS } from "../utils/workflow-reference-kinds";
 import { sanitizeCanvasEdgeRows, sanitizeCanvasNodeRows } from "../utils/canvas-allow-list";
 import type { WorkflowImportFormValues } from "./workflow-import-schema";
 
-export type SourceRemapType = "nautobot" | "mattermost" | "batfish" | "pyats" | "ttp";
-
-export const SOURCE_CONFIG_KEY_BY_TYPE: Record<SourceRemapType, string> = {
-  nautobot: "nautobot_source_id",
-  mattermost: "mattermost_source_id",
-  batfish: "batfish_source_id",
-  pyats: "pyats_source_id",
-  ttp: "ttp_source_id",
-};
+export { SOURCE_CONFIG_KEY_BY_TYPE, type SourceRemapType };
 
 interface WorkflowImportSavePayload {
   name: string;
@@ -44,8 +44,9 @@ interface ExecuteWorkflowImportSaveArgs {
   existingTemplates: TemplateListItem[];
   templatesToCreateCount: number;
   credentialRemap: Map<string, string>;
-  gitRepositoryRemap: Map<number, number>;
   sourceRemaps: Record<SourceRemapType, Map<string, string>>;
+  /** Per config key (`workflow_id`, `inventory_id`, ...): old id -> target, or null for "leave empty". */
+  databaseIdRemaps?: Record<string, ReadonlyMap<number, ReferenceTarget | null>>;
   apiCall: <T>(path: string, init?: RequestInit) => Promise<T>;
   queryClient: QueryClient;
   createWorkflow: (payload: WorkflowImportSavePayload) => Promise<WorkflowResponse>;
@@ -62,13 +63,13 @@ export async function executeWorkflowImportSave({
   existingTemplates,
   templatesToCreateCount,
   credentialRemap,
-  gitRepositoryRemap,
   sourceRemaps,
+  databaseIdRemaps = {},
   apiCall,
   queryClient,
   createWorkflow,
   updateWorkflow,
-}: ExecuteWorkflowImportSaveArgs): Promise<void> {
+}: ExecuteWorkflowImportSaveArgs): Promise<WorkflowResponse> {
   const templateIdRemap = await resolveWorkflowTemplatesOnImport({
     exportedTemplates: importFile.templates,
     existingTemplates,
@@ -86,27 +87,37 @@ export async function executeWorkflowImportSave({
     });
   }
 
-  let canvasNodes = applyStringFieldRemap(
-    importFile.canvas_nodes,
-    "credential_reference",
-    credentialRemap,
+  // Template ids come from two places: templates the file embeds (matched by name or created above)
+  // and ids the user chose for templates it does not carry. One combined map, so the id a first
+  // rewrite produces is never rewritten again.
+  const templateRemap = new Map<number, ReferenceTarget | null>(databaseIdRemaps.template_id ?? []);
+  for (const [oldId, newId] of templateIdRemap) templateRemap.set(oldId, { id: newId, name: "" });
+  const remaps: Record<string, ReadonlyMap<number, ReferenceTarget | null>> = {
+    ...databaseIdRemaps,
+    template_id: templateRemap,
+  };
+
+  const applyRemaps = (nodes: Record<string, unknown>[]): Record<string, unknown>[] => {
+    let remapped = applyStringFieldRemap(nodes, "credential_reference", credentialRemap);
+    for (const [sourceType, configKey] of Object.entries(SOURCE_CONFIG_KEY_BY_TYPE) as [
+      SourceRemapType,
+      string,
+    ][]) {
+      remapped = applyStringFieldRemap(remapped, configKey, sourceRemaps[sourceType]);
+    }
+    for (const kind of DATABASE_ID_REFERENCE_KINDS) {
+      const remap = remaps[kind.configKey];
+      if (remap) remapped = applyDatabaseIdRemap(remapped, kind, remap);
+    }
+    return remapped;
+  };
+
+  const canvasNodes = applyRemaps(importFile.canvas_nodes);
+  // Reference defaults of the run inputs (an inventory id, a credential name) are remapped the same way.
+  const staticAttributes = applyNodesToStaticAttributes(
+    importFile.static_attributes,
+    applyRemaps(staticAttributeReferenceNodes(importFile.static_attributes)),
   );
-  canvasNodes = applyNumericFieldRemap(canvasNodes, "template_id", templateIdRemap);
-  canvasNodes = applyNumericFieldRemap(
-    canvasNodes,
-    "git_repository_id",
-    gitRepositoryRemap,
-  );
-  for (const [sourceType, configKey] of Object.entries(SOURCE_CONFIG_KEY_BY_TYPE) as [
-    SourceRemapType,
-    string,
-  ][]) {
-    canvasNodes = applyStringFieldRemap(
-      canvasNodes,
-      configKey,
-      sourceRemaps[sourceType],
-    );
-  }
 
   const payload: WorkflowImportSavePayload = {
     name: values.name,
@@ -117,7 +128,7 @@ export async function executeWorkflowImportSave({
     canvas_nodes: sanitizeCanvasNodeRows(canvasNodes),
     canvas_edges: sanitizeCanvasEdgeRows(importFile.canvas_edges),
     canvas_groups: importFile.canvas_groups,
-    static_attributes: importFile.static_attributes,
+    static_attributes: staticAttributes,
   };
 
   const workflow =
@@ -135,4 +146,5 @@ export async function executeWorkflowImportSave({
   await queryClient.invalidateQueries({
     queryKey: queryKeys.workflows.detail(workflow.id),
   });
+  return workflow;
 }

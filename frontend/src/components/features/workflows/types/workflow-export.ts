@@ -18,6 +18,13 @@ export interface WorkflowExportTemplate extends TemplateExportPayload {
   id: number;
 }
 
+/** Name and category of a git repository the canvas points at by id, so an import can match by name. */
+export interface WorkflowExportGitRepositoryRef {
+  id: number;
+  name: string;
+  category: string;
+}
+
 export interface WorkflowExportFile {
   export_format: typeof WORKFLOW_EXPORT_FORMAT;
   exported_at: string;
@@ -33,4 +40,6 @@ export interface WorkflowExportFile {
   static_attributes: StaticAttributeDef[];
   credential_references: WorkflowExportCredentialRef[];
   templates: WorkflowExportTemplate[];
+  /** Legacy files and gallery files may not carry it. */
+  git_repositories: WorkflowExportGitRepositoryRef[];
 }

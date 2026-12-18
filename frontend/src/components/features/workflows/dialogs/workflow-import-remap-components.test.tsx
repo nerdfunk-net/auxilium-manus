@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Credential } from "@/components/features/settings/credentials/types";
 
 import { WorkflowImportCredentialRemap } from "./workflow-import-credential-remap";
+import { WorkflowImportNautobotIdWarning } from "./workflow-import-nautobot-id-warning";
 import { WorkflowImportReferenceRemap } from "./workflow-import-reference-remap";
 
 const noop = () => undefined;
@@ -18,6 +19,18 @@ describe("WorkflowImportReferenceRemap", () => {
     onChange: noop,
     emptyMessage: "No git repositories configured. Add one in Settings → Git Repositories first.",
   };
+
+  // "Leave empty" must not turn a failed list into an answer: the user is told, and nothing is offered.
+  it("offers no choice, not even leave-empty, when the list could not be loaded", () => {
+    render(<WorkflowImportReferenceRemap {...base} allowEmpty loadFailed />);
+    expect(screen.getByText(/could not be loaded/)).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("still offers leave-empty when the list loaded and is empty", () => {
+    render(<WorkflowImportReferenceRemap {...base} allowEmpty />);
+    expect(screen.getByRole("combobox")).toBeTruthy();
+  });
 
   it("tells the user to add one when the list loaded and is empty", () => {
     render(<WorkflowImportReferenceRemap {...base} />);
@@ -50,7 +63,7 @@ describe("WorkflowImportReferenceRemap", () => {
 
 describe("WorkflowImportCredentialRemap", () => {
   const requirements = [
-    { name: "lab-ssh", visibility: "unknown", owner_username: null, credentialType: "ssh" },
+    { name: "lab-ssh", visibility: "unknown", owner_username: null, credentialType: "ssh", exists: false },
   ] as never;
 
   it("tells the user to add a credential when the list loaded and has none of that type", () => {
@@ -83,5 +96,37 @@ describe("WorkflowImportCredentialRemap", () => {
     );
     expect(screen.getByText("lab-ssh")).toBeTruthy();
     expect(screen.queryByText(/No ssh credentials available/)).toBeNull();
+  });
+});
+
+describe("WorkflowImportNautobotIdWarning", () => {
+  it("renders nothing without references", () => {
+    const { container } = render(<WorkflowImportNautobotIdWarning references={[]} />);
+    expect(container.textContent).toBe("");
+  });
+
+  it("lists each step and field, with a count above one", () => {
+    render(
+      <WorkflowImportNautobotIdWarning
+        references={[
+          { stepTitle: "Run job", kind: "start-nautobot-job", field: "job_id", count: 1 },
+          { stepTitle: "Get devices", kind: "get-nautobot-devices", field: "device_ids", count: 3 },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Check these Nautobot ids")).toBeTruthy();
+    expect(screen.getByText("Run job: job_id")).toBeTruthy();
+    expect(screen.getByText("Get devices: device ids (3)")).toBeTruthy();
+  });
+
+  it("lists the inputs passed to started workflows", () => {
+    render(
+      <WorkflowImportNautobotIdWarning
+        references={[]}
+        childRunInputs={[{ stepTitle: "Run backup", inputNames: ["inventory", "cred"] }]}
+      />,
+    );
+    expect(screen.getByText("Check the inputs passed to started workflows")).toBeTruthy();
+    expect(screen.getByText("Run backup: inventory, cred")).toBeTruthy();
   });
 });

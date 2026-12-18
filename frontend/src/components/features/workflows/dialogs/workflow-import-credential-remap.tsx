@@ -52,8 +52,9 @@ export function WorkflowImportCredentialRemap({
       <div className="grid gap-1">
         <Label>Credential mapping</Label>
         <p className="text-xs text-muted-foreground">
-          Some credentials belong to another user or are not available in your
-          vault. Choose a replacement for each before importing.
+          A credential of the same name that you can use is preselected. Choose a
+          replacement for each that belongs to another user or is not available
+          in your vault, or to use a different one.
         </p>
       </div>
       {isLoading ? (
@@ -83,6 +84,9 @@ export function WorkflowImportCredentialRemap({
                     visibility={requirement.visibility as CredentialVisibility}
                   />
                 )}
+                {requirement.exists ? (
+                  <span className="text-muted-foreground">exists here, preselected</span>
+                ) : null}
                 {requirement.owner_username ? (
                   <span className="text-muted-foreground">
                     owner: {requirement.owner_username}

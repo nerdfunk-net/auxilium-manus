@@ -6,13 +6,19 @@ import type { ISESourceListResponse } from "@/components/features/settings/types
 import { useApi } from "@/hooks/use-api";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useISESourcesQuery() {
+interface UseSourcesQueryOptions {
+  enabled?: boolean;
+}
+
+export function useISESourcesQuery(options: UseSourcesQueryOptions = {}) {
+  const { enabled = true } = options;
   const { apiCall } = useApi();
 
   return useQuery({
     queryKey: queryKeys.sourcesIse.list(),
     queryFn: async () =>
       apiCall<ISESourceListResponse>("sources/ise", { method: "GET" }),
+    enabled,
     staleTime: 30 * 1000,
   });
 }

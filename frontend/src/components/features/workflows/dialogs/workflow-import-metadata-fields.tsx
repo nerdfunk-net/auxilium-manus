@@ -1,5 +1,7 @@
 "use client";
 
+import type { TemplateImportSummary } from "../utils/workflow-import-templates";
+import { WorkflowImportTemplateSummary } from "./workflow-import-template-summary";
 import type {
   FieldErrors,
   UseFormRegister,
@@ -41,7 +43,7 @@ interface WorkflowImportMetadataFieldsProps {
   pendingOverwrite: PendingOverwrite | null;
   onConfirmOverwrite: () => void;
   showTemplateSummary: boolean;
-  templateImportSummary: { reuse: string[]; create: string[] };
+  templateImportSummary: TemplateImportSummary;
 }
 
 export function WorkflowImportMetadataFields({
@@ -116,21 +118,7 @@ export function WorkflowImportMetadataFields({
         </Select>
       </div>
 
-      {showTemplateSummary ? (
-        <div className="grid gap-1.5 rounded-md border p-3 text-xs">
-          <Label>Templates</Label>
-          {templateImportSummary.reuse.length > 0 ? (
-            <p className="text-muted-foreground">
-              Reuse existing: {templateImportSummary.reuse.join(", ")}
-            </p>
-          ) : null}
-          {templateImportSummary.create.length > 0 ? (
-            <p className="text-muted-foreground">
-              Will import: {templateImportSummary.create.join(", ")}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {showTemplateSummary ? <WorkflowImportTemplateSummary summary={templateImportSummary} /> : null}
     </>
   );
 }

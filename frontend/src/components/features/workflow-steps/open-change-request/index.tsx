@@ -36,6 +36,7 @@ const DEFAULTS = {
   commit_message_template: "Change request: run {run.id}",
   title_template: "Change request for run {run.id}",
   deploy_workflow_id: null as number | null,
+  deploy_workflow_name: "",
   expires_after_hours: 168,
 };
 
@@ -260,9 +261,14 @@ function OpenChangeRequestConfigPanel({
         <span className="font-mono text-xs font-medium">deploy_workflow_id</span>
         <Select
           value={deployWorkflowId}
-          onValueChange={(value) =>
-            patch({ deploy_workflow_id: value ? Number(value) : null })
-          }
+          onValueChange={(value) => {
+            const chosen = (workflowsData?.workflows ?? []).find((w) => String(w.id) === value);
+            // The name travels with the id so an exported file can be matched by name on import.
+            patch({
+              deploy_workflow_id: value ? Number(value) : null,
+              deploy_workflow_name: chosen?.name ?? "",
+            });
+          }}
         >
           <SelectTrigger className="h-8 text-xs">
             <SelectValue placeholder="Select the deploy workflow" />

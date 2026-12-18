@@ -6,35 +6,34 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 
 ---
 
-## Workflow import: ids of other objects are not remapped (found 2026-12-17)
+## Workflow import: references of other objects (built 2026-12-17, unit-tested only)
 
-**End state.** Importing a workflow (file or gallery) asks the user for every attribute that points at an object of the
-source system, so nothing silently points at nothing, or at the wrong object, on the target system.
+Built: the importer now asks for every reference to an object of the source system (credentials, sources of nine types,
+workflows, deploy workflow, saved inventories, Secret Manager connections, git repositories, templates the file does not carry),
+preselects by name, offers "Leave empty, set later", links gallery workflows imported together, and warns about Nautobot-side
+ids. Rules and the table of settings: `doc/HOWTO_BUILD_WORKFLOWS.md` "Exporting and importing workflows".
 
-**What the importer does today** (`frontend/.../workflows/utils/workflow-import.ts`): it asks only for credentials, git
-repositories (`git_repository_id`), sources (`*_source_id`, checked for Nautobot, Mattermost, Batfish and pyATS) and
-templates, and only when the id does not exist on the target.
-
-**What it leaves alone** (id-valued settings in `registry.yaml`): `deploy_workflow_id` (Open Change Request), `workflow_id`
-(Run Workflow), `inventory_id` (a saved inventory), `connection_id` (Secret Manager). Not checked: the ACI, ISE, agent and
-Catalyst Center sources.
-
-**Why "only when missing" is wrong for these.** Database ids are small counters, so id 84 may exist on the target and be a
-different workflow. Nothing asks, and approving a change request would run the wrong workflow. These ids need a prompt (or a
-match by name) every time.
-
-**Proposed shape.**
-1. Export writes the name next to each id (Run Workflow already keeps `workflow_name`, the inventory step `inventory_name`;
-   `deploy_workflow_id` would get a `deploy_workflow_name`).
-2. Import matches by name first; an unmatched or ambiguous name opens the existing remap dialog with a list of the target's
-   workflows / inventories / connections.
-3. The dialog needs "leave empty, set later", because the deploy workflow may be imported after the stage workflow. Importing
-   the two gallery workflows together could match them to each other.
-4. Tests for each id kind, and re-export of the gallery files that carry ids.
-
-**Workaround in place.** The gallery file `open-change-request.json` has `deploy_workflow_id: null` and its notes say to select
-the imported From Change Request workflow after import. The deploy workflow cannot be chosen at approval time (the approve
-call has no body; a change request staged without one is refused with 409), so the importer must set it before the first run.
+Open:
+- **Browser check** on the isolated stack: manual import and gallery import (`open-change-request.json` with
+  `from-change-request.json`, expecting the stage workflow to point at the new deploy workflow), a file whose `workflow_id`
+  exists on the target as a different workflow, "Leave empty", the Nautobot-id warning, and an export of a workflow with a git
+  step (the `git_repositories` list) and one with a deploy workflow (`deploy_workflow_name`).
+- **Gallery files carry no names for git repositories** (no `git_repositories` list), so those rows have no preselection.
+  `open-change-request.json` carries the placeholder `deploy_workflow_id` 999999 next to `deploy_workflow_name`; the other
+  gallery files still carry `inventory_id` 1 / 3 and were not stripped: without an id the step falls back to its ad-hoc filter,
+  and an empty filter may select every device (not checked in `preview_inventory`). Re-export them from a system that has the
+  names, or decide how an empty filter must behave.
+- **Review of 2026-12-17 (`doc/analysis/REVIEW.md`) fixed:** stale gallery choices and unanswered ids (now saved empty, never the
+  file's id), reference defaults of run inputs (asked), failed lists (block instead of "leave empty"), per-file template
+  ids in a batch, the stale template list and the "already exist" toast, an unmentioned template rebind (now stated),
+  credentials without a sidecar (only global ones preselected) and the git category. Still only a warning: `run_inputs` of a
+  `start-workflow` step (the kind of each input depends on the started workflow).
+- **Name match only on exact, unique names.** Two workflows or inventories with the same name give no preselection.
+- **Old ids from different gallery files are one namespace** (a remap is keyed by the old id, not per file); correct for files
+  exported from one system, wrong for a mix of files from different systems.
+- The importer does not check that a preselected credential has the type the step needs.
+- A preselected credential that is the importer's own private one (sidecar owner = importer) is shown as such and not blocked.
+- Not asked: `source_step_node_id(s)` (ids inside the same workflow).
 
 ---
 

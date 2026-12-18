@@ -18,13 +18,18 @@ import { useToast } from "@/hooks/use-toast";
 import { useWorkflowCheckNameMutation } from "@/hooks/queries/use-workflow-check-name";
 import { useWorkflowMutations } from "@/hooks/queries/use-workflow-mutations";
 
+import { summarizeTemplateImport } from "../utils/workflow-import-templates";
+import { staticAttributeReferenceNodes } from "../utils/workflow-import-static-attributes";
+import { collectChildRunInputReferences, collectNautobotIdReferences } from "../utils/workflow-import-nautobot-ids";
 import { useWorkflowImportRemap } from "../hooks/use-workflow-import-remap";
 import type { WorkflowExportFile } from "../types/workflow-export";
 import { WorkflowImportCredentialRemap } from "./workflow-import-credential-remap";
 import { WorkflowImportFileField } from "./workflow-import-file-field";
 import { WorkflowImportFormFooter } from "./workflow-import-form-footer";
 import { WorkflowImportMetadataFields } from "./workflow-import-metadata-fields";
-import { WorkflowImportReferenceRemap } from "./workflow-import-reference-remap";
+import { WorkflowImportDatabaseIdRemap } from "./workflow-import-database-id-remap";
+import { WorkflowImportNautobotIdWarning } from "./workflow-import-nautobot-id-warning";
+import { WorkflowImportSourceRemap } from "./workflow-import-source-remap";
 import { executeWorkflowImportSave } from "./workflow-import-save";
 import {
   workflowImportSchema,
@@ -38,6 +43,8 @@ interface WorkflowImportDialogProps {
   onClose: () => void;
 }
 
+const EMPTY_ID_LISTS: number[][] = [];
+const EMPTY_CANVAS_NODES: Record<string, unknown>[] = [];
 const EMPTY_CANVAS_NODES_LIST: Record<string, unknown>[][] = [];
 const EMPTY_CREDENTIAL_REFS_LIST: WorkflowExportFile["credential_references"][] = [];
 
@@ -64,8 +71,24 @@ export function WorkflowImportDialog({
   const [isChecking, setIsChecking] = useState(false);
   const [isResolvingTemplates, setIsResolvingTemplates] = useState(false);
 
+  // The canvas plus stand-ins for the reference defaults of the run inputs, so both are asked alike.
   const canvasNodesList = useMemo(
-    () => (importFile ? [importFile.canvas_nodes] : EMPTY_CANVAS_NODES_LIST),
+    () =>
+      importFile
+        ? [[...importFile.canvas_nodes, ...staticAttributeReferenceNodes(importFile.static_attributes)]]
+        : EMPTY_CANVAS_NODES_LIST,
+    [importFile],
+  );
+  const nautobotIdReferences = useMemo(
+    () => collectNautobotIdReferences(importFile?.canvas_nodes ?? EMPTY_CANVAS_NODES),
+    [importFile],
+  );
+  const childRunInputs = useMemo(
+    () => collectChildRunInputReferences(importFile?.canvas_nodes ?? EMPTY_CANVAS_NODES),
+    [importFile],
+  );
+  const exportedTemplateIdsList = useMemo(
+    () => (importFile ? [importFile.templates.map((template) => template.id)] : EMPTY_ID_LISTS),
     [importFile],
   );
   const credentialReferencesList = useMemo(
@@ -78,6 +101,8 @@ export function WorkflowImportDialog({
     canvasNodesList,
     credentialReferencesList,
     enabled: open && Boolean(importFile),
+    gitRepositoryRefs: importFile?.git_repositories,
+    exportedTemplateIdsList,
   });
 
   const {
@@ -108,22 +133,16 @@ export function WorkflowImportDialog({
     [templatesData?.templates],
   );
 
-  const templateImportSummary = useMemo(() => {
-    if (!importFile || templatesLoading) {
-      return { reuse: [] as string[], create: [] as string[] };
-    }
-    const existingNames = new Set(existingTemplates.map((t) => t.name));
-    const reuse: string[] = [];
-    const create: string[] = [];
-    for (const template of importFile.templates) {
-      if (existingNames.has(template.name)) {
-        reuse.push(template.name);
-      } else {
-        create.push(template.name);
-      }
-    }
-    return { reuse, create };
-  }, [importFile, existingTemplates, templatesLoading]);
+  const templateImportSummary = useMemo(
+    () =>
+      !importFile || templatesLoading
+        ? { reuse: [], create: [] }
+        : summarizeTemplateImport(
+            importFile.templates.map((template) => template.name),
+            existingTemplates.map((template) => template.name),
+          ),
+    [importFile, existingTemplates, templatesLoading],
+  );
 
   const resetState = useCallback(() => {
     setImportFile(null);
@@ -171,7 +190,7 @@ export function WorkflowImportDialog({
 
       setIsResolvingTemplates(true);
       try {
-        const { credentialRemap, gitRepositoryRemap, sourceRemaps } =
+        const { credentialRemap, sourceRemaps, databaseIdRemaps } =
           remap.buildRemapArgs();
         await executeWorkflowImportSave({
           importFile,
@@ -180,8 +199,8 @@ export function WorkflowImportDialog({
           existingTemplates,
           templatesToCreateCount: templateImportSummary.create.length,
           credentialRemap,
-          gitRepositoryRemap,
           sourceRemaps,
+          databaseIdRemaps,
           apiCall,
           queryClient,
           createWorkflow: createWorkflow.mutateAsync,
@@ -320,49 +339,13 @@ export function WorkflowImportDialog({
               />
             ) : null}
 
-            {importFile && remap.gitRepository.requirements.length > 0 ? (
-              <WorkflowImportReferenceRemap
-                title="Git repository mapping"
-                description="This workflow references a git repository that doesn't exist here. Choose a replacement before importing."
-                requirements={remap.gitRepository.requirements.map((r) => ({
-                  key: String(r.id),
-                  label: `Repository #${r.id}`,
-                }))}
-                options={remap.gitRepository.options}
-                value={remap.gitRepository.value}
-                onChange={remap.gitRepository.onChange}
-                isLoading={remap.gitRepository.isLoading}
-                loadFailed={remap.gitRepository.loadFailed}
-                emptyMessage="No git repositories configured. Add one in Settings → Git Repositories first."
-              />
-            ) : null}
+            {importFile ? <WorkflowImportDatabaseIdRemap databaseIds={remap.databaseIds} /> : null}
 
-            {importFile &&
-              (["nautobot", "mattermost", "batfish", "pyats", "ttp"] as const).map(
-                (sourceType) => {
-                  const section = remap.sources[sourceType];
-                  if (section.requirements.length === 0) return null;
-                  const label =
-                    sourceType.charAt(0).toUpperCase() + sourceType.slice(1);
-                  return (
-                    <WorkflowImportReferenceRemap
-                      key={sourceType}
-                      title={`${label} source mapping`}
-                      description={`This workflow references a ${label} source that isn't configured here. Choose a replacement before importing.`}
-                      requirements={section.requirements.map((r) => ({
-                        key: r.sourceId,
-                        label: r.sourceId,
-                      }))}
-                      options={section.options}
-                      value={section.value}
-                      onChange={section.onChange}
-                      isLoading={section.isLoading}
-                      loadFailed={section.loadFailed}
-                      emptyMessage={`No ${label} sources configured. Add one in Settings → Sources first.`}
-                    />
-                  );
-                },
-              )}
+            {importFile ? <WorkflowImportNautobotIdWarning references={nautobotIdReferences} childRunInputs={childRunInputs} /> : null}
+
+            {importFile ? (
+              <WorkflowImportSourceRemap sources={remap.sources} subject="This workflow references" />
+            ) : null}
           </div>
 
           <WorkflowImportFormFooter
