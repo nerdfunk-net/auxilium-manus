@@ -265,13 +265,18 @@ def _replace_many(regex, request: dict) -> dict:
     max_chars = int(request["max_chars"])
     counts: list[int] = []
     for rule in request["rules"]:
-        text, count = regex.apply_regex_content_replace(
-            source_text=text,
-            pattern=rule["pattern"],
-            replacement=rule["replacement"],
-            flags=regex.RegexFlagsConfig.from_mapping(rule.get("flags") or {}),
-            replace_all=bool(rule.get("replace_all", True)),
-        )
+        try:
+            text, count = regex.apply_regex_content_replace(
+                source_text=text,
+                pattern=rule["pattern"],
+                replacement=rule["replacement"],
+                flags=regex.RegexFlagsConfig.from_mapping(rule.get("flags") or {}),
+                replace_all=bool(rule.get("replace_all", True)),
+                literal=bool(rule.get("literal", False)),
+                max_chars=max_chars,
+            )
+        except regex.ReplacementTooLargeError:
+            return {"too_large": True}
         if len(text) > max_chars:
             return {"too_large": True}
         counts.append(count)
@@ -291,6 +296,7 @@ def main() -> None:
                 replacement=request["replacement"],
                 flags=flags,
                 replace_all=bool(request.get("replace_all", True)),
+                literal=bool(request.get("literal", False)),
             )
             result: object = {"updated_text": text, "match_count": count}
         elif request["op"] == "probe":

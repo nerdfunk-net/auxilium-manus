@@ -743,6 +743,18 @@ name plus a `FailureInfo`, so driver text, SQL and parameters never reach the pe
 `update-content` has `fail_if_no_match` (default off): a device where every rule matched zero times fails with
 `no_rule_matched` instead of passing its unchanged content on.
 
+`update-content` rules have a `replacement_mode`: `text` (default, `replacement` with backrefs) or `rendered_template`
+(`source_step_node_id` of an upstream Render Jinja Template step, optional `parsed_output_key`). The rendered text is
+read per device through `content_resolver.list_exportable_content` and inserted **literally** (`ReplaceRule.literal`,
+`apply_regex_content_replace(literal=True)`: no backrefs, nothing trimmed). A device with no rendered output
+(`rendered_template_missing`), more than one (`ambiguous_content`) or an empty one (`empty_rendered_template`, it would
+delete the match) fails. Jinja runs only in the render step; this step never renders.
+Pre-run validation checks each rendered rule's `source_step_node_id` like a top-level one (`dangling_step_reference`,
+`workflow_validation_service._step_references`). A literal replacement that would grow the text above
+`MAX_CONTENT_CHARS` is refused before it is built (`ReplacementTooLargeError`, `max_chars` of
+`apply_regex_content_replace`). The editor lists only render steps upstream of the step (edges, `ancestorNodeIds`), and the
+Probe tab takes a sample of the rendered text (`literal` on `POST /workflow-steps/update-content/probe`).
+
 ### Placeholders in step text and `reveal_secrets`
 
 `{path}` placeholders are found by one bracket-aware scanner (`workflow_steps/common/placeholder_scan.py`): a path may

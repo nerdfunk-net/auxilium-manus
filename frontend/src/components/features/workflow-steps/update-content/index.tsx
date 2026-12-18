@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/select";
 import type { PluginConfigPanelProps } from "@/components/features/workflows/types/plugin-ui";
 
+import { listUpstreamSourceSteps } from "../shared/upstream-source-steps";
+
 import { ContentReplaceRuleDialog } from "./content-replace-rule-dialog";
 import { UpdateContentHelpPanel } from "./help-panel";
 import { RegexProbePanel } from "./regex-probe-panel";
@@ -30,12 +32,30 @@ import {
 
 type EditorState =
   | { open: false }
-  | { open: true; mode: "add" | "edit"; index: number | null; value: ContentReplaceRule };
+  | {
+      open: true;
+      mode: "add" | "edit";
+      index: number | null;
+      value: ContentReplaceRule;
+    };
 
 const CLOSED_EDITOR: EditorState = { open: false };
 
-function UpdateContentConfigPanel({ config, onChange }: PluginConfigPanelProps) {
+const EMPTY_WORKFLOW_EDGES: NonNullable<PluginConfigPanelProps["workflowEdges"]> = [];
+const EMPTY_WORKFLOW_NODES: NonNullable<PluginConfigPanelProps["workflowNodes"]> = [];
+
+function UpdateContentConfigPanel({
+  config,
+  onChange,
+  nodeId,
+  workflowNodes = EMPTY_WORKFLOW_NODES,
+  workflowEdges = EMPTY_WORKFLOW_EDGES,
+}: PluginConfigPanelProps) {
   const parsed = useMemo(() => parseUpdateContentConfig(config), [config]);
+  const sourceSteps = useMemo(
+    () => listUpstreamSourceSteps(workflowNodes, "rendered_template", nodeId, workflowEdges),
+    [workflowNodes, nodeId, workflowEdges],
+  );
   const [editor, setEditor] = useState<EditorState>(CLOSED_EDITOR);
 
   const handleContentSourceChange = useCallback(
@@ -250,8 +270,8 @@ function UpdateContentConfigPanel({ config, onChange }: PluginConfigPanelProps) 
         )}
 
         <p className="text-[11px] leading-4 text-muted-foreground">
-          Rules run in list order for each device — use the arrows to reorder. A rule
-          that does not match leaves the text unchanged and does not fail the step.
+          Rules run in list order for each device — use the arrows to reorder. A rule that does not
+          match leaves the text unchanged and does not fail the step.
         </p>
       </div>
 
@@ -261,6 +281,7 @@ function UpdateContentConfigPanel({ config, onChange }: PluginConfigPanelProps) 
         initialValue={editor.open ? editor.value : null}
         onClose={() => setEditor(CLOSED_EDITOR)}
         onSave={handleSave}
+        sourceSteps={sourceSteps}
       />
     </div>
   );
@@ -279,7 +300,11 @@ function describeRule({ rule, position }: IndexedRule): string {
 function UpdateContentProbeTabPanel({ config }: PluginConfigPanelProps) {
   const parsed = useMemo(() => parseUpdateContentConfig(config), [config]);
   const indexedRules = useMemo(
-    () => parsed.replace_rules.map((rule, index) => ({ rule, position: index + 1 })),
+    () =>
+      parsed.replace_rules.map((rule, index) => ({
+        rule,
+        position: index + 1,
+      })),
     [parsed.replace_rules],
   );
   const [selectedId, setSelectedId] = useState<string>("");
@@ -299,6 +324,7 @@ function UpdateContentProbeTabPanel({ config }: PluginConfigPanelProps) {
     [indexedRules, effectiveSelectedId],
   );
   const selected = selectedEntry?.rule ?? null;
+  const isRendered = selected?.replacement_mode === "rendered_template";
 
   if (indexedRules.length === 0) {
     return (
@@ -337,8 +363,10 @@ function UpdateContentProbeTabPanel({ config }: PluginConfigPanelProps) {
 
       {selected ? (
         <RegexProbePanel
+          key={selected.id}
           pattern={selected.pattern}
           replacement={selected.replacement}
+          literal={isRendered}
           regexFlags={selected.regex_flags}
           replaceAll={selected.replace_all}
         />

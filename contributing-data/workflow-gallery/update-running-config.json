@@ -1,0 +1,528 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-18T12:50:26.668Z",
+  "name": "Update running-config",
+  "description": "Update running-config",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Update running-config\n\n## Purpose\nThis workflow changes the `Loopback0` interface block in each device's running config. For every device in the LAB inventory, it reads the config, renders a new `Loopback0` interface block from a Jinja2 template, replaces the existing `Loopback0` block with it, uploads the result to the device as `new-startup-config.cfg`, and then replaces the running config with that file using a rollback timer. Use it for a bulk config change that must be applied as a full-config replace. For a few lines only, use a merge-style workflow instead.\n\nSteps in order, per device (fan-out, one child run per device):\n1. Get from Nautobot (`get-nautobot-devices`) selects the devices from the LAB inventory, one per child run, up to 10 in parallel.\n2. Get Nautobot Attributes (`get-nautobot-attributes`) fetches the core Nautobot fields for the device.\n3. Get Configs (`get-device-configs`) reads the running config.\n4. Render Jinja Template (`render-jinja-template`) renders template library ID 13.\n5. Update Content (`update-content`) replaces the match of `^interface Loopback0(?:\\n .*)*` (multiline) with the output of the Render Jinja Template step (`interface_config`), inserted exactly as rendered. If a device has no `Loopback0` block, or the render step has no output for it, the device fails here and nothing is uploaded (`fail_if_no_match` is on).\n6. Upload Config (`upload-config`) writes the updated config to `new-startup-config.cfg` on `unix:` with overwrite enabled.\n7. Add Testbed (`add-pyats-testbed`) registers the device in the pyATS testbed.\n8. Configure Replace Config (`configure-replace-config`) runs `configure replace` against the uploaded file with a 2-minute rollback timer, then confirms.\n\nThere is no fan-in step, so each device is handled independently.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (SSH, used by Get Configs, Upload Config and Add Testbed)\n* inventory: 'LAB' (filter inventory, id 1)\n* nautobot: the 'nautobot' source\n* pyats: the 'pyats' source (Add Testbed), with the 'pyats' token credential available to it\n* template: Jinja2 template ID 13 in the template library, which renders the complete `interface Loopback0` block (header line plus indented lines, no `!`, no trailing line break): description `TestDescription` and address `192.168.179.254 255.255.255.255`\n* device: each target must have a `Loopback0` interface in its running config, and must be able to take a full config replace\n* device: config archive must be enabled, because Configure Replace Config requires it\n\n## Gotchas\n* **Destructive.** Configure Replace Config replaces the running config of every device with the uploaded file. The file is a full copy of the device config with the Loopback0 change applied. A partial file fails the step.\n* **Rollback timer.** If the replace is not confirmed within 2 minutes, the device reverts on its own. A job timeout leaves the outcome unknown, so check the device before re-running.\n* **Loopback0 block is replaced, not merged.** The Update Content rule matches the whole `interface Loopback0` block (the header and its indented lines) and substitutes the rendered block. Any Loopback0 line the template does not render (for example a `shutdown` or a second address) is dropped from the new config. Check the template output against a real config before running. Change the template (library ID 13) for your own values: it sets `TestDescription` and `192.168.179.254` on every device.\n* **Fan-out.** Get from Nautobot runs per device, chunk size 1, max concurrency 10, with no approval gate. All devices in the inventory change in parallel.\n* **No match, no push.** A device without a `Loopback0` block fails in Update Content (`fail_if_no_match`), so it never reaches Upload Config or Configure Replace Config.\n* **Upload overwrites.** Upload Config overwrites an existing `new-startup-config.cfg` on the device filesystem and does not verify the upload (verify_content is off).\n* **Configure Replace Config** only runs after Add Testbed succeeds, and skips the replace when there is no pending difference (default).\n\n## Example\nFor a device named `LAB-R1` in the LAB inventory with a Loopback0 block in its running config:\n* the rendered `Loopback0` block replaces the existing block in memory\n* the file `unix:new-startup-config.cfg` is written to the device\n* the device replaces its running config with that file, and the change is confirmed within the rollback window\n",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-attributes-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 406.0984533973201,
+        "y": 88.28408091468776
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "44176aa4-72bf-4bb8-b134-0c31104b01a4",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "left",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-device-configs-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 794.2427440633246,
+        "y": 88.28408091468776
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-device-configs",
+        "stepUuid": "f16b6a08-3971-4b6e-ad5f-01c7aafa3481",
+        "title": "Get Configs",
+        "overview": "Get device configuration in the chosen format.",
+        "description": "Get device configuration in the specified format.",
+        "artifactType": "configuration_management",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "running_config",
+          "startup_config"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "left",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "config_format": "running"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "update-content-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 406.0984533973201,
+        "y": 264.6242185378826
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "update-content",
+        "stepUuid": "28d4e639-221a-4f18-a546-fb8fb451d47a",
+        "title": "Update Content",
+        "overview": "Search and replace text in a device's configuration.",
+        "description": "Apply one or more ordered regex search/replace rules to a device's running or startup config and store the result for downstream steps.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "right",
+        "outcomeHandleSide": "left",
+        "pluginConfig": {
+          "content_source": "running_config",
+          "replace_rules": [
+            {
+              "id": "24912a3d-0a38-41bb-9e0b-b9ef72441042",
+              "pattern": "^interface Loopback0(?:\\n .*)*",
+              "replacement": "",
+              "replacement_mode": "rendered_template",
+              "source_step_node_id": "render-jinja-template-8",
+              "parsed_output_key": "interface_config",
+              "regex_flags": {
+                "case_insensitive": false,
+                "multiline": true,
+                "dotall": false
+              },
+              "replace_all": true
+            }
+          ],
+          "fail_if_no_match": true
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-devices-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 28.175904202529637,
+        "y": 88.28408091468776
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "7654b158-48c1-42fa-814c-b43cf0a64cd9",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          },
+          "inventory_id": 1,
+          "inventory_name": "LAB",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": []
+        },
+        "incomeHandleSide": "left",
+        "outcomeHandleSide": "right"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "upload-config-5",
+      "type": "workflowNode",
+      "position": {
+        "x": 28.175904202529637,
+        "y": 264.6242185378826
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "upload-config",
+        "stepUuid": "d6372078-ea33-4f9b-bcc9-e78dac5bc6e8",
+        "title": "Upload Config",
+        "overview": "Upload a configuration file to a device via SCP.",
+        "description": "Upload content produced by an earlier step (e.g. Update Content) to a device's filesystem using Netmiko's secure-copy or inline file transfer.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "right",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "credential_source": "fixed",
+          "credential_param": "",
+          "destination_filename": "new-startup-config.cfg",
+          "file_system": "unix:",
+          "overwrite": true,
+          "network_driver_override": "",
+          "socket_timeout": 10,
+          "content_source": "updated_content",
+          "source_step_node_id": "update-content-4",
+          "parsed_output_key": "",
+          "inline_transfer": false,
+          "verify_content": false,
+          "verify_algorithm": "md5"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "add-pyats-testbed-6",
+      "type": "workflowNode",
+      "position": {
+        "x": 28.175904202529637,
+        "y": 457.90303430079155
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "add-pyats-testbed",
+        "stepUuid": "dce3ddc0-e1ef-4a90-8d32-217edf279d33",
+        "title": "Add Testbed",
+        "overview": "Build a pyATS testbed from the current device list.",
+        "description": "Resolve a credential and pyATS shim source for the current device list, producing a reusable testbed bundle that downstream pyATS-backed steps (e.g. Get & Parse Config) consume without needing their own credential/source configuration.\n",
+        "artifactType": "configuration_management",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "pyats_testbed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "pyats_source_id": "pyats",
+          "credential_reference": "cisco - noc"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "configure-replace-config-7",
+      "type": "workflowNode",
+      "position": {
+        "x": 406.0984533973201,
+        "y": 457.90303430079155
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "configure-replace-config",
+        "stepUuid": "17099b1c-76f7-4213-bc42-9af7fe8cf2b5",
+        "title": "Configure Replace Config",
+        "overview": "Apply a COMPLETE config file via 'configure replace' and confirm the change.",
+        "description": "Replace the running config with a file already on the device using Cisco's 'configure replace ... force time N' + 'configure confirm', with an automatic on-device rollback timer and optional pre/post config-text diffs. The file MUST be a complete device configuration -- a partial file fails the step; use Merge Config to layer a few lines instead. Requires an upstream Add Testbed step and config archiving enabled on the device. See the Help tab for the full failure model.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity",
+          "pyats_testbed"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "destination_filename": "new-startup-config.cfg",
+          "file_system": "unix:"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "render-jinja-template-8",
+      "type": "workflowNode",
+      "position": {
+        "x": 793.5947396634667,
+        "y": 264.6242185378826
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "render-jinja-template",
+        "stepUuid": "e5ec910a-2df4-4b9c-88c9-85acbeb1cb44",
+        "title": "Render Jinja Template",
+        "overview": "Render a Jinja2 template per device.",
+        "description": "Render a Jinja2 template per device and store the result for downstream steps. A device whose render has no command line (empty or only blank lines) leaves through \"empty\" instead of \"success\", so the workflow can react (for example skip the deploy); \"empty\" is emitted only when at least one device rendered nothing.\n",
+        "artifactType": "template_rendering",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [
+          "interface_config"
+        ],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "empty"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "output_key": "interface_config",
+          "template_id": 13,
+          "allow_multiline_values": false
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "left"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-attributes-2success-get-device-configs-3input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-2",
+      "target": "get-device-configs-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-devices-4success-get-nautobot-attributes-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-4",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__update-content-4success-upload-config-5input",
+      "type": "waypoint",
+      "source": "update-content-4",
+      "target": "upload-config-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__upload-config-5success-add-pyats-testbed-6input",
+      "type": "waypoint",
+      "source": "upload-config-5",
+      "target": "add-pyats-testbed-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__add-pyats-testbed-6success-configure-replace-config-7input",
+      "type": "waypoint",
+      "source": "add-pyats-testbed-6",
+      "target": "configure-replace-config-7",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-device-configs-3success-render-jinja-template-8input",
+      "type": "waypoint",
+      "source": "get-device-configs-3",
+      "target": "render-jinja-template-8",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__render-jinja-template-8success-update-content-4input",
+      "type": "waypoint",
+      "source": "render-jinja-template-8",
+      "target": "update-content-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [
+    {
+      "name": "cisco - noc",
+      "visibility": "global",
+      "owner_username": null
+    }
+  ],
+  "templates": [
+    {
+      "id": 13,
+      "name": "Loopback Config",
+      "description": "Configures Loopback Interface",
+      "notes": "",
+      "template_type": "jinja2",
+      "category": "netmiko",
+      "content": "interface Loopback0\n description TestDescription\n ip address 192.168.179.254 255.255.255.255",
+      "variables": {},
+      "pre_run_commands": [],
+      "pre_run_use_textfsm": false,
+      "nautobot_attributes": []
+    }
+  ],
+  "git_repositories": []
+}

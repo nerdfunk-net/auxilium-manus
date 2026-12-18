@@ -269,5 +269,191 @@ class ExecuteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("hunter2", str(error))
 
 
+_LOOPBACK_OLD = (
+    "hostname r1\n"
+    "interface Loopback0\n"
+    " ip address 1.1.1.1 255.255.255.255\n"
+    " description old\n"
+    "interface GigabitEthernet0/1\n"
+    " shutdown\n"
+)
+# The pattern stops before the last line break: the rendered text is inserted exactly as rendered.
+_LOOPBACK_PATTERN = r"^interface Loopback0(?:\n .*)*"
+
+
+async def _template_device(
+    artifacts: InMemoryArtifactService, rendered: str | None, *, config: str = _LOOPBACK_OLD
+) -> DeviceContext:
+    ref = await artifacts.store(
+        content=config, kind="running_config", device_id="d1", run_id="run-1"
+    )
+    parsed: dict = {}
+    if rendered is not None:
+        rref = await artifacts.store(
+            content=rendered, kind="rendered_template", device_id="d1", run_id="run-1"
+        )
+        parsed["loop"] = {
+            "artifact_ref": rref.model_dump(mode="json"),
+            "step_node_id": "render-1",
+            "output_key": "loop",
+            "kind": "rendered_template",
+        }
+    return DeviceContext(
+        id="d1",
+        name="d1",
+        hostname="d1",
+        status=DeviceStatus.OK,
+        running_config_ref=ref,
+        parsed=parsed,
+        capabilities={Capability.IDENTITY},
+    )
+
+
+def _template_rule(**extra: object) -> dict:
+    return {
+        "pattern": _LOOPBACK_PATTERN,
+        "replacement_mode": "rendered_template",
+        "source_step_node_id": "render-1",
+        "parsed_output_key": "loop",
+        "regex_flags": {"multiline": True},
+        **extra,
+    }
+
+
+class TemplateRuleParseTests(unittest.TestCase):
+    def test_text_mode_is_the_default(self) -> None:
+        rule = _parse_rules({"replace_rules": [{"pattern": "a", "replacement": "b"}]})[0]
+        self.assertIsNone(rule.source_step_node_id)
+        self.assertFalse(rule.literal)
+
+    def test_template_rule_is_literal_and_keeps_source(self) -> None:
+        rule = _parse_rules({"replace_rules": [_template_rule()]})[0]
+        self.assertTrue(rule.literal)
+        self.assertEqual(rule.source_step_node_id, "render-1")
+        self.assertEqual(rule.parsed_output_key, "loop")
+
+    def test_template_rule_requires_a_source_step(self) -> None:
+        with self.assertRaisesRegex(ValueError, "source_step_node_id"):
+            _parse_rules({"replace_rules": [_template_rule(source_step_node_id=" ")]})
+
+    def test_unknown_mode_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "replacement_mode"):
+            _parse_rules({"replace_rules": [{"pattern": "a", "replacement_mode": "jinja"}]})
+
+
+class TemplateRuleExecuteTests(unittest.IsolatedAsyncioTestCase):
+    async def _run(self, rendered: str | None, rule: dict, *, config: str = _LOOPBACK_OLD):
+        artifacts = InMemoryArtifactService()
+        device = await _template_device(artifacts, rendered, config=config)
+        outcomes = await execute(
+            config={"replace_rules": [rule]},
+            context=WorkflowContext(run_id="run-1", workflow_id="w", devices={"d1": device}),
+            run=make_run(),
+            artifact_service=artifacts,
+            node_id="uc-1",
+            device_sessions=MagicMock(),
+        )
+        return {o.name: o for o in outcomes}, artifacts
+
+    async def _updated(self, by_name: dict, artifacts: InMemoryArtifactService) -> str:
+        entry = by_name["success"].context.devices["d1"].parsed["uc-1"]["updated_content"]
+        return await artifacts.resolve(ArtifactRef.model_validate(entry["artifact_ref"]))
+
+    async def test_block_is_replaced_by_the_rendered_template(self) -> None:
+        rendered = "interface Loopback0\n ip address 9.9.9.9 255.255.255.255"
+        by_name, artifacts = await self._run(rendered, _template_rule())
+        updated = await self._updated(by_name, artifacts)
+        self.assertEqual(
+            updated,
+            "hostname r1\n"
+            "interface Loopback0\n ip address 9.9.9.9 255.255.255.255\n"
+            "interface GigabitEthernet0/1\n shutdown\n",
+        )
+
+    async def test_rendered_text_is_literal_and_not_trimmed(self) -> None:
+        rendered = "interface Loopback0\n description C:\\1 \\g<x>\n"
+        rule = _template_rule(pattern=r"^interface Loopback0$", regex_flags={"multiline": True})
+        by_name, artifacts = await self._run(rendered, rule, config="interface Loopback0\nend\n")
+        updated = await self._updated(by_name, artifacts)
+        self.assertEqual(updated, "interface Loopback0\n description C:\\1 \\g<x>\n\nend\n")
+
+    async def test_replace_all_false_replaces_only_the_first_match(self) -> None:
+        config = "interface Loopback0\ninterface Loopback0\n"
+        rule = _template_rule(
+            pattern="^interface Loopback0$", replace_all=False, regex_flags={"multiline": True}
+        )
+        by_name, artifacts = await self._run("NEW", rule, config=config)
+        self.assertEqual(await self._updated(by_name, artifacts), "NEW\ninterface Loopback0\n")
+
+    async def test_missing_rendered_template_fails_the_device(self) -> None:
+        by_name, _ = await self._run(None, _template_rule())
+        error = by_name["failure"].context.devices["d1"].errors[-1]
+        self.assertEqual(error.code, "rendered_template_missing")
+
+    async def test_empty_rendered_template_fails_the_device(self) -> None:
+        by_name, _ = await self._run("\n \n", _template_rule())
+        error = by_name["failure"].context.devices["d1"].errors[-1]
+        self.assertEqual(error.code, "empty_rendered_template")
+
+    async def test_other_source_step_is_not_used(self) -> None:
+        by_name, _ = await self._run("x", _template_rule(source_step_node_id="render-2"))
+        error = by_name["failure"].context.devices["d1"].errors[-1]
+        self.assertEqual(error.code, "rendered_template_missing")
+
+    async def test_two_rendered_outputs_of_the_source_step_are_ambiguous(self) -> None:
+        artifacts = InMemoryArtifactService()
+        device = await _template_device(artifacts, "one")
+        other = await artifacts.store(
+            content="two", kind="rendered_template", device_id="d1", run_id="run-1"
+        )
+        device = device.model_copy(
+            update={
+                "parsed": {
+                    **device.parsed,
+                    "other": {
+                        "artifact_ref": other.model_dump(mode="json"),
+                        "step_node_id": "render-1",
+                        "output_key": "other",
+                        "kind": "rendered_template",
+                    },
+                }
+            }
+        )
+        rule = _template_rule(parsed_output_key="")
+        outcomes = await execute(
+            config={"replace_rules": [rule]},
+            context=WorkflowContext(run_id="run-1", workflow_id="w", devices={"d1": device}),
+            run=make_run(),
+            artifact_service=artifacts,
+            node_id="uc-1",
+            device_sessions=MagicMock(),
+        )
+        error = next(o for o in outcomes if o.name == "failure").context.devices["d1"].errors[-1]
+        self.assertEqual(error.code, "ambiguous_content")
+        self.assertIn("parsed_output_key", error.message)
+
+    async def test_text_and_template_rules_mix_in_order(self) -> None:
+        artifacts = InMemoryArtifactService()
+        device = await _template_device(artifacts, "interface Loopback0\n description new")
+        outcomes = await execute(
+            config={
+                "replace_rules": [
+                    _template_rule(),
+                    {"pattern": "hostname r1", "replacement": "hostname r2"},
+                ]
+            },
+            context=WorkflowContext(run_id="run-1", workflow_id="w", devices={"d1": device}),
+            run=make_run(),
+            artifact_service=artifacts,
+            node_id="uc-1",
+            device_sessions=MagicMock(),
+        )
+        by_name = {o.name: o for o in outcomes}
+        updated = await self._updated(by_name, artifacts)
+        self.assertTrue(updated.startswith("hostname r2\ninterface Loopback0\n description new\n"))
+        entry = by_name["success"].context.devices["d1"].parsed["uc-1"]["updated_content"]
+        self.assertEqual(entry["match_counts"], [1, 1])
+
+
 if __name__ == "__main__":
     unittest.main()

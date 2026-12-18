@@ -1544,3 +1544,60 @@ class DanglingStepReferenceTests(unittest.TestCase):
             ]
         )
         self.assertEqual([f.node_id for f in self._dangling(result)], ["d1", "d2"])
+
+
+class NestedDanglingStepReferenceTests(unittest.TestCase):
+    """``update-content`` keeps the render step it reads in each rendered-template rule."""
+
+    @staticmethod
+    def _validate(nodes: list[dict]):
+        registry = _registry(
+            _plugin("render", produces=["parsed"]),
+            _plugin("update-content", optional_fields=["replace_rules"]),
+        )
+        return _service(registry).validate(nodes, [], acting_user_id=1)
+
+    @staticmethod
+    def _dangling(result) -> list:
+        return [f for f in result.findings if f.code == "dangling_step_reference"]
+
+    @staticmethod
+    def _rule(source: str, mode: str = "rendered_template") -> dict:
+        return {"pattern": "x", "replacement_mode": mode, "source_step_node_id": source}
+
+    def test_a_rule_pointing_at_a_deleted_step_is_an_error(self) -> None:
+        result = self._validate(
+            [
+                _node("render-2", "render"),
+                _node("uc-1", "update-content", {"replace_rules": [self._rule("render-1")]}),
+            ]
+        )
+        (finding,) = self._dangling(result)
+        self.assertEqual(finding.node_id, "uc-1")
+        self.assertIn("render-1", finding.message)
+        self.assertIn("replace_rules[0]", finding.message)
+
+    def test_a_rule_pointing_at_an_existing_step_is_fine(self) -> None:
+        result = self._validate(
+            [
+                _node("render-1", "render"),
+                _node("uc-1", "update-content", {"replace_rules": [self._rule("render-1")]}),
+            ]
+        )
+        self.assertEqual(self._dangling(result), [])
+
+    def test_a_text_rule_with_a_leftover_source_is_not_checked(self) -> None:
+        result = self._validate(
+            [_node("uc-1", "update-content", {"replace_rules": [self._rule("gone", "text")]})]
+        )
+        self.assertEqual(self._dangling(result), [])
+
+    def test_every_dangling_rule_is_reported_and_junk_rules_are_skipped(self) -> None:
+        rules = [self._rule("gone"), "junk", self._rule("render-1"), self._rule("gone-2")]
+        result = self._validate(
+            [
+                _node("render-1", "render"),
+                _node("uc-1", "update-content", {"replace_rules": rules}),
+            ]
+        )
+        self.assertEqual(len(self._dangling(result)), 2)

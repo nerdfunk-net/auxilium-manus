@@ -21,6 +21,8 @@ class UpdateContentProbeRequest(BaseModel):
     replacement: str = Field(max_length=10_000)
     regex_flags: RegexFlagsModel = Field(default_factory=RegexFlagsModel)
     replace_all: bool = True
+    # Insert ``replacement`` as it is (a sample of rendered-template text), no backrefs.
+    literal: bool = False
 
 
 class UpdateContentProbeResponse(BaseModel):

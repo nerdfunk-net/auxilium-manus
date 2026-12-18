@@ -44,6 +44,7 @@ async def probe_content_replace(
                 "replacement": request.replacement,
                 "flags": request.regex_flags.model_dump(),
                 "replace_all": request.replace_all,
+                "literal": request.literal,
             }
         )
         if not outcome.ok:

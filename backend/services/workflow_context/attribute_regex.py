@@ -162,6 +162,24 @@ def apply_regex_transform(
     return str(result["destination_value"])
 
 
+class ReplacementTooLargeError(ValueError):
+    """A literal replacement would grow the text above ``max_chars`` (refused before building)."""
+
+
+def _check_literal_growth(
+    compiled: re.Pattern[str], source_text: str, replacement_length: int, count: int, max_chars: int
+) -> None:
+    """Raise ``ReplacementTooLargeError`` as soon as the matches seen so far would push the result
+    above ``max_chars``: one long replacement per match must never be built first."""
+    length = len(source_text)
+    for seen, match in enumerate(compiled.finditer(source_text), start=1):
+        length += replacement_length - len(match.group())
+        if length > max_chars:
+            raise ReplacementTooLargeError("the replacement would make the text too large")
+        if seen == count:
+            return
+
+
 def apply_regex_content_replace(
     *,
     source_text: str,
@@ -169,17 +187,27 @@ def apply_regex_content_replace(
     replacement: str,
     flags: RegexFlagsConfig | dict[str, bool] | None = None,
     replace_all: bool = True,
+    literal: bool = False,
+    max_chars: int | None = None,
 ) -> tuple[str, int]:
     """Replace all (or only the first) regex matches in ``source_text``.
 
     Unlike ``apply_regex_transform`` (single match, extracts one value),
     this rewrites the whole document via ``re.Pattern.subn``. ``replacement``
     supports the same Python backref syntax (``\\1``, ``\\g<name>``) as
-    ``destination_template`` above. Returns ``(new_text, match_count)``.
+    ``destination_template`` above. With ``literal`` the replacement is inserted as it is
+    (no backrefs, no escapes), for text that is data such as a rendered template; with
+    ``max_chars`` a literal replacement that would grow the text above it raises
+    ``ReplacementTooLargeError`` before the text is built.
+    Returns ``(new_text, match_count)``.
     """
     compiled = compile_pattern(pattern, RegexFlagsConfig.from_mapping(flags or {}))
     count = 0 if replace_all else 1
     try:
+        if literal:
+            if max_chars is not None:
+                _check_literal_growth(compiled, source_text, len(replacement), count, max_chars)
+            return compiled.subn(lambda _match: replacement, source_text, count=count)
         return compiled.subn(replacement, source_text, count=count)
     except re.error as exc:
         raise ValueError(f"invalid replacement template: {exc}") from exc

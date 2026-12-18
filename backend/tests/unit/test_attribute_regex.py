@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import unittest
 
-from services.workflow_context.attribute_regex import apply_regex_transform, probe_regex_transform
+from services.workflow_context.attribute_regex import (
+    ReplacementTooLargeError,
+    apply_regex_content_replace,
+    apply_regex_transform,
+    probe_regex_transform,
+)
 
 
 class AttributeRegexTests(unittest.TestCase):
@@ -80,6 +85,48 @@ class AttributeRegexTests(unittest.TestCase):
             probe_regex_transform(
                 source_text="l1-r", pattern=r"^([^-]+)-", destination_template=r"\5"
             )
+
+
+class LiteralContentReplaceTests(unittest.TestCase):
+    def test_literal_keeps_backslashes_and_counts_matches(self) -> None:
+        text, count = apply_regex_content_replace(
+            source_text="a b a",
+            pattern="a",
+            replacement=r"\1 \g<x> \n",
+            literal=True,
+        )
+        self.assertEqual((text, count), (r"\1 \g<x> \n b \1 \g<x> \n", 2))
+
+    def test_without_literal_backrefs_are_still_expanded(self) -> None:
+        text, _ = apply_regex_content_replace(source_text="ab", pattern="(a)", replacement=r"\1\1")
+        self.assertEqual(text, "aab")
+
+    def test_literal_expansion_above_the_cap_is_refused_before_it_is_built(self) -> None:
+        with self.assertRaises(ReplacementTooLargeError):
+            apply_regex_content_replace(
+                source_text="a" * 100,
+                pattern=".",
+                replacement="b" * 100,
+                literal=True,
+                max_chars=5000,
+            )
+
+    def test_literal_result_at_the_cap_is_allowed(self) -> None:
+        text, count = apply_regex_content_replace(
+            source_text="aa", pattern="a", replacement="bb", literal=True, max_chars=4
+        )
+        self.assertEqual((text, count), ("bbbb", 2))
+
+    def test_replace_all_false_counts_one_match_against_the_cap(self) -> None:
+        text, count = apply_regex_content_replace(
+            source_text="a" * 100,
+            pattern="a",
+            replacement="b" * 100,
+            literal=True,
+            replace_all=False,
+            max_chars=300,
+        )
+        self.assertEqual((len(text), count), (199, 1))
 
 
 if __name__ == "__main__":

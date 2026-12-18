@@ -180,6 +180,33 @@ async def test_replace_many_matches_the_in_process_rules_in_order() -> None:
     assert counts == [2, 1]
 
 
+async def test_a_literal_rule_keeps_backslashes_through_the_worker() -> None:
+    rules = [ReplaceRule(pattern="a", replacement=r"\1\g<x>", literal=True)]
+
+    updated, counts = await replace_many("a-a", rules)
+
+    assert (updated, counts) == (r"\1\g<x>-\1\g<x>", [2])
+
+
+async def test_the_probe_replace_op_honours_literal() -> None:
+    from core.regex_isolated import run_regex
+
+    request = {"op": "replace", "text": "a", "pattern": "a", "replacement": r"\1", "flags": {}}
+
+    literal = await run_regex({**request, "literal": True})
+    plain = await run_regex(request)
+
+    assert literal.ok and literal.result["updated_text"] == r"\1"
+    assert not plain.ok  # a backref to a missing group is refused, as before
+
+
+async def test_a_literal_rule_that_would_explode_the_text_is_refused() -> None:
+    rules = [ReplaceRule(pattern=".", replacement="b" * 5000, literal=True)]
+
+    with pytest.raises(ReplaceStoppedError, match="larger than"):
+        await replace_many("a" * 5000, rules)
+
+
 async def test_a_catastrophic_pattern_is_stopped(short_limit) -> None:
     started = time.monotonic()
     with pytest.raises(ReplaceStoppedError) as caught:

@@ -87,6 +87,41 @@ export function UpdateContentHelpPanel() {
         </p>
       </HelpSection>
 
+      <HelpSection title="Replacement mode: rendered template">
+        <p>
+          <HelpCode>replacement_mode</HelpCode> <HelpCode>rendered_template</HelpCode> replaces the
+          match with the output of a{" "}
+          <span className="font-medium text-foreground">Render Jinja Template</span> step that runs
+          before this step (Nautobot attributes, config context and other variables are available
+          there). Pick that step as <HelpCode>source_step</HelpCode> and, if it renders more than
+          one output, set <HelpCode>parsed_output_key</HelpCode>. <HelpCode>replace_all</HelpCode>{" "}
+          and <HelpCode>regex_flags</HelpCode> work as for a text rule.
+        </p>
+        <ul className="list-disc space-y-1 pl-4">
+          <li>
+            The rendered text is inserted exactly as rendered. Backslashes are not backrefs and no
+            line break is added or removed.
+          </li>
+          <li>
+            Jinja drops the final line break of a template, so end the pattern before the last line
+            break of the block you replace.
+          </li>
+          <li>
+            A device without that rendered output, or with an empty one, goes to the failure outcome
+            (an empty render would delete the block).
+          </li>
+        </ul>
+        <HelpExample>
+          pattern: {"^interface Loopback0(?:\\n .*)*"}
+          <br />
+          regex_flags: multiline
+          <br />
+          replacement_mode: rendered_template
+          <br />
+          source_step: render-jinja-template-1
+        </HelpExample>
+      </HelpSection>
+
       <HelpSection title="Replace all">
         <p>
           <HelpCode>replace_all</HelpCode> controls how many matches a rule rewrites:
@@ -123,6 +158,11 @@ export function UpdateContentHelpPanel() {
           <HelpCode>pattern</HelpCode>, <HelpCode>replacement</HelpCode>,{" "}
           <HelpCode>regex_flags</HelpCode>, and <HelpCode>replace_all</HelpCode> from that
           rule.
+        </p>
+        <p>
+          For a <HelpCode>rendered_template</HelpCode> rule the rendered text does not exist
+          until the workflow runs, so Probe asks for a sample of it and inserts that sample
+          exactly as typed.
         </p>
         <HelpWarning title="Sample text only">
           <p>

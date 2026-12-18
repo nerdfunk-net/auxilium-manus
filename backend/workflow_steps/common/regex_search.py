@@ -184,6 +184,8 @@ class ReplaceRule:
     replacement: str
     flags: Mapping[str, bool] = field(default_factory=dict)
     replace_all: bool = True
+    # Insert ``replacement`` as it is (no backrefs): it is data, not a template.
+    literal: bool = False
 
 
 class ReplaceStoppedError(ValueError):
@@ -218,6 +220,7 @@ async def replace_many(text: str, rules: Sequence[ReplaceRule]) -> tuple[str, li
                     "replacement": rule.replacement,
                     "flags": dict(rule.flags),
                     "replace_all": rule.replace_all,
+                    "literal": rule.literal,
                 }
                 for rule in rules
             ],

@@ -6,10 +6,26 @@ export interface RegexFlags {
 
 export type ContentSource = "running_config" | "startup_config";
 
+export type ReplacementMode = "text" | "rendered_template";
+
+const KNOWN_REPLACEMENT_MODES: readonly string[] = ["text", "rendered_template"];
+
+/** True for a mode the backend accepts (an imported workflow may carry another string). */
+export function isKnownReplacementMode(mode: string): mode is ReplacementMode {
+  return KNOWN_REPLACEMENT_MODES.includes(mode);
+}
+
 export interface ContentReplaceRule {
   id: string;
   pattern: string;
   replacement: string;
+  /**
+   * "text": `replacement` is used; "rendered_template": the output of an upstream render step.
+   * Any other string came from an import: it is kept so the editor can flag it, never rewritten.
+   */
+  replacement_mode: string;
+  source_step_node_id: string;
+  parsed_output_key: string;
   regex_flags: RegexFlags;
   replace_all: boolean;
 }
@@ -34,6 +50,9 @@ export const DEFAULT_REGEX_FLAGS: RegexFlags = {
 export const DEFAULT_REPLACE_RULE_FIELDS: Omit<ContentReplaceRule, "id"> = {
   pattern: String.raw`ntp server 192\.168\.1\.10`,
   replacement: "ntp server 192.168.178.10",
+  replacement_mode: "text",
+  source_step_node_id: "",
+  parsed_output_key: "",
   regex_flags: DEFAULT_REGEX_FLAGS,
   replace_all: true,
 };
@@ -56,6 +75,14 @@ function parseRegexFlags(raw: unknown): RegexFlags {
     multiline: flags.multiline === true,
     dotall: flags.dotall === true,
   };
+}
+
+function parseReplacementMode(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim()) {
+    return "text";
+  }
+  const normalized = raw.trim().toLowerCase();
+  return isKnownReplacementMode(normalized) ? normalized : raw;
 }
 
 function parseContentSource(raw: unknown): ContentSource {
@@ -92,14 +119,16 @@ function parseReplaceRule(raw: unknown): ContentReplaceRule | null {
     id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : newRuleId(),
     pattern: typeof item.pattern === "string" ? item.pattern : "",
     replacement: typeof item.replacement === "string" ? item.replacement : "",
+    replacement_mode: parseReplacementMode(item.replacement_mode),
+    source_step_node_id:
+      typeof item.source_step_node_id === "string" ? item.source_step_node_id : "",
+    parsed_output_key: typeof item.parsed_output_key === "string" ? item.parsed_output_key : "",
     regex_flags: parseRegexFlags(item.regex_flags),
     replace_all: item.replace_all !== false,
   };
 }
 
-export function parseUpdateContentConfig(
-  config: Record<string, unknown>,
-): UpdateContentConfig {
+export function parseUpdateContentConfig(config: Record<string, unknown>): UpdateContentConfig {
   const replace_rules = Array.isArray(config.replace_rules)
     ? config.replace_rules
         .map(parseReplaceRule)
@@ -125,8 +154,29 @@ export function buildUpdateContentConfig(
   return next as unknown as Record<string, unknown>;
 }
 
+/**
+ * The rule after picking `nodeId` as its render step. A `parsed_output_key` belongs to its step:
+ * a different step brings its own `output_key` (a stale key would find nothing at run time).
+ */
+export function selectSourceStep(
+  rule: ContentReplaceRule,
+  nodeId: string,
+  steps: readonly { nodeId: string; outputKey?: string }[],
+): ContentReplaceRule {
+  if (nodeId === rule.source_step_node_id) {
+    return rule;
+  }
+  const step = steps.find((candidate) => candidate.nodeId === nodeId);
+  return { ...rule, source_step_node_id: nodeId, parsed_output_key: step?.outputKey ?? "" };
+}
+
 export function summarizeReplaceRule(rule: ContentReplaceRule): string {
   const pattern = rule.pattern.trim() || "(empty pattern)";
+  if (rule.replacement_mode === "rendered_template") {
+    const source = rule.source_step_node_id.trim() || "(no render step)";
+    const key = rule.parsed_output_key.trim();
+    return `${pattern} → rendered template ${key ? `${source} / ${key}` : source}`;
+  }
   const replacement = rule.replacement.trim() || "(empty)";
   return `${pattern} → ${replacement}`;
 }

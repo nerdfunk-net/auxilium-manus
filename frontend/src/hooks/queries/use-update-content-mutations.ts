@@ -16,6 +16,7 @@ interface ProbePayload {
   replacement: string;
   regex_flags: RegexFlags;
   replace_all: boolean;
+  literal?: boolean;
 }
 
 export function useUpdateContentProbeMutation() {

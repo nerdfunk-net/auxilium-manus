@@ -6583,7 +6583,8 @@ plugins:
     overview: Search and replace text in a device's configuration.
     description: >
       Apply one or more ordered regex search/replace rules to a device's running or
-      startup config and store the result for downstream steps.
+      startup config and store the result for downstream steps. A rule may replace
+      its match with the output of an upstream Render Jinja Template step.
     artifact_type: control_flow
     palette_category: content_tools
     directory: update_content
@@ -6617,6 +6618,11 @@ plugins:
             Python backreferences like \1 or \g<name> to reuse captured groups),
             regex_flags, and replace_all (false = only the first match). A rule with no
             match leaves the text unchanged and is not an error (see fail_if_no_match).
+            A rule may set replacement_mode to rendered_template (default: text): the
+            replacement is then the output of an upstream Render Jinja Template step, named
+            by source_step_node_id (required) and, if that step has several outputs,
+            parsed_output_key. It is inserted literally (no backrefs, nothing trimmed); a
+            device without that output, or with an empty one, fails.
           data_type: object_list
           required: true
           example:

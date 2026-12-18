@@ -163,6 +163,8 @@ _GENERIC_ONLY_STEP_KINDS: frozenset[str] = frozenset()
 _CREDENTIAL_IGNORED_STEP_KINDS = frozenset({"send-mail"})
 # Config field that names another canvas step (the rendered template a deploy step sends, ...).
 _SOURCE_STEP_FIELD = "source_step_node_id"
+# ``update-content`` keeps that reference inside each rendered-template rule of ``replace_rules``.
+_UPDATE_CONTENT_KIND = "update-content"
 # Config fields that carry a secret and therefore must be {path} references, never literals
 # (see services/workflow_context/secret_expression.py).
 _EXPRESSION_ONLY_SECRET_FIELDS: dict[str, tuple[str, ...]] = {
@@ -210,6 +212,27 @@ def _infer_credential_type(step_kind: str) -> str:
     if step_kind in _GENERIC_STEP_KINDS:
         return "generic"
     return "ssh"
+
+
+def _step_references(
+    plugin: PluginDefinition, plugin_config: dict[str, Any]
+) -> list[tuple[str, str]]:
+    """``(label, node id)`` of every non-blank canvas step the config names: the top-level
+    ``source_step_node_id`` and, for ``update-content``, the one of each rendered-template rule."""
+    found: list[tuple[str, str]] = []
+    if any(field.name == _SOURCE_STEP_FIELD for field in plugin.metadata.configuration_input):
+        raw = plugin_config.get(_SOURCE_STEP_FIELD)
+        if isinstance(raw, str) and raw.strip():
+            found.append((_SOURCE_STEP_FIELD, raw.strip()))
+    rules = plugin_config.get("replace_rules")
+    if plugin.id == _UPDATE_CONTENT_KIND and isinstance(rules, list):
+        for index, rule in enumerate(rules):
+            if not isinstance(rule, dict) or rule.get("replacement_mode") != "rendered_template":
+                continue
+            raw = rule.get(_SOURCE_STEP_FIELD)
+            if isinstance(raw, str) and raw.strip():
+                found.append((f"replace_rules[{index}].{_SOURCE_STEP_FIELD}", raw.strip()))
+    return found
 
 
 def _is_blank(value: Any) -> bool:
@@ -504,12 +527,6 @@ class WorkflowValidationService:
         """``source_step_node_id`` names a step that is no longer on the canvas (deleted or
         replaced): the step would have nothing to read. A blank value is the required-field
         check's business (tier 1)."""
-        if all(field.name != _SOURCE_STEP_FIELD for field in plugin.metadata.configuration_input):
-            return []
-        raw = plugin_config.get(_SOURCE_STEP_FIELD)
-        referenced = raw.strip() if isinstance(raw, str) else ""
-        if not referenced or referenced in canvas_node_ids:
-            return []
         return [
             ValidationFinding(
                 node_id=node_id,
@@ -517,11 +534,13 @@ class WorkflowValidationService:
                 severity="error",
                 code="dangling_step_reference",
                 message=(
-                    f"'{_SOURCE_STEP_FIELD}' of step '{plugin.name}' points at step "
+                    f"'{label}' of step '{plugin.name}' points at step "
                     f"'{referenced}', which is not on the canvas (deleted or replaced?). "
                     "Select the step again."
                 ),
             )
+            for label, referenced in _step_references(plugin, plugin_config)
+            if referenced not in canvas_node_ids
         ]
 
     def _tier2_references(

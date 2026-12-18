@@ -1,0 +1,448 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-18T12:51:26.133Z",
+  "name": "Update running-config (simple)",
+  "description": "Update running-config",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Update running-config (simple)\n\n## Purpose\nThis workflow changes one setting in the running config of every device in the LAB inventory: it replaces a syslog host address in the device's running config with a new one, uploads the result to the device as `new-startup-config.cfg`, and applies it with a configure replace (with an automatic rollback timer). Use it for a single, known line change on a full config. For a partial change use a Merge Config based workflow instead.\n\nSteps in run order (per device, because of fan-out):\n1. Get from Nautobot (`get-nautobot-devices`) selects devices from the LAB inventory and fans out one device per branch (10 in parallel).\n2. Get Nautobot Attributes (`get-nautobot-attributes`) reads the core Nautobot fields for the device. Nothing downstream uses them.\n3. Get Configs (`get-device-configs`) pulls the running config over SSH.\n4. Update Content (`update-content`) replaces the syslog host line with the new address (regex rule, all matches, no failure on no match).\n5. Upload Config (`upload-config`) copies the updated config to `unix:` as `new-startup-config.cfg`, overwriting an existing file.\n6. Add Testbed (`add-pyats-testbed`) builds the pyATS testbed entry for the device.\n7. Configure Replace Config (`configure-replace-config`) applies `new-startup-config.cfg` as the running config with a rollback timer and verifies the result.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (SSH, used by Get Configs, Upload Config and Add Testbed)\n* inventory: 'LAB' (filter inventory)\n* nautobot: 'nautobot' source (Get from Nautobot, Get Nautobot Attributes)\n* pyats: 'pyats' source (Add Testbed)\n* device: config archiving enabled, and a writable `unix:` filesystem for the uploaded file\n\n## Gotchas\n* Destructive: Configure Replace Config replaces the running config on every device in the inventory. The change is only rolled back automatically if the device is not confirmed within the timer (2 minutes by default).\n* Fan-out starts at Get from Nautobot (per device, chunk size 1, max concurrency 10). There is no fan-in; each device runs the whole chain on its own.\n* Upload Config overwrites `new-startup-config.cfg` on each device.\n* Configure Replace Config needs a complete device configuration. The file comes from the running config, so this holds, but a partial file fails the step.\n* Configure Replace Config depends on the device name in Upload Config and on the same filename and `unix:` filesystem. Change them in both places.\n* A timeout in Configure Replace Config leaves the outcome unknown. Check the device before re-running.\n* The Update Content rule is a fixed pattern for one syslog address. If the device has no match, nothing changes (fail-if-no-match is off), so the device is still uploaded and replaced unchanged.\n* Get Nautobot Attributes produces data that no later step uses. It can be removed without changing the result.\n\n## Example\nFor a device `LAB-SW1` in the LAB inventory with the old syslog host line in its running config:\n* Update Content replaces that line with the new syslog host address.\n* Upload Config writes `unix:new-startup-config.cfg` on `LAB-SW1`.\n* Configure Replace Config applies the file as the running config and confirms it.\n\nFor a device without the old syslog line, Update Content makes no change; the replace then runs against an identical file, and the step skips it because there are no pending changes.\n",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-attributes-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 406.3817062445031,
+        "y": 88.28408091468776
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "44176aa4-72bf-4bb8-b134-0c31104b01a4",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "left",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-device-configs-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 794.2427440633246,
+        "y": 88.28408091468776
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-device-configs",
+        "stepUuid": "f16b6a08-3971-4b6e-ad5f-01c7aafa3481",
+        "title": "Get Configs",
+        "overview": "Get device configuration in the chosen format.",
+        "description": "Get device configuration in the specified format.",
+        "artifactType": "configuration_management",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "running_config",
+          "startup_config"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "left",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "config_format": "running"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "update-content-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 794.2427440633246,
+        "y": 270.0714599824098
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "update-content",
+        "stepUuid": "28d4e639-221a-4f18-a546-fb8fb451d47a",
+        "title": "Update Content",
+        "overview": "Search and replace text in a device's configuration.",
+        "description": "Apply one or more ordered regex search/replace rules to a device's running or startup config and store the result for downstream steps.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "left",
+        "pluginConfig": {
+          "content_source": "running_config",
+          "replace_rules": [
+            {
+              "id": "24912a3d-0a38-41bb-9e0b-b9ef72441042",
+              "pattern": "logging host 192\\.168\\.178\\.1",
+              "replacement": "logging host 192.168.178.254",
+              "regex_flags": {
+                "case_insensitive": false,
+                "multiline": false,
+                "dotall": false
+              },
+              "replace_all": true
+            }
+          ],
+          "fail_if_no_match": false
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-devices-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 27,
+        "y": 88.28408091468776
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "7654b158-48c1-42fa-814c-b43cf0a64cd9",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          },
+          "inventory_id": 1,
+          "inventory_name": "LAB",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": []
+        },
+        "incomeHandleSide": "left",
+        "outcomeHandleSide": "right"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "upload-config-5",
+      "type": "workflowNode",
+      "position": {
+        "x": 406.3817062445031,
+        "y": 270.0714599824098
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "upload-config",
+        "stepUuid": "d6372078-ea33-4f9b-bcc9-e78dac5bc6e8",
+        "title": "Upload Config",
+        "overview": "Upload a configuration file to a device via SCP.",
+        "description": "Upload content produced by an earlier step (e.g. Update Content) to a device's filesystem using Netmiko's secure-copy or inline file transfer.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "right",
+        "outcomeHandleSide": "left",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "credential_source": "fixed",
+          "credential_param": "",
+          "destination_filename": "new-startup-config.cfg",
+          "file_system": "unix:",
+          "overwrite": true,
+          "network_driver_override": "",
+          "socket_timeout": 10,
+          "content_source": "updated_content",
+          "source_step_node_id": "update-content-4",
+          "parsed_output_key": "",
+          "inline_transfer": false,
+          "verify_content": false,
+          "verify_algorithm": "md5"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "add-pyats-testbed-6",
+      "type": "workflowNode",
+      "position": {
+        "x": 31.25065963060686,
+        "y": 457.90303430079155
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "add-pyats-testbed",
+        "stepUuid": "dce3ddc0-e1ef-4a90-8d32-217edf279d33",
+        "title": "Add Testbed",
+        "overview": "Build a pyATS testbed from the current device list.",
+        "description": "Resolve a credential and pyATS shim source for the current device list, producing a reusable testbed bundle that downstream pyATS-backed steps (e.g. Get & Parse Config) consume without needing their own credential/source configuration.\n",
+        "artifactType": "configuration_management",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "pyats_testbed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "pyats_source_id": "pyats",
+          "credential_reference": "cisco - noc"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "configure-replace-config-7",
+      "type": "workflowNode",
+      "position": {
+        "x": 406.3817062445031,
+        "y": 457.90303430079155
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "configure-replace-config",
+        "stepUuid": "17099b1c-76f7-4213-bc42-9af7fe8cf2b5",
+        "title": "Configure Replace Config",
+        "overview": "Apply a COMPLETE config file via 'configure replace' and confirm the change.",
+        "description": "Replace the running config with a file already on the device using Cisco's 'configure replace ... force time N' + 'configure confirm', with an automatic on-device rollback timer and optional pre/post config-text diffs. The file MUST be a complete device configuration -- a partial file fails the step; use Merge Config to layer a few lines instead. Requires an upstream Add Testbed step and config archiving enabled on the device. See the Help tab for the full failure model.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity",
+          "pyats_testbed"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "destination_filename": "new-startup-config.cfg",
+          "file_system": "unix:"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-attributes-2success-get-device-configs-3input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-2",
+      "target": "get-device-configs-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-device-configs-3success-update-content-4input",
+      "type": "waypoint",
+      "source": "get-device-configs-3",
+      "target": "update-content-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-devices-4success-get-nautobot-attributes-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-4",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__update-content-4success-upload-config-5input",
+      "type": "waypoint",
+      "source": "update-content-4",
+      "target": "upload-config-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__upload-config-5success-add-pyats-testbed-6input",
+      "type": "waypoint",
+      "source": "upload-config-5",
+      "target": "add-pyats-testbed-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "smoothstep"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__add-pyats-testbed-6success-configure-replace-config-7input",
+      "type": "waypoint",
+      "source": "add-pyats-testbed-6",
+      "target": "configure-replace-config-7",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [
+    {
+      "name": "cisco - noc",
+      "visibility": "global",
+      "owner_username": null
+    }
+  ],
+  "templates": [],
+  "git_repositories": []
+}
