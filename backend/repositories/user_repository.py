@@ -28,6 +28,14 @@ class UserRepository:
     def get_by_id(self, user_id: int) -> User | None:
         return self.db.get(User, user_id)
 
+    def is_active(self, user_id: int) -> bool | None:
+        """The ``is_active`` flag, read from the database every time (``None``: no such user).
+
+        Unlike ``get_by_id`` this never answers from the session's identity map, so a long-lived
+        session (a workflow run) sees a user deactivated since it loaded the row.
+        """
+        return self.db.scalar(select(User.is_active).where(User.id == user_id))
+
     def get_by_username(self, username: str) -> User | None:
         return self.db.scalar(select(User).where(User.username == username))
 

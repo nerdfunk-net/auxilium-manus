@@ -18,12 +18,16 @@ from sqlalchemy.orm import sessionmaker
 from core.models.background_tier import WorkflowBackgroundTier
 from core.models.change_requests import ChangeRequest
 from core.models.git import GitRepository
+from core.models.rbac import Permission, Role, RolePermission, UserPermission, UserRole
 from core.models.runs import WorkflowRun, WorkflowStepResult
 from core.models.users import User
 from core.models.workflows import Workflow
+from repositories.run_repository import RunRepository
+from services.auth.rbac_seed import seed_rbac
 from services.change_requests.change_request_service import ChangeRequestService
 from services.change_requests.webhook_service import GitWebhookService
 from services.git.repository_service import GitRepositoryService
+from tests.unit._rbac_helpers import grant_role
 
 SECRET = "hook-secret"
 COMMIT = "deadbeefcafe"
@@ -79,13 +83,22 @@ class GitWebhookServiceTests(unittest.TestCase):
                 WorkflowBackgroundTier.__table__,
                 GitRepository.__table__,
                 ChangeRequest.__table__,
+                Role.__table__,
+                Permission.__table__,
+                RolePermission.__table__,
+                UserRole.__table__,
+                UserPermission.__table__,
             ],
         )
         self.addCleanup(engine.dispose)
         self.db = sessionmaker(bind=engine)()
         self.addCleanup(self.db.close)
 
-        self.db.add(User(id=1, username="admin", password_hash="x"))
+        self.admin = User(id=1, username="admin", password_hash="x")
+        self.db.add(self.admin)
+        self.db.commit()
+        seed_rbac(self.db)
+        grant_role(self.db, self.admin, "admin")  # the user who stages the change requests
         self.deploy_wf = Workflow(
             uuid="wf-d", name="Deploy", creator_id=1, visibility="public",
             canvas_nodes=[], canvas_edges=[],
@@ -118,10 +131,20 @@ class GitWebhookServiceTests(unittest.TestCase):
         self.mock_run_no_wait = p.start()
         self.addCleanup(p.stop)
 
-    def _staged_cr(self, *, commit: str = COMMIT) -> ChangeRequest:
+    def _staged_cr(self, *, commit: str = COMMIT, staged_by: int | None = 1) -> ChangeRequest:
+        """A staged change request; ``staged_by`` is the user of the run that opened it."""
+        source_run_id = None
+        if staged_by is not None:
+            run = RunRepository(self.db).create_run(
+                workflow_id=self.deploy_wf.id,
+                triggered_by_id=staged_by,
+                trigger_type="manual",
+                device_ids=[],
+            )
+            source_run_id = run.id
         return ChangeRequestService(self.db).create_from_step(
             source_workflow_id=None,
-            source_run_id=None,
+            source_run_id=source_run_id,
             deploy_workflow_id=self.deploy_wf.id,
             git_repository_id=self.repo_id,
             base_branch="main",
@@ -270,6 +293,89 @@ class GitWebhookServiceTests(unittest.TestCase):
         status, payload = self._process(body, headers)
         self.assertEqual(status, 202)
         self.assertEqual(payload["change_request_id"], cr.id)
+
+    def test_auto_deploy_runs_as_the_user_who_staged_the_request(self) -> None:
+        cr = self._staged_cr()
+        self._set_auto_deploy(True)
+        body = self._github_push_body()
+
+        self._process(body, _github_headers(body))
+
+        self.db.refresh(cr)
+        run = RunRepository(self.db).get_run_by_id(cr.deploy_run_id)
+        self.assertEqual(run[0].triggered_by_id, 1)
+
+    def test_auto_deploy_is_refused_when_the_staging_user_lost_the_right_to_run(self) -> None:
+        cr = self._staged_cr()
+        self._set_auto_deploy(True)
+        self.admin.is_active = False
+        self.db.commit()
+        body = self._github_push_body()
+
+        status, payload = self._process(body, _github_headers(body))
+
+        self.assertEqual(status, 403)
+        self.assertEqual(payload, {"status": "not_deployed"})  # nothing about why goes to the host
+        self.db.refresh(cr)
+        self.assertEqual(cr.status, "staged")
+        self.assertIn("no longer", cr.deploy_error or "")
+        self.mock_run_no_wait.assert_not_called()
+
+    def test_auto_deploy_is_refused_for_a_request_nobody_staged(self) -> None:
+        cr = self._staged_cr(staged_by=None)
+        self._set_auto_deploy(True)
+        body = self._github_push_body()
+
+        status, payload = self._process(body, _github_headers(body))
+
+        self.assertEqual((status, payload), (403, {"status": "not_deployed"}))
+        self.db.refresh(cr)
+        self.assertEqual(cr.status, "staged")
+        self.assertIn("no user", cr.deploy_error or "")
+        self.mock_run_no_wait.assert_not_called()
+
+    def test_a_validation_failure_of_the_deploy_is_a_refusal_not_a_server_error(self) -> None:
+        """Whatever stops the deploy from starting is permanent: record it, do not make the host
+        redeliver (a ValidationFailedError used to escape and clear the dedup key)."""
+        from core.domain_exceptions import ValidationFailedError
+
+        cr = self._staged_cr()
+        self._set_auto_deploy(True)
+        body = self._github_push_body()
+        headers = _github_headers(body, delivery="d-7")
+
+        with patch.object(
+            ChangeRequestService,
+            "auto_deploy",
+            side_effect=ValidationFailedError("Cannot run: workflow has unresolved errors"),
+        ):
+            status, payload = self._process(body, headers)
+            again = self._process(body, headers)
+
+        self.assertEqual((status, payload), (403, {"status": "not_deployed"}))
+        self.assertEqual(again, (200, {"status": "duplicate"}))  # not redelivered
+        self.db.refresh(cr)
+        self.assertEqual(cr.status, "staged")
+        self.assertIn("unresolved errors", cr.deploy_error or "")
+
+    def test_a_refused_delivery_is_not_retried_by_the_deduplication(self) -> None:
+        self._staged_cr(staged_by=None)
+        self._set_auto_deploy(True)
+        body = self._github_push_body()
+        headers = _github_headers(body, delivery="d-9")
+
+        self.assertEqual(self._process(body, headers)[0], 403)
+        self.assertEqual(self._process(body, headers), (200, {"status": "duplicate"}))
+
+    def test_a_refusal_leaves_the_request_for_a_person_to_approve(self) -> None:
+        cr = self._staged_cr(staged_by=None)
+        self._set_auto_deploy(True)
+        body = self._github_push_body()
+        self._process(body, _github_headers(body))
+
+        resp = ChangeRequestService(self.db).approve(cr.id, actor_user_id=1, via="ui")
+
+        self.assertEqual(resp.status, "deploying")
 
     def test_already_actioned_change_request_is_ignored(self) -> None:
         cr = self._staged_cr()

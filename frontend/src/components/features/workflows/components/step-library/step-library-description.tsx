@@ -14,6 +14,8 @@ interface StepLibraryDescriptionProps {
 
 export function StepLibraryDescription({ item, onAdd, onShowStep }: StepLibraryDescriptionProps) {
   const Icon = item?.icon;
+  const missing = item?.missingPermissions ?? [];
+  const locked = missing.length > 0;
   return (
     <div className="flex h-32 shrink-0 items-start gap-4 border-t bg-muted/30 p-4">
       <div className="flex h-full min-w-0 flex-1 items-start gap-3">
@@ -37,6 +39,11 @@ export function StepLibraryDescription({ item, onAdd, onShowStep }: StepLibraryD
               <p className="mt-1 min-h-0 flex-1 overflow-y-auto text-[12.5px] text-muted-foreground">
                 {item.description || item.overview}
               </p>
+              {locked ? (
+                <p className="shrink-0 text-[12px] text-destructive">
+                  You cannot add this step: it needs the permission {missing.join(", ")}.
+                </p>
+              ) : null}
             </div>
           </>
         ) : (
@@ -47,7 +54,7 @@ export function StepLibraryDescription({ item, onAdd, onShowStep }: StepLibraryD
         <Button disabled={!item} onClick={onShowStep} type="button" variant="outline">
           Show step
         </Button>
-        <Button disabled={!item} onClick={onAdd} type="button">
+        <Button disabled={!item || locked} onClick={onAdd} type="button">
           Add
         </Button>
       </div>

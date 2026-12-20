@@ -127,4 +127,6 @@ def test_permissions_are_seeded():
         ("sources.catalyst_center", "read"),
         ("sources.catalyst_center", "write"),
         ("sources.catalyst_center", "delete"),
+        # Workflow steps that run CLI on devices through the controller (ENFORCE_RBAC).
+        ("sources.catalyst_center", "execute"),
     }

@@ -79,7 +79,10 @@ and a webhook that race resolve to exactly one deploy run.
      `POST /api/proxy/webhooks/git/{id}`.
    - **Webhook auto-deploy** — off (default): a signed webhook only marks the CR
      `approved`; a human still clicks **Deploy**. On: a signed webhook dispatches the
-     deploy run immediately (full GitOps; the review happened in the PR).
+     deploy run immediately (full GitOps; the review happened in the PR). The deploy runs **as
+     the user who staged the change request** (the user of the run that opened it), who must
+     still be active, still hold `workflows:execute` and still hold the permissions the deploy
+     workflow's steps need (`doc/plans/ENFORCE_RBAC.md`); otherwise nothing deploys (below).
    Copy the webhook URL shown in the dialog into your git host's webhook config
    (content-type `application/json`, events: *push* — and optionally *pull request* /
    *merge request*).
@@ -209,7 +212,8 @@ workflow is refused.
 Correlation: any pushed commit SHA equal to a `staged` CR's `commit_sha` triggers that CR
 (the CR-branch push itself carries the SHA — no merge required). Responses:
 `202 {"status":"approved"|"reviewed", "change_request_id": N}`, `200 {"status":"ignored"}`
-(no match — never reveals whether CRs exist), `200 {"status":"duplicate"}` (replay),
+(no match — never reveals whether CRs exist), `403 {"status":"not_deployed"}` (auto-deploy
+refused, below), `200 {"status":"duplicate"}` (replay),
 `401`/`429` otherwise.
 
 ## 4. Implementation
@@ -307,6 +311,7 @@ the CR status; a `deploying` CR polls until terminal.
 | Webhook, no secret set | `401` fail-closed. |
 | Webhook replay | Deduped on delivery id → `200 {"status":"duplicate"}`. The key is claimed atomically for 60 s while the delivery is processed and kept for 24 h only after it succeeded; a 400/5xx or an exception clears it so the host's redelivery runs again. |
 | Webhook, no matching CR | `200 {"status":"ignored"}` — never leaks CR existence. |
+| Auto-deploy refused | The staging user is gone, inactive, lost `workflows:execute`, lacks a permission a deploy step needs, or the request has no staging user (its source run was deleted or had no user): nothing moves, the CR stays `staged` with the reason in `deploy_error`, a person approves it in the app (the deploy then runs as them), and the git host gets `403 {"status":"not_deployed"}` without the reason. A `403` is not retried by the delivery dedup. |
 | Pre-existing remote CR branch | `checkout -B` + force-push; not a failure (retry-friendly). |
 | Deploy run cannot be dispatched | The CR returns to where it was (`staged` after an approve, `approved` after a deploy) with `deploy_error` set; click again. Only a run that actually fails marks the CR `failed`. |
 | `deploying` CR whose run is missing | `reconcile` → `failed` when the run was deleted, or when no run id was recorded within 15 minutes. |
@@ -331,7 +336,9 @@ the CR status; a `deploying` CR polls until terminal.
 - The webhook secret is stored Fernet-encrypted (`core.crypto`), never returned by the API
   (only `has_webhook_secret: bool`).
 - `webhook_auto_deploy = true` means a valid signed push pushes config to devices with no
-  Auxilium Manus UI interaction — enable it only for repos whose PR review is the gate.
+  Auxilium Manus UI interaction — enable it only for repos whose PR review is the gate. The
+  deploy has the permissions of the user who staged the change request, no more: an auto-deploy
+  is as powerful as that user is today, and stops when they lose the right.
 
 ### 4.6 Tests
 

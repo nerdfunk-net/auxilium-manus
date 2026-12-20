@@ -127,6 +127,92 @@ def test_put_requires_write_permission(client: TestClient, monkeypatch) -> None:
     assert response.status_code == 403
 
 
+SENSITIVE = ["templates", "agent", "workflow_steps", "workflows", "cicd_pipeline"]
+OPEN = ["device_configs", "cockpit_configs", "csv_imports", "csv_exports", "batfish"]
+
+
+def _repository_of(monkeypatch, category: str | None) -> None:
+    repository = {"id": 1, "name": "r", "is_active": True, "url": "x", "category": category}
+    monkeypatch.setattr(
+        browser.GitRepositoryService, "get_repository", lambda self, _id: repository
+    )
+
+
+def _put(client: TestClient, monkeypatch) -> tuple:
+    calls: list = []
+
+    def fake_save(repository, **kwargs):
+        calls.append(repository)
+        return SaveResult(kwargs["path"], "abc", True, "ok")
+
+    monkeypatch.setattr(browser, "save_file", fake_save)
+    monkeypatch.setattr(browser.service_factory, "build_git_service", lambda: object())
+    response = client.put(
+        "/api/git/1/file", json={"path": "a.txt", "content": "x", "message": "m"}
+    )
+    return response, calls
+
+
+@pytest.mark.parametrize("category", SENSITIVE)
+def test_a_writer_may_not_edit_a_sensitive_repository(
+    client: TestClient, monkeypatch, category: str
+) -> None:
+    _repository_of(monkeypatch, category)
+    monkeypatch.setattr(RBACService, "has_role", lambda self, _u, role: False)
+    response, calls = _put(client, monkeypatch)
+    assert response.status_code == 403
+    assert category in response.json()["detail"]
+    assert calls == []  # nothing was written
+
+
+@pytest.mark.parametrize("category", SENSITIVE)
+def test_an_admin_may_edit_a_sensitive_repository(
+    client: TestClient, monkeypatch, category: str
+) -> None:
+    _repository_of(monkeypatch, category)
+    asked: list[tuple[int, str]] = []
+
+    def has_role(self, user_id: int, role: str) -> bool:
+        asked.append((user_id, role))
+        return user_id == 1 and role == "admin"  # alice, the signed-in user, is the admin
+
+    monkeypatch.setattr(RBACService, "has_role", has_role)
+    response, calls = _put(client, monkeypatch)
+    assert response.status_code == 200
+    assert len(calls) == 1
+    assert asked == [(1, "admin")]  # the role of the user who is editing, nobody else's
+
+
+@pytest.mark.parametrize("category", OPEN)
+def test_a_writer_may_edit_any_other_repository(
+    client: TestClient, monkeypatch, category: str
+) -> None:
+    _repository_of(monkeypatch, category)
+    monkeypatch.setattr(RBACService, "has_role", lambda self, _u, role: False)
+    response, calls = _put(client, monkeypatch)
+    assert response.status_code == 200
+    assert len(calls) == 1
+
+
+def test_reading_a_sensitive_repository_needs_only_the_read_permission(
+    client: TestClient, monkeypatch
+) -> None:
+    _repository_of(monkeypatch, "templates")
+    monkeypatch.setattr(RBACService, "has_role", lambda self, _u, role: False)
+    assert client.get("/api/git/1/tree").status_code == 200
+    assert client.get("/api/git/1/file", params={"path": "README.md"}).status_code == 200
+
+
+def test_the_write_permission_is_still_required_first(client: TestClient, monkeypatch) -> None:
+    _repository_of(monkeypatch, "device_configs")
+    monkeypatch.setattr(
+        RBACService, "has_permission", lambda self, _u, resource, action: action == "read"
+    )
+    response, calls = _put(client, monkeypatch)
+    assert response.status_code == 403
+    assert calls == []
+
+
 def test_regex_search_current_uses_the_isolated_child(client: TestClient) -> None:
     body = client.post(
         "/api/git/1/regex-search", json={"pattern": r"host.*r\w+1", "file_filter": "*.cfg"}

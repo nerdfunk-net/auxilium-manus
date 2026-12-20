@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 import service_factory
-from core.domain_exceptions import ConflictError
+from core.domain_exceptions import AccessDeniedError, ConflictError, ValidationFailedError
 from core.webhook_signatures import (
     GITHUB_SIGNATURE_HEADER,
     GITLAB_TOKEN_HEADER,
@@ -167,7 +167,7 @@ class GitWebhookService:
         service = ChangeRequestService(self.db)
         try:
             if auto_deploy:
-                service.approve(change_request.id, actor_user_id=None, via="webhook")
+                service.auto_deploy(change_request.id)
                 outcome = "approved"
             else:
                 service.mark_reviewed(change_request.id, via="webhook")
@@ -175,6 +175,20 @@ class GitWebhookService:
         except ConflictError:
             # Already actioned by a UI click or an earlier delivery — not an error.
             return 200, {"status": "ignored"}
+        except (AccessDeniedError, ValidationFailedError) as exc:
+            # The user who staged it may no longer run the deploy, or the deploy workflow does not
+            # pass its pre-run validation. Neither goes away by redelivery. The request stays
+            # staged with the reason for a person to approve; the git host learns only that nothing
+            # deployed.
+            service.note_auto_deploy_refused(change_request.id, exc.detail)
+            logger.warning(
+                "Webhook %s change_request_id=%s repo_id=%s auto-deploy refused: %s",
+                provider,
+                change_request.id,
+                git_repository_id,
+                exc.detail,
+            )
+            return 403, {"status": "not_deployed"}
 
         logger.info(
             "Webhook %s change_request_id=%s repo_id=%s outcome=%s",

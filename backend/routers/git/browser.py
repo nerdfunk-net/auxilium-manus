@@ -33,6 +33,7 @@ from services.git.file_save_service import LocalCommitError, save_file
 from services.git.refs import validate_branch_name
 from services.git.repository_service import GitRepositoryService
 from services.git.sync import git_checkout
+from services.git.write_policy import assert_may_write_repository
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -247,6 +248,7 @@ def put_file(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     repository = _repository(repo_id, db)
+    assert_may_write_repository(db, current_user.id, repository)
     try:
         result = save_file(
             repository,

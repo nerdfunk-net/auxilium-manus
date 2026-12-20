@@ -13,6 +13,7 @@ from hatchet_sdk.clients.rest.exceptions import (
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from core.config import settings
 from core.domain_exceptions import (
     AccessDeniedError,
     DomainError,
@@ -32,8 +33,10 @@ from models.schedules import (
     WorkflowScheduleUpdate,
 )
 from repositories.background_tier_repository import BackgroundTierRepository
+from repositories.plugin_repository import PluginRepository
 from repositories.schedule_repository import ScheduleRepository
 from repositories.workflow_repository import WorkflowRepository
+from services.auth.step_permission_service import StepPermissionService, describe_missing
 from services.execution.attribute_answers import restore_redacted
 from services.execution.background_tier_service import BackgroundTierService
 from services.execution.dispatch_breaker import ENGINE_UNAVAILABLE_MESSAGE
@@ -83,6 +86,33 @@ class ScheduleService:
             )
             return
         raise AccessDeniedError(denied)
+
+    def _assert_creator_may_run(
+        self,
+        workflow: Workflow,
+        creator_id: int,
+        plugin_registry_service: PluginRegistryService | None,
+    ) -> None:
+        """An active schedule fires as its creator, so the creator must hold what its steps need
+        (doc/plans/ENFORCE_RBAC.md). The trigger checks again at every fire."""
+        registry = plugin_registry_service or PluginRegistryService(
+            PluginRepository(plugins_file=settings.plugins_file)
+        )
+        plugins = {plugin.id: plugin for plugin in registry.get_registry().plugins}
+        step_permissions = StepPermissionService(self.db, plugins)
+        missing = step_permissions.missing_for_canvas(creator_id, workflow.canvas_nodes or [])
+        if missing:
+            raise ValidationFailedError(
+                "The schedule cannot be active: its creator lacks permissions the workflow "
+                f"needs ({describe_missing(missing, plugins)})"
+            )
+        denials = step_permissions.git_write_denials_for_canvas(
+            creator_id, workflow.canvas_nodes or []
+        )
+        if denials:
+            raise ValidationFailedError(
+                f"The schedule cannot be active: {'; '.join(denials)}"
+            )
 
     def disable_for_user(self, user_id: int) -> int:
         """A deactivated user's schedules stop firing (S2-04). Reactivation does not re-enable."""
@@ -432,10 +462,15 @@ class ScheduleService:
         )
 
     def create_schedule(
-        self, data: WorkflowScheduleCreate, user_id: int
+        self,
+        data: WorkflowScheduleCreate,
+        user_id: int,
+        plugin_registry_service: PluginRegistryService | None = None,
     ) -> WorkflowScheduleResponse:
         workflow = self._load_workflow(data.workflow_id, user_id)
         self._validate_timing(data.schedule_type, data.cron_expression, data.run_at)
+        if data.enabled:
+            self._assert_creator_may_run(workflow, user_id, plugin_registry_service)
         run_inputs = self._resolve_run_inputs(workflow, data.run_inputs, user_id)
 
         tier_before = self._publication_state(data.workflow_id)
@@ -476,7 +511,11 @@ class ScheduleService:
         return self._to_response(schedule)
 
     def update_schedule(
-        self, schedule_id: int, data: WorkflowScheduleUpdate, user_id: int
+        self,
+        schedule_id: int,
+        data: WorkflowScheduleUpdate,
+        user_id: int,
+        plugin_registry_service: PluginRegistryService | None = None,
     ) -> WorkflowScheduleResponse:
         schedule = self.repo.get_by_id(schedule_id)
         if schedule is None:
@@ -492,6 +531,11 @@ class ScheduleService:
         )
         run_at = data.run_at if data.run_at is not None else schedule.run_at
         enabled = data.enabled if data.enabled is not None else schedule.enabled
+        if enabled:  # switching a schedule off is never blocked
+            # The creator fires it, whoever edits it (an administrator may).
+            self._assert_creator_may_run(
+                workflow, cast("int", schedule.created_by_id), plugin_registry_service
+            )
         # A fired one-time schedule keeps a past run_at: renaming it or changing its inputs must
         # not trip the future-only rule. Timing is validated when it changes or when the
         # schedule becomes active again.

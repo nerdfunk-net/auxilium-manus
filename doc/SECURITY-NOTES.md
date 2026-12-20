@@ -66,7 +66,10 @@ SSRF/URL checks and the `token` credential-type rule.
 ## TTP templates are code, run in `ttp-shim`
 
 A TTP template can run arbitrary Python, so whoever can push to the `templates` git repository (or wrote a template
-copied into it) decides what runs. **Accepted**, with the risk confined: TTP is installed only in the `ttp-shim`
+copied into it) decides what runs. In the application a direct edit of that repository needs the `admin` role: the Git
+Files editor, and the workflow steps that push to a repository's configured branch (`git-push`, `store-artifact` with a
+git destination, `backup-aci-config`), for the user the run acts for (`doc/claude/auth.md` "Step permissions"). That does
+not limit anyone with push access to the git remote itself. **Accepted**, with the risk confined: TTP is installed only in the `ttp-shim`
 container, which has no volumes, nowhere to write, no way to start a process and, in the production compose, no route
 out. Remaining, also accepted: a template can falsify its results, sees the output it parses, can disturb the shim,
 can reach the application containers on `manus-ttp`, and **with the development compose has network access**. Command
@@ -154,8 +157,10 @@ owner-granted `workflow_ai_sessions` row, and a canvas write is refused while th
 workflow has an unattended trigger: an enabled schedule, the background tier, or being the deploy
 workflow of an open change request); `AiTemplateService` confines the AI to templates whose name
 carries the required `[AI Draft] ` prefix and that it created itself. The seeded role grants of the
-account are not evaluated on this path and it has no usable password; leave it inactive unless you use
-AI collaboration. Deactivating the account is the global kill-switch.
+account are not evaluated on this path and it has no usable password. What it writes into a canvas is held
+to the step permissions of the **human who enabled the session** (`workflow_ai_sessions.enabled_by_id`):
+a step they could not run cannot be added or changed (`WorkflowService._assert_may_save_steps`); the account
+itself holds none. Leave it inactive unless you use AI collaboration. Deactivating the account is the global kill-switch.
 See `doc/ai_collaboration/PROCESS.md`.
 
 ## Hatchet dashboard and gRPC port
@@ -187,19 +192,51 @@ Logout (explicit) ends every session of the user; an idle timeout ends only the 
 
 ## Workflow authors hold the cleartext of global credentials
 
-`workflows:write` + `workflows:execute` is equivalent to `credentials:reveal` for every global
+`workflows:write` + `workflows:execute`, plus the permission of a step that uses the credential
+(`netmiko:execute` for a device login), is equivalent to `credentials:reveal` for every global
 credential of type `ssh`, `generic` and `shared_secret` (a workflow can change the device address a
 step connects to, so the password can be sent to a host the author controls). Not reachable that way:
 `token` and `ssh_key` credentials. A workflow author can also render any credential they can use into a
 stored artifact; rendering a generated secret into a file is an operator choice. There is no allow- or
-deny-list for device commands: such a user can run any exec or config command on every device of an
-inventory, and data from Nautobot, CSV, git and run inputs is untrusted input to device command lines
+deny-list for device commands: a user who also holds `netmiko:execute` can run any exec or config command on
+every device of an inventory, and data from Nautobot, CSV, git and run inputs is untrusted input to device command lines
 (line breaks in rendered values are rejected unless a step allows them). Templates, report definitions,
 global inventories and global credentials have no per-object owner check: whoever holds the write or
-delete permission can change another user's item. A workflow run reads a saved inventory as the user that
-triggered it; a run without one (a webhook-approved change request) reads global inventories only, so an
-inventory id in a staged change request cannot reach another user's private inventory
-(`InventoryService.get_inventory_as`, W10-04).
+delete permission can change another user's item. A workflow run reads a saved inventory as the user it
+acts for. A webhook-approved change request deploys as the user who staged it (who must still be active and
+hold `workflows:execute` and what the deploy's steps need), so an inventory id in a staged change request
+cannot reach a private inventory its stager could not read (`InventoryService.get_inventory_as`, W10-04); a
+run for no user executes nothing.
+
+## Step permissions: what is checked, and what is not
+
+Each workflow step declares the permissions it needs, and the user a run acts for must hold them when a workflow
+is saved (for the steps the save adds or changes), when a run starts, when a schedule is created and at every
+fire, and just before each step (`doc/claude/auth.md` "Step permissions"). **Mitigated**; these limits are **accepted**:
+
+- **Before a step, not during it.** A permission revoked, or a user deactivated, while a step is running does not
+  stop that step (an open SSH session, a push in progress); the next step is refused.
+- **Credentials are scoped by visibility, not by permission.** A step uses the global credentials and the user's own
+  private ones; it needs its own permission (`netmiko:execute`), not `credentials:*` (see the entry above).
+- **A declaration is a promise.** A step that pushes to a repository's configured branch must declare
+  `writes_git_repository`; the registry test pins exactly `git-push`, `store-artifact` and `backup-aci-config`, so a
+  new step that forgets is not detected. `open-change-request` is outside the rule on purpose: it pushes a
+  per-change branch that is reviewed before anything merges.
+- **A step that reads Nautobot through a run input.** `get-from-user` reads a saved inventory (device names and
+  addresses) as the user the run acts for when its device parameter is an inventory reference. That depends on the
+  run's inputs and not on the step's configuration, so no declaration can name it: it declares no permission, and a
+  user without `sources.nautobot:read` can read the device lines of an inventory they may see (a global one, or their
+  own). The REST route for the same data does require it.
+- **Coarser or stricter than the step.** `reachable` reuses `netmiko:execute`; `discover-network` requires the
+  Nautobot read permission whenever a Nautobot source is configured, although it uses it only to follow neighbours;
+  `sources.ise:write` and `sources.batfish:write` guard both the source settings and the steps that write through
+  them, so they are admin-granted (policy P3) for both.
+- **Direct git access is outside it.** The repository rule governs the application's editor and steps, not someone with
+  push access to the remote (see the next entry).
+
+**You must provide** deliberate grants: the `admin` role holds every step permission, a custom role holds what an
+administrator gave it, and a role that combines `workflows:write` with `netmiko:execute` or `webhooks:send` is as
+trusted as the credentials those steps can use.
 
 ## Repository collaborators are trusted
 

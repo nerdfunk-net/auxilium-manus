@@ -57,6 +57,19 @@ that the creator is active, still holds `workflows:execute` and can still see th
 the schedule is disabled instead of run. Deactivating a user disables, and deleting a user deletes,
 their schedules.
 
+**Step permissions.** `workflows:execute` is not enough: every step declares the permissions it needs and
+the **creator** must hold them (`doc/claude/auth.md` "Step permissions"). Creating or updating an *active*
+schedule is refused (`400`, naming the steps and permissions) when its creator lacks one, or is not an administrator and the
+workflow pushes to a sensitive repository's configured branch; an admin editing
+someone else's schedule is checked against the creator, who fires it. A disabled schedule can always be
+saved and switching one off is never blocked. At every fire the same check runs before the run is created:
+a creator who has lost a permission, or who is not an administrator and whose workflow pushes to the
+configured branch of a sensitive repository (`templates`, `agent`, `workflow_steps`, `workflows`,
+`cicd_pipeline`), gets the schedule **disabled** and no run (`creator_missing_permissions` in the task
+output). "Run now" goes through the pre-run validation instead and ends as a `failed` run with the finding
+(`missing_step_permission`, `git_write_not_permitted`) for the user who clicked. Permissions are read again
+before each step of a running schedule, so a revocation stops it at the next step.
+
 `ScheduleService` (`backend/services/execution/schedule_service.py`) keys CRUD
 by schedule id, validates `run_inputs` against the workflow's
 `static_attributes` (`resolve_run_inputs` for shape + `validate_reference_inputs`

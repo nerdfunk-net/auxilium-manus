@@ -119,6 +119,39 @@ DEFAULT_PERMISSIONS: list[tuple[str, str, str]] = [
     ("system.oidc", "read", "View OIDC provider configuration and debug status"),
     ("system.mail", "read", "View the mail (SMTP) server settings"),
     ("system.mail", "write", "Change the mail (SMTP) server settings and test the connection"),
+    # Capabilities a workflow step uses. Each step declares what it needs in registry.yaml
+    # (``required_permissions``) and the run's acting user must hold it when the run starts, when
+    # a schedule fires and before the step executes (doc/plans/ENFORCE_RBAC.md). No seeded role
+    # but admin holds them: grant them to a custom role deliberately.
+    ("nautobot.data", "write", "Workflow steps that create or update Nautobot objects"),
+    ("nautobot.data", "delete", "Workflow steps that delete Nautobot objects"),
+    ("nautobot.jobs", "execute", "Workflow steps that start a Nautobot Job"),
+    ("sources.ise", "reveal_secret", "Workflow steps that read a TACACS+ key from ISE"),
+    (
+        "sources.catalyst_center",
+        "execute",
+        "Workflow steps that run CLI commands on devices through Catalyst Center",
+    ),
+    ("sources.pyats", "execute", "Workflow steps that log into devices through the pyATS shim"),
+    ("devices.config", "replace", "Workflow steps that replace a device configuration"),
+    ("client_data", "write", "Workflow steps that store collected client data"),
+    ("device_data", "read", "Workflow steps that read stored device data records"),
+    ("device_data", "write", "Workflow steps that store device data records"),
+    (
+        "secret_manager.secrets",
+        "read",
+        "Workflow steps that read a secret value from a Secret Manager",
+    ),
+    (
+        "secret_manager.secrets",
+        "write",
+        "Workflow steps that write or generate a secret value in a Secret Manager",
+    ),
+    ("webhooks", "send", "Workflow steps that call an outbound webhook URL"),
+    ("mail", "send", "Workflow steps that send email through the configured mail server"),
+    ("change_requests", "create", "Workflow steps that open a change request"),
+    ("export_files", "read", "Workflow steps that read files from the export directory"),
+    ("export_files", "write", "Workflow steps that write files to the export directory"),
     # Switch for the in-app AI assistant. Additive: every tool the assistant calls still
     # enforces the underlying resource permission (doc/ai_integration/AI_ASSISTANT.md §8).
     ("ai_assistant", "use", "Use the in-app AI assistant (also requires the user to enable it)"),

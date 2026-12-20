@@ -36,6 +36,7 @@ async def dispatch(input: ScheduledTriggerInput, ctx: Context) -> dict:
     from repositories.plugin_repository import PluginRepository
     from repositories.schedule_repository import ScheduleRepository
     from repositories.workflow_repository import WorkflowRepository
+    from services.auth.step_permission_service import StepPermissionService, describe_missing
     from services.execution.schedule_fire import start_scheduled_run
     from services.plugin_registry.plugin_registry_service import PluginRegistryService
 
@@ -79,6 +80,30 @@ async def dispatch(input: ScheduledTriggerInput, ctx: Context) -> dict:
             )
             return {"skipped": True, "reason": "creator_not_authorised"}
 
+        # The creator must still hold what each step of the workflow needs (doc/plans/
+        # ENFORCE_RBAC.md), not just workflows:execute: a schedule is a run started later, and
+        # permissions may have changed since it was saved. Switched off, like the check above.
+        registry = PluginRegistryService(PluginRepository(plugins_file=settings.plugins_file))
+        plugins = {plugin.id: plugin for plugin in registry.get_registry().plugins}
+        step_permissions = StepPermissionService(db, plugins)
+        missing = step_permissions.missing_for_canvas(
+            schedule.created_by_id, workflow_row.canvas_nodes or []
+        )
+        # A step that pushes to a repository's configured branch is held to the Git Files editor's
+        # rule: a sensitive repository needs the admin role. Without it every fire would only fail.
+        git_denials = step_permissions.git_write_denials_for_canvas(
+            schedule.created_by_id, workflow_row.canvas_nodes or []
+        )
+        if missing or git_denials:
+            schedule_repo.update(schedule, enabled=False)
+            logger.warning(
+                "Schedule %s disabled: its creator may not run workflow %s (%s)",
+                schedule.id,
+                input.workflow_id,
+                "; ".join(p for p in (describe_missing(missing, plugins), *git_denials) if p),
+            )
+            return {"skipped": True, "reason": "creator_missing_permissions"}
+
         # A one-time trigger is consumed on fire; a cron keeps repeating — mark it
         # triggered regardless of whether the run below starts, so a workflow permanently
         # missing a required input doesn't spin.
@@ -89,9 +114,7 @@ async def dispatch(input: ScheduledTriggerInput, ctx: Context) -> dict:
             schedule,
             workflow_row,
             acting_user_id=schedule.created_by_id,
-            plugin_registry_service=PluginRegistryService(
-                PluginRepository(plugins_file=settings.plugins_file)
-            ),
+            plugin_registry_service=registry,
         )
         if run.status == "failed":
             return {"run_id": run.id, "status": "failed"}

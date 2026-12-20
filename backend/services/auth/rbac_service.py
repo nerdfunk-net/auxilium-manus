@@ -22,9 +22,22 @@ PROTECTED_GIT_ACTIONS: frozenset[str] = frozenset({"write", "delete"})
 # Releasing a workflow lets the AI assistant propose running it (doc/AI_TOOL_CHAIN.md section 16),
 # so the right to release is admin-granted only (P3).
 PROTECTED_WORKFLOW_ACTIONS: frozenset[str] = frozenset({"release_ai"})
+# Workflow-step capabilities that move secrets, push configuration to devices or send data out of
+# the host (doc/plans/ENFORCE_RBAC.md). ``secret_manager.secrets:*`` is already covered by the
+# ``secret_manager.`` prefix above. Admin-granted only (P3).
+PROTECTED_STEP_PERMISSIONS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("sources.ise", "reveal_secret"),
+        ("devices.config", "replace"),
+        ("export_files", "write"),
+        ("webhooks", "send"),
+    }
+)
 
 
 def _is_protected(permission: Permission) -> bool:
+    if (permission.resource, permission.action) in PROTECTED_STEP_PERMISSIONS:
+        return True
     if permission.resource == "workflows" and permission.action in PROTECTED_WORKFLOW_ACTIONS:
         return True
     if permission.resource.startswith("sources.") and permission.action in PROTECTED_SOURCE_ACTIONS:

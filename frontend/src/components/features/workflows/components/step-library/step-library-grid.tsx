@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Lock, Search } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -33,14 +33,18 @@ function StepTile({
   onSelect: (item: PaletteItem) => void;
 }) {
   const Icon = item.icon;
+  const missing = item.missingPermissions ?? [];
+  const locked = missing.length > 0;
   return (
     <button
       aria-pressed={isSelected}
       className={cn(
-        "flex flex-col items-center gap-2 rounded-xl border bg-card p-3 text-center transition-colors",
+        "relative flex flex-col items-center gap-2 rounded-xl border bg-card p-3 text-center transition-colors",
         "hover:border-info-border hover:bg-info/60",
         isSelected && "border-ring bg-accent ring-2 ring-ring",
+        locked && "opacity-60",
       )}
+      title={locked ? `Needs the permission ${missing.join(", ")}` : undefined}
       onClick={() => onSelect(item)}
       onDoubleClick={() => onActivate(item)}
       type="button"
@@ -54,6 +58,9 @@ function StepTile({
         <Icon className="size-6" aria-hidden />
       </span>
       <span className="line-clamp-2 text-[11.5px] font-medium leading-tight">{item.title}</span>
+      {locked ? (
+        <Lock className="absolute right-1.5 top-1.5 size-3 text-muted-foreground" aria-hidden />
+      ) : null}
     </button>
   );
 }

@@ -54,8 +54,11 @@ def create_schedule(
     body: WorkflowScheduleCreate,
     current_user: User = Depends(get_current_user),
     service: ScheduleService = Depends(_service),
+    plugin_service: PluginRegistryService = Depends(get_plugin_service),
 ) -> WorkflowScheduleResponse:
-    return service.create_schedule(data=body, user_id=current_user.id)
+    return service.create_schedule(
+        data=body, user_id=current_user.id, plugin_registry_service=plugin_service
+    )
 
 
 @router.get(
@@ -81,9 +84,13 @@ def update_schedule(
     body: WorkflowScheduleUpdate,
     current_user: User = Depends(get_current_user),
     service: ScheduleService = Depends(_service),
+    plugin_service: PluginRegistryService = Depends(get_plugin_service),
 ) -> WorkflowScheduleResponse:
     return service.update_schedule(
-        schedule_id=schedule_id, data=body, user_id=current_user.id
+        schedule_id=schedule_id,
+        data=body,
+        user_id=current_user.id,
+        plugin_registry_service=plugin_service,
     )
 
 

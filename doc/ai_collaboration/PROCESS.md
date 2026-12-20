@@ -596,7 +596,12 @@ touches the database. It:
    notes-only patch is exempt. The owner sees the same list (`unattended_triggers`) when enabling a
    session. The seeded `ai-assistant` role grants are inert on this path (the RBAC grant is not
    evaluated and the account has no usable password); leave the account inactive unless you use AI
-   collaboration. Steps 2–3 are enforced **inside `WorkflowService`**
+   collaboration. What the patch adds or changes is held to the **step permissions of the human who enabled
+   the session** (`workflow_ai_sessions.enabled_by_id`, `WorkflowService._assert_may_save_steps`): a step that
+   human could not run is refused, so the AI cannot write a device, secret, webhook or repository step on
+   behalf of a person who lacks its permission; the account itself holds none and is not checked, and the
+   validation report lists permission findings for that human, not for the account
+   (`doc/claude/auth.md` "Step permissions"). Steps 2–3 are enforced **inside `WorkflowService`**
    (`services/workflow/ai_write_gate.py::AiWriteGate`, called by
    `update_workflow_for_ai_session` and `update_notes_for_ai_session`), so no caller can
    reach the ownership bypass without them; the script asks the gate early only to return

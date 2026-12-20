@@ -218,7 +218,9 @@ class TestWorkflowServiceOptimisticConcurrency:
     def test_ai_session_write_does_not_use_the_guard(self) -> None:
         workflow = _persisted_workflow()
         service = _service_with_mocked_repo(workflow)
-        service.ai_gate = SimpleNamespace(assert_may_write=lambda *_a, **_k: None)  # type: ignore[assignment]
+        # The real gate returns the consent session; ``enabled_by_id`` is who the edit is for.
+        session = SimpleNamespace(enabled_by_id=None)
+        service.ai_gate = SimpleNamespace(assert_may_write=lambda *_a, **_k: session)  # type: ignore[assignment]
 
         response = service.update_workflow_for_ai_session(
             1, WorkflowUpdate(name="By AI"), ai_user_id=9, actor_username="ai-assistant"

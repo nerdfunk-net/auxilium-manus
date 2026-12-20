@@ -11,6 +11,13 @@ doc/ai_collaboration/VALIDATION_PLAN.md. Tiers 1-4 in this pass:
   inventory_id values resolve for the acting user. Existing resolvers are reused,
   never re-implemented — CredentialsService, git_repository_loader,
   SettingsRepository, reference_resolver's inventory resolver.
+  The same tier reports ``missing_step_permission``: a permission the step needs
+  (``required_permissions`` / ``conditional_permissions`` in the registry) that the acting user
+  does not hold (doc/plans/ENFORCE_RBAC.md). With no user at all nobody holds anything, so every
+  step that needs a permission is reported: a run is always for a user (the signed-webhook deploy
+  runs as the user who staged the change request). ``git_write_not_permitted`` is the same kind
+  of finding for a step that pushes to the configured branch of a repository of a sensitive
+  category (templates, workflows, ...) when the user is not an administrator.
 - Tier 3 (capability flow): a static DAG walk checking every step's declared
   `requires`/`requires_parsed` is satisfiable from some upstream path, reusing
   the same rules the runtime guards enforce (services/workflow_context/guards.py)
@@ -30,8 +37,9 @@ doc/ai_collaboration/VALIDATION_PLAN.md. Tiers 1-4 in this pass:
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -41,6 +49,7 @@ from models.plugins import PluginDefinition
 from models.workflow_context import Capability
 from models.workflow_validation import ValidationFinding, WorkflowValidationResult
 from repositories.settings_repository import SettingsRepository
+from services.auth.step_permission_service import StepPermissionService, required_permissions
 from services.credentials.credentials_service import CredentialsService
 from services.execution.fan_out_topology import validate_fan_out_topology
 from services.execution.graph import GraphCycleError, downstream_node_ids, topological_order
@@ -254,12 +263,49 @@ def _credential_reference_in_use(step_kind: str, plugin_config: dict[str, Any]) 
     return True
 
 
+class _ActingUser:
+    """Marks ``permissions_user_id`` as not given: the acting user's permissions are checked.
+
+    An explicit ``None`` is different: it means nobody (an AI session whose human is gone), so the
+    ``ai-assistant`` account that happens to be the acting user must not stand in for them.
+    """
+
+
+_ACTING_USER = _ActingUser()
+
+
 def _is_blank(value: Any) -> bool:
     if value is None:
         return True
     if isinstance(value, str):
         return not value.strip()
     return False
+
+
+def _missing_permission_findings(
+    node_id: str | None,
+    plugin: PluginDefinition,
+    plugin_config: dict[str, Any],
+    held_permissions: Callable[[], frozenset[str]],
+) -> list[ValidationFinding]:
+    """One error per permission the step needs and the acting user does not hold."""
+    needed = required_permissions(plugin, plugin_config)
+    if not needed:
+        return []
+    held = held_permissions()
+    return [
+        ValidationFinding(
+            node_id=node_id,
+            tier=2,
+            severity="error",
+            code="missing_step_permission",
+            message=(
+                f"Step '{plugin.name}' needs the permission '{permission}', which you do not hold."
+            ),
+        )
+        for permission in needed
+        if permission not in held
+    ]
 
 
 def _graph_reshaping_warnings(
@@ -399,6 +445,7 @@ class WorkflowValidationService:
         canvas_edges: list[dict[str, Any]] | None = None,
         *,
         acting_user_id: int | None,
+        permissions_user_id: int | None | _ActingUser = _ACTING_USER,
     ) -> WorkflowValidationResult:
         findings: list[ValidationFinding] = []
 
@@ -415,6 +462,14 @@ class WorkflowValidationService:
             )
         findings.extend(_graph_reshaping_warnings(canvas_nodes, canvas_edges or []))
         findings.extend(self._duplicate_render_key_warnings(canvas_nodes, canvas_edges or []))
+
+        # Loaded on the first step that needs a permission, so a canvas of steps that need none
+        # (and a validation without an acting user) never reads the user's permissions.
+        # ``permissions_user_id``: whose permissions the steps are held against when that is not
+        # the user the references resolve for (AI-assisted edits, written on behalf of a human).
+        if isinstance(permissions_user_id, _ActingUser):
+            permissions_user_id = acting_user_id
+        held_permissions = self._held_permissions(permissions_user_id)
 
         canvas_node_ids = {node.get("id") for node in canvas_nodes}
         for node in canvas_nodes:
@@ -445,6 +500,12 @@ class WorkflowValidationService:
             findings.extend(self._tier1_schema(node_id, plugin, plugin_config))
             findings.extend(self._tier2_references(node_id, kind, plugin_config, acting_user_id))
             findings.extend(
+                _missing_permission_findings(node_id, plugin, plugin_config, held_permissions)
+            )
+            findings.extend(
+                self._git_write_findings(node_id, plugin, plugin_config, permissions_user_id)
+            )
+            findings.extend(
                 self._dangling_step_reference(node_id, plugin, plugin_config, canvas_node_ids)
             )
 
@@ -454,6 +515,40 @@ class WorkflowValidationService:
         return WorkflowValidationResult(
             findings=findings, has_errors=any(f.severity == "error" for f in findings)
         )
+
+    def _git_write_findings(
+        self,
+        node_id: str | None,
+        plugin: PluginDefinition,
+        plugin_config: dict[str, Any],
+        user_id: int | None,
+    ) -> list[ValidationFinding]:
+        """A step that pushes to a sensitive repository's branch, for a user who is not an admin."""
+        denial = StepPermissionService(self.db, self._plugins_by_id).git_write_denial(
+            user_id, plugin, plugin_config
+        )
+        if denial is None:
+            return []
+        return [
+            ValidationFinding(
+                node_id=node_id,
+                tier=2,
+                severity="error",
+                code="git_write_not_permitted",
+                message=denial,
+            )
+        ]
+
+    def _held_permissions(self, acting_user_id: int | None) -> Callable[[], frozenset[str]]:
+        """The acting user's permissions, read once and only if asked for."""
+
+        @cache
+        def held() -> frozenset[str]:
+            return StepPermissionService(self.db, self._plugins_by_id).held_permissions(
+                acting_user_id
+            )
+
+        return held
 
     def _tier1_schema(
         self, node_id: str | None, plugin: PluginDefinition, plugin_config: dict[str, Any]

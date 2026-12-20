@@ -13,6 +13,8 @@ plugins:
     palette_category: nautobot
     directory: get_nautobot_devices
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
     requires: []
     produces: [identity]
     outcomes:
@@ -121,6 +123,12 @@ plugins:
     palette_category: cisco
     directory: get_ise_devices
     enabled: true
+    required_permissions:
+      - sources.ise:read
+    conditional_permissions:
+      - config_key: nautobot_source_id
+        is_set: true
+        require: [sources.nautobot:read]
     requires: []
     produces: [identity]
     outcomes:
@@ -199,6 +207,8 @@ plugins:
     palette_category: cisco
     directory: get_catalyst_center_devices
     enabled: true
+    required_permissions:
+      - sources.catalyst_center:read
     requires: []
     produces: [identity]
     outcomes:
@@ -267,6 +277,8 @@ plugins:
     palette_category: cisco
     directory: get_aci_devices
     enabled: true
+    required_permissions:
+      - sources.aci:read
     requires: []
     produces: [identity]
     outcomes:
@@ -333,6 +345,8 @@ plugins:
     palette_category: cisco
     directory: get_aci_details
     enabled: true
+    required_permissions:
+      - sources.aci:read
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -382,6 +396,8 @@ plugins:
     palette_category: cisco
     directory: get_aci_policy
     enabled: true
+    required_permissions:
+      - sources.aci:read
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -417,6 +433,8 @@ plugins:
     palette_category: cisco
     directory: find_aci_endpoints
     enabled: true
+    required_permissions:
+      - sources.aci:read
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -461,6 +479,9 @@ plugins:
     palette_category: cisco
     directory: compare_aci_subnets
     enabled: true
+    required_permissions:
+      - sources.aci:read
+      - sources.nautobot:read
     requires: []
     produces: []
     outcomes:
@@ -526,6 +547,15 @@ plugins:
     palette_category: cisco
     directory: backup_aci_config
     enabled: true
+    required_permissions:
+      - sources.aci:read
+      - git.files:write
+    conditional_permissions:
+      - config_key: push
+        is_true: true
+        require: [git.operations:execute]
+    writes_git_repository:
+      repository_key: git_repository_id
     requires: []
     produces: []
     outcomes:
@@ -598,6 +628,9 @@ plugins:
     palette_category: cisco
     directory: run_catalyst_center_command
     enabled: true
+    required_permissions:
+      - sources.catalyst_center:read
+      - sources.catalyst_center:execute
     requires: [identity]
     produces: [parsed]
     primary_output: command_output
@@ -679,6 +712,9 @@ plugins:
     palette_category: cisco
     directory: get_catalyst_center_configs
     enabled: true
+    required_permissions:
+      - sources.catalyst_center:read
+      - sources.catalyst_center:execute
     requires: [identity]
     produces: [running_config]
     primary_output: running_config
@@ -699,6 +735,8 @@ plugins:
     palette_category: cisco
     directory: get_catalyst_center_details
     enabled: true
+    required_permissions:
+      - sources.catalyst_center:read
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -738,6 +776,8 @@ plugins:
     palette_category: cisco
     directory: get_catalyst_center_topology
     enabled: true
+    required_permissions:
+      - sources.catalyst_center:read
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -772,6 +812,8 @@ plugins:
     palette_category: cisco
     directory: get_catalyst_center_health
     enabled: true
+    required_permissions:
+      - sources.catalyst_center:read
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -810,6 +852,9 @@ plugins:
     palette_category: cisco
     directory: get_catalyst_center_client_data
     enabled: true
+    required_permissions:
+      - sources.catalyst_center:read
+      - client_data:write
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -845,6 +890,9 @@ plugins:
     palette_category: cisco
     directory: get_ise_tacacs_key
     enabled: true
+    required_permissions:
+      - sources.ise:read
+      - sources.ise:reveal_secret
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -907,6 +955,8 @@ plugins:
     palette_category: cisco
     directory: update_ise_tacacs_key
     enabled: true
+    required_permissions:
+      - sources.ise:write
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -947,6 +997,8 @@ plugins:
     palette_category: cisco
     directory: add_to_ise
     enabled: true
+    required_permissions:
+      - sources.ise:write
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -1073,6 +1125,7 @@ plugins:
     palette_category: cisco
     directory: parse_cisco_config
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -1120,6 +1173,8 @@ plugins:
     palette_category: pyats
     directory: add_pyats_testbed
     enabled: true
+    required_permissions:
+      - sources.pyats:read
     requires: [identity]
     produces: [pyats_testbed]
     outcomes:
@@ -1171,6 +1226,9 @@ plugins:
     palette_category: pyats
     directory: get_pyats_running_config
     enabled: true
+    required_permissions:
+      - sources.pyats:read
+      - sources.pyats:execute
     requires: [identity, pyats_testbed]
     produces: [parsed]
     primary_output: pyats_config
@@ -1199,6 +1257,9 @@ plugins:
     palette_category: pyats
     directory: get_pyats_snapshot
     enabled: true
+    required_permissions:
+      - sources.pyats:read
+      - sources.pyats:execute
     requires: [identity, pyats_testbed]
     produces: [parsed]
     primary_output: pyats_snapshot
@@ -1236,6 +1297,17 @@ plugins:
     palette_category: pyats
     directory: compare_pyats_snapshot
     enabled: true
+    required_permissions:
+      - sources.pyats:read
+    conditional_permissions:
+      - config_key: reference_location
+        equals: filesystem
+        default: filesystem
+        require: [export_files:read]
+      - config_key: reference_location
+        equals: git
+        default: filesystem
+        require: [git.files:read]
     requires: [identity, pyats_testbed]
     produces: [parsed]
     consumes: []
@@ -1343,6 +1415,8 @@ plugins:
     palette_category: batfish
     directory: get_batfish_devices
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: []
     produces: [identity]
     outcomes:
@@ -1394,6 +1468,13 @@ plugins:
     palette_category: batfish
     directory: batfish_init_snapshot
     enabled: true
+    required_permissions:
+      - sources.batfish:write
+    conditional_permissions:
+      - config_key: config_source
+        equals: git
+        default: live
+        require: [git.files:read]
     requires: [identity]
     produces: []
     outcomes:
@@ -1496,6 +1577,8 @@ plugins:
     palette_category: batfish
     directory: batfish_routing_table
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: []
     outcomes:
@@ -1568,6 +1651,8 @@ plugins:
     palette_category: batfish
     directory: batfish_node_properties
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: []
     outcomes:
@@ -1646,6 +1731,8 @@ plugins:
     palette_category: batfish
     directory: batfish_interface_properties
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: []
     outcomes:
@@ -1730,6 +1817,8 @@ plugins:
     palette_category: batfish
     directory: batfish_ospf_facts
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: []
     outcomes:
@@ -1817,6 +1906,8 @@ plugins:
     palette_category: batfish
     directory: batfish_bgp_facts
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: []
     outcomes:
@@ -1902,6 +1993,8 @@ plugins:
     palette_category: batfish
     directory: batfish_path_check
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: []
     outcomes:
@@ -1981,6 +2074,8 @@ plugins:
     palette_category: batfish
     directory: batfish_acl_check
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: []
     outcomes:
@@ -2061,6 +2156,13 @@ plugins:
     palette_category: batfish
     directory: batfish_validate_facts
     enabled: true
+    required_permissions:
+      - sources.batfish:query
+    conditional_permissions:
+      - config_key: facts_source
+        equals: git
+        default: rendered_yaml
+        require: [git.files:read]
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -2201,6 +2303,8 @@ plugins:
     palette_category: batfish
     directory: batfish_extract_facts
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -2273,6 +2377,8 @@ plugins:
     palette_category: batfish
     directory: undefined_and_unused
     enabled: true
+    required_permissions:
+      - sources.batfish:query
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -2335,6 +2441,10 @@ plugins:
     palette_category: pyats
     directory: configure_replace_config
     enabled: true
+    required_permissions:
+      - sources.pyats:read
+      - sources.pyats:execute
+      - devices.config:replace
     requires: [identity, pyats_testbed]
     produces: [parsed]
     consumes: []
@@ -2415,6 +2525,8 @@ plugins:
     artifact_type: inventory_selector
     directory: get_from_agent
     enabled: true
+    required_permissions:
+      - sources.agent:read
     requires: []
     produces: [identity]
     outcomes:
@@ -2477,6 +2589,7 @@ plugins:
     artifact_type: inventory_selector
     directory: get_from_list
     enabled: true
+    required_permissions: []
     requires: []
     produces: [identity]
     outcomes:
@@ -2522,6 +2635,7 @@ plugins:
     artifact_type: inventory_selector
     directory: get_from_user
     enabled: true
+    required_permissions: []
     requires: []
     produces: [identity]
     outcomes:
@@ -2583,6 +2697,8 @@ plugins:
     artifact_type: inventory_selector
     directory: get_git_devices
     enabled: true
+    required_permissions:
+      - git.files:read
     requires: []
     produces: [identity]
     outcomes:
@@ -2675,6 +2791,8 @@ plugins:
     artifact_type: inventory_selector
     directory: get_from_config
     enabled: true
+    required_permissions:
+      - git.files:read
     requires: []
     produces: [identity]
     outcomes:
@@ -2746,6 +2864,8 @@ plugins:
     palette_category: nautobot
     directory: get_nautobot_attributes
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -2805,6 +2925,8 @@ plugins:
     palette_category: nautobot
     directory: get_next_free_ip
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -2870,6 +2992,9 @@ plugins:
     palette_category: nautobot
     directory: add_ip_to_nautobot
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -2962,6 +3087,9 @@ plugins:
     palette_category: nautobot
     directory: update_nautobot_ip
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
     requires: [identity]
     produces: []
     outcomes:
@@ -3065,6 +3193,9 @@ plugins:
     palette_category: nautobot
     directory: update_nautobot_vlan
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
     requires: [identity]
     produces: []
     outcomes:
@@ -3174,6 +3305,9 @@ plugins:
     palette_category: nautobot
     directory: update_nautobot_prefix
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
     requires: [identity]
     produces: []
     outcomes:
@@ -3276,6 +3410,8 @@ plugins:
     palette_category: nautobot
     directory: get_device_location
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -3325,6 +3461,8 @@ plugins:
     palette_category: nautobot
     directory: get_virtual_chassis
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
     requires: []
     produces: [identity]
     outcomes:
@@ -3423,6 +3561,7 @@ plugins:
     palette_category: nautobot
     directory: split_virtual_chassis
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -3450,6 +3589,12 @@ plugins:
     palette_category: nautobot
     directory: set_default_attributes
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: mode
+        equals: git
+        default: manual
+        require: [git.files:read]
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -3534,6 +3679,7 @@ plugins:
     palette_category: nautobot
     directory: config_to_attributes
     enabled: true
+    required_permissions: []
     requires: [identity, parsed]
     produces: [attributes]
     consumes: []
@@ -3679,6 +3825,9 @@ plugins:
     palette_category: nautobot
     directory: add_to_nautobot
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -3826,6 +3975,9 @@ plugins:
     palette_category: nautobot
     directory: add_nautobot_metadata
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -3891,6 +4043,9 @@ plugins:
     palette_category: nautobot
     directory: update_nautobot_device
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
     requires: [identity]
     produces: []
     outcomes:
@@ -4036,6 +4191,9 @@ plugins:
     palette_category: nautobot
     directory: remove_from_nautobot
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:delete
     requires: [identity]
     produces: []
     outcomes:
@@ -4085,6 +4243,9 @@ plugins:
     palette_category: nautobot
     directory: start_nautobot_job
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.jobs:execute
     requires: [identity]
     produces: [nautobot_job]
     outcomes:
@@ -4152,6 +4313,8 @@ plugins:
     palette_category: nautobot
     directory: check_nautobot_job
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
     requires: [identity]
     produces: [nautobot_job]
     outcomes:
@@ -4200,6 +4363,10 @@ plugins:
     palette_category: nautobot
     directory: update_config_context
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
+      - templates:read
     requires: [identity]
     produces: []
     outcomes:
@@ -4306,6 +4473,8 @@ plugins:
     artifact_type: configuration_management
     directory: get_device_configs
     enabled: true
+    required_permissions:
+      - netmiko:execute
     requires: [identity]
     produces: [running_config, startup_config]
     primary_output: running_config
@@ -4380,6 +4549,16 @@ plugins:
     artifact_type: configuration_management
     directory: read_config
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: source
+        equals: filesystem
+        default: filesystem
+        require: [export_files:read]
+      - config_key: source
+        equals: git
+        default: filesystem
+        require: [git.files:read]
     requires: [identity]
     produces: [running_config]
     consumes: []
@@ -4437,6 +4616,8 @@ plugins:
     artifact_type: command_execution
     directory: run_command
     enabled: true
+    required_permissions:
+      - netmiko:execute
     requires: [identity]
     produces: [parsed]
     primary_output: command_output
@@ -4623,6 +4804,8 @@ plugins:
     artifact_type: command_execution
     directory: merge_config
     enabled: true
+    required_permissions:
+      - netmiko:execute
     requires: [identity]
     produces: []
     consumes: []
@@ -4712,6 +4895,8 @@ plugins:
     artifact_type: command_execution
     directory: deploy_rendered_template
     enabled: true
+    required_permissions:
+      - netmiko:execute
     requires: [identity]
     produces: []
     primary_output: command_output
@@ -4847,6 +5032,7 @@ plugins:
     palette_category: routing
     directory: route_on_attribute
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [identity]
     outcomes:
@@ -4930,6 +5116,8 @@ plugins:
     palette_category: routing
     directory: exists_in_nautobot
     enabled: true
+    required_permissions:
+      - sources.nautobot:read
     requires: [identity]
     produces: [identity]
     outcomes:
@@ -4981,6 +5169,7 @@ plugins:
     palette_category: routing
     directory: list_contains
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -5045,6 +5234,8 @@ plugins:
     palette_category: routing
     directory: route_to_agent
     enabled: true
+    required_permissions:
+      - sources.agent:read
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -5140,6 +5331,7 @@ plugins:
     palette_category: routing
     directory: route_on_content
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -5220,6 +5412,8 @@ plugins:
     palette_category: routing
     directory: reachable
     enabled: true
+    required_permissions:
+      - netmiko:execute
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -5259,6 +5453,8 @@ plugins:
     palette_category: routing
     directory: login_successful
     enabled: true
+    required_permissions:
+      - netmiko:execute
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -5316,6 +5512,16 @@ plugins:
     palette_category: attributes
     directory: read_from_file
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: source
+        equals: filesystem
+        default: filesystem
+        require: [export_files:read]
+      - config_key: source
+        equals: git
+        default: filesystem
+        require: [git.files:read]
     requires: [identity]
     produces: [attributes]
     consumes: []
@@ -5406,6 +5612,16 @@ plugins:
     palette_category: attributes
     directory: enrich_attributes
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: source
+        equals: filesystem
+        default: filesystem
+        require: [export_files:read]
+      - config_key: source
+        equals: git
+        default: filesystem
+        require: [git.files:read]
     requires: [identity]
     produces: [attributes]
     consumes: []
@@ -5519,6 +5735,7 @@ plugins:
     palette_category: attributes
     directory: update_attribute
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -5576,6 +5793,11 @@ plugins:
     palette_category: secrets
     directory: encrypt_attribute
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: algorithm
+        none_of: [cisco-type7, cisco-type8, cisco-type9]
+        require: [credentials:read]
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -5624,6 +5846,11 @@ plugins:
     palette_category: secrets
     directory: decrypt_attribute
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: algorithm
+        none_of: [cisco-type7, cisco-type8, cisco-type9]
+        require: [credentials:reveal]
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -5684,6 +5911,7 @@ plugins:
     palette_category: visuals
     directory: label
     enabled: true
+    required_permissions: []
     executable: false
     requires: []
     produces: []
@@ -5743,6 +5971,7 @@ plugins:
     palette_category: visuals
     directory: note
     enabled: true
+    required_permissions: []
     executable: false
     requires: []
     produces: []
@@ -5802,6 +6031,7 @@ plugins:
     palette_category: visuals
     directory: background
     enabled: true
+    required_permissions: []
     executable: false
     requires: []
     produces: []
@@ -5840,6 +6070,7 @@ plugins:
     palette_category: visuals
     directory: funnel
     enabled: true
+    required_permissions: []
     executable: false
     requires: []
     produces: []
@@ -5857,6 +6088,7 @@ plugins:
     palette_category: visuals
     directory: step_group
     enabled: true
+    required_permissions: []
     executable: false
     requires: []
     produces: []
@@ -5875,6 +6107,7 @@ plugins:
     palette_category: debug
     directory: log_message
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -5906,6 +6139,7 @@ plugins:
     palette_category: routing
     directory: start_workflow
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -5998,6 +6232,7 @@ plugins:
     palette_category: debug
     directory: stop_here
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -6015,6 +6250,7 @@ plugins:
     palette_category: debug
     directory: log_attributes
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -6075,6 +6311,7 @@ plugins:
     palette_category: debug
     directory: show_summary
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -6096,6 +6333,7 @@ plugins:
     palette_category: debug
     directory: collect_statistics
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -6127,6 +6365,7 @@ plugins:
     palette_category: notify
     directory: notify
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -6165,6 +6404,8 @@ plugins:
     palette_category: notify
     directory: notify_mattermost
     enabled: true
+    required_permissions:
+      - sources.mattermost:read
     requires: [identity]
     produces: []
     outcomes:
@@ -6217,6 +6458,8 @@ plugins:
     palette_category: notify
     directory: contact_the_ai
     enabled: true
+    required_permissions:
+      - ai_assistant:use
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -6276,6 +6519,8 @@ plugins:
     palette_category: notify
     directory: notify_on_error
     enabled: true
+    required_permissions:
+      - sources.mattermost:read
     requires: [identity]
     produces: []
     outcomes:
@@ -6347,6 +6592,8 @@ plugins:
     palette_category: notify
     directory: send_mail
     enabled: true
+    required_permissions:
+      - mail:send
     requires: [identity]
     produces: []
     outcomes:
@@ -6397,6 +6644,8 @@ plugins:
     palette_category: notify
     directory: send_webhook
     enabled: true
+    required_permissions:
+      - webhooks:send
     requires: [identity]
     produces: []
     outcomes:
@@ -6485,6 +6734,7 @@ plugins:
     palette_category: routing
     directory: fan_in
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: []
     outcomes:
@@ -6502,6 +6752,7 @@ plugins:
     palette_category: content_tools
     directory: merge_content
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -6546,6 +6797,16 @@ plugins:
     palette_category: routing
     directory: compare_data
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: reference_location
+        equals: filesystem
+        default: filesystem
+        require: [export_files:read]
+      - config_key: reference_location
+        equals: git
+        default: filesystem
+        require: [git.files:read]
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -6637,6 +6898,7 @@ plugins:
     palette_category: content_tools
     directory: filter_output
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -6686,6 +6948,7 @@ plugins:
     palette_category: content_tools
     directory: update_content
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [parsed]
     consumes: []
@@ -6745,6 +7008,9 @@ plugins:
     palette_category: configuration_management
     directory: get_age_of_backup
     enabled: true
+    required_permissions:
+      - git.files:read
+      - device_data:read
     requires: [identity]
     produces: [attributes]
     consumes: []
@@ -6825,6 +7091,9 @@ plugins:
     palette_category: configuration_management
     directory: upload_binary
     enabled: true
+    required_permissions:
+      - netmiko:execute
+      - git.files:read
     requires: [identity]
     produces: []
     consumes: []
@@ -6924,6 +7193,8 @@ plugins:
     palette_category: configuration_management
     directory: upload_config
     enabled: true
+    required_permissions:
+      - netmiko:execute
     requires: [identity]
     produces: []
     consumes: []
@@ -7027,6 +7298,8 @@ plugins:
     artifact_type: template_rendering
     directory: render_jinja_template
     enabled: true
+    required_permissions:
+      - templates:read
     requires: [identity]
     produces: [parsed]
     primary_output: rendered_template
@@ -7074,6 +7347,25 @@ plugins:
     artifact_type: persistent_artifact
     directory: store_artifact
     enabled: true
+    required_permissions: []
+    conditional_permissions:
+      - config_key: destination
+        equals: filesystem
+        default: filesystem
+        require: [export_files:write]
+      - config_key: destination
+        equals: git
+        default: filesystem
+        require: [git.files:write]
+      - config_key: push_after_write
+        is_true: true
+        require: [git.operations:execute]
+    writes_git_repository:
+      repository_key: git_repository_id
+      when:
+        config_key: destination
+        equals: git
+        default: filesystem
     requires: [identity]
     produces: []
     outcomes:
@@ -7181,6 +7473,8 @@ plugins:
     artifact_type: persistent_artifact
     directory: store_in_db
     enabled: true
+    required_permissions:
+      - device_data:write
     requires: [identity]
     produces: []
     outcomes:
@@ -7270,6 +7564,8 @@ plugins:
     artifact_type: persistent_artifact
     directory: store_for_report
     enabled: true
+    required_permissions:
+      - reports:write
     requires: [identity]
     produces: []
     outcomes:
@@ -7353,6 +7649,9 @@ plugins:
     artifact_type: persistent_artifact
     directory: collect_client_data
     enabled: true
+    required_permissions:
+      - netmiko:execute
+      - client_data:write
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -7505,6 +7804,12 @@ plugins:
     artifact_type: persistent_artifact
     directory: discover_network
     enabled: true
+    required_permissions:
+      - netmiko:execute
+    conditional_permissions:
+      - config_key: nautobot_source_id
+        is_set: true
+        require: [sources.nautobot:read]
     requires: [identity]
     produces: [parsed]
     outcomes:
@@ -7649,6 +7954,8 @@ plugins:
     palette_category: attributes
     directory: get_from_db
     enabled: true
+    required_permissions:
+      - device_data:read
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -7689,6 +7996,8 @@ plugins:
     artifact_type: persistent_artifact
     directory: git_clone
     enabled: true
+    required_permissions:
+      - git.operations:execute
     requires: [identity]
     produces: []
     outcomes:
@@ -7714,6 +8023,8 @@ plugins:
     artifact_type: persistent_artifact
     directory: git_pull
     enabled: true
+    required_permissions:
+      - git.operations:execute
     requires: [identity]
     produces: []
     outcomes:
@@ -7741,6 +8052,11 @@ plugins:
     artifact_type: persistent_artifact
     directory: git_push
     enabled: true
+    required_permissions:
+      - git.operations:execute
+      - git.files:write
+    writes_git_repository:
+      repository_key: git_repository_id
     requires: [identity]
     produces: []
     outcomes:
@@ -7779,6 +8095,8 @@ plugins:
     artifact_type: persistent_artifact
     directory: git_status
     enabled: true
+    required_permissions:
+      - git.files:read
     requires: [identity]
     produces: []
     outcomes:
@@ -7834,6 +8152,9 @@ plugins:
     artifact_type: persistent_artifact
     directory: open_change_request
     enabled: true
+    required_permissions:
+      - git.files:write
+      - change_requests:create
     requires: [identity]
     produces: []
     outcomes:
@@ -7939,6 +8260,9 @@ plugins:
     artifact_type: inventory_selector
     directory: from_change_request
     enabled: true
+    required_permissions:
+      - change_requests:read
+      - git.files:read
     requires: []
     produces: [identity, running_config]
     outcomes:
@@ -7966,6 +8290,8 @@ plugins:
     palette_category: secrets
     directory: secret_get
     enabled: true
+    required_permissions:
+      - secret_manager.secrets:read
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -8022,6 +8348,8 @@ plugins:
     palette_category: secrets
     directory: secret_set
     enabled: true
+    required_permissions:
+      - secret_manager.secrets:write
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -8078,6 +8406,7 @@ plugins:
     palette_category: secrets
     directory: generate_password
     enabled: true
+    required_permissions: []
     requires: [identity]
     produces: [attributes]
     outcomes:
@@ -8129,6 +8458,8 @@ plugins:
     palette_category: secrets
     directory: secret_generate
     enabled: true
+    required_permissions:
+      - secret_manager.secrets:write
     requires: [identity]
     produces: [attributes]
     outcomes:

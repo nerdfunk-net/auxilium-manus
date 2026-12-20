@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canEditRepository,
   orderForCompare,
   resolveFocusLine,
   monacoLanguageFor,
@@ -67,5 +68,46 @@ describe("resolveFocusLine", () => {
 
   it("marks nothing without a focus", () => {
     expect(resolveFocusLine(text, undefined)).toBeNull();
+  });
+});
+
+describe("canEditRepository", () => {
+  const user = (permissions: string[], roles: string[] = []) => ({
+    id: 1,
+    username: "alice",
+    is_active: true,
+    must_change_password: false,
+    roles,
+    permissions,
+  });
+
+  it("needs git.files:write", () => {
+    expect(canEditRepository(user([]), "device_configs")).toBe(false);
+    expect(canEditRepository(user(["git.files:read"]), "device_configs")).toBe(false);
+    expect(canEditRepository(user(["git.files:write"]), "device_configs")).toBe(true);
+  });
+
+  it.each(["templates", "agent", "workflow_steps", "workflows", "cicd_pipeline"])(
+    "keeps %s with an administrator",
+    (category) => {
+      expect(canEditRepository(user(["git.files:write"]), category)).toBe(false);
+      expect(canEditRepository(user(["git.files:write"], ["admin"]), category)).toBe(true);
+    },
+  );
+
+  it.each(["device_configs", "cockpit_configs", "csv_imports", "csv_exports", "batfish"])(
+    "lets a writer edit %s",
+    (category) => {
+      expect(canEditRepository(user(["git.files:write"]), category)).toBe(true);
+    },
+  );
+
+  it("does not let an admin without the write permission edit", () => {
+    expect(canEditRepository(user([], ["admin"]), "templates")).toBe(false);
+  });
+
+  it("treats a repository with no known category as ordinary, and a missing user as nobody", () => {
+    expect(canEditRepository(null, "device_configs")).toBe(false);
+    expect(canEditRepository(user(["git.files:write"]), undefined)).toBe(true);
   });
 });

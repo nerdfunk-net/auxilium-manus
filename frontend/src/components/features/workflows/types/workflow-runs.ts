@@ -15,7 +15,7 @@ export const TERMINAL_RUN_STATUSES: readonly WorkflowRunStatus[] = [
 export type StepStatus = "pending" | "running" | "success" | "partial" | "failed" | "skipped";
 
 /** See backend/models/runs.py::ErrorCategory for the full contract. */
-export type ErrorCategory = "configuration" | "execution" | "internal";
+export type ErrorCategory = "configuration" | "execution" | "internal" | "permission";
 
 /** WorkflowRun.approval_state — see doc/WAIT-AND-RUN.md §5.2. Authored only by
  * the backend orchestrator; the frontend treats it read-only. */

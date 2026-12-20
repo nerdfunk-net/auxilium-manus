@@ -23,7 +23,11 @@ view / edit / download files, see a file's history and compare any two files.
   versions" it lists the commits where a matching line was added or removed (`git log -G`); a hit opens in
   the view dialog at that commit (the parent commit when the commit deleted the file); a hit in the current
   files opens with its line marked. See "Advanced search" below.
-- Edit (`git.files:write`, working-tree version only): save = write, commit, push
+- Edit (`git.files:write`, working-tree version only; in a repository of a sensitive category,
+  `templates`, `agent`, `workflow_steps`, `workflows` or `cicd_pipeline`, also the `admin` role, else
+  403 and the page offers no Edit: `services/git/write_policy.py`; the workflow steps that push to a
+  configured branch, `git-push`, `store-artifact` and `backup-aci-config`, are held to the same rule
+  for the user the run acts for): save = write, commit, push
   (`services/git/file_save_service.py`). The commit message is the user's; the repository's
   configured author is used and "Edited in Auxilium Manus by <user>" is appended. The save sends
   the commit the editor loaded (`base_commit`, a full hash or a prefix of 7+ hex digits, resolved by

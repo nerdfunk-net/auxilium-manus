@@ -14,6 +14,8 @@ import {
 export interface PaletteItem extends StepPayload {
   icon: LucideIcon;
   paletteCategory: string;
+  /** Permissions the step always needs that the signed-in user lacks (empty: usable). */
+  missingPermissions?: string[];
 }
 
 export interface PaletteGroup {

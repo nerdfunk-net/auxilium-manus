@@ -569,7 +569,8 @@ schedule, so it has its own run row, step results, logs and tier.
   the change-request pattern (two runs joined by a row), not here. A finished run only counts if the
   Get from User step that took the devices really ran.
 - **Authority.** A child runs as the parent's triggering user; a parent without one cannot start a
-  child. The user needs access to the workflow and `workflows:execute`.
+  child. The user needs access to the workflow and `workflows:execute`, and the child's steps are held to
+  the same step permissions as any run (see "Step permissions" below).
 - **Secrets.** A step's `run_inputs` are stored in the canvas, so a `secret` input of the target
   cannot be given there (rejected on save and at run time); a callable workflow brings its own
   credentials.
@@ -840,6 +841,33 @@ joined by a `change_requests` row:
    exactly one deploy run.
 
 Full spec: [`doc/CICD_PIPELINE.md`](./CICD_PIPELINE.md).
+
+---
+
+## Step permissions: one declaration, checked at four moments
+
+`workflows:execute` decides who may *start* a workflow; what its steps may *do* is decided separately, against
+**the user the run acts for** (`WorkflowRun.triggered_by_id`: whoever started it, a schedule's creator, the user
+who staged a change request). Every step in `workflow_steps/registry.yaml` declares the permissions it needs
+(`required_permissions`, plus `conditional_permissions` for what depends on its configuration, and
+`writes_git_repository` for the steps that push to a repository's configured branch). One resolver,
+`services/auth/step_permission_service.py`, evaluates those declarations on a node's saved configuration, so it
+runs at save time without touching a device or a repository.
+
+It is applied where a permission could otherwise be outlived:
+
+1. **Save.** `WorkflowService` refuses the steps a save adds or changes that the saver may not run (an AI-assisted
+   edit is checked for the human who enabled the session).
+2. **Run start and schedule.** The pre-run validation reports `missing_step_permission` / `git_write_not_permitted`
+   per node (it already blocks every run path); a schedule is checked when created, and again **at every fire**,
+   where a creator who lost a permission gets the schedule disabled instead of a run.
+3. **Just before each step.** `StepRunner._execute_step` re-reads the permissions for the one step about to run
+   (nothing is cached, so a revocation stops the next step), for first walks, post-join resumes and fan-out
+   children alike. A denial is a step failure with the error category `permission`.
+
+A run is always for a user: the signed-webhook deploy runs as the user who staged the change request, and a
+run whose user was deleted executes nothing. Full model, the step to permission map and the accepted limits:
+`doc/claude/auth.md` "Step permissions", `doc/plans/ENFORCE_RBAC.md`, `doc/SECURITY-NOTES.md`.
 
 ---
 

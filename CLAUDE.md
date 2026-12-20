@@ -39,6 +39,7 @@ read §53 of `doc/AI_TOOL_CHAIN.md` and `doc/REPORTS.md` before changing `servic
 **TTP parsing** (parser `ttp`, the `ttp-shim` container, `sources.ttp`) — read `doc/TTP_INTEGRATION.md` first: **a TTP template is code; never install or run TTP inside the application**;
 **custom TextFSM templates** (git category `templates`, `services/parsing/textfsm_templates.py`) — read `doc/WORKFLOW-STEPS.md` "Custom TextFSM templates" before changing how CLI output is parsed;
 **Git Files page** (`/git-files`: browse, view, edit (commit + push), download, history and compare of the files of a `GitRepository`; `routers/git/browser.py`, `services/git/file_browser_service.py`, `file_save_service.py`, permission `git.files:write`) — read `doc/GIT_FILES.md` before changing it;
+**step permissions** (`required_permissions` / `conditional_permissions` of every step in `workflow_steps/registry.yaml`, `services/auth/step_permission_service.py`, the four enforcement points: save, run start / schedule fire, before each step; the webhook deploy runs as the user who staged the change request) — read `doc/claude/auth.md` "Step permissions" before adding or changing a step or a permission;
 **file comparison from Ask the Net** (`compare_file_with_nautobot`, the shared CSV core `services/csv_lookup/` that the `enrich-attributes` step also uses, `services/git/safe_read.py`, the `compare_result` card) — read §61 of `doc/AI_TOOL_CHAIN.md` before changing it (the model must never read a value of the comparison)
 
 ## Architecture

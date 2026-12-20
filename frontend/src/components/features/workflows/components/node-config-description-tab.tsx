@@ -4,6 +4,7 @@ import {
   ArrowDownToLine,
   ChevronsRight,
   GitBranch,
+  KeyRound,
   MoveRight,
   Settings2,
   Tags,
@@ -19,6 +20,9 @@ import type {
   PluginStepOutcome,
 } from "../types/plugin-registry";
 import type { PersistedCanvasNode } from "../types/workflow-canvas";
+import { SENSITIVE_GIT_WRITE_CATEGORIES } from "@/lib/git-sensitive-categories";
+
+import { describePermissionRule } from "../utils/step-permissions";
 
 const MODAL_TAB_CONTENT_CLASS = "mt-0 min-h-0 flex-1 overflow-y-auto p-6";
 
@@ -127,8 +131,31 @@ export function PluginDetails({ plugin }: { plugin: PluginDefinition | undefined
   if (!plugin) {
     return <p className="text-xs text-muted-foreground">Plugin metadata not available.</p>;
   }
+  const requiredPermissions = plugin.required_permissions ?? [];
+  const conditionalPermissions = plugin.conditional_permissions ?? [];
+  const writesGit = Boolean(plugin.writes_git_repository);
   return (
     <div className="space-y-4">
+      {requiredPermissions.length > 0 || conditionalPermissions.length > 0 || writesGit ? (
+        <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Permissions
+          </p>
+          <CapabilityList icon={KeyRound} label="Always needed" values={requiredPermissions} />
+          <CapabilityList
+            icon={KeyRound}
+            label="Depending on the configuration"
+            values={conditionalPermissions.map(describePermissionRule)}
+          />
+          {writesGit ? (
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Pushes to the repository&apos;s configured branch: for a repository of category{" "}
+              {SENSITIVE_GIT_WRITE_CATEGORIES.join(", ")} only an administrator may.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {(plugin.produces.length > 0 ||
         plugin.produces_parsed.length > 0 ||
         plugin.consumes.length > 0) ? (

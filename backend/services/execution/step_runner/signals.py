@@ -8,11 +8,22 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from models.failure import FailureInfo
 from models.workflow_context import WorkflowContext
 
 
 class RunAlreadyStarted(RuntimeError):
     """The run already has step rows: its steps ran (or started) before."""
+
+
+class StepPermissionDenied(ValueError):
+    """The user a run acts for may no longer execute this step (doc/plans/ENFORCE_RBAC.md).
+
+    The message names the step and the missing permissions and holds nothing sensitive, so it is
+    shown as written. ``failure`` is the closed-vocabulary record stored next to it.
+    """
+
+    failure = FailureInfo(phase="auth", kind="permission_denied", hint="check_permissions")
 
 
 @dataclass
@@ -43,6 +54,8 @@ def classify_step_exception(exc: Exception) -> tuple[str, str]:
     only the error_id (correlatable with the full traceback in worker
     logs) is shown.
     """
+    if isinstance(exc, StepPermissionDenied):
+        return "permission", str(exc) or "This step is not permitted for the user running it."
     if isinstance(exc, ValueError):
         return "configuration", str(exc) or "This step's configuration is invalid."
     if isinstance(exc, RuntimeError):
