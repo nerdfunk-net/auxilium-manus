@@ -836,7 +836,9 @@ error. A transport error never fails an error sink: `notify-on-error` logs it, c
 (`mattermost_failed`) and stores its `FailureInfo` as `mattermost_failure` in the node's debug logs, and
 the step still ends `success`. `notify-mattermost` and `send-mail` end on their `failure` outcome and carry
 the `FailureInfo` of the client error (`MattermostAPIError.failure`, `MailSendError.failure`: status class,
-timeout, auth, connect); an unclassified error gets `TRANSPORT_FAILED`.
+timeout, auth, connect); an unclassified error gets `TRANSPORT_FAILED`. `send-webhook` follows the same rule (a non-2xx answer,
+timeout or refused connection ends on `failure` with the HTTP status class); a destination the URL policy or
+`WEBHOOK_ALLOWED_TARGETS` refuses is a configuration error and raises.
 
 ### Store in DB: what `updated_at` means
 

@@ -182,6 +182,11 @@ the outbound URL policy: a host on the LAN works, a server on the backend's own 
 Docker host's loopback) needs `ALLOW_LOOPBACK_SOURCE_URLS=true`. Outside development an API key is only
 sent to an `https` URL.
 
+The Send Webhook workflow step calls a URL the workflow author chose, with the same outbound policy (private
+LAN addresses work, loopback / link-local / metadata do not). To limit it to known destinations set
+`WEBHOOK_ALLOWED_TARGETS` to comma-separated CIDR blocks, IPs or host names (`.corp.example` = everything below that
+domain); empty keeps every private range open. The Hatchet worker sends the request, so it needs the same value.
+
 ## Reverse proxy
 
 Terminate TLS in front of port 3000 with a reverse proxy of your choice (Traefik, nginx, Caddy, a
