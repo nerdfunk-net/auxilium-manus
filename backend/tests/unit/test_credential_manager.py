@@ -199,6 +199,34 @@ class GenericOnlyTests(CredentialManagerTestBase):
         self.assertEqual((secret.username, secret.password), ("mailer", "pw"))
 
 
+class TokenTests(CredentialManagerTestBase):
+    """send-webhook: a bearer / API-key token goes to a host chosen in step config."""
+
+    def test_token_accepts_token_credential(self) -> None:
+        self.mock_service.list_credentials.return_value = [
+            _credential(name="hook", cred_type="token")
+        ]
+        self.mock_service.get_decrypted_password.return_value = "tok-123"
+        self.assertEqual(self._manager().token("hook"), "tok-123")
+
+    def test_token_rejects_ssh_and_generic_credentials(self) -> None:
+        for cred_type in ("ssh", "generic", "shared_secret"):
+            self.mock_service.list_credentials.return_value = [
+                _credential(name="hook", cred_type=cred_type)
+            ]
+            with self.assertRaisesRegex(CredentialUnusableError, "must be type 'token'"):
+                self._manager().token("hook")
+        self.mock_service.get_decrypted_password.assert_not_called()
+
+    def test_token_without_secret_is_unusable(self) -> None:
+        self.mock_service.list_credentials.return_value = [
+            _credential(name="hook", cred_type="token")
+        ]
+        self.mock_service.get_decrypted_password.side_effect = CredentialMissingFieldError("x")
+        with self.assertRaisesRegex(CredentialUnusableError, "no decryptable"):
+            self._manager().token("hook")
+
+
 class SharedSecretTests(CredentialManagerTestBase):
     def test_returns_algorithm_and_passphrase(self) -> None:
         self.mock_service.list_credentials.return_value = [

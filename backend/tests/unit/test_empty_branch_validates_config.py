@@ -46,6 +46,7 @@ UNUSABLE_CONFIG: dict[str, dict[str, Any]] = {
     "render_jinja_template": {},
     "route_on_content": {},
     "route_to_agent": {},
+    "send_webhook": {},
     "run_command": {"parser": "genie"},
     "store_artifact": {},
     "store_in_db": {},

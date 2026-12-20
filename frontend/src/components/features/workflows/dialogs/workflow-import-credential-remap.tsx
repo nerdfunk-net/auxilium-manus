@@ -36,6 +36,7 @@ function credentialMatchesType(
   if (requiredType === "generic") {
     return credential.type === "ssh" || credential.type === "generic";
   }
+  if (requiredType === "generic_only") return credential.type === "generic";
   return credential.type === requiredType;
 }
 

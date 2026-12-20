@@ -43,3 +43,13 @@ def test_a_one_label_suffix_is_refused() -> None:
 
     with _pytest.raises(ValueError):
         normalize_suffix("com")
+
+
+def test_webhook_allowed_targets_are_validated_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WEBHOOK_ALLOWED_TARGETS", raising=False)
+    assert Settings().webhook_allowed_targets == ()
+    monkeypatch.setenv("WEBHOOK_ALLOWED_TARGETS", "10.0.0.0/8, api.corp.example")
+    assert Settings().webhook_allowed_targets == ("10.0.0.0/8", "api.corp.example")
+    monkeypatch.setenv("WEBHOOK_ALLOWED_TARGETS", "10.0.0.0/8, not valid")
+    with pytest.raises(ValueError, match="WEBHOOK_ALLOWED_TARGETS"):
+        Settings()

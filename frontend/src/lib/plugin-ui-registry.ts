@@ -119,6 +119,7 @@ const PLUGIN_UI_LOADERS: Record<string, PluginUILoader> = {
   "secret-get": () => import("@/components/features/workflow-steps/secret-get").then((m) => m.SecretGetPlugin),
   "secret-set": () => import("@/components/features/workflow-steps/secret-set").then((m) => m.SecretSetPlugin),
   "send-mail": () => import("@/components/features/workflow-steps/send-mail").then((m) => m.SendMailPlugin),
+  "send-webhook": () => import("@/components/features/workflow-steps/send-webhook").then((m) => m.SendWebhookPlugin),
   "secret-generate": () => import("@/components/features/workflow-steps/secret-generate").then((m) => m.SecretGeneratePlugin),
   "generate-password": () => import("@/components/features/workflow-steps/generate-password").then((m) => m.GeneratePasswordPlugin),
   label: () => import("@/components/features/workflow-steps/label").then((m) => m.LabelPlugin),

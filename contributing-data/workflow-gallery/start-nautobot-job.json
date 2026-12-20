@@ -1,11 +1,11 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:18.039Z",
+  "exported_at": "2026-12-18T15:04:20.450Z",
   "name": "Start Nautobot Job",
   "description": "test",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": null,
+  "notes": "# Start Nautobot Job\n\n## Purpose\nThis workflow onboards devices from an inline device list into Nautobot, then runs a second Nautobot sync job for those devices. It runs these steps in order:\n1. Get from List (get-from-list) provides the device(s), fanned out per device.\n2. Update Attribute (update-attribute) sets `custom.location` to `City A`.\n3. Start Job (start-nautobot-job) runs \"Sync Devices From Network\" with the device IP, location, role Network, status Active, platform IOS XE and the secrets group. Its job result goes to the `onboarding` bag.\n4. Check Job (check-nautobot-job) checks the onboarding job result.\n5. Get Nautobot Attributes (get-nautobot-attributes) reads the Nautobot device data.\n6. Start Job (start-nautobot-job) runs \"Sync Network Data From Network\" for those devices with cable sync on. Its job result goes to the `sync` bag.\n\nUse it when new IOS XE devices must be added to Nautobot and cabling must be synced afterwards.\n\n## Assumptions / prerequisites\n* credentials: the Nautobot secrets group referenced in the onboarding Start Job (`secrets_group`). I could not resolve its name from the reference list, so check it in Nautobot.\n* nautobot: source `nautobot`\n* Nautobot data: location `City A` (the value is set in the Update Attribute step), role `Network`, statuses `Active`, namespace `Global`, platform `IOS XE`.\n\n## Gotchas\n* Get from List has an inline device list with one entry. Edit it to change the devices. Fan-out is per device with chunks of 1 and up to 10 in parallel. The canvas has no fan-in step after it, so check how the run joins the branches before relying on the later steps.\n* Update Attribute is in fixed mode, so every device gets location `City A`. The source regex and destination template are ignored in fixed mode.\n* The onboarding job creates or updates devices, interfaces and IP addresses in Nautobot. It connects to the devices over the secrets group. Set `connectivity_test` or `dryrun` on the job if you need a dry run. Both are off on the canvas.\n* The sync job sets interface status to Active on existing interfaces and syncs cables (LLDP/CDP). It also creates prefixes with the status set in its inputs.\n* Check Job runs on the success edge of the onboarding job. The canvas does not show whether a failed onboarding job stops the run.\n* Nothing is written to device configs or to git.\n\n## Example\nFor one device named `LAB` with the IP address from the device list, the first job onboards it into `City A` as an IOS XE device with role Network. The second job then syncs its cables and attributes. Nothing else is changed.\n",
   "canvas_nodes": [
     {
       "id": "get-from-list-1",
@@ -1156,5 +1156,6 @@
   "canvas_groups": [],
   "static_attributes": [],
   "credential_references": [],
-  "templates": []
+  "templates": [],
+  "git_repositories": []
 }

@@ -23,6 +23,7 @@ AI_DEVICE_COMMANDS_ENABLED=false  # Ask the Net may propose read-only 'show' com
 DISCOVER_NETWORK_FOLLOW_ENABLED=false  # Discover Network step may log into devices found through CDP (inside the permitted CIDR prefixes of the workflow; offers the workflow SSH credential to them); default true in development only, allowed in production (doc/WORKFLOW-STEPS.md)
 AI_DNS_LOOKUP_ENABLED=false  # Ask the Net resolves names / IP addresses through DNS (backend host resolver; get_dns_lookup, AI_TOOL_CHAIN §50)
 AI_DNS_ALLOWED_SUFFIXES=     # comma-separated domains a NAME lookup may target (empty = reverse lookups only); stops data leaving in DNS names
+WEBHOOK_ALLOWED_TARGETS=     # Send Webhook: comma-separated CIDR blocks / IPs / host names (.corp.example = suffix) a workflow author's URL may reach; empty = anything the outbound URL policy allows (private ranges too); loopback / link-local / metadata always refused (core/outbound_targets.py)
 AI_NAUTOBOT_READ_PER_MINUTE=60  # Ask the Net per-user read budgets (calls per window, positive integers; doc/AI_TOOL_CHAIN.md §62):
 REPORTS_QUERY_PER_MINUTE=60     #   also the size of the REST report query endpoint (one bucket)
 AI_PARSE_PER_MINUTE=12

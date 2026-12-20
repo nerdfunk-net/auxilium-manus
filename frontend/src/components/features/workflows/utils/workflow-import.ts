@@ -31,6 +31,20 @@ export class WorkflowImportParseError extends Error {}
 const SHARED_SECRET_STEP_KINDS = new Set(["encrypt-attribute", "decrypt-attribute"]);
 const GENERIC_STEP_KINDS = new Set(["add-pyats-testbed"]);
 
+/** `send-webhook` sends its credential to a URL the author chose, so the type follows `auth_type`:
+ * basic -> a `generic` credential only (never an `ssh` password), bearer / header -> a `token`
+ * credential, none -> the reference is ignored. Mirrors CredentialManager.generic_only / .token. */
+export const WEBHOOK_STEP_KIND = "send-webhook";
+
+export function webhookCredentialType(
+  pluginConfig: Record<string, unknown>,
+): RequiredCredentialType | null {
+  const authType = typeof pluginConfig.auth_type === "string" ? pluginConfig.auth_type : "none";
+  if (authType === "basic") return "generic_only";
+  if (authType === "bearer" || authType === "header") return "token";
+  return null;
+}
+
 /** Settings a `send-mail` node carried before mail moved to Settings -> Mail. The step ignores
  * them; dropping them on import keeps a stale credential reference from being remapped. */
 const LEGACY_SEND_MAIL_KEYS = new Set([
@@ -66,7 +80,12 @@ export function dropLegacySendMailSettings(
   });
 }
 
-export type RequiredCredentialType = "ssh" | "generic" | "shared_secret";
+export type RequiredCredentialType =
+  | "ssh"
+  | "generic"
+  | "generic_only"
+  | "token"
+  | "shared_secret";
 
 export interface CredentialRemapRequirement {
   name: string;
@@ -129,6 +148,11 @@ function inferCredentialType(
 
     const kind = dataRecord.kind;
     if (typeof kind !== "string") continue;
+    if (kind === WEBHOOK_STEP_KIND) {
+      const webhookType = webhookCredentialType(pluginConfig as Record<string, unknown>);
+      if (webhookType) return webhookType;
+      continue;
+    }
     if (SHARED_SECRET_STEP_KINDS.has(kind)) return "shared_secret";
     if (GENERIC_STEP_KINDS.has(kind)) return "generic";
   }

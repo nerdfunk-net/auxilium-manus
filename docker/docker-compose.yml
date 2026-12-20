@@ -115,6 +115,8 @@ x-manus-common-env: &manus-common-env
   # Ask the Net DNS lookups (doc/AI_TOOL_CHAIN.md section 50); name lookups only under the listed suffixes.
   AI_DNS_LOOKUP_ENABLED: "${AI_DNS_LOOKUP_ENABLED:-false}"
   AI_DNS_ALLOWED_SUFFIXES: "${AI_DNS_ALLOWED_SUFFIXES:-}"
+  # Send Webhook destinations (CIDR blocks, IPs, host names); empty = anything the outbound URL policy allows.
+  WEBHOOK_ALLOWED_TARGETS: "${WEBHOOK_ALLOWED_TARGETS:-}"
   # Per-user sizes of the Ask the Net read budgets (doc/AI_TOOL_CHAIN.md section 62); the replay budget needs at least 2.
   AI_NAUTOBOT_READ_PER_MINUTE: "${AI_NAUTOBOT_READ_PER_MINUTE:-60}"
   REPORTS_QUERY_PER_MINUTE: "${REPORTS_QUERY_PER_MINUTE:-60}"

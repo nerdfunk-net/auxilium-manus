@@ -31,6 +31,7 @@ const STEPS = [
   "note",
   "notify",
   "notify-on-error",
+  "send-webhook",
   "open-change-request",
       "run-command",
   "update-attribute",

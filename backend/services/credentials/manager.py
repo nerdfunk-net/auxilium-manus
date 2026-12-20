@@ -52,6 +52,8 @@ _SECRET_MANAGER_AUTH_TYPES = frozenset({"generic"})
 # SMTP AUTH is sent to a host chosen in the step config, so the same rule applies.
 _GENERIC_ONLY_TYPES = frozenset({"generic"})
 _SHARED_SECRET_TYPES = frozenset({"shared_secret"})
+# A bearer / API-key token is sent to a host chosen in step config (send-webhook).
+_TOKEN_TYPES = frozenset({"token"})
 
 _NOT_GLOBAL = (
     "Selected credential must exist and be global -- source integrations run in "
@@ -98,6 +100,16 @@ class CredentialManager:
         match = self._match_by_name(name, _GENERIC_ONLY_TYPES, "'generic'")
         username, password = self._decrypt_password(match, name, "has no decryptable password")
         return GenericSecret(username=username, password=password)
+
+    def token(self, name: str) -> str:
+        """Resolve a ``token`` credential to its token, for a host chosen in step config.
+
+        Only the ``token`` type is accepted, so a device password (``ssh``) or a username /
+        password pair (``generic``) can never be sent as a bearer token to an author's URL.
+        """
+        match = self._match_by_name(name, _TOKEN_TYPES, "'token'")
+        _, token = self._decrypt_password(match, name, "has no decryptable password")
+        return token
 
     def secret_manager_auth(self, name: str) -> GenericSecret:
         """Resolve the auth material of a Secret Manager connection.

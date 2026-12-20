@@ -11,7 +11,7 @@ import type {
   WorkflowCanvasEdge,
 } from "@/components/features/workflows/types/workflow-canvas";
 
-import { AttributePathPicker } from "../shared/attribute-path-picker";
+import { AttributePathPicker } from "./attribute-path-picker";
 
 interface PlaceholderFieldProps {
   configKey: string;
@@ -22,6 +22,10 @@ interface PlaceholderFieldProps {
   workflowNodes: PersistedCanvasNode[];
   workflowEdges: WorkflowCanvasEdge[];
   multiline?: boolean;
+  /** Hide the monospace key label (a row inside a list supplies its own). */
+  hideLabel?: boolean;
+  /** Empty is fine: no "Not configured" warning. */
+  optional?: boolean;
   children?: React.ReactNode;
 }
 
@@ -40,6 +44,8 @@ export function PlaceholderField({
   workflowNodes,
   workflowEdges,
   multiline = false,
+  hideLabel = false,
+  optional = false,
   children,
 }: PlaceholderFieldProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -60,7 +66,7 @@ export function PlaceholderField({
 
   return (
     <div className="space-y-1.5">
-      <span className="font-mono text-xs font-medium">{configKey}</span>
+      {hideLabel ? null : <span className="font-mono text-xs font-medium">{configKey}</span>}
       <div className="flex items-start gap-1.5">
         {multiline ? (
           <Textarea
@@ -90,7 +96,7 @@ export function PlaceholderField({
         </Button>
       </div>
       {children}
-      {!value && <p className="text-[11px] text-warning-foreground">Not configured</p>}
+      {!value && !optional && <p className="text-[11px] text-warning-foreground">Not configured</p>}
       <AttributePathPicker
         open={pickerOpen}
         onClose={handleClosePicker}

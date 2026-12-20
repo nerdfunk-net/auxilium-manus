@@ -10,6 +10,11 @@ import type {
   WorkflowExportTemplate,
 } from "../types/workflow-export";
 
+/** `send-webhook` reads `credential_reference` only when it authenticates (not `auth_type` none). */
+function webhookUsesCredential(config: Record<string, unknown>): boolean {
+  return ["basic", "bearer", "header"].includes(String(config.auth_type ?? "none"));
+}
+
 export function slugifyWorkflowName(name: string): string {
   const slug = name
     .trim()
@@ -33,7 +38,12 @@ export function collectCredentialReferencesFromCanvas(
     if (typeof data !== "object" || data === null) continue;
     const pluginConfig = (data as Record<string, unknown>).pluginConfig;
     if (typeof pluginConfig !== "object" || pluginConfig === null) continue;
-    const ref = (pluginConfig as Record<string, unknown>).credential_reference;
+    const config = pluginConfig as Record<string, unknown>;
+    // A webhook with auth_type "none" ignores a leftover credential_reference.
+    if ((data as Record<string, unknown>).kind === "send-webhook" && !webhookUsesCredential(config)) {
+      continue;
+    }
+    const ref = config.credential_reference;
     if (typeof ref !== "string") continue;
     const trimmed = ref.trim();
     if (trimmed) names.add(trimmed);

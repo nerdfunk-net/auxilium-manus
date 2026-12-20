@@ -161,6 +161,11 @@ _GENERIC_STEP_KINDS = frozenset({"add-pyats-testbed"})
 _GENERIC_ONLY_STEP_KINDS: frozenset[str] = frozenset()
 # Steps that no longer read `credential_reference`; a legacy value is ignored, not validated.
 _CREDENTIAL_IGNORED_STEP_KINDS = frozenset({"send-mail"})
+# send-webhook sends its credential to a URL the author chose, so the type follows ``auth_type``:
+# basic -> `generic` only, bearer / header -> `token`, none -> the reference is ignored
+# (mirrors CredentialManager.generic_only / .token and workflow-import.ts).
+_WEBHOOK_STEP_KIND = "send-webhook"
+_WEBHOOK_AUTH_CREDENTIAL_TYPES = {"basic": "generic_only", "bearer": "token", "header": "token"}
 # Config field that names another canvas step (the rendered template a deploy step sends, ...).
 _SOURCE_STEP_FIELD = "source_step_node_id"
 # ``update-content`` keeps that reference inside each rendered-template rule of ``replace_rules``.
@@ -179,6 +184,7 @@ _ACCEPTED_CREDENTIAL_TYPES: dict[str, frozenset[str]] = {
     "generic": frozenset({"ssh", "generic"}),
     "generic_only": frozenset({"generic"}),
     "shared_secret": frozenset({"shared_secret"}),
+    "token": frozenset({"token"}),
 }
 
 # pluginConfig key -> Settings row prefix, for the four `*_source_id` fields.
@@ -204,7 +210,10 @@ def _source_id_in_use(config_key: str, plugin_config: dict[str, Any]) -> bool:
     return parser.strip().lower() == needed_for
 
 
-def _infer_credential_type(step_kind: str) -> str:
+def _infer_credential_type(step_kind: str, plugin_config: dict[str, Any] | None = None) -> str:
+    if step_kind == _WEBHOOK_STEP_KIND:
+        auth_type = str((plugin_config or {}).get("auth_type") or "none").strip().lower()
+        return _WEBHOOK_AUTH_CREDENTIAL_TYPES.get(auth_type, "ssh")
     if step_kind in _SHARED_SECRET_STEP_KINDS:
         return "shared_secret"
     if step_kind in _GENERIC_ONLY_STEP_KINDS:
@@ -233,6 +242,16 @@ def _step_references(
             if isinstance(raw, str) and raw.strip():
                 found.append((f"replace_rules[{index}].{_SOURCE_STEP_FIELD}", raw.strip()))
     return found
+
+
+def _credential_reference_in_use(step_kind: str, plugin_config: dict[str, Any]) -> bool:
+    """Whether the step reads ``credential_reference`` at all (a stale value is not validated)."""
+    if step_kind in _CREDENTIAL_IGNORED_STEP_KINDS:
+        return False
+    if step_kind == _WEBHOOK_STEP_KIND:
+        auth_type = str(plugin_config.get("auth_type") or "none").strip().lower()
+        return auth_type in _WEBHOOK_AUTH_CREDENTIAL_TYPES
+    return True
 
 
 def _is_blank(value: Any) -> bool:
@@ -556,11 +575,11 @@ class WorkflowValidationService:
         if (
             isinstance(credential_reference, str)
             and credential_reference.strip()
-            and step_kind not in _CREDENTIAL_IGNORED_STEP_KINDS
+            and _credential_reference_in_use(step_kind, plugin_config)
         ):
             findings.extend(
                 self._check_credential_reference(
-                    node_id, step_kind, credential_reference, acting_user_id
+                    node_id, step_kind, credential_reference, acting_user_id, plugin_config
                 )
             )
 
@@ -691,6 +710,7 @@ class WorkflowValidationService:
         step_kind: str,
         name: str,
         acting_user_id: int | None,
+        plugin_config: dict[str, Any] | None = None,
     ) -> list[ValidationFinding]:
         # Metadata existence check only — never decrypts. CredentialManager's
         # .ssh()/.generic()/.shared_secret() decrypt the secret as a side
@@ -709,7 +729,7 @@ class WorkflowValidationService:
                 )
             ]
 
-        credential_type = _infer_credential_type(step_kind)
+        credential_type = _infer_credential_type(step_kind, plugin_config)
         accepted_types = _ACCEPTED_CREDENTIAL_TYPES[credential_type]
 
         credentials = CredentialsService(self.db).list_credentials(

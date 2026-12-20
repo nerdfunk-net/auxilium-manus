@@ -175,6 +175,15 @@ def _assert_resolved_hosts_allowed(host: str) -> None:
         _assert_ip_allowed(ipaddress.ip_address(sockaddr[0]))
 
 
+def assert_address_allowed(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+    """Refuse a connect target the outbound policy never allows (loopback, link-local, ...).
+
+    An IPv4-mapped IPv6 address (``::ffff:127.0.0.1``) is judged as the IPv4 address it wraps.
+    """
+    mapped = getattr(ip, "ipv4_mapped", None)
+    _assert_ip_allowed(mapped if mapped is not None else ip)
+
+
 def _assert_ip_allowed(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
     if ip.is_unspecified or ip.is_multicast:
         raise UnsafeURLError(f"URL resolves to a disallowed address: {ip}")

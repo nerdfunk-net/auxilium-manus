@@ -52,6 +52,19 @@ describe("collectCredentialReferencesFromCanvas", () => {
     expect(collectCredentialReferencesFromCanvas(nodes)).toEqual(["a-cred", "b-cred"]);
   });
 
+  it("ignores a send-webhook credential reference when it does not authenticate", () => {
+    const hook = (config: Record<string, unknown>) => ({
+      id: "n",
+      data: { kind: "send-webhook", pluginConfig: config },
+    });
+    const nodes = [
+      hook({ credential_reference: "left-over" }),
+      hook({ auth_type: "none", credential_reference: "left-over-2" }),
+      hook({ auth_type: "bearer", credential_reference: "tok" }),
+    ];
+    expect(collectCredentialReferencesFromCanvas(nodes)).toEqual(["tok"]);
+  });
+
   it("skips nodes without data or pluginConfig of the right shape", () => {
     const nodes: Record<string, unknown>[] = [
       {},

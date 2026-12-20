@@ -1478,6 +1478,48 @@ error, timeout, cut or empty answer) is a whole-step failure: every device leave
 - **Fan-out:** place it after Fan In (or at the end of a non-fanned workflow) for one call per run; inside
   fan-out children it calls the model once per child.
 
+### Sending a webhook: `send-webhook`
+
+`send-webhook` (Send Webhook, palette category Notify) sends one freely configured HTTP request: `url`, `method`,
+`auth_type` (`none` / `basic` / `bearer` / `header`), `credential_reference`, `auth_header_name`, `headers` (list of
+`{name, value}`), `body_type` (`none` / `json` / `text` / `form`), `body`, `per_device`, `timeout_seconds`,
+`verify_ssl`. The destination is the workflow author's choice, so the rules are strict:
+
+- **Placeholders.** `{path}`, `{devices}`, `{device_count}`, `{run_summary}` work in the URL, header values and body
+  (`run_message_template.render_for_device`). Values are escaped for where they land: percent-encoded in the URL and
+  form body, JSON-escaped in a JSON body (the rendered text must still parse). A placeholder in the scheme or host of
+  the URL is refused at config time; header values with CR/LF are refused. Sealed secrets are never revealed
+  (`reveal_secrets=False`).
+- **Credentials** only by name from Settings -> Credentials: `basic` needs a `generic` credential
+  (`CredentialManager.generic_only`), `bearer` / `header` a `token` credential (`CredentialManager.token`); an `ssh`
+  credential can never be sent to an author's URL. No secret is stored in the node config.
+- **URL policy.** `core/safe_urls`: http(s) only, no userinfo, no spaces / control characters, no loopback / link-local /
+  metadata, DNS-checked. The static part (scheme, userinfo, literal host, https for a credential) is applied when the
+  config is parsed, so an empty branch reports a bad URL too. With a credential, https and `verify_ssl` are required outside
+  development; `verify_ssl: false` without a credential is accepted only in development. Redirects are not followed
+  and proxy environment variables are ignored.
+- **No DNS rebinding.** The client (`core/pinned_http.py`) resolves the host once, checks those addresses and dials one of
+  them (TLS still uses the host name), so a record that answers differently the second time cannot redirect the request.
+- **Allow-list (`WEBHOOK_ALLOWED_TARGETS`).** Empty (default): private ranges (RFC1918, e.g. APIs on the same LAN or host)
+  stay reachable. Set to comma-separated CIDR blocks / IPs / host names (`.corp.example` = suffix): a destination is allowed
+  only if its name is listed or every address it resolves to is inside a listed block (`core/outbound_targets.py`).
+  Loopback, link-local and metadata are refused even when listed. A listed *name* is trusted for what it resolves to.
+  Why it exists: any `workflows:write` holder (the AI assistant role included) chooses the URL, so the backend can be made
+  to call internal services; an authenticated one with a stored credential.
+- **Credential headers.** `Authorization` and `Proxy-Authorization` cannot be typed into `headers` in any auth mode; the
+  stored credential value must be a single line; the run record masks the configured API-key header whatever its name.
+- **Cadence.** One request per run (device placeholders resolve against the first device) or, with `per_device`, one
+  per device, at most 50 (`MAX_DEVICE_REQUESTS`); devices past the cap get no request and the step ends on `failure`
+  (the notification is incomplete). A template that needs a device with an empty branch is a skipped `success`; config is
+  validated before that.
+- **Outcome.** `success` when every request answered 2xx, else `failure` with a `FailureInfo` (HTTP status class,
+  timeout, refused, TLS). Summary and logs carry method, host, status and counts only, never query, headers, body or
+  response text (the `httpx` logger is muted at WARNING by `core/muted_loggers.py` because it prints the full URL). The run
+  view gets a request record on each device a request was sent for (in the default mode: the first device only; with no
+  device the status is in the summary only), auth headers masked, query dropped, response excerpt of 1 KiB; later steps
+  cannot read it. An invalid URL is a `failure` outcome, not a crash. The pre-run validation and workflow import expect a
+  `generic` credential for `basic` and a `token` credential for `bearer` / `header`, and ignore a left-over reference at `none`.
+
 ### Structured failure on `DeviceError`
 
 When a step fails a device, pass a `FailureInfo` (`models/failure.py`) as
@@ -2788,7 +2830,7 @@ The table is organised by **what the step needs**. Every module has a docstring 
 | write, merge or default device attributes | `common/attribute_write.py`, `common/attribute_merge.py`, `common/attribute_defaults.py` | `set_device_attribute`, `merge_into_device_attribute`, `merge_nautobot_defaults` |
 | resolve a `{path}` / `{path \| default('x')}` expression | `common/attribute_expression.py` | `resolve_attribute_expression` |
 | find or substitute `{path}` placeholders in step text | `common/placeholder_scan.py`, `common/placeholder_template.py` | `next_placeholder`, `render_placeholder_template` |
-| render run-level message placeholders (notifications) | `common/run_message_template.py` | `apply_run_placeholders`, `build_run_summary` |
+| render run-level message placeholders (notifications) | `common/run_message_template.py` | `apply_run_placeholders`, `build_run_summary`, `render_for_device` |
 | get the Netmiko device type of a device | `common/device_type.py` | `connection_device_type` |
 | get a device's primary IPv4 (ISE) | `common/primary_ip.py` | `effective_primary_ip4` |
 | read the attribute bag of a virtual chassis | `common/virtual_chassis.py` | `bag_name`, `member_bag` |

@@ -12,7 +12,7 @@ import type {
 } from "@/components/features/workflows/types/plugin-ui";
 
 import { SendMailHelpPanel } from "./help-panel";
-import { PlaceholderField } from "./placeholder-field";
+import { PlaceholderField } from "../shared/placeholder-field";
 
 const TO_KEY = "to";
 const SUBJECT_KEY = "subject";

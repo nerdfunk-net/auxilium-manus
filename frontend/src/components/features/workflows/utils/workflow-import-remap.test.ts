@@ -256,6 +256,23 @@ describe("buildCredentialRemapRequirements", () => {
   });
 });
 
+describe("send-webhook credential remap", () => {
+  it("follows auth_type: basic -> generic_only, bearer/header -> token, none -> not collected", () => {
+    const nodes = [
+      node("send-webhook", { auth_type: "basic", credential_reference: "b" }),
+      node("send-webhook", { auth_type: "bearer", credential_reference: "t" }),
+      node("send-webhook", { auth_type: "header", credential_reference: "k" }),
+      node("send-webhook", { auth_type: "none", credential_reference: "left-over" }),
+    ];
+    const reqs = buildCredentialRemapRequirements([], nodes, [], "me");
+    expect(Object.fromEntries(reqs.map((r) => [r.name, r.credentialType]))).toEqual({
+      b: "generic_only",
+      t: "token",
+      k: "token",
+    });
+  });
+});
+
 describe("source remap requirements", () => {
   it("lists every referenced source id and flags the ones that exist on the target", () => {
     const nodes = [

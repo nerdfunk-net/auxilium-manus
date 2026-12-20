@@ -6376,6 +6376,103 @@ plugins:
           data_type: string
           required: true
           example: "Workflow finished: {device_count} device(s) ({devices})"
+  - id: send-webhook
+    name: Send Webhook
+    overview: Send a freely configured HTTP request to a URL.
+    description: >
+      Sends one HTTP request (method, URL, optional authentication, headers and
+      body) to a URL you choose, e.g. to notify another system with the device
+      name, IP address or location. URL path/query, header values and body
+      support {path.to.value} placeholders plus {devices}, {device_count} and
+      {run_summary}; placeholders are not allowed in the scheme or host of the
+      URL. Authentication (none, Basic, Bearer or an API-key header) always
+      uses a stored credential, never a typed-in secret. Redirects are not
+      followed. By default one request is sent per run (device placeholders
+      resolve against the first device); per_device sends one request per
+      device (at most 50; more devices end the step on failure). Ends on success when every request answered 2xx,
+      otherwise on failure. Fan-out note: place after Fan In (or at the end of
+      a non-fanned workflow) for one request per run; inside fan-out children
+      it sends once per child branch.
+    artifact_type: control_flow
+    palette_category: notify
+    directory: send_webhook
+    enabled: true
+    requires: [identity]
+    produces: []
+    outcomes:
+      - name: success
+      - name: failure
+    metadata:
+      configuration_input:
+        - name: url
+          description: >
+            Target URL (http or https). Placeholders only after the host.
+            Substituted values are URL-encoded.
+          data_type: string
+          required: true
+          example: "https://hooks.example.com/notify?device={device.name}"
+        - name: method
+          description: HTTP method - GET, POST, PUT, PATCH or DELETE.
+          data_type: string
+          required: false
+          default: POST
+        - name: auth_type
+          description: Authentication - none, basic, bearer or header (API key in a header).
+          data_type: string
+          required: false
+          default: none
+        - name: credential_reference
+          description: >
+            Name of the stored credential: type generic for basic, type token
+            for bearer and header. Required unless auth_type is none.
+          data_type: string
+          required: false
+          example: webhook-token
+        - name: auth_header_name
+          description: Header that carries the token when auth_type is header.
+          data_type: string
+          required: false
+          default: X-API-Key
+        - name: headers
+          description: >
+            List of {name, value} pairs. Values support placeholders and must
+            be single-line. Host, Content-Length, Transfer-Encoding and
+            Connection (and Authorization when authentication is on) cannot be
+            set.
+          data_type: list
+          required: false
+          example: "[{name: X-Device, value: '{device.name}'}]"
+        - name: body_type
+          description: Body format - none, json, text or form.
+          data_type: string
+          required: false
+          default: json
+        - name: body
+          description: >
+            Body text with placeholders. For json the substituted values are
+            JSON-escaped and the rendered text must be valid JSON; for form,
+            write key=value lines (values are URL-encoded). Max 256 KiB.
+          data_type: string
+          required: false
+          example: '{"device": "{device.name}", "ip": "{device.primary_ip4}"}'
+        - name: per_device
+          description: >
+            Send one request per device (at most 50; further devices end the
+            step on failure) instead of one per run.
+          data_type: boolean
+          required: false
+          default: false
+        - name: timeout_seconds
+          description: How long to wait for the answer (1-60 seconds).
+          data_type: integer
+          required: false
+          default: 10
+        - name: verify_ssl
+          description: Verify the server certificate. false is accepted in development only.
+          data_type: boolean
+          required: false
+          default: true
+
   - id: fan-in
     name: Fan In
     overview: Rejoin fan-out branches into one execution path.

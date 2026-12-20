@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Callable
 
-from models.workflow_context import DeviceStatus, WorkflowContext
+from models.workflow_context import DeviceContext, DeviceStatus, WorkflowContext
+from workflow_steps.common.placeholder_scan import is_path_shaped, next_placeholder
 from workflow_steps.common.placeholder_template import render_placeholder_template
 
 # Run-level placeholders are swapped for markers first and substituted last, so a device
@@ -61,17 +63,25 @@ def build_run_summary(context: WorkflowContext) -> str:
     return "\n".join(lines)
 
 
-def finish_run_placeholders(rendered: str, context: WorkflowContext) -> str:
+def finish_run_placeholders(
+    rendered: str,
+    context: WorkflowContext,
+    *,
+    value_transform: Callable[[str], str] | None = None,
+) -> str:
     """Substitute the protected run-level placeholders against every device in context.
 
     One pass over the text: a substituted value (a device name, the summary) is never scanned
-    again, so a name that contains a marker cannot expand another one.
+    again, so a name that contains a marker cannot expand another one. ``value_transform``
+    (e.g. URL- or JSON-escaping) is applied to each substituted value.
     """
     values = {
         _DEVICES: ", ".join(device.name.replace("\x00", "") for device in context.devices.values()),
         _DEVICE_COUNT: str(len(context.devices)),
         _RUN_SUMMARY: build_run_summary(context),
     }
+    if value_transform is not None:
+        values = {marker: value_transform(value) for marker, value in values.items()}
     return _MARKER.sub(lambda match: values[match.group(0)], rendered)
 
 
@@ -110,3 +120,35 @@ def render_for_first_device(message: str, context: WorkflowContext) -> str | Non
         return None
 
     return finish_run_placeholders(render_placeholder_template(aggregated, devices[0]), context)
+
+
+def _has_device_placeholder(text: str) -> bool:
+    """Whether ``text`` holds a ``{path}`` placeholder (JSON braces and prose do not count)."""
+    scan = 0
+    while (span := next_placeholder(text, scan)) is not None:
+        opening, closing = span
+        if is_path_shaped(text[opening + 1 : closing]):
+            return True
+        scan = opening + 1
+    return False
+
+
+def render_for_device(
+    message: str,
+    context: WorkflowContext,
+    device: DeviceContext | None,
+    *,
+    value_transform: Callable[[str], str] | None = None,
+) -> str | None:
+    """Render ``message`` against one ``device`` (device placeholders and run-level ones).
+
+    ``None`` means the text needs a device and ``device`` is ``None``. ``value_transform`` escapes
+    every substituted value (URL, JSON), never the author's own text.
+    """
+    aggregated = apply_run_placeholders(message)
+    if not _has_device_placeholder(aggregated):
+        return finish_run_placeholders(aggregated, context, value_transform=value_transform)
+    if device is None:
+        return None
+    rendered = render_placeholder_template(aggregated, device, value_transform=value_transform)
+    return finish_run_placeholders(rendered, context, value_transform=value_transform)

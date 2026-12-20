@@ -477,6 +477,46 @@ class Tier2ReferenceTests(unittest.TestCase):
 
         self.assertFalse(result.has_errors)
 
+    def _webhook_findings(self, config: dict, credentials: list) -> list[str]:
+        svc = _service(_registry(_plugin("send-webhook", required_fields=[])))
+        with patch(
+            "services.workflow.workflow_validation_service.CredentialsService"
+        ) as mock_service_cls:
+            mock_service_cls.return_value.list_credentials.return_value = credentials
+            result = svc.validate([_node("n1", "send-webhook", config)], acting_user_id=7)
+        return [finding.code for finding in result.findings]
+
+    def test_send_webhook_credential_type_follows_auth_type(self) -> None:
+        cases = [
+            ("basic", "generic", []),
+            ("basic", "ssh", ["credential_reference_wrong_type"]),
+            ("basic", "token", ["credential_reference_wrong_type"]),
+            ("bearer", "token", []),
+            ("bearer", "ssh", ["credential_reference_wrong_type"]),
+            ("bearer", "generic", ["credential_reference_wrong_type"]),
+            ("header", "token", []),
+            ("header", "ssh", ["credential_reference_wrong_type"]),
+        ]
+        for auth_type, cred_type, expected in cases:
+            with self.subTest(auth_type=auth_type, cred_type=cred_type):
+                found = self._webhook_findings(
+                    {"auth_type": auth_type, "credential_reference": "c"},
+                    [_credential("c", cred_type)],
+                )
+                self.assertEqual(found, expected)
+
+    def test_send_webhook_without_auth_ignores_a_left_over_credential_reference(self) -> None:
+        for config in (
+            {"credential_reference": "gone"},
+            {"auth_type": "none", "credential_reference": "gone"},
+        ):
+            with self.subTest(config=config):
+                self.assertEqual(self._webhook_findings(config, []), [])
+
+    def test_send_webhook_missing_credential_is_still_reported(self) -> None:
+        found = self._webhook_findings({"auth_type": "bearer", "credential_reference": "x"}, [])
+        self.assertEqual(found, ["credential_reference_not_found"])
+
     def test_send_mail_ignores_a_legacy_credential_reference(self) -> None:
         registry = _registry(_plugin("send-mail", required_fields=[]))
         svc = _service(registry)

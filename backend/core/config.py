@@ -134,6 +134,7 @@ class Settings:
     ai_device_commands_enabled: bool
     ai_dns_lookup_enabled: bool
     ai_dns_allowed_suffixes: tuple[str, ...]
+    webhook_allowed_targets: tuple[str, ...]
     ai_allowed_providers: frozenset[str]
     ai_allowed_data: frozenset[str]
     workflow_ai_username: str | None
@@ -297,6 +298,14 @@ class Settings:
                 "Startup configuration: AI_DNS_LOOKUP_ENABLED is true but AI_DNS_ALLOWED_SUFFIXES "
                 "is empty; only reverse lookups of IP addresses will work"
             )
+        # Destinations the send-webhook step may reach (core/outbound_targets.py). Empty = every
+        # destination the outbound URL policy allows, private ranges included. Bad entries stop
+        # the start rather than silently widening the list.
+        from core.outbound_targets import parse_allowed_targets
+
+        webhook_targets = tuple(self._get_csv("WEBHOOK_ALLOWED_TARGETS", ""))
+        parse_allowed_targets(webhook_targets)
+        self.webhook_allowed_targets = webhook_targets
         self.ai_allowed_providers = frozenset(self._get_csv("AI_ALLOWED_PROVIDERS", ""))
         self.ai_allowed_data = frozenset(self._get_csv("AI_ALLOWED_DATA", ""))
         # The username whose AI settings (provider, key, data opt-ins) the contact-the-ai
