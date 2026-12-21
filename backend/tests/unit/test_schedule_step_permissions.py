@@ -250,3 +250,50 @@ def test_enabling_such_a_schedule_is_refused_for_its_creator(
         service.update_schedule(
             3, WorkflowScheduleUpdate(enabled=True), creator.id, plugin_registry_service=plugins
         )
+
+
+def _run_now_service(db: Session, user_id: int, *, enabled: bool = True) -> ScheduleService:
+    service = _service(db, [SSH_STEP])
+    service.repo.get_by_id.return_value = _schedule_row(created_by_id=user_id, enabled=enabled)
+    return service
+
+
+def test_run_now_disables_an_active_schedule_whose_creator_lost_a_step_permission(
+    db: Session, plugins: PluginRegistryService
+) -> None:
+    user = _viewer(db)
+    service = _run_now_service(db, user.id)
+    with patch("services.execution.schedule_service.start_scheduled_run") as start:
+        with pytest.raises(ValidationFailedError) as caught:
+            service.run_now(3, user.id, plugin_registry_service=plugins)
+    assert "netmiko:execute" in str(caught.value)
+    assert "disabled" in str(caught.value)
+    start.assert_not_called()
+    service.repo.update.assert_called_once()
+    assert service.repo.update.call_args.kwargs == {"enabled": False}
+
+
+def test_run_now_still_starts_when_the_creator_holds_the_permissions(
+    db: Session, plugins: PluginRegistryService
+) -> None:
+    user = add_user(db, "operator")
+    grant_role(db, user, "viewer")
+    override(db, user, "netmiko", "execute", granted=True)
+    service = _run_now_service(db, user.id)
+    run = MagicMock(id=5, status="pending", error_message=None)
+    with patch("services.execution.schedule_service.start_scheduled_run", return_value=run):
+        result = service.run_now(3, user.id, plugin_registry_service=plugins)
+    assert result.run_id == 5
+    service.repo.update.assert_not_called()
+
+
+def test_run_now_of_a_disabled_schedule_is_left_to_the_run_gate(
+    db: Session, plugins: PluginRegistryService
+) -> None:
+    user = _viewer(db)
+    service = _run_now_service(db, user.id, enabled=False)
+    failed = MagicMock(id=6, status="failed", error_message="Blocked by pre-run validation")
+    with patch("services.execution.schedule_service.start_scheduled_run", return_value=failed):
+        result = service.run_now(3, user.id, plugin_registry_service=plugins)
+    assert result.status == "failed"
+    service.repo.update.assert_not_called()

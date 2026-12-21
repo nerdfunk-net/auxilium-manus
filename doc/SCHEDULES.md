@@ -66,7 +66,9 @@ saved and switching one off is never blocked. At every fire the same check runs 
 a creator who has lost a permission, or who is not an administrator and whose workflow pushes to the
 configured branch of a sensitive repository (`templates`, `agent`, `workflow_steps`, `workflows`,
 `cicd_pipeline`), gets the schedule **disabled** and no run (`creator_missing_permissions` in the task
-output). "Run now" goes through the pre-run validation instead and ends as a `failed` run with the finding
+output). "Run now" of an *active* schedule runs the same check against the creator first: if it fails, the schedule is
+**disabled**, no run is created and the request is refused (`400`, naming the steps and permissions). "Run now" of a
+disabled schedule goes through the pre-run validation and ends as a `failed` run with the finding
 (`missing_step_permission`, `git_write_not_permitted`) for the user who clicked. Permissions are read again
 before each step of a running schedule, so a revocation stops it at the next step.
 

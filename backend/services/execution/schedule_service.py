@@ -87,6 +87,30 @@ class ScheduleService:
             return
         raise AccessDeniedError(denied)
 
+    def _creator_denial(
+        self,
+        workflow: Workflow,
+        creator_id: int,
+        plugin_registry_service: PluginRegistryService | None,
+    ) -> str | None:
+        """Why the creator may not run the workflow's steps, or None (doc/plans/ENFORCE_RBAC.md)."""
+        registry = plugin_registry_service or PluginRegistryService(
+            PluginRepository(plugins_file=settings.plugins_file)
+        )
+        plugins = {plugin.id: plugin for plugin in registry.get_registry().plugins}
+        step_permissions = StepPermissionService(self.db, plugins)
+        nodes = workflow.canvas_nodes or []
+        missing = step_permissions.missing_for_canvas(creator_id, nodes)
+        if missing:
+            return (
+                "its creator lacks permissions the workflow needs "
+                f"({describe_missing(missing, plugins)})"
+            )
+        denials = step_permissions.git_write_denials_for_canvas(creator_id, nodes)
+        if denials:
+            return "; ".join(denials)
+        return None
+
     def _assert_creator_may_run(
         self,
         workflow: Workflow,
@@ -95,24 +119,9 @@ class ScheduleService:
     ) -> None:
         """An active schedule fires as its creator, so the creator must hold what its steps need
         (doc/plans/ENFORCE_RBAC.md). The trigger checks again at every fire."""
-        registry = plugin_registry_service or PluginRegistryService(
-            PluginRepository(plugins_file=settings.plugins_file)
-        )
-        plugins = {plugin.id: plugin for plugin in registry.get_registry().plugins}
-        step_permissions = StepPermissionService(self.db, plugins)
-        missing = step_permissions.missing_for_canvas(creator_id, workflow.canvas_nodes or [])
-        if missing:
-            raise ValidationFailedError(
-                "The schedule cannot be active: its creator lacks permissions the workflow "
-                f"needs ({describe_missing(missing, plugins)})"
-            )
-        denials = step_permissions.git_write_denials_for_canvas(
-            creator_id, workflow.canvas_nodes or []
-        )
-        if denials:
-            raise ValidationFailedError(
-                f"The schedule cannot be active: {'; '.join(denials)}"
-            )
+        denial = self._creator_denial(workflow, creator_id, plugin_registry_service)
+        if denial is not None:
+            raise ValidationFailedError(f"The schedule cannot be active: {denial}")
 
     def disable_for_user(self, user_id: int) -> int:
         """A deactivated user's schedules stop firing (S2-04). Reactivation does not re-enable."""
@@ -436,7 +445,8 @@ class ScheduleService:
         Only the schedule's creator (or an administrator, logged) may do this. Unlike a fire,
         the run belongs to the user who asked, and the schedule itself is left
         alone: no `last_triggered_at`, and a one-time schedule stays pending. A disabled
-        schedule can still be run by hand.
+        schedule can still be run by hand. The exception: an active schedule whose creator no
+        longer holds what its steps need is disabled and no run is started.
         """
         schedule = self.repo.get_by_id(schedule_id)
         if schedule is None:
@@ -447,6 +457,19 @@ class ScheduleService:
         self._assert_schedule_owner(
             schedule, user_id, denied="Only the creator of a schedule can run it"
         )
+        # Like a fire (hatchet/workflows/scheduled_trigger.py): an active schedule whose creator
+        # lost a permission is switched off and starts nothing. A disabled one can still be run
+        # by hand; the run gate then reports what is missing.
+        if schedule.enabled:
+            denial = self._creator_denial(
+                workflow, schedule.created_by_id, plugin_registry_service
+            )
+            if denial is not None:
+                self._delete_hatchet_entry(schedule)
+                self.repo.update(schedule, enabled=False)
+                raise ValidationFailedError(
+                    f"The schedule was disabled and no run started: {denial}"
+                )
         run = start_scheduled_run(
             self.db,
             schedule,
