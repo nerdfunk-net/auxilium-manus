@@ -53,7 +53,7 @@ const FUNCTION_GROUPS = [
     group: "Dates",
     functions: "toDate()  toDate('%d.%m.%Y')  now('-10d')  today('-10d')  date('2026-12-01')",
     example: "{custom.last_sync:toDate():lt({:today('-10d')})}",
-    note: "now(), today() (midnight) and date() come first; UTC; compare with a date, not quoted text; 08/12/2026 is day first; an unparseable date is simply false",
+    note: "now() keeps the time of day, today() is midnight (use it for date-only values); both and date() come first; UTC; compare with a date, not quoted text; 08/12/2026 is day first; unparseable = false",
   },
   {
     group: "Text",
