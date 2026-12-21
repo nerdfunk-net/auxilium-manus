@@ -12,6 +12,7 @@ from services.csv_lookup import (
     ReconcileTooLargeError,
     RowIndex,
     ValueItem,
+    decode_csv_bytes,
     normalize_ip_host,
     parse_csv_rows,
     parse_delimiter,
@@ -43,6 +44,13 @@ class ParseTests(unittest.TestCase):
     def test_bom_trim_and_delimiter(self) -> None:
         rows = parse_csv_rows("﻿serial,data\n 1 , x \n", key_column="serial", delimiter=",")
         self.assertEqual(rows, [CsvRow(key="1", values={"data": "x"})])
+
+    def test_decode_utf8_bom_cp1252_and_garbage(self) -> None:
+        self.assertEqual(decode_csv_bytes("\ufeffa;b".encode()), "a;b")
+        self.assertEqual(decode_csv_bytes("\u00e4;b".encode()), "\u00e4;b")  # UTF-8 wins
+        self.assertEqual(decode_csv_bytes(b"a\xa0b;\xe4"), "a\xa0b;\u00e4")  # cp1252
+        with self.assertRaisesRegex(CsvLookupError, "neither UTF-8 nor Windows-1252"):
+            decode_csv_bytes(b"a\x81b", label="x.csv")
 
     def test_header_errors(self) -> None:
         with self.assertRaisesRegex(CsvLookupError, "empty"):

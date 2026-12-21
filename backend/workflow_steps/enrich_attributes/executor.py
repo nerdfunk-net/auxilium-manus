@@ -28,6 +28,7 @@ from services.csv_lookup import (
     CsvLookupError,
     CsvRow,
     RowIndex,
+    decode_csv_bytes,
     parse_csv_rows,
     parse_delimiter,
 )
@@ -185,8 +186,9 @@ async def _load_rows(parsed: _Parsed) -> list[CsvRow]:
             raise FileNotFoundError(f"{_STEP_ID}: file not found: {parsed.path}")
         if (await asyncio.to_thread(target.stat)).st_size > MAX_FILE_BYTES:
             raise ValueError(f"{_STEP_ID}: {parsed.path} is larger than {MAX_FILE_BYTES} bytes")
-        text = await asyncio.to_thread(target.read_text, encoding="utf-8")
+        data = await asyncio.to_thread(target.read_bytes)
     try:
+        text = decode_csv_bytes(data, label=parsed.path)
         return parse_csv_rows(
             text,
             key_column=parsed.key_column,

@@ -17,6 +17,26 @@ DEFAULT_DELIMITER = ";"
 _DELIMITER_WORDS = {"tab": "\t", "\\t": "\t"}
 
 
+def decode_csv_bytes(data: bytes, *, label: str = "the file") -> str:
+    """Decode a CSV file: UTF-8 (a BOM is dropped), else Windows-1252.
+
+    Excel's plain "CSV" export is Windows-1252, where a non-breaking space is the single byte
+    ``0xa0`` and is not valid UTF-8. A file that is valid UTF-8 is always read as UTF-8 (the
+    reverse guess never misreads one). Bytes that are neither raise ``CsvLookupError`` without
+    the file text.
+    """
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        encoding = "cp1252"  # not UTF-8: the Windows default
+    try:
+        return data.decode(encoding)
+    except UnicodeDecodeError as exc:
+        raise CsvLookupError(
+            f"{label} is neither UTF-8 nor Windows-1252 text (byte {exc.start})"
+        ) from None
+
+
 class CsvLookupError(ValueError):
     """A problem with the file or the options; the message is safe to show (no cell text)."""
 

@@ -188,6 +188,14 @@ class EnrichAttributesTests(unittest.IsolatedAsyncioTestCase):
             outcomes[0].context.devices["d1"].attribute_bags["inventory"], {"data": "ok"}
         )
 
+    async def test_windows_1252_file_is_read(self) -> None:
+        raw = "serial;data\n131184641;M\u00fcnchen\xa0Nord\n".encode("cp1252")
+        outcomes = await _run(_config(), {"d1": _device()}, "", raw=raw)
+        self.assertEqual(
+            outcomes[0].context.devices["d1"].attribute_bags["inventory"],
+            {"data": "M\u00fcnchen\xa0Nord"},
+        )
+
     async def test_overwrite_false_keeps_existing(self) -> None:
         device = _device().model_copy(
             update={

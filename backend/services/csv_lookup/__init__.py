@@ -19,6 +19,7 @@ from services.csv_lookup.parse import (
     CsvLookupError,
     CsvRow,
     KeyColumnNotFoundError,
+    decode_csv_bytes,
     parse_csv_rows,
     parse_delimiter,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "Reconciliation",
     "RowIndex",
     "ValueItem",
+    "decode_csv_bytes",
     "normalize",
     "normalize_ip_host",
     "parse_csv_rows",
