@@ -42,6 +42,17 @@ _OFFSET_UNITS = {
     "mo": "months",
     "y": "years",
 }
+# A text that starts with a four-digit year ("2026-12-08") or is a compact YYYYMMDD ("20261208").
+# dateutil's day-first reading would swap month and day of both.
+_YEAR_FIRST = re.compile(r"\d{4}[-/.]\d|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$")
+# What the quoted offset of ``now('-10d')`` may look like: signed terms of amount and unit.
+_OFFSET_ARGUMENT = re.compile(r"(?:\s*[+-]\s*\d+\s*[a-z]+)*\s*", re.IGNORECASE)
+_OFFSET_ARGUMENT_SYNTAX = (
+    "a signed offset such as '-10d' or '-1y + 2w' (units: s, min, h, d, w, mo, y)"
+)
+# strptime directives accepted in a ``toDate`` format (no locale-dependent ones).
+_INPUT_DIRECTIVES = frozenset("aAwdbBmyYHIpMSfzZjUW%")
+_FORMAT_TOKEN_ANY = re.compile(r"%(.?)", re.DOTALL)
 _MAX_OFFSET_AMOUNT = 100_000
 _NOW_SYNTAX = "now() or now() + 30d (units: s, min, h, d, w, mo, y; terms may be chained)"
 
@@ -51,7 +62,7 @@ _OUTPUT_DIRECTIVES = frozenset("aAbBdefFGHIjmMpSTuUVwWyYzZ")
 _FORMAT_TOKEN = re.compile(r"%(.?)", re.DOTALL)
 
 
-def _now_offset(text: str) -> relativedelta | None:
+def now_offset(text: str) -> relativedelta | None:
     """The offset of a ``now()`` expression, ``None`` when *text* is no ``now(...)`` at all."""
     if _NOW_START.match(text) is None:
         return None
@@ -80,13 +91,104 @@ def _now_offset(text: str) -> relativedelta | None:
     )
 
 
+def to_epoch(moment: datetime) -> float:
+    """UTC epoch seconds of *moment*; a naive value counts as UTC (see the module docstring)."""
+    return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp()
+
+
+def epoch_now(offset_text: str = "", *, midnight: bool = False) -> float:
+    """Epoch seconds of the current UTC time moved by *offset_text* (``'-10d'``, ``'-1y + 2w'``).
+
+    An empty text is now; with *midnight* the time of day is dropped first (``today()``), so a
+    date-only value compares by calendar day. ``ValueError`` (naming the quoted form) for a bad
+    offset or one that leaves the supported dates.
+    """
+    function = "today" if midnight else "now"
+    if _OFFSET_ARGUMENT.fullmatch(offset_text) is None:
+        raise ValueError(f"{function}() takes {_OFFSET_ARGUMENT_SYNTAX}, got '{offset_text}'")
+    try:
+        offset = now_offset(f"now(){offset_text}")
+    except ValueError:
+        raise ValueError(
+            f"{function}() takes {_OFFSET_ARGUMENT_SYNTAX}, got '{offset_text.strip()}'"
+        ) from None
+    base = utc_now()
+    if midnight:
+        base = base.replace(hour=0, minute=0, second=0, microsecond=0)
+    try:
+        return to_epoch(base + offset) if offset is not None else to_epoch(base)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"the offset '{offset_text.strip()}' leaves the supported dates") from exc
+
+
+def check_epoch_formats(formats: Sequence[str]) -> list[str]:
+    """Validate ``toDate`` formats; ``ValueError`` names the problem (used at save time).
+
+    Beyond ``validate_input_formats``: only portable directives, and a format must name a year, a
+    month and a day (``%Y``, ``%Y-%m`` or ``%m`` would make strptime invent the rest).
+    """
+    checked = validate_input_formats(formats)
+    for item in checked:
+        codes = {code for code in _FORMAT_TOKEN_ANY.findall(item) if code != "%"}
+        unsupported = codes - _INPUT_DIRECTIVES
+        if unsupported:
+            raise ValueError(
+                f"toDate format '{item}' uses unsupported directive %{min(unsupported)}"
+            )
+        has_day = "d" in codes or "j" in codes
+        has_month = bool(codes & set("mbB")) or "j" in codes
+        if not (codes & set("Yy") and has_month and has_day):
+            raise ValueError(f"toDate format '{item}' must contain a year, a month and a day")
+    return checked
+
+
+def epoch_for_formats(text: str, formats: Sequence[str]) -> float | None:
+    """Epoch seconds of *text* read with exactly one of *formats*; ``None`` if none fits.
+
+    Never raises: a format that is not usable (too many, too long, incomplete, from device data)
+    gives no value for that device instead of failing the step.
+    """
+    try:
+        checked = check_epoch_formats(formats)
+    except ValueError:
+        return None
+    cleaned = str(text).strip()
+    if not checked or not cleaned or len(cleaned) > MAX_TIMESTAMP_LENGTH:
+        return None
+    parsed = _parse_with_formats(cleaned, checked)
+    try:
+        return None if parsed is None else to_epoch(parsed)
+    except ValueError, OverflowError, OSError:
+        return None
+
+
+def epoch_for_text(text: str, *, dayfirst: bool = True) -> float | None:
+    """Epoch seconds of a timestamp text, ``None`` when it is not a timestamp.
+
+    Ambiguous numeric dates (``08/12/2026``) are day first; a text that starts with the year is
+    year first. Use ``epoch_for_formats`` to pin one layout.
+    """
+    # dateutil with dayfirst swaps month and day of an ISO text ("2026-12-08" -> 8 Aug), so a text
+    # that starts with a four-digit year is read year first.
+    iso_like = _YEAR_FIRST.match(str(text).strip()) is not None
+    parsed = parse_timestamp(
+        text,
+        dayfirst=dayfirst and not iso_like,
+        yearfirst=iso_like,
+    )
+    try:
+        return None if parsed is None else to_epoch(parsed)
+    except ValueError, OverflowError, OSError:
+        return None
+
+
 def is_now_expression(text: str) -> bool:
     """True when *text* is the source ``now()`` with an optional offset.
 
     Raises ``ValueError`` for text that starts like ``now(`` but is not valid (``now() + 5x``), so a
     typo is a configuration error and not an attribute path that quietly resolves to nothing.
     """
-    return _now_offset(str(text)) is not None
+    return now_offset(str(text)) is not None
 
 
 def utc_now() -> datetime:
@@ -208,7 +310,7 @@ def convert_timestamp(
 def convert_now(*, output_format: str, expression: str = "now()") -> str:
     """The current UTC time, moved by the offset of *expression*, written with *output_format*."""
     validated_format = validate_output_format(output_format)
-    offset = _now_offset(str(expression))
+    offset = now_offset(str(expression))
     if offset is None:
         raise ValueError(f"source '{expression}' is not a now() expression")
     try:

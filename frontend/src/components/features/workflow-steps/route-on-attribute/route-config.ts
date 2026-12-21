@@ -19,6 +19,8 @@ export const EXPRESSION_EXAMPLES = [
   { value: "{parsed.k.serial:count():gt(2)}", meaning: "a list holds more than 2 items" },
   { value: "{device.name:equalsIgnoreCase('lab')}", meaning: "text equals lab, ignoring case" },
   { value: "{device.name:startsWith('sw'):or({device.name:startsWith('lab')})}", meaning: "either condition holds" },
+  { value: "{custom.last_sync:toDate():lt({:today('-10d')})}", meaning: "a date attribute is before the day 10 days ago (UTC)" },
+  { value: "{custom.last_sync:toDate():ge({:date('2026-12-01')})}", meaning: "a date attribute is on or after a fixed date" },
   { value: "{:matches('sw\\d+')}", meaning: "the whole value matches a regular expression" },
   { value: "{:matches('sw\\d+'):and({custom.role:equals('edge')})}", meaning: "regex and another attribute" },
 ] as const;

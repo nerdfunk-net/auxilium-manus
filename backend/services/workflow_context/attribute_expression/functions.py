@@ -11,8 +11,15 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from services.workflow_context.attribute_date import (
+    MAX_INPUT_FORMATS,
+    epoch_for_formats,
+    epoch_for_text,
+    epoch_now,
+)
+
 Value = str | float | bool | None
-ReturnType = Literal["bool", "number", "string"]
+ReturnType = Literal["bool", "number", "string", "date"]
 
 # Longest text a transform may produce; longer results count as "no value" instead of
 # allocating an attribute-sized product in the worker (e.g. replace() on a parsed config).
@@ -23,7 +30,10 @@ STATE_FUNCTIONS = frozenset({"isAbsent", "isNull", "isEmpty", "exists"})
 # ``count()`` reads the subject's raw value (a list has no text), so like the state functions it
 # is only valid first in a chain.
 COUNT_FUNCTION = "count"
-FIRST_ONLY_FUNCTIONS = STATE_FUNCTIONS | {COUNT_FUNCTION}
+# ``now()``, ``today()`` and ``date()`` produce a date (UTC epoch seconds) from their arguments,
+# not from the subject, so they too are only valid first in a chain.
+SOURCE_FUNCTIONS = frozenset({"now", "today", "date"})
+FIRST_ONLY_FUNCTIONS = STATE_FUNCTIONS | {COUNT_FUNCTION} | SOURCE_FUNCTIONS
 # Functions that need the isolated regex runner: name -> match mode.
 REGEX_FUNCTIONS = {"matches": "full", "find": "find"}
 
@@ -168,6 +178,35 @@ def _to_number_fn(subject: Value, _args: Sequence[Value]) -> Value:
     return to_number(subject)
 
 
+def _to_date(subject: Value, args: Sequence[Value]) -> Value:
+    """A date is UTC epoch seconds, so gt/lt/plus/minus work on it; not a timestamp is no value."""
+    text = to_text(subject)
+    if text is None:
+        return None
+    if not args:
+        return epoch_for_text(text)
+    # Explicit formats pin the layout: no guessing when none fits. A format that comes from device
+    # data and is unusable gives no value for that device (it must not fail the step).
+    return epoch_for_formats(text, [to_text(arg) or "" for arg in args])
+
+
+# Calls whose argument is a date (epoch seconds), not a text: a quoted text there never matches.
+DATE_COMPARISONS = frozenset({"gt", "ge", "lt", "le", "equals", "in", "plus", "minus"})
+
+
+def source_date(name: str, arg: str | None) -> float:
+    """Value of ``now('<offset>')``, ``today('<offset>')`` or ``date('<text>')``.
+
+    ``ValueError`` for invalid text.
+    """
+    if name in ("now", "today"):
+        return epoch_now(arg or "", midnight=name == "today")
+    epoch = epoch_for_text(arg or "")
+    if epoch is None:
+        raise ValueError(f"date() needs a date such as '2026-12-01', got {arg!r}")
+    return epoch
+
+
 FUNCTIONS: dict[str, FunctionSpec] = {
     **{name: FunctionSpec(0, 0, "bool") for name in STATE_FUNCTIONS},
     **{name: FunctionSpec(1, 1, "bool") for name in REGEX_FUNCTIONS},
@@ -185,6 +224,10 @@ FUNCTIONS: dict[str, FunctionSpec] = {
     "lt": FunctionSpec(1, 1, "bool", _compare(lambda a, b: a < b)),
     "le": FunctionSpec(1, 1, "bool", _compare(lambda a, b: a <= b)),
     "toNumber": FunctionSpec(0, 0, "number", _to_number_fn),
+    "toDate": FunctionSpec(0, MAX_INPUT_FORMATS, "date", _to_date),
+    "now": FunctionSpec(0, 1, "date"),
+    "today": FunctionSpec(0, 1, "date"),
+    "date": FunctionSpec(1, 1, "date"),
     "plus": FunctionSpec(1, 1, "number", _arithmetic(lambda a, b: a + b)),
     "minus": FunctionSpec(1, 1, "number", _arithmetic(lambda a, b: a - b)),
     "multiply": FunctionSpec(1, 1, "number", _arithmetic(lambda a, b: a * b)),

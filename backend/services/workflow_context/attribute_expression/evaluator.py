@@ -15,9 +15,11 @@ from services.workflow_context.attribute_expression.functions import (
     COUNT_FUNCTION,
     FUNCTIONS,
     REGEX_FUNCTIONS,
+    SOURCE_FUNCTIONS,
     STATE_FUNCTIONS,
     Value,
     count_items,
+    source_date,
     to_bool,
     to_text,
 )
@@ -134,6 +136,15 @@ def _expr_value(
     calls = expr.calls
     if calls and calls[0].name == COUNT_FUNCTION:
         value = float(count_items(resolve_device_attribute_raw(device, path, error=error)))
+        calls = calls[1:]
+    elif calls and calls[0].name in SOURCE_FUNCTIONS:
+        first = calls[0]
+        argument = (
+            to_text(_node_value(first.args[0], device, default_path, regex, error))
+            if first.args
+            else None
+        )
+        value = source_date(first.name, argument)
         calls = calls[1:]
     elif calls and calls[0].name in STATE_FUNCTIONS:
         value = state == _STATE_FOR_FUNCTION[calls[0].name]

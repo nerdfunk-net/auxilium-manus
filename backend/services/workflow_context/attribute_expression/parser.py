@@ -10,11 +10,16 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from services.workflow_context.attribute_date import check_epoch_formats
 from services.workflow_context.attribute_expression.functions import (
+    DATE_COMPARISONS,
     FIRST_ONLY_FUNCTIONS,
     FUNCTIONS,
     REGEX_FUNCTIONS,
+    SOURCE_FUNCTIONS,
     ReturnType,
+    source_date,
+    to_number,
 )
 
 
@@ -44,6 +49,7 @@ Node = Literal | Expr
 MAX_NESTING = 16
 
 _NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_SOURCE_EXAMPLE = {"now": "'-10d'", "today": "'-10d'", "date": "'2026-12-01'"}
 _BOOLEAN_BARE = {"true": True, "false": False}
 
 
@@ -133,11 +139,11 @@ class _Parser:
         calls: list[Call] = []
         while self._peek() == ":":
             self._pos += 1
-            calls.append(self._parse_call(first=not calls))
+            calls.append(self._parse_call(first=not calls, after=calls[-1] if calls else None))
         self._expect("}")
         return Expr(subject=subject, calls=tuple(calls))
 
-    def _parse_call(self, *, first: bool) -> Call:
+    def _parse_call(self, *, first: bool, after: Call | None = None) -> Call:
         self._skip_space()
         match = _NAME_RE.match(self._text, self._pos)
         if match is None:
@@ -155,6 +161,8 @@ class _Parser:
         if count < spec.min_args or (spec.max_args is not None and count > spec.max_args):
             raise self.error(f"wrong number of arguments for {name}()")
         self._check_args(name, args)
+        if after is not None and FUNCTIONS[after.name].returns == "date":
+            self._check_date_args(name, args)
         return Call(name=name, args=tuple(args))
 
     def _check_args(self, name: str, args: list[Node]) -> None:
@@ -162,11 +170,48 @@ class _Parser:
             arg = args[0]
             if not isinstance(arg, Expr) or returns_of(arg) != "bool":
                 raise self.error(f"{name}() needs a boolean expression such as {{x:exists()}}")
+        if name == "toDate":
+            self._check_date_formats(args)
+        if name in SOURCE_FUNCTIONS and args:
+            self._check_source_arg(name, args[0])
         # A pattern is never compiled here: that would run caller-supplied regex in this process.
         # Syntax errors surface per device from the isolated runner; only the empty pattern,
         # which matches everything, is refused statically.
         if name in REGEX_FUNCTIONS and isinstance(args[0], Literal) and args[0].value == "":
             raise self.error(f"{name}() needs a non-empty pattern")
+
+    def _check_date_formats(self, args: list[Node]) -> None:
+        """Literal formats are checked here; a format from an attribute is checked per device."""
+        literals = [arg.value for arg in args if isinstance(arg, Literal)]
+        try:
+            check_epoch_formats([value if isinstance(value, str) else "" for value in literals])
+        except ValueError as exc:
+            raise self.error(str(exc)) from None
+
+    def _check_date_args(self, name: str, args: list[Node]) -> None:
+        """A date is epoch seconds: a quoted text such as '2026-12-01' or '1d' never matches it."""
+        if name not in DATE_COMPARISONS:
+            return
+        for arg in args:
+            if (
+                isinstance(arg, Literal)
+                and isinstance(arg.value, str)
+                and to_number(arg.value) is None
+            ):
+                raise self.error(
+                    f"{name}() on a date needs a date or a number of seconds, not the text "
+                    f"{arg.value!r}: use {{:date('2026-12-01')}}, {{:now('-10d')}} or "
+                    f"{{:today('-10d')}}"
+                )
+
+    def _check_source_arg(self, name: str, arg: Node) -> None:
+        """``now('-10d')`` / ``date('2026-12-01')``: fixed text, checked when the route is saved."""
+        if not isinstance(arg, Literal) or not isinstance(arg.value, str):
+            raise self.error(f"{name}() takes a quoted text such as {_SOURCE_EXAMPLE[name]}")
+        try:
+            source_date(name, arg.value)
+        except ValueError as exc:
+            raise self.error(str(exc)) from None
 
     def _parse_args(self) -> list[Node]:
         args: list[Node] = []

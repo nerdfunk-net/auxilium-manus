@@ -5081,7 +5081,10 @@ plugins:
             Functions: exists, isEmpty, isNull, isAbsent and count (list length, e.g. {parsed.x.serial:count():gt(2)}), first in the chain only;
             equals, equalsIgnoreCase, startsWith, endsWith, contains, in; gt, ge,
             lt, le, toNumber, plus, minus, multiply, mod; toLower, toUpper, trim,
-            length, substring, replace, append, prepend; not, and, or; matches,
+            length, substring, replace, append, prepend; dates (UTC epoch seconds, so gt/ge/lt/le compare them with another date or a number,
+            never with quoted text): toDate() or toDate('%d.%m.%Y') (formats are exact, each needs year, month
+            and day), and now('-10d') / today('-10d') (midnight) / date('2026-12-01') first in the chain, e.g.
+            {custom.last_sync:toDate():lt({:today('-10d')})}; not, and, or; matches,
             find (regular expressions). Examples: {custom.value:gt(10)},
             {device.name:equalsIgnoreCase('lab')}, {:isEmpty()}.
           data_type: object_list
