@@ -461,8 +461,12 @@ class ScheduleService:
         # lost a permission is switched off and starts nothing. A disabled one can still be run
         # by hand; the run gate then reports what is missing.
         if schedule.enabled:
-            denial = self._creator_denial(
-                workflow, schedule.created_by_id, plugin_registry_service
+            creator_id = schedule.created_by_id
+            # No creator: the trigger would disable it as unauthorised, so do the same here.
+            denial = (
+                "it has no creator"
+                if creator_id is None
+                else self._creator_denial(workflow, creator_id, plugin_registry_service)
             )
             if denial is not None:
                 self._delete_hatchet_entry(schedule)

@@ -297,3 +297,17 @@ def test_run_now_of_a_disabled_schedule_is_left_to_the_run_gate(
         result = service.run_now(3, user.id, plugin_registry_service=plugins)
     assert result.status == "failed"
     service.repo.update.assert_not_called()
+
+
+def test_run_now_disables_an_active_schedule_that_has_no_creator(
+    db: Session, plugins: PluginRegistryService
+) -> None:
+    admin = add_user(db, "root")
+    grant_role(db, admin, "admin")
+    service = _service(db, [SSH_STEP])
+    service.repo.get_by_id.return_value = _schedule_row(created_by_id=None, enabled=True)
+    with patch("services.execution.schedule_service.start_scheduled_run") as start:
+        with pytest.raises(ValidationFailedError):
+            service.run_now(3, admin.id, plugin_registry_service=plugins)
+    start.assert_not_called()
+    assert service.repo.update.call_args.kwargs == {"enabled": False}
