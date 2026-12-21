@@ -63,6 +63,8 @@ Frontend, `frontend/src/components/features/dashboard/` (everything below is rel
 | `registry/widget-registry.tsx` | **`WIDGET_REGISTRY`**: the one place a card is declared |
 | `constants/widget-categories.ts` | `WidgetCategory` and the ordered category list (`kpis`, `charts`, `activity`, `planning`) |
 | `constants/default-layout.ts` | `DEFAULT_LAYOUT`, generated per breakpoint by `layoutFor(cols)` |
+| `utils/widget-instances.ts` | Instance ids of `multiInstance` cards: `baseWidgetId`, `nextInstanceId`, `isRenderableInstance`, `addInstanceToLayout`, `removeInstanceFromLayout` |
+| `widgets/job-statistics-*.ts(x)` | Job Statistics card: widget and pure pair selection (`-utils`: key, label, `resolveSelection`, `isListed`) |
 | `types/dashboard.ts` | `WidgetId`, `WidgetDefinition`, `WidgetSettings`, layout document types |
 | `types/dashboard-api.ts` | Response types of the `/dashboard/*` endpoints |
 | `types/statistics-api.ts`, `types/dashboard-layout-api.ts` | `/statistics/*` types, layout get/put payloads |
@@ -122,12 +124,18 @@ export interface WidgetComponentProps {
 
 - **Card id**: a kebab-case string, also the key in the layout, in `widgetSettings` and in `WIDGET_REGISTRY`.
   Never rename an id that has shipped: saved layouts refer to it.
-- **One instance per card**: a card id appears at most once on a dashboard (the Add card panel marks added
-  cards and disables adding them again). Settings are keyed by card id.
+- **One instance per card, unless `multiInstance`**: a card id appears at most once on a dashboard (the Add card
+  panel marks added cards and disables adding them again). A definition with `multiInstance: true` (`job-statistics`,
+  `device-data`, `report-data`) may be added any number of times. A layout item id is then an **instance id**: the card id for the
+  first instance (what older layouts saved) or `<cardId>#<n>` (`device-data#2`); `widgetSettings` is keyed by the
+  instance id, a further instance starts titled "<Title> <n>", and removing a card drops its settings. Only
+  `utils/widget-instances.ts` knows the format (`baseWidgetId`, `nextInstanceId`, `addInstanceToLayout`,
+  `removeInstanceFromLayout`). A `multiInstance` card must read only its `settings` props (no module state, no query
+  key from the card id alone).
 - **Settings**: free-form per card, validated by the card itself (see `parseGranularity` / `parseRange`). The
   key `title` is reserved for the user's custom title and handled by `WidgetShell`.
 - **Layout document** (`DashboardLayoutDoc`): `{ version: 1, layouts: { lg|md|sm|xs|xxs: [{ i, x, y, w, h,
-  minW?, minH? }] }, widgetSettings?: { [cardId]: settings } }`. A card is "on the dashboard" when its id is in
+  minW?, minH? }] }, widgetSettings?: { [instanceId]: settings } }` (`i` is an instance id, see above). A card is "on the dashboard" when its id is in
   `layouts.lg` (else `md`).
 
 ## Cards today
@@ -144,7 +152,7 @@ by `constants/default-layout.ts`; the others are added through Add card.
 | `kpi-schedules` | Active Schedules | kpis | `KpiSchedulesWidget` | same query (`active_schedules`) | `workflow_runs:read` | 2x2 tile | yes | - |
 | `runs-over-time` | Runs over Time | charts | `RunsOverTimeWidget` (dynamic) | `useDashboardRunsTimeseriesQuery` -> `GET /dashboard/runs-timeseries` | `workflow_runs:read` | 10x7 | yes | `granularity`, `range` |
 | `runs-by-status` | Runs by Status | charts | `RunsByStatusWidget` (dynamic) | `useDashboardRunsStatusTimeseriesQuery` -> `GET /dashboard/runs-status-timeseries` | `workflow_runs:read` | 10x7 | no | `granularity`, `range` |
-| `job-statistics` | Job Statistics | charts | `JobStatisticsWidget` (dynamic) | `useJobStatisticsJobsQuery`, `useJobStatisticsPieQuery` -> `GET /statistics/jobs`, `/statistics/jobs/{id}/pie` | `workflow_runs:read` | 5x6 | no | `workflowId` |
+| `job-statistics` | Job Statistics | charts | `JobStatisticsWidget` (dynamic) | `useJobStatisticsJobsQuery`, `useJobStatisticsPieQuery` -> `GET /statistics/jobs`, `/statistics/jobs/{id}/pie?statistic=` | `workflow_runs:read` | 5x6 | no | `workflowId`, `statistic` |
 | `recent-runs` | Recent Runs | activity | `RecentRunsWidget` | `useDashboardRecentRunsQuery` -> `GET /dashboard/recent-runs?limit=` | `workflow_runs:read` | 5x6 | yes | - |
 | `notifications` | Notifications | activity | `NotificationsWidget` | `useDashboardNotificationsQuery` -> `GET /dashboard/notifications` | `workflow_runs:read` | 5x6 | no | - |
 | `device-data` | Stored Data | charts | `DeviceDataWidget` (dynamic) | `useDashboardDeviceDataQuery`, `...KeysQuery`, `...PathsQuery` -> `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | 5x6 | no | `storageKey`, `mode`, `attributePath`, `matchValue`, `deviceName` |
@@ -179,7 +187,7 @@ Behaviour details worth knowing:
   `ix_device_data_records_key_updated`), so those two can be partial: `truncated` is set when the cap cut the read
   or when more than 20 values were folded into the `other` bucket. `count_records` and `value` are always exact. The
   form stays open until the user presses Done, and changing the storage key clears path, filter and device. The
-  table has no owner or visibility, see the visibility rule below. One instance per dashboard (card ids are unique).
+  table has no owner or visibility, see the visibility rule below. Several instances per dashboard (`multiInstance`), each with its own settings.
   A `storage_key` with a per-device placeholder is a different key per device, which this card cannot add up.
 - **Report Data**: one Reports section on the dashboard. The user defines a Reports query (dataset, `latest` or
   `history` scope, filters, group by, metrics: count, count distinct, sum, avg, min, max, per-bucket trends) in the
@@ -191,8 +199,14 @@ Behaviour details worth knowing:
   the Reports query endpoint, so validation, the 15 s statement timeout, the 5000-row limit (`truncated` is shown),
   and the rate limit (60 queries per minute and user, shared with the Reports page) are the Reports app's. A saved
   query that no longer fits the data (dataset or field renamed) shows the backend's 422 text inside the card.
-  `doc/REPORTS.md` "Query spec" lists what a query can do. One instance per dashboard.
-- **Job Statistics**: uses the latest run's pie data per workflow; the picked workflow is saved as `workflowId`.
+  `doc/REPORTS.md` "Query spec" lists what a query can do. Several instances per dashboard (`multiInstance`).
+- **Job Statistics**: the pie of the latest run of one *statistic* of one workflow. A statistic is the optional `statistic` name of the
+  `collect-statistics` step (stored per row in `job_statistics.statistic_name`, "" = unnamed); give the success node and the failed node of a
+  measurement the same name. The dropdown lists every (workflow, statistic) pair (`GET /statistics/jobs`, one item each, with the counts of that
+  statistic's latest run); the pick is saved as `workflowId` + `statistic`. The latest run is per statistic: a newer run that did not record it
+  does not replace it. `GET /statistics/jobs/{id}/pie` takes `?statistic=` (omitted = every row of the latest run, `""` = unnamed rows only); the
+  card always sends one. A card saved with only `workflowId` takes the first statistic of that workflow. Several instances per dashboard
+  (`multiInstance`), one pair each. Nodes with the same name in one workflow are added together.
 
 ## Backend endpoints
 
@@ -210,7 +224,7 @@ requires a signed-in active user (router-level `get_current_user`).
 | `GET /dashboard/run-kpis` | `workflow_runs:read` | `range` (default `7d`) | `run_kpis` |
 | `GET /dashboard/schedule-calendar` | `workflows:read` and `workflow_runs:read` | `start`, `end` (ISO; 422 if `end <= start` or longer than 100 days) | `schedule_calendar` |
 | `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | `storage_key`, `mode`, `attribute_path`, `match_value`, `device_name` (paths: `storage_key`) | `device_data`, `device_data_keys`, `device_data_paths` |
-| `GET /statistics/jobs`, `GET /statistics/jobs/{workflow_id}/pie` | `workflow_runs:read` | - | `JobStatisticsService` |
+| `GET /statistics/jobs`, `GET /statistics/jobs/{workflow_id}/pie` | `workflow_runs:read` | pie: `statistic` (omitted = every row of the latest run, empty = unnamed rows) | `JobStatisticsService` |
 
 Backend rules every dashboard read follows:
 
@@ -253,8 +267,11 @@ Edit flow (`dashboard-page.tsx`):
 - **Edit** copies the saved layout into a *draft*; moving or resizing updates only the draft.
 - **Done** saves the draft (`PUT /dashboard/layout`) and leaves edit mode. **Reset** puts `DEFAULT_LAYOUT`
   into the draft (it is saved on Done).
-- **Add card** opens `AddWidgetDialog`; adding appends `{ i: id, x: 0, y: Infinity, ...defaultSize }` to
-  **every** breakpoint of the draft. **Remove** (X in the card header) filters the id from every breakpoint.
+- **Add card** opens `AddWidgetDialog`; adding appends `{ i: instanceId, x: 0, y: Infinity, ...defaultSize }` to
+  **every** breakpoint of the draft (a card that is not `multiInstance` is added once; the grid renders a `#n` id only for a `multiInstance` card).
+  **Remove** (X in the card header) filters the instance id from every breakpoint and drops its `widgetSettings`. Add card preselects the first card that is
+  not on the dashboard yet; a `multiInstance` card shows a count (×N) instead of the check mark. There is no cap on instances per dashboard: every Report Data card
+  sends its own Reports query (rate limited per user, see above).
 - **Card settings** (`onSettingsChange`, and the custom title) are saved **immediately**, outside the draft,
   and also written into the draft if one is open, so a later Done cannot overwrite them with stale values.
 - **Refresh** invalidates every card's query by key in `handleRefresh` (schedules, recent runs, notifications,

@@ -11,11 +11,12 @@ interface WidgetTreeProps {
   widgets: readonly WidgetDefinition[];
   selectedId: WidgetId | null;
   activeWidgetIds: ReadonlySet<WidgetId>;
+  instanceCounts: ReadonlyMap<WidgetId, number>;
   onSelect: (id: WidgetId) => void;
 }
 
 /** Cards grouped by category; a category folds away, a card is selected with a click. */
-export function WidgetTree({ widgets, selectedId, activeWidgetIds, onSelect }: WidgetTreeProps) {
+export function WidgetTree({ widgets, selectedId, activeWidgetIds, instanceCounts, onSelect }: WidgetTreeProps) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 
   const toggle = (category: string) =>
@@ -50,6 +51,7 @@ export function WidgetTree({ widgets, selectedId, activeWidgetIds, onSelect }: W
             {isOpen ? (
               <div className="ml-3 flex flex-col gap-0.5 border-l pl-2" role="group">
                 {members.map((widget) => {
+                  const count = instanceCounts.get(widget.id) ?? 0;
                   const isActive = activeWidgetIds.has(widget.id);
                   const isSelected = widget.id === selectedId;
                   return (
@@ -58,7 +60,7 @@ export function WidgetTree({ widgets, selectedId, activeWidgetIds, onSelect }: W
                       className={cn(
                         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
                         isSelected && "bg-muted font-medium",
-                        isActive && "text-muted-foreground",
+                        isActive && !widget.multiInstance && "text-muted-foreground",
                       )}
                       key={widget.id}
                       onClick={() => onSelect(widget.id)}
@@ -67,7 +69,15 @@ export function WidgetTree({ widgets, selectedId, activeWidgetIds, onSelect }: W
                     >
                       <widget.icon aria-hidden className="size-4 shrink-0" />
                       <span className="flex-1 truncate">{widget.title}</span>
-                      {isActive ? <Check aria-label="Already on your dashboard" className="size-3.5" /> : null}
+                      {widget.multiInstance ? (
+                        count > 0 ? (
+                          <span aria-label={`${count} on your dashboard`} className="text-xs tabular-nums">
+                            ×{count}
+                          </span>
+                        ) : null
+                      ) : isActive ? (
+                        <Check aria-label="Already on your dashboard" className="size-3.5" />
+                      ) : null}
                     </button>
                   );
                 })}

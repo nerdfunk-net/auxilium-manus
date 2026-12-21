@@ -36,7 +36,15 @@ class JobStatisticsServiceTests(unittest.TestCase):
         self.db.refresh(workflow)
         return workflow
 
-    def _record(self, workflow: Workflow, *, run_id: int, result: str, device_name: str) -> None:
+    def _record(
+        self,
+        workflow: Workflow,
+        *,
+        run_id: int,
+        result: str,
+        device_name: str,
+        statistic: str = "",
+    ) -> None:
         self.repo.create_batch(
             [
                 {
@@ -44,6 +52,7 @@ class JobStatisticsServiceTests(unittest.TestCase):
                     "node_id": "collect-statistics-1",
                     "workflow_id": workflow.id,
                     "workflow_name": workflow.name,
+                    "statistic_name": statistic,
                     "device_name": device_name,
                     "result": result,
                 }
@@ -83,6 +92,41 @@ class JobStatisticsServiceTests(unittest.TestCase):
         self.assertEqual(response.success_count, 0)
         self.assertEqual(response.failed_count, 1)
         self.assertEqual(response.total_count, 1)
+
+    def test_list_jobs_with_stats_has_one_item_per_statistic(self) -> None:
+        workflow = self._workflow(name="Get Backups", visibility="public", creator_id=1)
+        self._record(workflow, run_id=1, result="success", device_name="r1", statistic="Backup")
+        self._record(workflow, run_id=1, result="failed", device_name="r2", statistic="Backup")
+        self._record(workflow, run_id=2, result="success", device_name="r1", statistic="CheckMK")
+
+        items = {item.statistic: item for item in self.service.list_jobs_with_stats(1).jobs}
+
+        self.assertEqual(set(items), {"Backup", "CheckMK"})
+        self.assertEqual((items["Backup"].latest_run_id, items["Backup"].total_count), (1, 2))
+        self.assertEqual((items["CheckMK"].latest_run_id, items["CheckMK"].total_count), (2, 1))
+
+    def test_get_pie_data_filters_by_statistic(self) -> None:
+        workflow = self._workflow(name="Get Backups", visibility="public", creator_id=1)
+        self._record(workflow, run_id=3, result="success", device_name="r1", statistic="Backup")
+        self._record(workflow, run_id=3, result="failed", device_name="r2", statistic="CheckMK")
+        self._record(workflow, run_id=3, result="failed", device_name="r3", statistic="CheckMK")
+
+        backup = self.service.get_pie_data(1, workflow.id, "Backup")
+        checkmk = self.service.get_pie_data(1, workflow.id, "CheckMK")
+        everything = self.service.get_pie_data(1, workflow.id)
+
+        self.assertEqual(
+            (backup.success_count, backup.failed_count, backup.statistic), (1, 0, "Backup")
+        )
+        self.assertEqual((checkmk.success_count, checkmk.failed_count), (0, 2))
+        self.assertEqual(everything.total_count, 3)
+        self.assertIsNone(everything.statistic)
+
+    def test_get_pie_data_unknown_statistic_raises_not_found(self) -> None:
+        workflow = self._workflow(name="Get Backups", visibility="public", creator_id=1)
+        self._record(workflow, run_id=1, result="success", device_name="r1", statistic="Backup")
+        with self.assertRaises(NotFoundError):
+            self.service.get_pie_data(1, workflow.id, "Nope")
 
     def test_get_pie_data_unknown_workflow_raises_not_found(self) -> None:
         with self.assertRaises(NotFoundError):

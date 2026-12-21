@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 _STEP_ID = "collect-statistics"
 
 _VALID_RESULTS = {"success", "failed"}
+_MAX_STATISTIC_LENGTH = 100
 
 
 async def execute(
@@ -42,6 +43,12 @@ async def execute(
     result = str(config.get("result") or "").strip().lower()
     if result not in _VALID_RESULTS:
         raise ValueError(f"collect-statistics: result must be one of {sorted(_VALID_RESULTS)}")
+
+    statistic = str(config.get("statistic") or "").strip()
+    if len(statistic) > _MAX_STATISTIC_LENGTH:
+        raise ValueError(
+            f"collect-statistics: statistic must be at most {_MAX_STATISTIC_LENGTH} characters"
+        )
 
     if not context.devices:
         return [StepOutcome(name="success", context=context)]
@@ -62,6 +69,7 @@ async def execute(
             "node_id": node_id,
             "workflow_id": workflow.id,
             "workflow_name": workflow.name,
+            "statistic_name": statistic,
             "device_name": device.name,
             "result": result,
         }

@@ -12,34 +12,47 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { WidgetComponentProps } from "@/components/features/dashboard/types/dashboard";
+import type { JobStatisticsSummaryItem } from "@/components/features/dashboard/types/statistics-api";
+import {
+  isListed,
+  parseSelectionKey,
+  resolveSelection,
+  selectionKey,
+  selectionLabel,
+  type JobStatisticsSelection,
+} from "@/components/features/dashboard/widgets/job-statistics-utils";
 import { useJobStatisticsJobsQuery } from "@/hooks/queries/use-job-statistics-jobs-query";
 import { useJobStatisticsPieQuery } from "@/hooks/queries/use-job-statistics-pie-query";
 
 const SUCCESS_COLOR = "var(--success-foreground)";
 const FAILED_COLOR = "var(--error-foreground)";
 
+const EMPTY_JOBS: JobStatisticsSummaryItem[] = [];
+
 export function JobStatisticsWidget({ settings, onSettingsChange }: WidgetComponentProps) {
   const { data: jobsData, isLoading: jobsLoading, error: jobsError } = useJobStatisticsJobsQuery();
 
-  const persistedWorkflowId =
-    typeof settings?.workflowId === "number" ? settings.workflowId : null;
   // Local override lets a fresh pick feel instant instead of waiting on the
-  // save round-trip; persistedWorkflowId still wins once it catches up.
-  const [localWorkflowId, setLocalWorkflowId] = useState<number | null>(null);
+  // save round-trip; the saved selection wins again once it catches up.
+  const [localSelection, setLocalSelection] = useState<JobStatisticsSelection | null>(null);
 
-  const jobs = jobsData?.jobs ?? [];
-  const effectiveWorkflowId = localWorkflowId ?? persistedWorkflowId ?? jobs[0]?.workflow_id ?? null;
+  const jobs = jobsData?.jobs ?? EMPTY_JOBS;
+  // A local pick that is no longer listed (a refresh dropped the pair) gives way to the saved one.
+  const activeLocal = localSelection && isListed(jobs, localSelection) ? localSelection : null;
+  const selection = activeLocal ?? resolveSelection(jobs, settings);
 
-  const handleWorkflowIdChange = (workflowId: number) => {
-    setLocalWorkflowId(workflowId);
-    onSettingsChange?.({ workflowId });
+  const handleSelectionChange = (key: string) => {
+    const next = parseSelectionKey(key);
+    if (!next) return;
+    setLocalSelection(next);
+    onSettingsChange?.({ workflowId: next.workflowId, statistic: next.statistic });
   };
 
   const {
     data: pieData,
     isLoading: pieLoading,
     error: pieError,
-  } = useJobStatisticsPieQuery(effectiveWorkflowId);
+  } = useJobStatisticsPieQuery(selection?.workflowId ?? null, selection?.statistic ?? "");
 
   const chartData = useMemo(() => {
     if (!pieData) {
@@ -79,16 +92,19 @@ export function JobStatisticsWidget({ settings, onSettingsChange }: WidgetCompon
     <div className="flex h-full flex-col gap-2">
       {jobs.length > 1 ? (
         <Select
-          value={effectiveWorkflowId ? String(effectiveWorkflowId) : undefined}
-          onValueChange={(value) => handleWorkflowIdChange(Number(value))}
+          value={selection ? selectionKey(selection) : undefined}
+          onValueChange={handleSelectionChange}
         >
           <SelectTrigger className="h-8 shrink-0 text-xs">
             <SelectValue placeholder="Choose a job…" />
           </SelectTrigger>
           <SelectContent>
             {jobs.map((job) => (
-              <SelectItem key={job.workflow_id} value={String(job.workflow_id)}>
-                {job.workflow_name}
+              <SelectItem
+                key={selectionKey({ workflowId: job.workflow_id, statistic: job.statistic })}
+                value={selectionKey({ workflowId: job.workflow_id, statistic: job.statistic })}
+              >
+                {selectionLabel(job)}
               </SelectItem>
             ))}
           </SelectContent>

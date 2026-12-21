@@ -29,6 +29,17 @@ export function CollectStatisticsHelpPanel() {
         <HelpExample>result: failed — recorded when wired to a failure handle</HelpExample>
       </HelpSection>
 
+      <HelpSection title="statistic">
+        <p>
+          Optional name of the measurement (at most 100 characters). Use the same name on
+          the <HelpCode>success</HelpCode> node and the <HelpCode>failed</HelpCode> node of
+          one measurement; the dashboard&apos;s Job Statistics card offers each name as its
+          own choice. Nodes without a name are shown as the plain workflow.
+        </p>
+        <HelpExample>statistic: Config backup</HelpExample>
+        <HelpExample>statistic: CheckMK sync</HelpExample>
+      </HelpSection>
+
       <HelpSection title="Typical setup">
         <ol className="list-decimal space-y-1.5 pl-4">
           <li>

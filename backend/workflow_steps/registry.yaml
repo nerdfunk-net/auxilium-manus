@@ -6326,7 +6326,11 @@ plugins:
       resolved automatically from the containing workflow and run. Wire one
       instance to an upstream step's success handle with result=success and a
       second instance to its failure handle with result=failed to capture
-      both outcomes. Powers the dashboard's per-job success/failure pie chart.
+      both outcomes. Give both nodes of one measurement the same optional
+      statistic name; the dashboard's Job Statistics card then offers each
+      name as its own pie (latest run of that name), and nodes without a name
+      are shown as the plain workflow. Powers the dashboard's success/failure
+      pie chart.
       Running the node again for the same run replaces its rows for those
       devices instead of adding them a second time.
     artifact_type: control_flow
@@ -6350,6 +6354,17 @@ plugins:
           required: true
           default: success
           example: failed
+        - name: statistic
+          description: >
+            Optional name of the measurement, at most 100 characters. Give the
+            success node and the failed node of one measurement the same name:
+            the dashboard's Job Statistics card then offers it as its own
+            choice instead of adding every Collect Statistics node of the
+            workflow together. Empty = unnamed.
+          data_type: string
+          required: false
+          default: ""
+          example: Config backup
 
   - id: notify
     name: Notify Local

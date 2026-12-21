@@ -7,11 +7,11 @@ import type { Layout, ResponsiveLayouts } from "react-grid-layout/legacy";
 import "react-grid-layout/css/styles.css";
 
 import { WIDGET_REGISTRY } from "@/components/features/dashboard/registry/widget-registry";
+import { baseWidgetId, isRenderableInstance } from "@/components/features/dashboard/utils/widget-instances";
 import { WidgetShell } from "@/components/features/dashboard/components/widget-shell";
 import type {
   DashboardBreakpoint,
   DashboardLayoutDoc,
-  WidgetId,
   WidgetSettings,
 } from "@/components/features/dashboard/types/dashboard";
 
@@ -35,8 +35,8 @@ interface DashboardGridProps {
   layout: DashboardLayoutDoc;
   isEditing: boolean;
   onLayoutChange: (breakpoint: DashboardBreakpoint, items: Layout) => void;
-  onRemoveWidget: (id: WidgetId) => void;
-  onWidgetSettingsChange: (id: WidgetId, patch: WidgetSettings) => void;
+  onRemoveWidget: (id: string) => void;
+  onWidgetSettingsChange: (id: string, patch: WidgetSettings) => void;
 }
 
 export function DashboardGrid({
@@ -49,7 +49,7 @@ export function DashboardGrid({
   const [currentBreakpoint, setCurrentBreakpoint] = useState<DashboardBreakpoint>("lg");
 
   const activeIds = (layout.layouts.lg ?? layout.layouts.md ?? []).map(
-    (item) => item.i as WidgetId,
+    (item) => item.i,
   );
 
   return (
@@ -70,8 +70,9 @@ export function DashboardGrid({
       rowHeight={60}
     >
       {activeIds.map((id) => {
-        const definition = WIDGET_REGISTRY[id];
-        if (!definition) return null;
+        const base = baseWidgetId(id);
+        if (!base || !isRenderableInstance(id)) return null;
+        const definition = WIDGET_REGISTRY[base];
         const settings = layout.widgetSettings?.[id];
         const handleSettingsChange = (patch: WidgetSettings) => onWidgetSettingsChange(id, patch);
         return (

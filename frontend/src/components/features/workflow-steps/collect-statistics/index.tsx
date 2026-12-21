@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -26,6 +27,7 @@ function buildCollectStatisticsConfig(
 ): Record<string, unknown> {
   return {
     result: config.result === "failed" ? "failed" : DEFAULT_RESULT,
+    statistic: typeof config.statistic === "string" ? config.statistic : "",
     ...patch,
   };
 }
@@ -35,6 +37,13 @@ function CollectStatisticsConfigPanel({ config, onChange }: PluginConfigPanelPro
 
   const handleResultChange = useCallback(
     (value: string) => onChange(buildCollectStatisticsConfig(config, { result: value })),
+    [config, onChange],
+  );
+
+  const statistic = typeof config.statistic === "string" ? config.statistic : "";
+
+  const handleStatisticChange = useCallback(
+    (value: string) => onChange(buildCollectStatisticsConfig(config, { statistic: value })),
     [config, onChange],
   );
 
@@ -63,6 +72,30 @@ function CollectStatisticsConfigPanel({ config, onChange }: PluginConfigPanelPro
           Every device reaching this node is recorded with this result — job name/id
           and run id are resolved automatically. Wire a second Collect Statistics node
           to the other outcome handle with the opposite result to capture both.
+        </p>
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono text-xs font-medium">statistic</span>
+          <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
+            string
+          </Badge>
+        </div>
+        <Input
+          className="h-8 text-xs"
+          maxLength={100}
+          onBlur={() => {
+            // Store the name the dashboard will use (the step trims it too).
+            if (statistic !== statistic.trim()) handleStatisticChange(statistic.trim());
+          }}
+          onChange={(event) => handleStatisticChange(event.target.value)}
+          placeholder="e.g. Config backup"
+          value={statistic}
+        />
+        <p className="text-[11px] leading-4 text-muted-foreground">
+          Optional name of this measurement. Give the success node and the failed node
+          the same name: the dashboard&apos;s Job Statistics card then lets you pick it on
+          its own instead of adding every Collect Statistics node of the workflow together.
         </p>
       </div>
     </div>

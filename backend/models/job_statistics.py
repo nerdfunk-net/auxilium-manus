@@ -12,6 +12,7 @@ class JobStatisticsSummaryItem(BaseModel):
     workflow_id: int
     workflow_name: str
     workflow_visibility: WorkflowVisibility
+    statistic: str
     latest_run_id: int
     latest_run_created_at: datetime
     success_count: int
@@ -26,6 +27,7 @@ class JobStatisticsSummaryListResponse(BaseModel):
 class JobStatisticsPieResponse(BaseModel):
     workflow_id: int
     workflow_name: str
+    statistic: str | None
     run_id: int
     run_created_at: datetime
     success_count: int

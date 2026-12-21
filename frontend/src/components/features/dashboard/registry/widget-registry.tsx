@@ -118,6 +118,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     icon: PieChart,
     category: "charts",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
+    multiInstance: true,
     component: JobStatisticsWidget,
   },
   "runs-over-time": {
@@ -147,6 +148,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     icon: Database,
     category: "charts",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
+    multiInstance: true,
     component: DeviceDataWidget,
   },
   "report-data": {
@@ -157,6 +159,7 @@ export const WIDGET_REGISTRY: Record<WidgetId, WidgetDefinition> = {
     icon: FileBarChart,
     category: "charts",
     defaultSize: { w: 5, h: 6, minW: 3, minH: 4 },
+    multiInstance: true,
     component: ReportDataWidget,
   },
   "schedule-calendar": {

@@ -16,38 +16,27 @@ import type {
   WidgetId,
   WidgetSettings,
 } from "@/components/features/dashboard/types/dashboard";
+import {
+  addInstanceToLayout,
+  baseWidgetId,
+  countInstances,
+  layoutInstanceIds,
+  removeInstanceFromLayout,
+} from "@/components/features/dashboard/utils/widget-instances";
 import { useDashboardLayoutMutations } from "@/hooks/queries/use-dashboard-layout-mutations";
 import { useDashboardLayoutQuery } from "@/hooks/queries/use-dashboard-layout-query";
 import { queryKeys } from "@/lib/query-keys";
 
-const ALL_BREAKPOINTS: DashboardBreakpoint[] = ["lg", "md", "sm", "xs", "xxs"];
-
-function removeWidgetFromLayout(doc: DashboardLayoutDoc, id: WidgetId): DashboardLayoutDoc {
-  const layouts = { ...doc.layouts };
-  for (const breakpoint of ALL_BREAKPOINTS) {
-    const items = layouts[breakpoint];
-    if (items) {
-      layouts[breakpoint] = items.filter((item) => item.i !== id);
-    }
-  }
-  return { ...doc, layouts };
-}
-
-function addWidgetToLayout(doc: DashboardLayoutDoc, id: WidgetId): DashboardLayoutDoc {
-  const definition = WIDGET_REGISTRY[id];
-  const layouts = { ...doc.layouts };
-  for (const breakpoint of ALL_BREAKPOINTS) {
-    const items = layouts[breakpoint] ?? [];
-    layouts[breakpoint] = [
-      ...items,
-      { i: id, x: 0, y: Infinity, ...definition.defaultSize },
-    ];
-  }
-  return { ...doc, layouts };
-}
-
 function activeWidgetIdsOf(doc: DashboardLayoutDoc): Set<WidgetId> {
-  return new Set((doc.layouts.lg ?? doc.layouts.md ?? []).map((item) => item.i as WidgetId));
+  const bases = layoutInstanceIds(doc).map(baseWidgetId);
+  return new Set(bases.filter((base): base is WidgetId => base !== null));
+}
+
+function instanceCountsOf(doc: DashboardLayoutDoc): ReadonlyMap<WidgetId, number> {
+  const ids = layoutInstanceIds(doc);
+  const counts = new Map<WidgetId, number>();
+  for (const base of activeWidgetIdsOf(doc)) counts.set(base, countInstances(base, ids));
+  return counts;
 }
 
 export function DashboardPage() {
@@ -63,6 +52,10 @@ export function DashboardPage() {
   const isEditing = draftLayout !== null;
   const displayedLayout = draftLayout ?? savedLayout;
   const activeWidgetIds = activeWidgetIdsOf(displayedLayout);
+  const instanceCounts = instanceCountsOf(displayedLayout);
+  const allAdded = Object.values(WIDGET_REGISTRY).every(
+    (widget) => !widget.multiInstance && activeWidgetIds.has(widget.id),
+  );
 
   const handleToggleEditing = () => {
     if (isEditing && draftLayout) {
@@ -91,11 +84,11 @@ export function DashboardPage() {
     );
   };
 
-  const handleRemoveWidget = (id: WidgetId) => {
-    setDraftLayout((current) => (current ? removeWidgetFromLayout(current, id) : current));
+  const handleRemoveWidget = (id: string) => {
+    setDraftLayout((current) => (current ? removeInstanceFromLayout(current, id) : current));
   };
 
-  const handleWidgetSettingsChange = (id: WidgetId, patch: WidgetSettings) => {
+  const handleWidgetSettingsChange = (id: string, patch: WidgetSettings) => {
     const merged: DashboardLayoutDoc = {
       ...displayedLayout,
       widgetSettings: {
@@ -114,7 +107,7 @@ export function DashboardPage() {
   };
 
   const handleAddWidget = (id: WidgetId) => {
-    setDraftLayout((current) => (current ? addWidgetToLayout(current, id) : current));
+    setDraftLayout((current) => (current ? addInstanceToLayout(current, id) : current));
   };
 
   const handleReset = () => {
@@ -143,7 +136,7 @@ export function DashboardPage() {
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
       <DashboardToolbar
-        addDisabled={activeWidgetIds.size >= Object.keys(WIDGET_REGISTRY).length}
+        addDisabled={allAdded}
         isEditing={isEditing}
         onAddCard={() => setIsAddDialogOpen(true)}
         onRefresh={handleRefresh}
@@ -159,6 +152,7 @@ export function DashboardPage() {
       />
       <AddWidgetDialog
         activeWidgetIds={activeWidgetIds}
+        instanceCounts={instanceCounts}
         onAdd={handleAddWidget}
         onOpenChange={setIsAddDialogOpen}
         open={isAddDialogOpen}

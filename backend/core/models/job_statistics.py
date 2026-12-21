@@ -22,6 +22,9 @@ class JobStatistic(Base):
     # workflow cascades workflow_runs -> job_statistics via run_id for free.
     workflow_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     workflow_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Author-given name shared by the success and the failed node of one measurement
+    # (collect-statistics `statistic`); "" = unnamed. The dashboard card picks by it.
+    statistic_name: Mapped[str] = mapped_column(String(100), nullable=False, default="", index=True)
     device_name: Mapped[str] = mapped_column(String(255), nullable=False)
     # success | failed — recorded verbatim from the node's `result` config,
     # never inferred from DeviceStatus. See doc/WORKFLOW-STEPS.md's

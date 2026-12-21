@@ -1,2 +1,2 @@
 def get_config() -> dict:
-    return {"result": "success"}
+    return {"result": "success", "statistic": ""}

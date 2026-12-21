@@ -150,7 +150,7 @@ class JobStatisticsRepositoryTests(unittest.TestCase):
         self.assertIsNotNone(self.repo.get_run_created_at(3))
         self.assertIsNone(self.repo.get_run_created_at(999))
 
-    def test_list_workflow_ids_with_stats_visibility_filtering(self) -> None:
+    def test_list_latest_statistic_summaries_visibility_filtering(self) -> None:
         public_wf = self._workflow(name="Public Job", visibility="public", creator_id=1)
         own_private_wf = self._workflow(name="My Private Job", visibility="private", creator_id=2)
         other_private_wf = self._workflow(
@@ -171,13 +171,73 @@ class JobStatisticsRepositoryTests(unittest.TestCase):
                 ]
             )
 
-        visible = self.repo.list_workflow_ids_with_stats(user_id=2)
-        visible_ids = {row[0] for row in visible}
+        visible = self.repo.list_latest_statistic_summaries(user_id=2)
+        visible_ids = {row.workflow_id for row in visible}
         self.assertEqual(visible_ids, {public_wf.id, own_private_wf.id})
 
-    def test_list_workflow_ids_with_stats_excludes_workflows_without_stats(self) -> None:
+    def test_list_latest_statistic_summaries_excludes_workflows_without_stats(self) -> None:
         self._workflow(name="No stats yet", visibility="public", creator_id=1)
-        self.assertEqual(self.repo.list_workflow_ids_with_stats(user_id=1), [])
+        self.assertEqual(self.repo.list_latest_statistic_summaries(user_id=1), [])
+
+    def _stat_row(self, *, run_id: int, statistic: str, result: str, device: str) -> dict:
+        return {
+            "run_id": run_id,
+            "node_id": f"n-{statistic or 'none'}-{result}",
+            "workflow_id": 1,
+            "workflow_name": "Job A",
+            "statistic_name": statistic,
+            "device_name": device,
+            "result": result,
+        }
+
+    def test_statistics_are_counted_separately_within_one_run(self) -> None:
+        self.repo.create_batch(
+            [
+                self._stat_row(run_id=4, statistic="Backup", result="success", device="r1"),
+                self._stat_row(run_id=4, statistic="Backup", result="failed", device="r2"),
+                self._stat_row(run_id=4, statistic="CheckMK", result="success", device="r1"),
+                self._stat_row(run_id=4, statistic="", result="failed", device="r3"),
+            ]
+        )
+        self.assertEqual(self.repo.get_run_counts(4, "Backup"), (1, 1))
+        self.assertEqual(self.repo.get_run_counts(4, "CheckMK"), (1, 0))
+        self.assertEqual(self.repo.get_run_counts(4, ""), (0, 1))
+        self.assertEqual(self.repo.get_run_counts(4), (2, 2))
+
+    def test_latest_run_is_per_statistic(self) -> None:
+        self.repo.create_batch(
+            [
+                self._stat_row(run_id=4, statistic="Backup", result="success", device="r1"),
+                self._stat_row(run_id=4, statistic="CheckMK", result="success", device="r1"),
+                self._stat_row(run_id=8, statistic="Backup", result="success", device="r1"),
+            ]
+        )
+        self.assertEqual(self.repo.get_latest_run_id(1, "Backup"), 8)
+        self.assertEqual(self.repo.get_latest_run_id(1, "CheckMK"), 4)
+        self.assertEqual(self.repo.get_latest_run_id(1), 8)
+        self.assertIsNone(self.repo.get_latest_run_id(1, "Unknown"))
+
+    def test_list_latest_statistic_summaries_has_counts_per_name_and_latest_run(self) -> None:
+        self._workflow(name="Job A", visibility="public", creator_id=1)
+        self.repo.create_batch(
+            [
+                self._stat_row(run_id=1, statistic="Backup", result="failed", device="r1"),
+                self._stat_row(run_id=2, statistic="Backup", result="success", device="r1"),
+                self._stat_row(run_id=2, statistic="Backup", result="failed", device="r2"),
+                self._stat_row(run_id=1, statistic="", result="success", device="r1"),
+            ]
+        )
+        by_name = {
+            row.statistic: row for row in self.repo.list_latest_statistic_summaries(user_id=1)
+        }
+        self.assertEqual(set(by_name), {"", "Backup"})
+        self.assertEqual(
+            (by_name["Backup"].latest_run_id, by_name["Backup"].success_count),
+            (2, 1),
+        )
+        self.assertEqual(by_name["Backup"].failed_count, 1)
+        self.assertEqual((by_name[""].latest_run_id, by_name[""].success_count), (1, 1))
+        self.assertIsNotNone(by_name[""].latest_run_created_at)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,8 @@ events), `change_requests`, `workflow_schedules`, `workflow_background_tier`,
 
 **RBAC tables (5):** `roles`, `permissions`, `role_permissions`, `user_roles`, `user_permissions`
 
+**`job_statistics.statistic_name`** (String(100) NOT NULL, default `""`, indexed) is the optional name a `collect-statistics` node gives its measurement; the dashboard Job Statistics card picks a (workflow, statistic) pair by it (`doc/DASHBOARD.md`).
+
 **`git_repositories`** has a partial unique index (`uq_git_repos_active_templates`): at most one active repository of
 category `templates` (the user's TextFSM and TTP templates).
 

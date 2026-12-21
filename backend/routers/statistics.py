@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from core.auth import get_current_user, require_permission
@@ -39,7 +39,8 @@ def list_jobs_with_stats(
 )
 def get_job_pie_data(
     workflow_id: int,
+    statistic: str | None = Query(None, max_length=100),
     current_user: User = Depends(get_current_user),
     service: JobStatisticsService = Depends(_service),
 ) -> JobStatisticsPieResponse:
-    return service.get_pie_data(current_user.id, workflow_id)
+    return service.get_pie_data(current_user.id, workflow_id, statistic)

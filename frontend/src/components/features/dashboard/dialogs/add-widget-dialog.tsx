@@ -20,38 +20,47 @@ interface AddWidgetDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   activeWidgetIds: Set<WidgetId>;
+  /** How many instances of each card are on the dashboard (for cards that allow several). */
+  instanceCounts?: ReadonlyMap<WidgetId, number>;
   onAdd: (id: WidgetId) => void;
 }
+
+const NO_COUNTS: ReadonlyMap<WidgetId, number> = new Map();
 
 const ALL_WIDGETS: readonly WidgetDefinition[] = Object.values(WIDGET_REGISTRY);
 
 function firstAvailable(activeWidgetIds: ReadonlySet<WidgetId>): WidgetId | null {
+  // A card that is not on the dashboard yet comes first; a multi-instance card that is
+  // already there is the fallback (it can still be added again).
   for (const category of WIDGET_CATEGORIES) {
     const match = ALL_WIDGETS.find(
       (widget) => widget.category === category.id && !activeWidgetIds.has(widget.id),
     );
     if (match) return match.id;
   }
-  return ALL_WIDGETS[0]?.id ?? null;
+  return ALL_WIDGETS.find((widget) => widget.multiInstance)?.id ?? ALL_WIDGETS[0]?.id ?? null;
 }
 
 interface AddWidgetPanelProps {
   activeWidgetIds: ReadonlySet<WidgetId>;
+  instanceCounts: ReadonlyMap<WidgetId, number>;
   onAdd: (id: WidgetId) => void;
 }
 
 // Mounted only while the dialog is open, so the selection starts fresh every time.
-function AddWidgetPanel({ activeWidgetIds, onAdd }: AddWidgetPanelProps) {
+function AddWidgetPanel({ activeWidgetIds, instanceCounts, onAdd }: AddWidgetPanelProps) {
   const [selectedId, setSelectedId] = useState<WidgetId | null>(() => firstAvailable(activeWidgetIds));
   const selected = selectedId ? WIDGET_REGISTRY[selectedId] : null;
   const categoryLabel = WIDGET_CATEGORIES.find((c) => c.id === selected?.category)?.label;
-  const isActive = selected ? activeWidgetIds.has(selected.id) : false;
+  const isActive = selected ? activeWidgetIds.has(selected.id) && !selected.multiInstance : false;
+  const onDashboard = selected ? (instanceCounts.get(selected.id) ?? 0) : 0;
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[16rem_1fr] border-t">
       <nav className="min-h-0 overflow-y-auto border-r p-3">
         <WidgetTree
           activeWidgetIds={activeWidgetIds}
+          instanceCounts={instanceCounts}
           onSelect={setSelectedId}
           selectedId={selectedId}
           widgets={ALL_WIDGETS}
@@ -67,7 +76,7 @@ function AddWidgetPanel({ activeWidgetIds, onAdd }: AddWidgetPanelProps) {
               <p className="mt-1 text-sm text-muted-foreground">{selected.description}</p>
             </div>
             <Button disabled={isActive} onClick={() => onAdd(selected.id)} type="button">
-              {isActive ? "Already on your dashboard" : "Add card"}
+              {isActive ? "Already on your dashboard" : onDashboard > 0 ? "Add another card" : "Add card"}
             </Button>
           </>
         ) : null}
@@ -80,6 +89,7 @@ export function AddWidgetDialog({
   open,
   onOpenChange,
   activeWidgetIds,
+  instanceCounts = NO_COUNTS,
   onAdd,
 }: AddWidgetDialogProps) {
   return (
@@ -93,6 +103,7 @@ export function AddWidgetDialog({
         </DialogHeader>
         <AddWidgetPanel
           activeWidgetIds={activeWidgetIds}
+          instanceCounts={instanceCounts}
           onAdd={(id) => {
             onAdd(id);
             onOpenChange(false);

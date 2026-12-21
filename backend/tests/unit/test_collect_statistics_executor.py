@@ -85,6 +85,55 @@ class CollectStatisticsExecutorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(row["workflow_name"], "Get Backups")
             self.assertEqual(row["result"], "failed")
 
+    async def test_statistic_name_is_trimmed_and_written_to_every_row(self) -> None:
+        context = _context({"d1": DeviceContext(id="d1", name="router1", hostname="router1")})
+        repo = MagicMock()
+        repo.replace_for_node.side_effect = lambda *, rows, **_: [MagicMock() for _ in rows]
+        session_p, workflow_p, repo_p = _patches(
+            workflow_result=(_workflow(), "alice"), job_statistics_repo=repo
+        )
+        with session_p, workflow_p, repo_p:
+            await execute(
+                config={"result": "success", "statistic": "  Config backup "},
+                context=context,
+                run=_run(),
+                artifact_service=MagicMock(),
+                node_id="n1",
+                device_sessions=MagicMock(),
+            )
+        rows = repo.replace_for_node.call_args.kwargs["rows"]
+        self.assertEqual({row["statistic_name"] for row in rows}, {"Config backup"})
+
+    async def test_missing_statistic_is_recorded_as_empty(self) -> None:
+        context = _context({"d1": DeviceContext(id="d1", name="router1", hostname="router1")})
+        repo = MagicMock()
+        repo.replace_for_node.side_effect = lambda *, rows, **_: [MagicMock() for _ in rows]
+        session_p, workflow_p, repo_p = _patches(
+            workflow_result=(_workflow(), "alice"), job_statistics_repo=repo
+        )
+        with session_p, workflow_p, repo_p:
+            await execute(
+                config={"result": "success"},
+                context=context,
+                run=_run(),
+                artifact_service=MagicMock(),
+                node_id="n1",
+                device_sessions=MagicMock(),
+            )
+        rows = repo.replace_for_node.call_args.kwargs["rows"]
+        self.assertEqual(rows[0]["statistic_name"], "")
+
+    async def test_too_long_statistic_is_rejected_even_without_devices(self) -> None:
+        with self.assertRaises(ValueError):
+            await execute(
+                config={"result": "success", "statistic": "x" * 101},
+                context=_context({}),
+                run=_run(),
+                artifact_service=MagicMock(),
+                node_id="n1",
+                device_sessions=MagicMock(),
+            )
+
     async def test_two_instances_record_disjoint_results(self) -> None:
         """Simulates the success-node + failure-node wiring pattern."""
         device1 = DeviceContext(id="d1", name="router1", hostname="router1")

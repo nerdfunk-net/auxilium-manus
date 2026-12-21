@@ -67,6 +67,35 @@ describe("AddWidgetDialog", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
+  it("keeps a multi-instance card addable and says how many are on the dashboard", () => {
+    const onAdd = vi.fn();
+    render(
+      <AddWidgetDialog
+        activeWidgetIds={new Set<WidgetId>(["device-data"])}
+        instanceCounts={new Map<WidgetId, number>([["device-data", 2]])}
+        onAdd={onAdd}
+        onOpenChange={vi.fn()}
+        open
+      />,
+    );
+    fireEvent.click(screen.getByRole("treeitem", { name: /Stored Data/ }));
+    expect(screen.getByLabelText("2 on your dashboard")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add another card" }));
+    expect(onAdd).toHaveBeenCalledWith("device-data");
+  });
+
+  it("preselects an unused card before a multi-instance card that is already there", () => {
+    renderDialog([
+      "kpi-runs",
+      "kpi-success-rate",
+      "kpi-failed",
+      "kpi-workflows",
+      "kpi-schedules",
+      "job-statistics",
+    ]);
+    expect(screen.getByRole("heading", { name: "Runs over Time" })).toBeTruthy();
+  });
+
   it("preselects the first card that is not on the dashboard yet", () => {
     renderDialog(["kpi-runs"]);
     expect(screen.getByRole("heading", { name: "Success Rate" })).toBeTruthy();

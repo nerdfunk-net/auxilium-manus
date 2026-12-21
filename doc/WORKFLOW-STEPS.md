@@ -823,7 +823,7 @@ replaces its `(run, node, device)` rows on a re-execution, so a Hatchet retry do
 `notify` and `notify-on-error` do the same: `notifications.node_id` (added by `AutoSchemaMigration`; NULL on
 older rows) is the writing node, and `NotificationRepository.replace_for_node` replaces the rows of the
 devices it writes (and the device-less "left out" row) for that `(run, node)` in one transaction, with a
-rollback on failure (`JobStatisticsRepository.replace_for_node` rolls back too). Mattermost posts cannot be taken back, so a retry of `notify-on-error` posts again.
+rollback on failure (`JobStatisticsRepository.replace_for_node` rolls back too). Mattermost posts cannot be taken back, so a retry of `notify-on-error` posts again. `collect-statistics` also takes an optional `statistic` name (at most 100 characters, validated before the empty-branch no-op), stored in `job_statistics.statistic_name`; the dashboard Job Statistics card picks by it (`doc/DASHBOARD.md`).
 The three steps read the workflow on the run's session (`notification_context.resolve_run_workflow`) but write their rows in a
 session of their own (`write_notifications`, `write_statistics`, W9-09): committing the runner's session would flush whatever the
 runner has pending, and a failed write would leave that session needing a rollback.

@@ -6,15 +6,16 @@ import type { JobStatisticsPieResponse } from "@/components/features/dashboard/t
 import { useApi } from "@/hooks/use-api";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useJobStatisticsPieQuery(workflowId: number | null) {
+export function useJobStatisticsPieQuery(workflowId: number | null, statistic: string) {
   const { apiCall } = useApi();
 
   return useQuery({
-    queryKey: queryKeys.statistics.pie(workflowId ?? -1),
+    queryKey: queryKeys.statistics.pie(workflowId ?? -1, statistic),
     queryFn: () =>
-      apiCall<JobStatisticsPieResponse>(`statistics/jobs/${workflowId}/pie`, {
-        method: "GET",
-      }),
+      apiCall<JobStatisticsPieResponse>(
+        `statistics/jobs/${workflowId}/pie?statistic=${encodeURIComponent(statistic)}`,
+        { method: "GET" },
+      ),
     enabled: workflowId !== null,
     staleTime: 30 * 1000,
   });

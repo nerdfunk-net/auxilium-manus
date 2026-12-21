@@ -42,6 +42,8 @@ export interface WidgetDefinition {
   defaultSize: WidgetDefaultSize;
   /** "tile": no header outside edit mode (KPI tiles). Default "card". */
   variant?: "card" | "tile";
+  /** More than one instance of this card may be on a dashboard (see utils/widget-instances.ts). */
+  multiInstance?: boolean;
   component: ComponentType<WidgetComponentProps>;
 }
 
@@ -65,10 +67,10 @@ export interface DashboardLayoutDoc {
     xxs?: DashboardLayoutItem[];
   };
   // Per-widget-instance settings (custom title, widget-specific config like a
-  // selected job) — keyed by WidgetId, opaque per-widget shape. Independent of
+  // selected job) — keyed by instance id (a WidgetId or `<WidgetId>#<n>`), opaque per-widget shape. Independent of
   // grid geometry so it never needs per-breakpoint duplication. Stored as part
   // of the same opaque `dashboard_layout` JSONB blob the backend already owns.
-  widgetSettings?: Partial<Record<WidgetId, WidgetSettings>>;
+  widgetSettings?: Record<string, WidgetSettings>;
 }
 
 export type DashboardBreakpoint = keyof DashboardLayoutDoc["layouts"];
