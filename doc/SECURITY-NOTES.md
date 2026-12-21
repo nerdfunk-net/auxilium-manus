@@ -226,7 +226,8 @@ fire, and just before each step (`doc/claude/auth.md` "Step permissions"). **Mit
   addresses) as the user the run acts for when its device parameter is an inventory reference. That depends on the
   run's inputs and not on the step's configuration, so no declaration can name it: it declares no permission, and a
   user without `sources.nautobot:read` can read the device lines of an inventory they may see (a global one, or their
-  own). The REST route for the same data does require it.
+  own). The REST route for the same data does require it. **To be discussed later** (accepted for now; the alternative is
+  requiring `sources.nautobot:read` for the whole step).
 - **Coarser or stricter than the step.** `reachable` reuses `netmiko:execute`; `discover-network` requires the
   Nautobot read permission whenever a Nautobot source is configured, although it uses it only to follow neighbours;
   `sources.ise:write` and `sources.batfish:write` guard both the source settings and the steps that write through
