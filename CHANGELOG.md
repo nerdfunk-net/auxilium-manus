@@ -36,7 +36,7 @@ Notes for databases and setups created before this version. A fresh installation
   `render-jinja-template` and `update-config-context` need `templates:read`, `compare-data` needs
   `export_files:read` or `git.files:read` depending on where its reference is, `set-default-attributes` needs
   `git.files:read` in git mode, and `undefined-and-unused` needs `sources.batfish:query`. A schedule whose creator no
-  longer holds what its workflow needs is disabled at its next fire instead of running.
+  longer holds what its workflow needs is disabled at its next fire (or when someone clicks "Run now") instead of running.
 - **A webhook auto-deploy runs as the user who staged the change request.** It used to run as nobody. That
   user must still be active, hold `workflows:execute` and hold what the deploy workflow's steps need;
   otherwise the change request stays staged with the reason in `deploy_error` and the git host receives

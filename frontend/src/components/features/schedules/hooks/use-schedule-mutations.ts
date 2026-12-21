@@ -88,12 +88,16 @@ export function useScheduleMutations() {
       }
       toast({ title: "Run queued", description: `Run #${result.run_id} started.` });
     },
-    onError: (error: unknown) =>
+    onError: (error: unknown) => {
+      // The server disables an active schedule whose creator lost a step permission before it
+      // refuses the run, so the list must be read again.
+      invalidate();
       toast({
         title: "Failed to start run",
         description: getErrorMessage(error),
         variant: "destructive",
-      }),
+      });
+    },
   });
 
   return useMemo(

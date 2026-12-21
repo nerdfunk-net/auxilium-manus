@@ -48,7 +48,8 @@ validation, the schedule's stored `run_inputs`, `trigger_type="scheduled"`). Dif
 fire: only the schedule's **creator (or an administrator, logged)** may click it, because the stored
 inputs carry the creator's sealed secrets; the run belongs to the user who clicked (references
 resolve for them), the schedule is left untouched (`last_triggered_at` stays, a
-one-time schedule is not consumed) and a disabled schedule can still be run. A run that cannot start
+one-time schedule is not consumed; the one exception is an active schedule whose creator lost a step
+permission, which is disabled and refused, see "Step permissions" below) and a disabled schedule can still be run. A run that cannot start
 is stored as `failed` and the response says so (`status`, `error_message`).
 
 Ownership: a schedule fires as its creator and only the creator (or an administrator, logged)
