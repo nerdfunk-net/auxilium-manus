@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class RegexFlagsModel(BaseModel):
@@ -34,4 +34,24 @@ class UpdateAttributeProbeResponse(BaseModel):
     full_match: str | None = None
     groups: dict[str, str] = Field(default_factory=dict)
     named_groups: dict[str, str] = Field(default_factory=dict)
+    destination_value: str | None = None
+
+
+# The limits of services/workflow_context/attribute_date.py (MAX_TIMESTAMP_LENGTH,
+# MAX_FORMAT_LENGTH, MAX_INPUT_FORMATS); test_update_attribute_timestamp_probe.py keeps them equal.
+class UpdateAttributeTimestampProbeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sample_text: str = Field(max_length=64)
+    output_format: str = Field(max_length=200)
+    dayfirst: bool = True
+    yearfirst: bool = False
+    input_formats: list[Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=list, max_length=20
+    )
+
+
+class UpdateAttributeTimestampProbeResponse(BaseModel):
+    parsed: bool
+    source_text: str | None = None
     destination_value: str | None = None

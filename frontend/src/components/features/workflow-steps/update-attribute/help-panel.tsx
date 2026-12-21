@@ -77,6 +77,12 @@ export function UpdateAttributeHelpPanel() {
             <HelpCode>{"{attribute.path}"}</HelpCode> placeholders and writes it to{" "}
             <HelpCode>destination_path</HelpCode>.
           </li>
+          <li>
+            <span className="font-medium text-foreground">Timestamp</span> —{" "}
+            <HelpCode>mode: timestamp</HelpCode>. Reads a date in any common format from{" "}
+            <HelpCode>source_path</HelpCode> and writes it to{" "}
+            <HelpCode>destination_path</HelpCode> in <HelpCode>output_format</HelpCode>.
+          </li>
         </ul>
       </HelpSection>
 
@@ -135,6 +141,60 @@ export function UpdateAttributeHelpPanel() {
           <br />
           template: {"{device.name}.{parsed.cisco_config.running.identity.domain_name}"}
         </HelpExample>
+      </HelpSection>
+
+      <HelpSection title="Timestamp mode">
+        <p>
+          When mode is <HelpCode>timestamp</HelpCode>, the value of{" "}
+          <HelpCode>source_path</HelpCode> may be written in any common format, for example{" "}
+          <HelpCode>21-Dec-2026</HelpCode>, <HelpCode>2026/12/21 15:39</HelpCode> or{" "}
+          <HelpCode>21.12.2026</HelpCode>. It is written to the destination in{" "}
+          <HelpCode>output_format</HelpCode>, a strftime format. Nautobot date fields use{" "}
+          <HelpCode>%Y-%m-%d</HelpCode>.
+        </p>
+        <HelpExample>
+          mode: timestamp
+          <br />
+          source_path: csv.warranty_end
+          <br />
+          destination_path: custom.warranty_end
+          <br />
+          output_format: %Y-%m-%d
+        </HelpExample>
+        <p>
+          An ambiguous date such as <HelpCode>03/04/2026</HelpCode> is read day first; switch{" "}
+          <HelpCode>dayfirst</HelpCode> off for month first. <HelpCode>input_formats</HelpCode>{" "}
+          (one strptime format per line) are tried before the parser guesses. A value that is
+          not a date is skipped, or fails the device with <HelpCode>on_unparseable: fail</HelpCode>.
+          Month names must be English, a date inside other text is not found (extract it with a
+          regex entry first) and no timezone is converted.
+        </p>
+        <p>
+          Set <HelpCode>source_path</HelpCode> to <HelpCode>now()</HelpCode> to write the
+          current date or time instead of reading an attribute. The time is UTC; use{" "}
+          <HelpCode>output_format: %Y-%m-%dT%H:%M:%S</HelpCode> to include the time.
+        </p>
+        <p>
+          Terms after <HelpCode>now()</HelpCode> move the time, which suits expiry and review
+          dates. Units are <HelpCode>s</HelpCode>, <HelpCode>min</HelpCode>,{" "}
+          <HelpCode>h</HelpCode>, <HelpCode>d</HelpCode>, <HelpCode>w</HelpCode>,{" "}
+          <HelpCode>mo</HelpCode> (month) and <HelpCode>y</HelpCode>, and terms chain. A month or
+          year keeps the day and stops at the end of a shorter month.
+        </p>
+        <HelpExample>
+          mode: timestamp
+          <br />
+          source_path: now() + 30d
+          <br />
+          destination_path: custom.review_due
+          <br />
+          output_format: %Y-%m-%d
+        </HelpExample>
+        <p>
+          A guessed date must hold a year, a month and a day: <HelpCode>2026</HelpCode>,{" "}
+          <HelpCode>Dec</HelpCode> or <HelpCode>15:39</HelpCode> alone are not dates and are
+          skipped (or fail the device), never filled in from today.
+        </p>
       </HelpSection>
 
       <HelpSection title="Regex mode">

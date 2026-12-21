@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from core.crypto import EncryptionService
@@ -416,6 +417,264 @@ class DestinationPlaceholderTests(unittest.IsolatedAsyncioTestCase):
             updated.attribute_bags["nautobot"]["interfaces"],
             [{"name": "Gi0/0", "mtu": "9000", "duplex": "full"}],
         )
+
+
+class TimestampModeTests(unittest.IsolatedAsyncioTestCase):
+    """mode "timestamp": parse a date of unknown format, write it in the author's format."""
+
+    async def _run(self, devices: list[DeviceContext], attribute: dict) -> list:
+        context = WorkflowContext(
+            run_id="r", workflow_id="w", devices={device.id: device for device in devices}
+        )
+        return await execute(
+            config={"attributes": [attribute]},
+            context=context,
+            run=MagicMock(),
+            artifact_service=MagicMock(),
+            node_id="n",
+            device_sessions=MagicMock(),
+        )
+
+    @staticmethod
+    def _attribute(**overrides: object) -> dict:
+        return {
+            "mode": "timestamp",
+            "source_path": "csv.warranty_end",
+            "destination_path": "custom.warranty_end",
+            "output_format": "%Y-%m-%d",
+            **overrides,
+        }
+
+    async def test_mixed_source_formats_are_written_as_the_nautobot_date(self) -> None:
+        texts = {"d1": "21-Dec-2026", "d2": "2026/12/21 15:39", "d3": "21 December 2026"}
+        devices = [
+            _device(key, attribute_bags={"csv": {"warranty_end": text}})
+            for key, text in texts.items()
+        ]
+
+        outcomes = await self._run(devices, self._attribute())
+
+        self.assertEqual([o.name for o in outcomes], ["success"])
+        for key in texts:
+            updated = outcomes[0].context.devices[key]
+            self.assertEqual(resolve_device_attribute(updated, "custom.warranty_end"), "2026-12-21")
+        self.assertEqual(outcomes[0].context.metadata["n.write_count"], 3)
+
+    async def test_output_format_is_the_authors(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "2026-Dec-21"}})
+
+        outcomes = await self._run([device], self._attribute(output_format="%d.%m.%Y"))
+
+        updated = outcomes[0].context.devices["d1"]
+        self.assertEqual(resolve_device_attribute(updated, "custom.warranty_end"), "21.12.2026")
+
+    async def test_day_first_is_the_default_and_can_be_switched_off(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "03/04/2026"}})
+
+        default = await self._run([device], self._attribute())
+        month_first = await self._run([device], self._attribute(dayfirst=False))
+
+        self.assertEqual(
+            resolve_device_attribute(default[0].context.devices["d1"], "custom.warranty_end"),
+            "2026-04-03",
+        )
+        self.assertEqual(
+            resolve_device_attribute(month_first[0].context.devices["d1"], "custom.warranty_end"),
+            "2026-03-04",
+        )
+
+    async def test_input_formats_are_tried_first(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "03/04/2026"}})
+
+        outcomes = await self._run([device], self._attribute(input_formats=["%m/%d/%Y"]))
+
+        updated = outcomes[0].context.devices["d1"]
+        self.assertEqual(resolve_device_attribute(updated, "custom.warranty_end"), "2026-03-04")
+
+    async def test_unparseable_value_is_skipped_by_default(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "unknown"}})
+
+        outcomes = await self._run([device], self._attribute())
+
+        self.assertEqual([o.name for o in outcomes], ["success"])
+        updated = outcomes[0].context.devices["d1"]
+        self.assertIsNone(resolve_device_attribute(updated, "custom.warranty_end"))
+        self.assertEqual(outcomes[0].context.metadata["n.skipped_count"], 1)
+
+    async def test_unparseable_value_fails_the_device_when_asked(self) -> None:
+        bad = _device("d1", attribute_bags={"csv": {"warranty_end": "unknown"}})
+        good = _device("d2", attribute_bags={"csv": {"warranty_end": "21-Dec-2026"}})
+
+        outcomes = await self._run([bad, good], self._attribute(on_unparseable="fail"))
+
+        by_name = {o.name: o for o in outcomes}
+        self.assertEqual(list(by_name["success"].context.devices), ["d2"])
+        failed = by_name["failure"].context.devices["d1"]
+        self.assertEqual(failed.errors[-1].code, "unparseable_timestamp")
+        self.assertEqual(failed.errors[-1].failure.kind, "bad_request")
+        self.assertIn("csv.warranty_end", failed.errors[-1].message)
+        self.assertNotIn("custom", failed.attribute_bags)
+
+    async def test_unresolved_source_is_skipped_even_when_unparseable_fails(self) -> None:
+        device = _device("d1")
+
+        outcomes = await self._run([device], self._attribute(on_unparseable="fail"))
+
+        self.assertEqual([o.name for o in outcomes], ["success"])
+        self.assertEqual(outcomes[0].context.metadata["n.skipped_count"], 1)
+
+    @patch.dict(os.environ, {"CREDENTIAL_ENCRYPTION_KEY": "test-secret-key-for-update-attribute"})
+    async def test_sealed_source_fails_that_device(self) -> None:
+        sealed = seal_secret("21-Dec-2026", encryption=_ENC)
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": sealed}})
+
+        outcomes = await self._run([device], self._attribute())
+
+        failed = {o.name: o for o in outcomes}["failure"].context.devices["d1"]
+        self.assertEqual(failed.errors[-1].code, "source_is_secret")
+
+    async def test_destination_placeholder_is_expanded(self) -> None:
+        device = _device(
+            "d1", attribute_bags={"csv": {"warranty_end": "21-Dec-2026", "slot": "primary"}}
+        )
+
+        outcomes = await self._run(
+            [device],
+            self._attribute(destination_path="nautobot.interfaces[name={csv.slot}].end_date"),
+        )
+
+        updated = outcomes[0].context.devices["d1"]
+        self.assertEqual(
+            updated.attribute_bags["nautobot"]["interfaces"],
+            [{"name": "primary", "end_date": "2026-12-21"}],
+        )
+
+    async def test_output_format_is_required_and_validated(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "21-Dec-2026"}})
+
+        for bad in ["", "   ", "no codes"]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "output_format"):
+                await self._run([device], self._attribute(output_format=bad))
+
+    async def test_bad_options_are_refused_before_any_device_runs(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "21-Dec-2026"}})
+
+        with self.assertRaisesRegex(ValueError, "on_unparseable"):
+            await self._run([device], self._attribute(on_unparseable="explode"))
+        with self.assertRaisesRegex(ValueError, "input format"):
+            await self._run([device], self._attribute(input_formats=["plain"]))
+        with self.assertRaisesRegex(ValueError, "input_formats"):
+            await self._run([device], self._attribute(input_formats="%d/%m/%Y"))
+        with self.assertRaisesRegex(ValueError, "source_path is required"):
+            await self._run([device], self._attribute(source_path=" "))
+
+    async def test_now_writes_the_current_date_without_a_source_value(self) -> None:
+        devices = [_device("d1"), _device("d2")]
+
+        with patch(
+            "services.workflow_context.attribute_date.utc_now",
+            return_value=datetime(2026, 12, 21, 23, 30, tzinfo=UTC),
+        ):
+            outcomes = await self._run(devices, self._attribute(source_path="now()"))
+
+        self.assertEqual([o.name for o in outcomes], ["success"])
+        for key in ("d1", "d2"):
+            updated = outcomes[0].context.devices[key]
+            self.assertEqual(resolve_device_attribute(updated, "custom.warranty_end"), "2026-12-21")
+        self.assertEqual(outcomes[0].context.metadata["n.write_count"], 2)
+
+    async def test_now_honours_the_output_format(self) -> None:
+        with patch(
+            "services.workflow_context.attribute_date.utc_now",
+            return_value=datetime(2026, 12, 21, 23, 30, 5, tzinfo=UTC),
+        ):
+            outcomes = await self._run(
+                [_device("d1")],
+                self._attribute(source_path=" NOW() ", output_format="%Y-%m-%dT%H:%M:%S"),
+            )
+
+        updated = outcomes[0].context.devices["d1"]
+        self.assertEqual(
+            resolve_device_attribute(updated, "custom.warranty_end"), "2026-12-21T23:30:05"
+        )
+
+    async def test_now_with_an_offset_writes_a_future_date(self) -> None:
+        with patch(
+            "services.workflow_context.attribute_date.utc_now",
+            return_value=datetime(2026, 12, 21, 23, 30, tzinfo=UTC),
+        ):
+            outcomes = await self._run(
+                [_device("d1")], self._attribute(source_path="now() + 1y - 2d")
+            )
+
+        updated = outcomes[0].context.devices["d1"]
+        self.assertEqual(resolve_device_attribute(updated, "custom.warranty_end"), "2027-12-19")
+
+    async def test_a_malformed_now_expression_fails_the_step_once(self) -> None:
+        for bad in ["now() + 5x", "now(1)", "now() +", "now() 30d"]:
+            with (
+                self.subTest(bad=bad),
+                self.assertRaisesRegex(ValueError, r"update-attribute.*now\(\)"),
+            ):
+                await self._run([_device("d1")], self._attribute(source_path=bad))
+
+    async def test_an_incomplete_value_is_skipped_not_filled_from_today(self) -> None:
+        devices = [
+            _device(f"d{i}", attribute_bags={"csv": {"warranty_end": text}})
+            for i, text in enumerate(["2026", "Dec", "15:39", "7"])
+        ]
+
+        outcomes = await self._run(devices, self._attribute())
+
+        self.assertEqual([o.name for o in outcomes], ["success"])
+        self.assertEqual(outcomes[0].context.metadata["n.write_count"], 0)
+        self.assertEqual(outcomes[0].context.metadata["n.skipped_count"], 4)
+
+    async def test_too_many_input_formats_are_refused_at_config_time(self) -> None:
+        with self.assertRaisesRegex(ValueError, "at most"):
+            await self._run([_device("d1")], self._attribute(input_formats=["%d/%m/%Y"] * 21))
+
+    async def test_a_known_secret_destination_is_sealed(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "21-Dec-2026"}})
+
+        outcomes = await self._run(
+            [device], self._attribute(destination_path="tacacs.shared_secret")
+        )
+
+        stored = outcomes[0].context.devices["d1"].attribute_bags["tacacs"]["shared_secret"]
+        self.assertTrue(is_sealed_secret(stored))
+        self.assertEqual(unwrap_secret(stored), "2026-12-21")
+
+    async def test_a_timestamp_entry_and_a_fixed_entry_share_one_list(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "unknown"}})
+        context = WorkflowContext(run_id="r", workflow_id="w", devices={"d1": device})
+
+        outcomes = await execute(
+            config={
+                "attributes": [
+                    self._attribute(),
+                    {"mode": "fixed", "destination_path": "custom.owner", "fixed_value": "ops"},
+                ]
+            },
+            context=context,
+            run=MagicMock(),
+            artifact_service=MagicMock(),
+            node_id="n",
+            device_sessions=MagicMock(),
+        )
+
+        updated = outcomes[0].context.devices["d1"]
+        self.assertIsNone(resolve_device_attribute(updated, "custom.warranty_end"))
+        self.assertEqual(resolve_device_attribute(updated, "custom.owner"), "ops")
+        self.assertEqual(outcomes[0].context.metadata["n.write_count"], 1)
+
+    async def test_flags_accept_string_booleans(self) -> None:
+        device = _device("d1", attribute_bags={"csv": {"warranty_end": "03/04/2026"}})
+
+        outcomes = await self._run([device], self._attribute(dayfirst="false"))
+
+        updated = outcomes[0].context.devices["d1"]
+        self.assertEqual(resolve_device_attribute(updated, "custom.warranty_end"), "2026-03-04")
 
 
 if __name__ == "__main__":

@@ -354,7 +354,8 @@ fewer devices than selected fails unless `allow_partial_snapshot`; skipped devic
 new `failure` handle), `batfish-validate-facts` (empty expected facts fail the device),
 `open-change-request` (identical configs leave through the new `unchanged` handle, no change request),
 `route-on-attribute` (an unmatched device leaves through `failure`; route names `success`/`failure`
-are reserved), `update-attribute` (a sealed source in regex or template mode, a selector into a bag of another shape
+are reserved), `update-attribute` (a sealed source in regex, template or timestamp mode, a value that is not a timestamp with
+`on_unparseable: fail`, a selector into a bag of another shape
 or an unexpected error fails that device through `failure`; missing required fields fail the step once, at
 parse time), `list-contains` (a sealed `value` fails the device, `value_is_secret`), `start-nautobot-job`
 (a parameter that points to a sealed secret fails the device; coercion errors never repeat the value),
@@ -2200,6 +2201,42 @@ parsed.k.show switch detail.parsed[mac_address={virtual_chassis.mac}].role
   `[...]` selector only); an unresolved one skips that write for the device. Not supported:
   nested `{…}` inside the `{path | default('x')}` value expressions used by steps such as
   Update Device. For anything more complex use `render-jinja-template`.
+
+### Converting a timestamp (`update-attribute`, mode `timestamp`)
+
+Reads `source_path`, parses the text and writes it to `destination_path` in `output_format`
+(`services/workflow_context/attribute_date.py`, `python-dateutil`). Use it for dates of unknown or
+mixed format, e.g. a CSV column read by `enrich-attributes`: `21-Dec-2026`, `2026/12/21 15:39` and
+`21 December 2026` all become `2026-12-21` with `%Y-%m-%d`, the format of a Nautobot date field.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `source_path` | | required; a sealed secret fails the device (`source_is_secret`), a missing value skips it; `now()` is the current time (below) |
+| `output_format` | `%Y-%m-%d` | required `strftime` format with at least one directive: `%a %A %b %B %d %e %f %F %G %H %I %j %m %M %p %S %T %u %U %V %w %W %y %Y %z %Z`, `%%` for a percent sign; `%n`, `%t`, `%c`, `%x`, `%X` and unknown codes are refused; at most 200 characters. `%Y-%m-%dT%H:%M:%S` gives a datetime |
+| `dayfirst` / `yearfirst` | `true` / `false` | how an ambiguous `03/04/2026` (or `26-12-21`) is read; unambiguous values do not care |
+| `input_formats` | `[]` | `strptime` formats tried first, in order (at most 20, 200 characters each); whatever they do not match is guessed |
+| `on_unparseable` | `skip` | `skip` leaves the destination alone (counts as skipped); `fail` sends the device out `failure` (`unparseable_timestamp`) |
+
+**The current time, with an offset.** A `source_path` of `now()` (any case, spaces free) writes the
+current time in **UTC**; nothing is read from the device and `on_unparseable` never applies. Terms
+after it move the time: `now() + 30d`, `now() - 1w`, `now() + 1y - 2d`. Units: `s`, `min`, `h`,
+`d`, `w`, `mo` (month), `y` (year); each number is at most 100000. A month or year keeps the day
+and clamps at the end of a month (`31 Jan + 1mo` is `28 Feb`). Text that starts with `now(` but is
+not valid (`now() + 5x`, `now(1)`) fails the step once at parse time, so a typo never becomes an
+attribute path that quietly resolves to nothing. The offset applies to `now()` only, not to a value read from an attribute.
+
+**What is accepted as a date.** A guessed value must contain a year, a month **and** a day. dateutil
+fills missing fields from today, so `2026`, `Dec`, `21`, `15:39` and `21 Dec` are refused (the device is
+skipped or fails, per `on_unparseable`) instead of becoming a plausible, wrong date; use
+`input_formats` for a value that is meant to be partial. An explicit `input_formats` entry is the
+author's own rule and is applied as written.
+
+Limits, on purpose: month names are English only (`Dez.` does not parse; give an `input_formats` entry
+or translate first); no fuzzy parsing, a date inside other text is not found (extract it with a regex
+entry in front); no timezone is converted: the wall-clock time of the input is written, and its UTC
+offset only appears in the result if `output_format` prints it (`%z`); a text over 64 characters is not
+parsed. The editor previews a sample value (also `now() + 30d`) through
+`POST /workflow-steps/update-attribute/timestamp-probe` (no caller pattern runs, so no child process).
 
 ### Writing to a list item
 

@@ -15,8 +15,11 @@ from models.update_attribute import (
     UpdateAttributeProbeDeviceRequest,
     UpdateAttributeProbeRequest,
     UpdateAttributeProbeResponse,
+    UpdateAttributeTimestampProbeRequest,
+    UpdateAttributeTimestampProbeResponse,
 )
 from models.workflow_context import DeviceContext
+from services.workflow_context.attribute_date import probe_timestamp_transform
 from services.workflow_context.attribute_path import resolve_device_attribute
 
 logger = logging.getLogger(__name__)
@@ -132,3 +135,30 @@ async def probe_regex_from_device(
             "Failed to probe update-attribute regex from device: ",
             exc,
         )
+
+
+@router.post(
+    "/timestamp-probe",
+    response_model=UpdateAttributeTimestampProbeResponse,
+    dependencies=[Depends(rate_limited("timestamp-probe", attempts=60, window_seconds=60))],
+)
+async def probe_timestamp(
+    request: UpdateAttributeTimestampProbeRequest,
+    _: User = Depends(get_current_user),
+) -> UpdateAttributeTimestampProbeResponse:
+    """Preview a timestamp conversion; no caller-supplied pattern runs, so no child process."""
+    try:
+        result = probe_timestamp_transform(
+            source_text=request.sample_text,
+            output_format=request.output_format,
+            dayfirst=request.dayfirst,
+            yearfirst=request.yearfirst,
+            input_formats=request.input_formats,
+        )
+        return UpdateAttributeTimestampProbeResponse(**result)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=client_error_message(exc)
+        ) from exc
+    except Exception as exc:
+        raise_internal_server_error(logger, "Failed to probe update-attribute timestamp: ", exc)

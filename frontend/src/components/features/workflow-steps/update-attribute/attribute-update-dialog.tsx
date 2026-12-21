@@ -35,6 +35,12 @@ import {
   type UpdateAttributeMode,
 } from "./update-attribute-config";
 import { CheckboxField } from "../shared/checkbox-field";
+import { TimestampFields } from "./timestamp-fields";
+import {
+  validateInputFormats,
+  validateNowSource,
+  validateOutputFormat,
+} from "./timestamp-validation";
 
 function AttributePathHelp() {
   return (
@@ -162,12 +168,15 @@ export function AttributeUpdateEditor({
             <SelectItem value="fixed">Fixed value</SelectItem>
             <SelectItem value="regex">Regular expression</SelectItem>
             <SelectItem value="template">Template</SelectItem>
+            <SelectItem value="timestamp">Timestamp</SelectItem>
           </SelectContent>
         </Select>
         <p className="text-[11px] leading-4 text-muted-foreground">
           Fixed value writes a literal to the destination path. Regular expression reads a
           source attribute, matches a pattern, and writes an expanded destination value. Template
-          combines any number of attributes and literal text into one value.
+          combines any number of attributes and literal text into one value. Timestamp reads a
+          date in any common format and writes it in the format you choose (for example the
+          Nautobot date format).
         </p>
       </div>
 
@@ -257,6 +266,13 @@ export function AttributeUpdateEditor({
             cannot be resolved.
           </p>
         </div>
+      ) : value.mode === "timestamp" ? (
+        <TimestampFields
+          value={value}
+          onChange={onChange}
+          fieldId={fieldId}
+          onBrowseSource={onBrowseSource}
+        />
       ) : (
         <>
           <div className="space-y-1.5">
@@ -349,6 +365,16 @@ function validateAttributeDraft(draft: AttributeUpdate): string | null {
   if (draft.mode === "template") {
     return draft.template.trim() ? null : "template is required in template mode.";
   }
+  if (draft.mode === "timestamp") {
+    if (!draft.source_path.trim()) {
+      return "source_path is required in timestamp mode.";
+    }
+    return (
+      validateNowSource(draft.source_path) ??
+      validateOutputFormat(draft.output_format) ??
+      validateInputFormats(draft.input_formats)
+    );
+  }
   if (!draft.source_path.trim()) {
     return "source_path is required in regex mode.";
   }
@@ -401,6 +427,7 @@ function AttributeUpdateDialogForm({
       destination_template: draft.destination_template,
       template: draft.template,
       fixed_value: draft.fixed_value,
+      output_format: draft.output_format.trim(),
     });
     setError(null);
   }, [draft, onSave]);
@@ -427,7 +454,11 @@ function AttributeUpdateDialogForm({
             }}
             fieldId="attribute-dialog"
             onBrowseDestination={() => setPickerTarget("destination")}
-            onBrowseSource={draft.mode === "regex" ? () => setPickerTarget("source") : undefined}
+            onBrowseSource={
+              draft.mode === "regex" || draft.mode === "timestamp"
+                ? () => setPickerTarget("source")
+                : undefined
+            }
             onBrowseTemplate={
               draft.mode === "template" ? () => setPickerTarget("template") : undefined
             }

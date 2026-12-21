@@ -1,6 +1,10 @@
 import type { WorkflowOutcomeField } from "@/components/features/workflows/types/workflow-canvas";
 
-export type UpdateAttributeMode = "fixed" | "regex" | "template";
+import { parseBoolFlag } from "./timestamp-validation";
+
+export type UpdateAttributeMode = "fixed" | "regex" | "template" | "timestamp";
+
+export type OnUnparseable = "skip" | "fail";
 
 export interface RegexFlags {
   case_insensitive: boolean;
@@ -18,6 +22,15 @@ export interface AttributeUpdate {
   destination_template: string;
   template: string;
   regex_flags: RegexFlags;
+  /** timestamp mode: strftime format of the written value (Nautobot dates are %Y-%m-%d). */
+  output_format: string;
+  /** timestamp mode: strptime formats tried before the parser guesses. */
+  input_formats: string[];
+  /** timestamp mode: read 03/04/2026 as 3 April (true) or March 4 (false). */
+  dayfirst: boolean;
+  yearfirst: boolean;
+  /** timestamp mode: what a value that is not a date does to the device. */
+  on_unparseable: OnUnparseable;
 }
 
 export interface UpdateAttributeConfig {
@@ -39,6 +52,11 @@ export const DEFAULT_ATTRIBUTE_UPDATE_FIELDS: Omit<AttributeUpdate, "id"> = {
   destination_template: String.raw`DC-\1`,
   template: "",
   regex_flags: DEFAULT_REGEX_FLAGS,
+  output_format: "%Y-%m-%d",
+  input_formats: [],
+  dayfirst: true,
+  yearfirst: false,
+  on_unparseable: "skip",
 };
 
 export const DEFAULT_UPDATE_ATTRIBUTE_CONFIG: UpdateAttributeConfig = {
@@ -60,7 +78,26 @@ function parseRegexFlags(raw: unknown): RegexFlags {
 }
 
 function parseMode(raw: unknown): UpdateAttributeMode {
-  return raw === "regex" || raw === "template" ? raw : "fixed";
+  return raw === "regex" || raw === "template" || raw === "timestamp" ? raw : "fixed";
+}
+
+type TimestampFields = Pick<
+  AttributeUpdate,
+  "output_format" | "input_formats" | "dayfirst" | "yearfirst" | "on_unparseable"
+>;
+
+function parseTimestampFields(item: Record<string, unknown>): TimestampFields {
+  const defaults = DEFAULT_ATTRIBUTE_UPDATE_FIELDS;
+  return {
+    output_format:
+      typeof item.output_format === "string" ? item.output_format : defaults.output_format,
+    input_formats: Array.isArray(item.input_formats)
+      ? item.input_formats.filter((format): format is string => typeof format === "string")
+      : defaults.input_formats,
+    dayfirst: parseBoolFlag(item.dayfirst, defaults.dayfirst),
+    yearfirst: parseBoolFlag(item.yearfirst, defaults.yearfirst),
+    on_unparseable: item.on_unparseable === "fail" ? "fail" : "skip",
+  };
 }
 
 function newAttributeId(): string {
@@ -117,6 +154,7 @@ function parseAttributeUpdate(raw: unknown): AttributeUpdate | null {
         ? item.template
         : DEFAULT_ATTRIBUTE_UPDATE_FIELDS.template,
     regex_flags: parseRegexFlags(item.regex_flags),
+    ...parseTimestampFields(item),
   };
 }
 
@@ -158,6 +196,7 @@ function parseLegacyAttribute(config: Record<string, unknown>): AttributeUpdate 
         ? config.template
         : DEFAULT_ATTRIBUTE_UPDATE_FIELDS.template,
     regex_flags: parseRegexFlags(config.regex_flags),
+    ...parseTimestampFields(config),
   };
 }
 
@@ -197,6 +236,9 @@ export function summarizeAttributeUpdate(attribute: AttributeUpdate): string {
   }
   if (attribute.mode === "template") {
     return `${attribute.destination_path} = ${attribute.template.trim() || "(empty)"}`;
+  }
+  if (attribute.mode === "timestamp") {
+    return `${attribute.source_path} → ${attribute.destination_path} (${attribute.output_format})`;
   }
   return `${attribute.source_path} → ${attribute.destination_path}`;
 }

@@ -51,3 +51,32 @@ export function useUpdateAttributeDeviceProbeMutation() {
       ),
   });
 }
+
+export interface UpdateAttributeTimestampProbeResult {
+  parsed: boolean;
+  source_text: string | null;
+  destination_value: string | null;
+}
+
+export interface TimestampProbePayload {
+  sample_text: string;
+  output_format: string;
+  dayfirst: boolean;
+  yearfirst: boolean;
+  input_formats: string[];
+}
+
+export function useUpdateAttributeTimestampProbeMutation() {
+  const { apiCall } = useApi();
+  return useMutation<UpdateAttributeTimestampProbeResult, Error, TimestampProbePayload>({
+    mutationFn: async (payload) =>
+      apiCall<UpdateAttributeTimestampProbeResult>(
+        "workflow-steps/update-attribute/timestamp-probe",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      ),
+  });
+}

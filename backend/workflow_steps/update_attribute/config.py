@@ -14,6 +14,11 @@ def get_default_attribute() -> dict:
         "pattern": r"^([^-]+)-",
         "destination_template": r"DC-\1",
         "template": "",
+        "output_format": "%Y-%m-%d",
+        "input_formats": [],
+        "dayfirst": True,
+        "yearfirst": False,
+        "on_unparseable": "skip",
         "regex_flags": {
             "case_insensitive": False,
             "multiline": False,
