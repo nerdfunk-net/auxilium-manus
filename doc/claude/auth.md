@@ -63,7 +63,7 @@ See `backend/services/auth/rbac_service.py::RBACService.has_permission`.
 |---|---|
 | P1 | An actor may never change their own roles/overrides, or delete/deactivate themselves. |
 | P2 | An actor may grant only permissions they currently hold. `admin` bypasses. |
-| P3 | Any change touching `rbac.*`, `users`, `system.*`, `secret_manager.*`, or `sources.*:write` / `sources.*:delete`, or `git.repositories:write` / `git.repositories:delete`, or `workflows:release_ai` requires `admin`. |
+| P3 | Any change touching `rbac.*`, `users`, `system.*`, `secret_manager.*`, or `sources.*:write` / `sources.*:delete`, or `git.repositories:write` / `git.repositories:delete`, or `workflows:release_ai`, or `sources.ise:reveal_secret`, `devices.config:replace`, `export_files:write` or `webhooks:send` (step permissions, below) requires `admin`. |
 | P4 | Any change to a user who currently holds `admin` requires `admin`. |
 | P5 | System roles (`is_system=True`) cannot be renamed, deleted, or have `is_system` changed. |
 | P6 | The last **active** user holding `admin` cannot lose it (role removal, deactivation, deletion). Deactivated admins do not count. |
@@ -114,7 +114,11 @@ carries it (`doc/AGENT_INTEGRATION.md`).
 
 **Git Files page** (`/git-files`, `doc/GIT_FILES.md`). `git.files:read` browses, views, downloads and compares (the seeded `viewer` role holds it, so it can read every active repository's files).
 `git.files:write` edits a file: it commits and pushes to the repository's configured branch with the repository's credential, so it is **not** in `VIEWER_PERMISSIONS`; grant it to a role deliberately
-(the P2 delegation rule applies; it is not on the P3 admin-only list yet). Every request is rate limited per user.
+(the P2 delegation rule applies; it is not on the P3 admin-only list yet). In a repository of a **sensitive category** (`templates`, `agent`, `workflow_steps`, `workflows`, `cicd_pipeline`;
+`services/git/write_policy.py`) a direct edit also needs the `admin` role (403 otherwise; the page hides Edit). Only `templates` has a verified consumer: its TextFSM and TTP templates are
+loaded by the parsers and a TTP template is code that runs in the `ttp-shim`. Reading stays `git.files:read`. The workflow steps that push to a repository's configured branch (`git-push`, `store-artifact` with a git destination, `backup-aci-config`; they declare
+`writes_git_repository` in the registry) are held to **the same rule for the user the run acts for**: finding `git_write_not_permitted` at run start, the schedule precheck at every fire (the schedule is disabled), and a
+`permission` failure right before the step. `open-change-request` is outside it on purpose: it pushes a per-change branch that is reviewed before anything merges. Every request is rate limited per user.
 
 **Ask the Net config backups.** `list_config_backups` / `get_config_backup` / `search_config_backups` (all devices, `doc/AI_TOOL_CHAIN.md` §41) read a device's config from a
 `device_configs` git repository. They need `git.files:read` (checked on every call, which the seeded `viewer` role
@@ -266,11 +270,11 @@ and the Reports-page assistant applies the same data-switch rule to Nautobot row
 from the server to the user's card through `GET /ai/results/{handle}/compare`, which re-checks both permissions and resolves only the caller's own handle. The one file content the model may get is the
 column-name list of a "column not found" error, with the content switch. Rate bucket `ai-file-compare`.
 
-**Contact the AI step** (`contact-the-ai`, `doc/WORKFLOW-STEPS.md`). No RBAC permission of its own: whoever may edit and run the workflow may use it. It runs as the
+**Contact the AI step** (`contact-the-ai`, `doc/WORKFLOW-STEPS.md`). A step permission, `ai_assistant:use`, for the user the run acts for (see "Step permissions"). It runs as the
 operator-designated service user `WORKFLOW_AI_USER`, so that user's AI key, provider and sharing switches (and the operator's `AI_ALLOWED_DATA`) decide
 what the prompt may contain (each placeholder is checked with the assistant's data-sharing rules before it is read); the triggering user's own settings are never used. Every prompt is redacted; an unset, unknown or inactive user (looked up case-insensitively) or a withheld placeholder ends the step on `failure`.
 
-**Send Webhook step** (`send-webhook`, `doc/WORKFLOW-STEPS.md` "Sending a webhook"). No RBAC permission of its own: whoever may edit and run the workflow may use it, so any `workflows:write` holder (the AI assistant role included) chooses the URL the backend calls. That is why the destination is policed: the outbound URL policy (no loopback / link-local / metadata), the address that was checked is the address dialled (no DNS rebinding), redirects are not followed, and the operator setting `WEBHOOK_ALLOWED_TARGETS` (CIDR blocks, IPs, host names; empty = private ranges stay open) can limit it further. Credentials come only from Settings -> Credentials by name: `basic` needs a `generic` credential (`CredentialManager.generic_only`), `bearer` / `header` a `token` credential (`CredentialManager.token`); an `ssh` credential is never sent to an author's URL, and `Authorization` cannot be typed into the headers.
+**Send Webhook step** (`send-webhook`, `doc/WORKFLOW-STEPS.md` "Sending a webhook"). It needs the step permission `webhooks:send` (admin-granted only, P3) for the user the run acts for, so only a holder can add or run it and choose the URL the backend calls; the `ai-assistant` account holds none, and a step it writes is checked for the human who enabled the session. That is why the destination is policed as well: the outbound URL policy (no loopback / link-local / metadata), the address that was checked is the address dialled (no DNS rebinding), redirects are not followed, and the operator setting `WEBHOOK_ALLOWED_TARGETS` (CIDR blocks, IPs, host names; empty = private ranges stay open) can limit it further. Credentials come only from Settings -> Credentials by name: `basic` needs a `generic` credential (`CredentialManager.generic_only`), `bearer` / `header` a `token` credential (`CredentialManager.token`); an `ssh` credential is never sent to an author's URL, and `Authorization` cannot be typed into the headers.
 
 **Ask the Net / builder assistant wiki notes** (`get_workflow_notes`, `propose_workflow_notes`, `doc/ai_integration/AI_ASSISTANT.md` §24). Reading
 needs `workflows:read` and the workflow's visibility; the text is redacted (credentials always, addresses unless the user shares them). Proposing is
@@ -281,6 +285,47 @@ another template or a tool result is refused.
 **Assistant glossary** (inventory terms and workflow step aliases). `ai_glossary_terms` is global
 and its words steer the model, so every `/ai/glossary` route, for both kinds, needs the `admin` role (P3 style); the seeded `viewer` and other roles have no
 access. The assistant reads entries through the `get_glossary` tool as the calling user.
+
+## Step permissions (what a workflow may do for a user)
+
+`workflows:execute` lets a user start a workflow; **what its steps may do is checked separately, against the user the run acts for**
+(`triggered_by_id`: the person who started it, a schedule's creator, the user who staged a change request). Design and decisions: `doc/plans/ENFORCE_RBAC.md`.
+
+**Declaration.** Every step in `workflow_steps/registry.yaml` declares `required_permissions` (`resource:action`, all required; `[]` is a decision: the step touches nothing outside the run)
+and, for what depends on its configuration, `conditional_permissions` (data, not code: a `config_key`, one of `equals` / `none_of` / `is_true` / `is_set`, the `default` the step itself uses, and
+`require`). `test_registry_required_permissions.py` pins every declaration, checks each rule's key and default against the step's own `get_config()`, and requires every permission to be seeded.
+`test_registry_permissions_match_executors.py` checks the declarations against the steps' own imports: a step that imports a helper which reads a stored template, a repository, the export
+directory, a configured source or a secret store must declare a permission that guards it, and a step that declares nothing may import nothing that reaches outside the run (a reviewed exception needs a reason).
+
+**One resolver.** `services/auth/step_permission_service.py` (`required_permissions`, `missing_for_canvas`, `missing_for_changed`, `StepPermissionService.denial_for_step`). It evaluates the saved
+configuration only, so it runs at save time without touching anything. A user's permissions are role grants merged with per-user overrides (the same precedence as `has_permission`); nothing for
+no user, an unknown user or an inactive one. A step that needs nothing never reads them.
+
+**Where it is enforced**
+
+| Moment | Where | Effect |
+|---|---|---|
+| Save | `WorkflowService._assert_may_save_steps` (`create_workflow`, `_apply_update`: update, restore, AI session) | `400` for the steps the save **adds or changes** (kind or configuration) that the saver may not run. Moved, relabelled, unchanged and removed steps are not checked. An AI-assisted edit is checked for the human who enabled the session (`enabled_by_id`), never for the `ai-assistant` account. |
+| Run start | `WorkflowValidationService.validate`: finding `missing_step_permission` (an error, on the node) | Blocks manual, AI, child, scheduled, "Run now" and change-request runs through the existing pre-run gate; shown in the editor's validation dialog. |
+| Schedule | `ScheduleService.create_schedule` / `update_schedule` (an *active* schedule, checked for its creator), and `hatchet/workflows/scheduled_trigger.py` at **every fire** | A creator who lost a permission can no longer fire it: the schedule is disabled, no run is created (`creator_missing_permissions`); "Run now" of an active schedule does the same (disabled, no run, `400`). A disabled schedule can always be saved; switching one off is never blocked. |
+| Git writes | `writes_git_repository` steps: `StepPermissionService.git_write_denial` (finding `git_write_not_permitted` at run start; the per-step check below) | A repository of a sensitive category (see the Git Files page, above) needs the admin role for the user the run acts for. A schedule whose creator is not an admin and targets one is **disabled at its next fire** (no run, like a lost permission); "Run now" disables it too and starts no run. The same rule is applied when a workflow is saved (for the steps the save adds or changes), when an active schedule is created or enabled, and by the webhook auto-deploy precheck. |
+| Every step | `StepRunner._execute_step` → `_assert_may_execute` | Right before the executor, for first walks, post-join resumes and fan-out children. Nothing is cached, so a revocation stops the next step. The user must still be active even for a step that needs nothing; a run for no user (deleted since it started) executes nothing. `StepPermissionDenied` is recorded as error category `permission` and failure `permission_denied` / `check_permissions`. |
+
+A run is always for a user: `approve` and `deploy` of a change request refuse to run as nobody, and a webhook auto-deploy runs as the staging user (above).
+
+**The permissions the steps add** (seeded, admin only until granted; the P3 ones are marked): `nautobot.data:write` / `:delete`, `nautobot.jobs:execute`, `sources.ise:reveal_secret` (P3),
+`sources.catalyst_center:execute`, `sources.pyats:execute`, `devices.config:replace` (P3), `client_data:write`, `device_data:read` / `:write`, `secret_manager.secrets:read` / `:write` (P3, the `secret_manager.`
+prefix), `webhooks:send` (P3), `mail:send`, `change_requests:create`, `export_files:read`, `export_files:write` (P3). The rest of the map reuses existing permissions
+(`netmiko:execute`, `git.files:*`, `git.operations:execute`, `sources.*:read` / `:write` / `:query`, `credentials:read` / `:reveal`, `reports:write`, `ai_assistant:use`, ...); the full step to permission map is
+section 4.2 of the plan. `sources.ise:write` and `sources.batfish:write` are admin-granted (P3) and also let a holder edit the source settings, so `add-to-ise`, `update-ise-tacacs-key` and
+`batfish-init-snapshot` run only for users an administrator has granted them to.
+
+**Frontend.** The Steps library marks a step the user lacks a permission for (lock, tooltip) and does not add it; the step details list the permissions, including the conditional ones in words.
+This is UX only: the server decides at all four moments above.
+
+**Adding a step or a permission.** Declare `required_permissions` (and `conditional_permissions` if the need depends on configuration) in the registry entry; a test fails otherwise. A new
+permission goes in `DEFAULT_PERMISSIONS` (`services/auth/rbac_seed.py`); put it on the P3 list (`PROTECTED_STEP_PERMISSIONS` in `rbac_service.py`) if it moves secrets, pushes configuration to devices
+or sends data out of the host.
 
 ## Run control, change requests, schedules
 
@@ -294,7 +339,9 @@ Only the person who started a run (`triggered_by_id`, else the workflow's creato
 approve its Wait & Run batches or delete it; an administrator may cancel or delete (never approve)
 as a logged exception. Approving a change request runs only the deploy workflow staged with it, as the
 approver, who therefore needs `change_requests:approve` **and** `workflows:execute` and access to
-that workflow. A schedule fires as its creator and is re-validated at every fire (creator active,
+that workflow. A signed git webhook with `webhook_auto_deploy` deploys as **the user who staged the change request** (the user of the run
+that opened it, `ChangeRequestService.auto_deploy`), who must still be active, hold `workflows:execute` and hold what the deploy workflow's steps need; otherwise nothing moves,
+the request stays staged with the reason in `deploy_error` and the host gets `403 {"status":"not_deployed"}`. Nobody is recorded as its approver. A schedule fires as its creator and is re-validated at every fire (creator active,
 holds `workflows:execute`, can see the workflow) or it is disabled; deactivating a user disables, and
 deleting a user deletes, their schedules; only the creator (or an admin, logged) edits or deletes one.
 Administrators may manage any workflow; deleting a user hands their workflows to the acting admin.

@@ -197,6 +197,12 @@ class RunServiceLinkedInventoryGateTests(unittest.TestCase):
             patch("repositories.inventory_repository.InventoryRepository"),
             patch("services.workflow.saved_inventory.UserRepository"),
             patch("repositories.settings_repository.SettingsRepository.get_by_key"),
+            # These tests are about the inventory gate: the acting user may use the step
+            # (the missing-permission finding has its own tests, test_validation_step_permissions).
+            patch(
+                "services.auth.step_permission_service.StepPermissionService.held_permissions",
+                return_value=frozenset({"sources.nautobot:read"}),
+            ),
         ]
         started = [p.start() for p in inventory_patches]
         for p in inventory_patches:

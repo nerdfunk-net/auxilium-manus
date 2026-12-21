@@ -1,7 +1,16 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { AlertTriangle, Bug, Check, ChevronDown, ChevronRight, Copy, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  Bug,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  ShieldAlert,
+  XCircle,
+} from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { ErrorCategory } from "../types/workflow-runs";
@@ -29,6 +38,11 @@ const CATEGORY_META: Record<ErrorCategory, CategoryMeta> = {
     title: "Step failed",
     hint: "This step ran but could not complete. Review the message below, address the cause, and run again.",
     icon: XCircle,
+  },
+  permission: {
+    title: "Permission denied",
+    hint: "The user this run acts for does not hold a permission this step needs, or is no longer active. Ask an administrator to grant it, or run the workflow as a user who has it.",
+    icon: ShieldAlert,
   },
   internal: {
     title: "Unexpected error",

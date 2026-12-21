@@ -24,10 +24,12 @@ from core.config import settings
 from core.models.runs import WorkflowRun, WorkflowStepResult
 from core.models.workflows import Workflow
 from models.failure import failure_for_step_exception, failure_to_json
+from models.plugins import PluginDefinition
 from models.workflow_context import Capability, StepOutcome, WorkflowContext
 from repositories.plugin_repository import PluginRepository
 from repositories.run_repository import RunRepository, StepResultExistsError
 from services.artifacts import FilesystemArtifactService
+from services.auth.step_permission_service import StepPermissionService
 from services.execution.graph import (
     downstream_node_ids,
     find_join_node_id,
@@ -40,6 +42,7 @@ from services.execution.step_runner.progress import SubgraphProgressSink
 from services.execution.step_runner.signals import (
     FanOutSignal,
     RunAlreadyStarted,
+    StepPermissionDenied,
     classify_step_exception,
 )
 from services.network.netmiko.session_pool import DeviceSessionPool
@@ -696,6 +699,27 @@ class StepRunner:
 
         return merge_workflow_contexts(parent_contexts)
 
+    async def _assert_may_execute(
+        self, *, plugin: PluginDefinition, config: dict[str, Any], run: WorkflowRun
+    ) -> None:
+        """Refuse to start a step the user this run acts for may no longer execute.
+
+        The permissions were checked when the run started, but a run can outlive them (a Wait & Run
+        approval hours later, a long fan-out, a role changed meanwhile), so they are read again
+        right before the executor, for this step only. Only a step that needs a permission reads
+        them, and each of those steps does something far heavier than a few indexed queries
+        (``doc/plans/ENFORCE_RBAC.md``). Sibling steps share ``self.db``, hence the lock.
+
+        A run for no user (its user was deleted since it started) executes nothing: every run is
+        for someone, including a signed-webhook deploy, which runs as the user who staged it.
+        """
+        async with self._db_lock:
+            denial = StepPermissionService(self.db).denial_for_step(
+                run.triggered_by_id, plugin, config
+            )
+        if denial is not None:
+            raise StepPermissionDenied(denial)
+
     async def _execute_step(
         self,
         *,
@@ -717,6 +741,7 @@ class StepRunner:
 
         spec = capability_spec_from_plugin(plugin)
         pre_step_guard(spec=spec, context=context)
+        await self._assert_may_execute(plugin=plugin, config=config, run=run)
 
         # Sibling branches may share DeviceContext objects (copy-on-write writers, C6R-01);
         # strict mode (CI) proves an executor never mutates what it was given.

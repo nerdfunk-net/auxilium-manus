@@ -207,8 +207,12 @@ Settings → Sources → Agents → Add agent: source id, transport, **Agent ID*
 Permissions: `sources.agent` `read` / `write` / `delete`; writes are admin-only (RBAC rule P3). The seeded
 `viewer` role does not get `read`. The step editor lists agents through `GET /sources/agent`, so a user who
 edits workflows needs `sources.agent:read` (grant it to their role), as for every other source type. Running a
-workflow needs no such permission: the worker resolves the source itself. Without the permission the editor
-says so and keeps the saved agent visible; see `doc/OPEN_WORKFLOW_STEPS.md`.
+workflow needs it too, for the user the run acts for: `get-from-agent` and `route-to-agent` declare it as a step
+permission, checked when the workflow is saved (for the steps the save adds or changes), when a run starts,
+when a schedule is created and at every fire, and just before the step (`doc/claude/auth.md` "Step
+permissions"). The worker still resolves the source itself, with the source's own credential. Without the
+permission the editor says so and keeps the saved agent visible, and the Steps library marks the two steps and
+does not add them; see `doc/OPEN_WORKFLOW_STEPS.md`.
 
 ### 3. Run the agent
 

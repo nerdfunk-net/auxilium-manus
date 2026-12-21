@@ -230,6 +230,10 @@ and the frontend `AssistantContext` types. Tool results above 20 rows are stored
 1. UI: `/settings/users` → Permissions tab lists the catalog; create from Roles tab's
    "Manage permissions" dialog (or `POST /api/rbac/permissions`), then grant to a role
 2. Code: Use `require_permission("resource", "action")` in routers
+3. A permission a **workflow step** needs goes in `DEFAULT_PERMISSIONS` (`services/auth/rbac_seed.py`)
+   and in the step's `required_permissions`; put it on `PROTECTED_STEP_PERMISSIONS`
+   (`services/auth/rbac_service.py`) if it moves secrets, pushes configuration to devices or sends
+   data out of the host (`doc/claude/auth.md` "Step permissions")
 
 ### Adding a New Workflow Step
 
@@ -254,7 +258,9 @@ Each workflow step is a self-contained Python package under
    but never use it (import `DeviceSessionPool` under `TYPE_CHECKING`).
 3. `backend/workflow_steps/{step_id}/config.py` — `def get_config() -> dict` (if step has config)
 4. `backend/services/execution/step_registry.py` — add one import + one dict entry
-5. `backend/workflow_steps/registry.yaml` — add registry entry
+5. `backend/workflow_steps/registry.yaml` — add registry entry, **including `required_permissions`**
+   (`[]` if the step touches nothing outside the run) and, if the need depends on configuration,
+   `conditional_permissions`: `doc/WORKFLOW-STEPS.md` "Step permissions"
 
 **Frontend (2–3 files):**
 6. `frontend/src/components/features/workflow-steps/{step-id}/index.tsx` — `ConfigPanel` only

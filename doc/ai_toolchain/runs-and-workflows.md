@@ -140,7 +140,11 @@ keep the generic form as the escape hatch.
 - The run is started **as the confirming user** (`RunService.trigger_run(workflow_id, data, user_id)`),
   with `trigger_type="ai_assistant"` (the column is `String(20)`; no enum). The existing rules then
   hold unchanged: the user needs `workflows:execute`, `_assert_workflow_access` applies, the user
-  owns the run (cancel, approve, delete), Wait & Run approvals stay with the user.
+  owns the run (cancel, approve, delete), Wait & Run approvals stay with the user. The run also goes
+  through the step permissions of the confirming user: the pre-run validation reports every step they may
+  not run (`missing_step_permission`) and each step is checked again just before it executes
+  (`doc/claude/auth.md` "Step permissions"), so a released workflow cannot do more than the user could do by
+  hand.
 - A released workflow must be visible to the users who should be able to use it. Today a `private`
   workflow is accessible only to its creator, so release should require a non-private visibility (or
   an explicit decision that release grants run access). Open question.

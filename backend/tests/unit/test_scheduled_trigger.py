@@ -16,6 +16,7 @@ from core.models.workflows import Workflow
 from hatchet.workflows import scheduled_trigger
 from hatchet.workflows.scheduled_trigger import ScheduledTriggerInput
 from services.auth.rbac_service import RBACService
+from services.auth.step_permission_service import StepPermissionService
 
 
 @pytest.fixture
@@ -48,7 +49,7 @@ def _fire(factory, schedule_id: int, workflow_id: int):
         )
 
 
-def _seed(factory, *, active=True, visibility="public", wf_creator=None):
+def _seed(factory, *, active=True, visibility="public", wf_creator=None, canvas_nodes=None):
     with factory() as db:
         owner = User(username="owner", password_hash="h", is_active=active)
         other = User(username="other", password_hash="h", is_active=True)
@@ -58,7 +59,7 @@ def _seed(factory, *, active=True, visibility="public", wf_creator=None):
             name="w",
             creator_id=other.id if wf_creator is None else wf_creator,
             visibility=visibility,
-            canvas_nodes=[],
+            canvas_nodes=canvas_nodes or [],
             canvas_edges=[],
         )
         db.add(wf)
@@ -114,6 +115,115 @@ def test_fire_skips_when_workflow_became_private_and_creator_is_not_owner(
     sid, wid, _ = _seed(db_factory, visibility="private")
     assert _fire(db_factory, sid, wid)["reason"] == "creator_not_authorised"
     assert _enabled(db_factory, sid) is False
+
+
+SSH_STEP = {"id": "n1", "data": {"kind": "run-command", "pluginConfig": {}}}
+
+
+def _creator_holds(monkeypatch, *permissions: str) -> None:
+    monkeypatch.setattr(
+        StepPermissionService, "held_permissions", lambda self, user_id: frozenset(permissions)
+    )
+
+
+def test_fire_disables_the_schedule_when_the_creator_lost_a_step_permission(
+    db_factory, monkeypatch
+) -> None:
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
+    _creator_holds(monkeypatch)  # still holds workflows:execute, lost netmiko:execute
+    sid, wid, _ = _seed(db_factory, canvas_nodes=[SSH_STEP])
+    with patch("services.execution.schedule_fire.start_scheduled_run") as start:
+        result = _fire(db_factory, sid, wid)
+    assert result["skipped"] is True
+    assert result["reason"] == "creator_missing_permissions"
+    assert _enabled(db_factory, sid) is False
+    start.assert_not_called()
+    with db_factory() as db:
+        assert db.query(WorkflowRun).count() == 0
+
+
+def test_a_skipped_fire_does_not_mark_the_schedule_as_triggered(db_factory, monkeypatch) -> None:
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
+    _creator_holds(monkeypatch)
+    sid, wid, _ = _seed(db_factory, canvas_nodes=[SSH_STEP])
+    with patch("services.execution.schedule_fire.start_scheduled_run"):
+        _fire(db_factory, sid, wid)
+    with db_factory() as db:
+        assert db.get(WorkflowSchedule, sid).last_triggered_at is None
+
+
+def test_fire_runs_the_workflow_when_the_creator_still_holds_what_it_needs(
+    db_factory, monkeypatch
+) -> None:
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
+    _creator_holds(monkeypatch, "netmiko:execute")
+    sid, wid, owner_id = _seed(db_factory, canvas_nodes=[SSH_STEP])
+    with patch("services.execution.schedule_fire.start_scheduled_run") as start:
+        start.return_value = MagicMock(id=42, status="running")
+        result = _fire(db_factory, sid, wid)
+    assert result == {"run_id": 42}
+    assert start.call_args.kwargs["acting_user_id"] == owner_id
+
+
+def test_fire_checks_the_permissions_of_the_creator_not_of_the_workflow_owner(
+    db_factory, monkeypatch
+) -> None:
+    seen: list[int | None] = []
+
+    def held(self, user_id):
+        seen.append(user_id)
+        return frozenset()
+
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
+    monkeypatch.setattr(StepPermissionService, "held_permissions", held)
+    sid, wid, owner_id = _seed(db_factory, canvas_nodes=[SSH_STEP])
+    with patch("services.execution.schedule_fire.start_scheduled_run"):
+        _fire(db_factory, sid, wid)
+    assert seen == [owner_id]
+
+
+PUSH_STEP = {
+    "id": "n1",
+    "data": {"kind": "git-push", "pluginConfig": {"git_repository_id": 5}},
+}
+
+
+def test_fire_disables_the_schedule_when_the_creator_may_not_push_to_the_repository(
+    db_factory, monkeypatch
+) -> None:
+    """Not an admin, and the workflow pushes to a sensitive repository: nothing will ever start."""
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
+    _creator_holds(monkeypatch, "git.operations:execute", "git.files:write")
+    asked: list[int | None] = []
+
+    def denial(self, user_id, plugin, config):
+        asked.append(user_id)
+        return "Step 'Git Push': needs the administrator role"
+
+    monkeypatch.setattr(StepPermissionService, "git_write_denial", denial)
+    sid, wid, owner_id = _seed(db_factory, canvas_nodes=[PUSH_STEP])
+    with patch("services.execution.schedule_fire.start_scheduled_run") as start:
+        result = _fire(db_factory, sid, wid)
+    assert asked == [owner_id]  # the creator, who fires it, is the one held to the rule
+    assert result == {"skipped": True, "reason": "creator_missing_permissions"}
+    assert _enabled(db_factory, sid) is False
+    start.assert_not_called()
+    with db_factory() as db:
+        assert db.query(WorkflowRun).count() == 0
+        assert db.get(WorkflowSchedule, sid).last_triggered_at is None
+
+
+def test_fire_runs_when_the_creator_may_push_to_the_repository(db_factory, monkeypatch) -> None:
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: True)
+    _creator_holds(monkeypatch, "git.operations:execute", "git.files:write")
+    monkeypatch.setattr(
+        StepPermissionService, "git_write_denial", lambda self, user_id, plugin, config: None
+    )
+    sid, wid, _ = _seed(db_factory, canvas_nodes=[PUSH_STEP])
+    with patch("services.execution.schedule_fire.start_scheduled_run") as start:
+        start.return_value = MagicMock(id=7, status="running")
+        result = _fire(db_factory, sid, wid)
+    assert result == {"run_id": 7}
 
 
 def test_dispatch_failure_marks_run_failed(db_factory, monkeypatch) -> None:

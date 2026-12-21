@@ -25,6 +25,7 @@ import { FileViewDialog } from "./dialogs/file-view-dialog";
 import type { GitFileEntry, GitFileSelection } from "./types/git-files";
 import {
   MAX_COMPARE_SELECTION,
+  canEditRepository,
   orderForCompare,
   selectionKey,
   toggleSelection,
@@ -47,7 +48,6 @@ function workingTree(file: GitFileEntry): GitFileSelection {
 export function GitFilesPage() {
   const { toast } = useToast();
   const user = useAuthStore((state) => state.user);
-  const canEdit = hasPermission(user, "git.files", "write");
   const canSync = hasPermission(user, "git.operations", "execute");
 
   const repositoriesQuery = useGitRepositoriesQuery({ activeOnly: true });
@@ -57,6 +57,7 @@ export function GitFilesPage() {
   );
   const [chosenRepoId, setChosenRepoId] = useState<number | null>(null);
   const repoId = chosenRepoId ?? repositories[0]?.id ?? null;
+  const canEdit = canEditRepository(user, repositories.find((repo) => repo.id === repoId)?.category);
 
   const [dir, setDir] = useState("");
   const [pattern, setPattern] = useState("");

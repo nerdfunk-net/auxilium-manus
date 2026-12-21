@@ -136,9 +136,11 @@ class ChangeRequestServiceTests(unittest.TestCase):
         with self.assertRaises(AccessDeniedError):
             self.service.approve(cr.id, actor_user_id=USER_ID + 1, via="ui")
         self.mock_run_no_wait.assert_not_called()
-        # The signed webhook (no actor) is authenticated by its signature and still works.
-        resp = self.service.approve(cr.id, actor_user_id=None, via="webhook")
-        self.assertEqual(resp.status, "deploying")
+        # The signed webhook has no user of its own: a deploy for nobody is refused, it runs as
+        # the user who staged the request (test_change_request_auto_deploy.py).
+        with self.assertRaises(AccessDeniedError):
+            self.service.approve(cr.id, actor_user_id=None, via="webhook")
+        self.mock_run_no_wait.assert_not_called()
 
     def test_reject_checks_visibility(self) -> None:
         from core.domain_exceptions import AccessDeniedError

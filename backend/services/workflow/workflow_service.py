@@ -34,6 +34,7 @@ from models.workflows import (
 from repositories.run_repository import RunRepository
 from repositories.workflow_repository import WorkflowRepository
 from services.artifacts import FilesystemArtifactService
+from services.auth.step_permission_service import StepPermissionService, describe_missing
 from services.execution.background_tier_service import BackgroundTierService
 from services.execution.fan_out_topology import validate_fan_out_topology
 from services.execution.graph import (
@@ -44,9 +45,10 @@ from services.execution.graph import (
 )
 from services.execution.log_attribute_files import delete_run_dir
 from services.execution.schedule_service import ScheduleService
+from services.plugin_registry.plugin_registry_service import PluginRegistryService
 from services.workflow.ai_write_gate import AiWriteGate
 from services.workflow.child_run_inputs import validate_start_workflow_secret_inputs
-from services.workflow.config_normalisation import normalise_canvas_nodes
+from services.workflow.config_normalisation import default_plugins_by_id, normalise_canvas_nodes
 from services.workflow.device_lines import enabled_device_input_readers
 from services.workflow.release_stamp import (
     ReleaseTooLargeError,
@@ -318,12 +320,15 @@ def _to_response(
 
 
 class WorkflowService:
-    def __init__(self, db: Session) -> None:
+    def __init__(
+        self, db: Session, plugin_registry_service: PluginRegistryService | None = None
+    ) -> None:
         self.db = db
         self.repo = WorkflowRepository(db)
         self.git = WorkflowGitService(db)
         self.changes = WorkflowChangeService(db)
         self.ai_gate = AiWriteGate(db)
+        self._plugin_registry_service = plugin_registry_service
 
     def list_workflows(self, user_id: int) -> WorkflowListResponse:
         logger.debug("Listing accessible workflows user_id=%s", user_id)
@@ -367,6 +372,39 @@ class WorkflowService:
 
         validate_start_workflow_secret_inputs(canvas_nodes, lookup, target_names=name_of)
 
+    def _assert_may_save_steps(
+        self,
+        user_id: int | None,
+        old_nodes: list[dict],
+        new_nodes: list[dict],
+    ) -> None:
+        """A save may not add or change a step its user could not run (doc/plans/ENFORCE_RBAC.md).
+
+        Only what the save introduces is held against the user: new nodes and nodes whose step
+        kind or configuration changed. Steps left alone, moved, relabelled or removed are not, so
+        a user without a permission can still edit the rest of a workflow that already has such a
+        step. ``user_id`` is the person the edit is on behalf of; with none (an AI session whose
+        human is gone) nobody holds anything, so only steps that need no permission may change.
+        """
+        plugins = (
+            {p.id: p for p in self._plugin_registry_service.get_registry().plugins}
+            if self._plugin_registry_service is not None
+            else default_plugins_by_id()
+        )
+        step_permissions = StepPermissionService(self.db, plugins)
+        missing = step_permissions.missing_for_changed(user_id, old_nodes, new_nodes)
+        if missing:
+            raise ValidationFailedError(
+                "You cannot add or change these steps, they need permissions you do not hold: "
+                f"{describe_missing(missing, plugins)}"
+            )
+        # A step that pushes to a sensitive repository's configured branch needs the admin role.
+        denials = step_permissions.git_write_denials_for_changed(user_id, old_nodes, new_nodes)
+        if denials:
+            raise ValidationFailedError(
+                f"You cannot add or change these steps: {'; '.join(denials)}"
+            )
+
     def get_workflow(self, workflow_id: int, user_id: int) -> WorkflowResponse:
         logger.debug("Getting workflow id=%s user_id=%s", workflow_id, user_id)
         result = self.repo.get_by_id(workflow_id)
@@ -389,6 +427,7 @@ class WorkflowService:
         _validate_stop_here_not_in_fan_out(canvas_nodes, data.canvas_edges)
         _validate_fan_out_topology(canvas_nodes, data.canvas_edges)
         self._validate_child_run_secret_inputs(canvas_nodes, user_id)
+        self._assert_may_save_steps(user_id, [], canvas_nodes)
         _validate_static_attributes(data.static_attributes)
         repaired_groups = _repair_orphan_groups(canvas_nodes, data.canvas_groups)
         try:
@@ -449,7 +488,12 @@ class WorkflowService:
             if not self._may_manage(workflow, user_id):
                 raise AccessDeniedError("Access denied")
             return self._apply_update(
-                workflow, creator_username, data, actor_id=user_id, actor_username=actor_username
+                workflow,
+                creator_username,
+                data,
+                actor_id=user_id,
+                actor_username=actor_username,
+                permissions_user_id=user_id,
             )
         except DomainError:
             raise
@@ -483,13 +527,16 @@ class WorkflowService:
             if result is None:
                 raise NotFoundError("Workflow not found")
             workflow, creator_username = result
-            self.ai_gate.assert_may_write(workflow_id, ai_user_id, canvas=True)
+            session = self.ai_gate.assert_may_write(workflow_id, ai_user_id, canvas=True)
             return self._apply_update(
                 workflow,
                 creator_username,
                 data,
                 actor_id=ai_user_id,
                 actor_username=actor_username,
+                # The ai-assistant account never holds step permissions; the canvas it writes is
+                # on behalf of the human who enabled the session, so that is who is checked.
+                permissions_user_id=session.enabled_by_id,
             )
         except DomainError:
             raise
@@ -510,6 +557,7 @@ class WorkflowService:
         *,
         actor_id: int,
         actor_username: str | None,
+        permissions_user_id: int | None,
     ) -> WorkflowResponse:
         updated_fields = data.model_dump(exclude_unset=True)
         expected = updated_fields.pop("expected_updated_at", None)
@@ -533,6 +581,11 @@ class WorkflowService:
             _validate_fan_out_topology(new_nodes, new_edges)
         if "canvas_nodes" in updated_fields:
             self._validate_child_run_secret_inputs(updated_fields["canvas_nodes"], actor_id)
+            self._assert_may_save_steps(
+                permissions_user_id,
+                _normalised_nodes(workflow.canvas_nodes or [], strict=False),
+                updated_fields["canvas_nodes"],
+            )
         if "static_attributes" in updated_fields:
             _validate_static_attributes(updated_fields["static_attributes"] or [])
         if "canvas_nodes" in updated_fields or "canvas_groups" in updated_fields:

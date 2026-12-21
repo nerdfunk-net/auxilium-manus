@@ -2913,6 +2913,38 @@ declared once, in `get_config()`), `test_empty_branch_validates_config.py` (conf
 before the empty-branch shortcut), `test_device_error_failure_ratchet.py` (a `DeviceError` names
 its cause) and `test_registry_declares_config_keys.py` (every `get_config()` key is in the registry).
 
+## Step permissions
+
+`workflows:execute` starts a run; **what each step may do is checked against the user the run acts
+for** (`doc/claude/auth.md` "Step permissions", plan `doc/plans/ENFORCE_RBAC.md`). Each registry
+entry declares it:
+
+```yaml
+required_permissions:            # all needed, always
+  - netmiko:execute
+conditional_permissions:         # data, evaluated on the saved configuration
+  - config_key: source           # a key of the step's get_config()
+    equals: git                  # or none_of: [...] / is_true: true / is_set: true
+    default: filesystem          # the step's own default for a missing or blank value
+    require: [git.files:read]
+```
+
+- Pick the permission that already guards the same capability on a REST route or in Ask the Net
+  (`netmiko:execute` for SSH, `git.files:read` / `:write` for repository files, `sources.<x>:read` for
+  a read of a configured source). Add a new one only when none exists, and seed it.
+- A step that **commits and pushes to the configured branch of a git repository** also declares
+  `writes_git_repository` (`repository_key: git_repository_id`, and `when:` the same kind of condition
+  as above if it only sometimes writes, as `store-artifact` with a git destination). It is then held
+  to the Git Files editor's rule: a repository of a sensitive category (`templates`, `agent`,
+  `workflow_steps`, `workflows`, `cicd_pipeline`) needs the admin role for the user the run acts for.
+  `open-change-request` does not declare it: it pushes a per-change branch that is reviewed first.
+- `conditional_permissions` rules mirror the step's own parsing: the `default` must equal the one in
+  `config.py` (a test compares them), and `is_true` uses the same boolean parsing as the step.
+- The permissions are checked when a workflow is saved (for the steps the save adds or changes),
+  when a run starts, when a schedule is created and at every fire, and **just before the step
+  executes**; a step does not check them itself. A denial is a step failure with the error category
+  `permission`.
+
 ## Adding a new step — checklist
 
 1. **Backend package** — create `backend/workflow_steps/{step_id}/`:
@@ -2931,6 +2963,11 @@ its cause) and `test_registry_declares_config_keys.py` (every `get_config()` key
 
 4. **Registry** — add an entry to `workflow_steps/registry.yaml`. For decorations set
    `executable: false`, `artifact_type: canvas_decoration`, and empty outcomes.
+   **Declare the permissions** the step needs (see [Step permissions](#step-permissions)):
+   `required_permissions: [...]`, `[]` when it touches nothing outside the run, and
+   `conditional_permissions` for what depends on its configuration. A registry test fails for a
+   step that does not declare the field or names a permission that is not seeded. If the step
+   pushes to a repository's configured branch, also declare `writes_git_repository`.
 
 5. **Frontend ConfigPanel** — create `frontend/src/components/features/workflow-steps/{step-id}/index.tsx`
    (config UI only; canvas rendering is shared — see [Canvas node appearance](#canvas-node-appearance),

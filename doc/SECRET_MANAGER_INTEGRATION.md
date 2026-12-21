@@ -395,13 +395,15 @@ Permission resource `secret_manager.connections` (matching the codebase's
 | `secret_manager.connections:read` | Viewing connections in Settings → Secret Manager |
 | `secret_manager.connections:write` | Creating/editing a connection; `POST /{id}/test` |
 | `secret_manager.connections:delete` | Deleting a connection |
+| `secret_manager.secrets:read` | A workflow step **reading** a secret value (`secret-get`) |
+| `secret_manager.secrets:write` | A workflow step **writing or generating** one (`secret-set`, `secret-generate`) |
 
-**Still deferred, not implemented**: gating *which workflows* may include a
-write-capable step (`secret-set`/`secret-generate`) by the saving user's own
-permissions. No other step in the codebase is gated this way today (workflow
-save/run permissions are `workflows:write`/`workflows:execute`, undifferentiated
-by step content), so this would be new machinery — noted here so it isn't
-silently forgotten, not because it's scheduled.
+The two `secret_manager.secrets:*` permissions are *step permissions*: the user a run acts for must hold
+them when the workflow is saved (for the steps the save adds or changes), when a run starts, when a schedule
+is created and at every fire, and just before the step executes. Like the connection permissions they are
+protected (P3, the `secret_manager.` prefix), so only an administrator grants them. They gate the step, not
+the connection: any connection the step names is used with its own stored credential.
+See `doc/claude/auth.md` "Step permissions".
 
 ## Fail-closed semantics
 
@@ -450,8 +452,9 @@ unit tests yet.
   network team finds OpenBao's own UI insufficient in practice.
 - **Cert-auth / mTLS for OpenBao secret-manager connections** — AppRole
   only, matching `VAULT_INTEGRATION.md`'s own status for that method.
-- **Per-workflow-save RBAC gating** for write-capable steps — see
-  [RBAC](#rbac); needs a real decision, not silent deferral.
+- ~~**Per-workflow-save RBAC gating** for write-capable steps~~ — done: the steps declare
+  `secret_manager.secrets:read` / `:write` and are checked at save, run start, schedule fire and before
+  the step (see [RBAC](#rbac)).
 - **Unit tests for the OpenBao adapter wire logic and the connections
   router** — see [Tests](#tests).
 - **Redis-backed shared client/token cache** across API + worker processes

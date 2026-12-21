@@ -203,6 +203,11 @@ class RunSubgraphProgressTests(unittest.IsolatedAsyncioTestCase):
             patch("services.execution.step_runner.runner.pre_step_guard"),
             patch("services.execution.step_runner.runner.post_step_guard", new=MagicMock()),
             patch("services.execution.step_runner.runner.effective_produces"),
+            # This test is about strict context mode, not the permission check.
+            patch(
+                "services.execution.step_runner.runner.StepPermissionService.denial_for_step",
+                return_value=None,
+            ),
         ):
             with self.assertRaisesRegex(RuntimeError, "mutated its input context"):
                 await self.runner._execute_step(

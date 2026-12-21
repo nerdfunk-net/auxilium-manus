@@ -4,8 +4,9 @@ A stage run's ``open-change-request`` step calls :meth:`create_from_step`. A
 reviewer then advances the change request:
 
 * :meth:`approve` — ``staged`` → ``deploying`` + dispatch a deploy run (UI
-  "Approve & Deploy", or a signed webhook when the repo has
-  ``webhook_auto_deploy``).
+  "Approve & Deploy", which runs as the approver), or :meth:`auto_deploy` for a signed
+  webhook when the repo has ``webhook_auto_deploy`` (which runs as the user who staged the
+  request, see doc/plans/ENFORCE_RBAC.md).
 * :meth:`mark_reviewed` — ``staged`` → ``approved`` (a signed webhook when the
   repo does *not* auto-deploy). A UI "Deploy" click then calls :meth:`deploy`.
 * :meth:`deploy` — ``approved`` → ``deploying`` + dispatch a deploy run.
@@ -35,8 +36,12 @@ from models.change_requests import (
 )
 from repositories.change_request_repository import ChangeRequestRepository
 from repositories.run_repository import RunRepository
+from repositories.user_repository import UserRepository
 from repositories.workflow_repository import WorkflowRepository
+from services.auth.rbac_service import RBACService
+from services.auth.step_permission_service import StepPermissionService, describe_missing
 from services.execution.run_service import RunService
+from services.workflow.config_normalisation import default_plugins_by_id
 from services.workflow_context.secret_fields import redact_secrets_in_data
 
 logger = logging.getLogger(__name__)
@@ -215,15 +220,98 @@ class ChangeRequestService:
 
     # ── transitions ────────────────────────────────────────────────────────
 
+    def staging_user_id(self, change_request: ChangeRequest) -> int | None:
+        """The user whose run opened this change request: who an auto-deploy runs as.
+
+        ``None`` when the request has no source run, the run was deleted, or its user is gone.
+        """
+        if change_request.source_run_id is None:
+            return None
+        found = self.run_repo.get_run_by_id(change_request.source_run_id)
+        return None if found is None else found[0].triggered_by_id
+
+    def auto_deploy(self, change_request_id: int) -> ChangeRequestResponse:
+        """``approve`` for the signed webhook: the deploy runs as the user who staged the request.
+
+        The webhook proves the review happened on the git host, but it has no user, and a run
+        needs one so that its permissions can be checked. That user must still be active, still
+        hold ``workflows:execute`` and still hold what the deploy workflow's steps need; if not,
+        ``AccessDeniedError`` is raised before anything moves and the request stays staged for a
+        person to approve. Nobody is recorded as the approver.
+        """
+        change_request = self._get_or_404(change_request_id)
+        staged_by = self.staging_user_id(change_request)
+        if staged_by is None:
+            raise AccessDeniedError(
+                "Not auto-deployed: the run that staged this change request has no user to run "
+                "the deploy as. Approve it in the app."
+            )
+        return self.approve(
+            change_request_id, actor_user_id=None, via="webhook", run_as_user_id=staged_by
+        )
+
+    def note_auto_deploy_refused(self, change_request_id: int, reason: str) -> None:
+        """Record on a still-staged request why its auto-deploy was refused; otherwise a no-op."""
+        change_request = self._get_or_404(change_request_id)
+        self.repo.transition(
+            change_request,
+            expected_statuses={"staged"},
+            new_status="staged",
+            deploy_error=reason[:2000],
+        )
+
+    def _assert_principal_may_deploy(self, user_id: int, workflow: Workflow) -> None:
+        """The user an auto-deploy runs as must still be allowed to run this workflow."""
+        if not UserRepository(self.db).is_active(user_id):
+            raise AccessDeniedError(
+                "Not auto-deployed: the user who staged this change request is no longer active."
+            )
+        if not RBACService(self.db).has_permission(user_id, "workflows", "execute"):
+            raise AccessDeniedError(
+                "Not auto-deployed: the user who staged this change request no longer holds the "
+                "permission to run workflows."
+            )
+        plugins = default_plugins_by_id()
+        step_permissions = StepPermissionService(self.db, plugins)
+        missing = step_permissions.missing_for_canvas(user_id, workflow.canvas_nodes or [])
+        if missing:
+            raise AccessDeniedError(
+                "Not auto-deployed: the user who staged this change request lacks permissions "
+                f"the deploy workflow needs ({describe_missing(missing, plugins)})."
+            )
+        # A step that pushes to a sensitive repository's configured branch needs the admin role:
+        # refuse it here, like a missing permission, instead of failing the run's validation after
+        # the request has moved to ``deploying``.
+        git_denials = step_permissions.git_write_denials_for_canvas(
+            user_id, workflow.canvas_nodes or []
+        )
+        if git_denials:
+            raise AccessDeniedError(
+                "Not auto-deployed: the deploy workflow pushes to a repository the user who staged "
+                f"this change request may not write ({'; '.join(git_denials)})."
+            )
+
     def approve(
         self,
         change_request_id: int,
         *,
         actor_user_id: int | None,
         via: str,
+        run_as_user_id: int | None = None,
     ) -> ChangeRequestResponse:
+        """Approve a staged request and start its deploy run.
+
+        The deploy runs as ``run_as_user_id`` when given (the webhook path), else as the approver
+        ``actor_user_id``; a run for nobody is refused. ``approved_by_id`` is only ever the
+        human approver.
+        """
+        principal = run_as_user_id if run_as_user_id is not None else actor_user_id
+        if principal is None:
+            raise AccessDeniedError("A change request is deployed as a user; none was given.")
         change_request = self._get_or_404(change_request_id)
-        workflow = self._staged_deploy_workflow(change_request, actor_user_id)
+        workflow = self._staged_deploy_workflow(change_request, principal)
+        if run_as_user_id is not None:
+            self._assert_principal_may_deploy(run_as_user_id, workflow)
 
         moved = self.repo.transition(
             change_request,
@@ -238,7 +326,7 @@ class ChangeRequestService:
                 f"Change request is not awaiting approval (status={change_request.status})"
             )
         return self._dispatch_deploy(
-            moved, workflow, actor_user_id=actor_user_id, via=via, revert_to="staged"
+            moved, workflow, run_as_user_id=principal, via=via, revert_to="staged"
         )
 
     def mark_reviewed(
@@ -265,6 +353,8 @@ class ChangeRequestService:
         *,
         actor_user_id: int | None,
     ) -> ChangeRequestResponse:
+        if actor_user_id is None:
+            raise AccessDeniedError("A change request is deployed as a user; none was given.")
         change_request = self._get_or_404(change_request_id)
         workflow = self._staged_deploy_workflow(change_request, actor_user_id)
 
@@ -278,7 +368,7 @@ class ChangeRequestService:
                 f"Change request is not in 'approved' state (status={change_request.status})"
             )
         return self._dispatch_deploy(
-            moved, workflow, actor_user_id=actor_user_id, via="ui", revert_to="approved"
+            moved, workflow, run_as_user_id=actor_user_id, via="ui", revert_to="approved"
         )
 
     def reject(
@@ -309,7 +399,7 @@ class ChangeRequestService:
         change_request: ChangeRequest,
         workflow: Workflow,
         *,
-        actor_user_id: int | None,
+        run_as_user_id: int | None,
         via: str,
         revert_to: str,
     ) -> ChangeRequestResponse:
@@ -317,7 +407,7 @@ class ChangeRequestService:
         try:
             run = RunService(self.db)._create_and_dispatch_run(
                 workflow,
-                triggered_by_id=actor_user_id,
+                triggered_by_id=run_as_user_id,
                 trigger_type=trigger_type,
                 device_ids=list(change_request.device_ids or []),
                 run_inputs=dict(change_request.run_inputs or {}),

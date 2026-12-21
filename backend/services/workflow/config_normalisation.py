@@ -31,6 +31,11 @@ def _default_registry() -> PluginRegistryService:
     return service
 
 
+def default_plugins_by_id() -> dict[str, PluginDefinition]:
+    """Every registered step by id, from the process-wide cached registry."""
+    return {plugin.id: plugin for plugin in _default_registry().get_registry().plugins}
+
+
 def default_plugin_lookup(plugin_id: str) -> PluginDefinition | None:
     return _default_registry().get_plugin(plugin_id, include_disabled=True)
 

@@ -3,6 +3,7 @@ and that close delegates to the pool."""
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -16,6 +17,8 @@ def _runner() -> StepRunner:
     runner.artifact_service = MagicMock()
     runner.device_sessions = MagicMock()
     runner.device_sessions.close = AsyncMock()
+    runner.db = MagicMock()
+    runner._db_lock = asyncio.Lock()
     return runner
 
 
@@ -62,13 +65,18 @@ class StepRunnerDeviceSessionsTests(unittest.IsolatedAsyncioTestCase):
             patch("services.execution.step_runner.runner.pre_step_guard"),
             patch("services.execution.step_runner.runner.post_step_guard"),
             patch("services.execution.step_runner.runner.effective_produces"),
+            # This test is about the device sessions, not the permission check.
+            patch(
+                "services.execution.step_runner.runner.StepPermissionService.denial_for_step",
+                return_value=None,
+            ),
             patch("services.execution.step_runner.runner.capability_spec_from_plugin"),
         ):
             await runner._execute_step(
                 step_type="noop",
                 config={},
                 context=context,
-                run=MagicMock(id=1),
+                run=MagicMock(id=1, triggered_by_id=7),
                 node_id="n1",
             )
 

@@ -37,8 +37,9 @@ yet; say so instead of guessing.
 
 _RUN_ERROR_CATEGORY = """\
 - error_category tells configuration (the workflow or its inputs are wrong), execution (a device \
-or service failed) or internal (a bug; the error_id is in the server log). Say which and what to \
-check next. Name steps with display name and registry id.
+or service failed), permission (the user the run acts for lacks a permission the step needs, or is \
+no longer active; an administrator grants it) or internal (a bug; the error_id is in the server \
+log). Say which and what to check next. Name steps with display name and registry id.
 """
 
 _RUN_TRUNCATED = """\

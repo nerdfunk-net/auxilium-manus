@@ -129,7 +129,7 @@ def main() -> int:
         # Same gate the service methods enforce; asked early for a clean JSON error before any
         # validation work (active account, active consent row, no enabled schedule for canvas).
         try:
-            AiWriteGate(db).assert_may_write(
+            session = AiWriteGate(db).assert_may_write(
                 args.workflow_id, ai_user.id, canvas=bool(canvas_patch)
             )
         except DomainError as exc:
@@ -151,8 +151,13 @@ def main() -> int:
                     "canvas_edges", current_workflow.canvas_edges
                 )
                 validator = WorkflowValidationService(db, plugin_service)
+                # References resolve for the ai-assistant account; the steps are written on behalf
+                # of the human who enabled the session, so their permissions are the ones checked.
                 validation = validator.validate(
-                    merged_canvas_nodes, merged_canvas_edges, acting_user_id=ai_user.id
+                    merged_canvas_nodes,
+                    merged_canvas_edges,
+                    acting_user_id=ai_user.id,
+                    permissions_user_id=session.enabled_by_id,
                 )
             except Exception as exc:
                 return _fail(f"Failed to apply patch: {exc}")

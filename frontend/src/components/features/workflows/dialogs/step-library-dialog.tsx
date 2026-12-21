@@ -90,6 +90,8 @@ function StepLibraryBody({
 
   const addItem = useCallback(
     (item: PaletteItem) => {
+      // The server refuses to save such a step anyway; do not offer what cannot be kept.
+      if ((item.missingPermissions ?? []).length > 0) return;
       closeStepLibrary();
       if (dropPosition) {
         onAddStepAtPosition(item, toDropPosition(dropPosition, item.kind));

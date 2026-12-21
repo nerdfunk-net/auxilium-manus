@@ -14,9 +14,12 @@ Only the latest commit on `main` is supported; fixes are not back-ported.
 ## Trust model
 
 Auxilium Manus is built for teams that trust their users. A user with `workflows:write` and
-`workflows:execute` is equivalent to a user with `credentials:reveal` for every global credential of
+`workflows:execute` who also holds the permission of a step that uses a credential (`netmiko:execute` for
+a device login) is equivalent to a user with `credentials:reveal` for every global credential of
 type `ssh`, `generic` and `shared_secret`, and can run arbitrary commands on every device of an
-inventory with those credentials. Source tokens, git tokens and SSH keys are not reachable that way.
+inventory with those credentials. Each step needs its own permission for the user the run acts for (checked
+on save, run start, schedule fire and before every step), so `workflows:write` and `workflows:execute` alone
+no longer reach devices, secrets, webhooks or repositories. Source tokens, git tokens and SSH keys are not reachable that way.
 Collaborators who can push to a repository that Manus clones are trusted; a `viewer` can read files
 inside a repository, never outside it. Grant `workflows:write` and `workflows:execute` as you would
 grant device access. People who can write templates (`templates:write`) are trusted at the worker level too:

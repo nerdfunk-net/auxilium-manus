@@ -156,5 +156,6 @@ def test_update_rejects_second_fan_out() -> None:
                 WorkflowUpdate(canvas_nodes=nodes, canvas_edges=edges),
                 actor_id=1,
                 actor_username=None,
+                permissions_user_id=1,
             )
     assert "Only one step may have fan-out enabled" in exc_info.value.detail

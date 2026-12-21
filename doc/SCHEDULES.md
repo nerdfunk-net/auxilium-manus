@@ -48,7 +48,8 @@ validation, the schedule's stored `run_inputs`, `trigger_type="scheduled"`). Dif
 fire: only the schedule's **creator (or an administrator, logged)** may click it, because the stored
 inputs carry the creator's sealed secrets; the run belongs to the user who clicked (references
 resolve for them), the schedule is left untouched (`last_triggered_at` stays, a
-one-time schedule is not consumed) and a disabled schedule can still be run. A run that cannot start
+one-time schedule is not consumed; the one exception is an active schedule whose creator lost a step
+permission, which is disabled and refused, see "Step permissions" below) and a disabled schedule can still be run. A run that cannot start
 is stored as `failed` and the response says so (`status`, `error_message`).
 
 Ownership: a schedule fires as its creator and only the creator (or an administrator, logged)
@@ -56,6 +57,21 @@ edits, disables, deletes or runs it. At every fire `hatchet/workflows/scheduled_
 that the creator is active, still holds `workflows:execute` and can still see the workflow; otherwise
 the schedule is disabled instead of run. Deactivating a user disables, and deleting a user deletes,
 their schedules.
+
+**Step permissions.** `workflows:execute` is not enough: every step declares the permissions it needs and
+the **creator** must hold them (`doc/claude/auth.md` "Step permissions"). Creating or updating an *active*
+schedule is refused (`400`, naming the steps and permissions) when its creator lacks one, or is not an administrator and the
+workflow pushes to a sensitive repository's configured branch; an admin editing
+someone else's schedule is checked against the creator, who fires it. A disabled schedule can always be
+saved and switching one off is never blocked. At every fire the same check runs before the run is created:
+a creator who has lost a permission, or who is not an administrator and whose workflow pushes to the
+configured branch of a sensitive repository (`templates`, `agent`, `workflow_steps`, `workflows`,
+`cicd_pipeline`), gets the schedule **disabled** and no run (`creator_missing_permissions` in the task
+output). "Run now" of an *active* schedule runs the same check against the creator first: if it fails, the schedule is
+**disabled**, no run is created and the request is refused (`400`, naming the steps and permissions). "Run now" of a
+disabled schedule goes through the pre-run validation and ends as a `failed` run with the finding
+(`missing_step_permission`, `git_write_not_permitted`) for the user who clicked. Permissions are read again
+before each step of a running schedule, so a revocation stops it at the next step.
 
 `ScheduleService` (`backend/services/execution/schedule_service.py`) keys CRUD
 by schedule id, validates `run_inputs` against the workflow's

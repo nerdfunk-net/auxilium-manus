@@ -17,6 +17,40 @@ change requests, optional AI assistant, Route to Agent). See `README.md` for the
 
 Notes for databases and setups created before this version. A fresh installation needs none of them.
 
+- **Workflow steps now need the permissions of what they do (breaking for custom roles).** Until now any
+  user with `workflows:execute` could run every step: SSH to devices, replace a device configuration,
+  write to Nautobot, push to git, read or write secrets, send webhooks and mail, whether or not they held
+  the permission that guards the same capability elsewhere (`netmiko:execute`, `git.files:write`, ...).
+  Each step now declares what it needs and the user the run acts for must hold it: when a workflow is saved
+  (for the steps the save adds or changes), when a run starts, when a schedule is created and **at every
+  fire**, and just before each step executes. A custom role that runs such workflows fails with a
+  *missing_step_permission* finding or a *Permission denied* step until an administrator grants the
+  permissions (Settings → Users → Roles → Manage permissions, or `POST /api/rbac/roles/{id}/permissions`).
+  The `admin` role gets every new permission at the next start; `viewer` and `ai-assistant` get none.
+  17 permissions are new (`nautobot.data:write` / `:delete`, `nautobot.jobs:execute`,
+  `sources.ise:reveal_secret`, `sources.catalyst_center:execute`, `sources.pyats:execute`,
+  `devices.config:replace`, `client_data:write`, `device_data:read` / `:write`,
+  `secret_manager.secrets:read` / `:write`, `webhooks:send`, `mail:send`, `change_requests:create`,
+  `export_files:read` / `:write`); the step to permission map is in `doc/plans/ENFORCE_RBAC.md` and
+  `doc/claude/auth.md` "Step permissions". Steps that read stored data need the matching permission too:
+  `render-jinja-template` and `update-config-context` need `templates:read`, `compare-data` needs
+  `export_files:read` or `git.files:read` depending on where its reference is, `set-default-attributes` needs
+  `git.files:read` in git mode, and `undefined-and-unused` needs `sources.batfish:query`. A schedule whose creator no
+  longer holds what its workflow needs is disabled at its next fire (or when someone clicks "Run now") instead of running.
+- **A webhook auto-deploy runs as the user who staged the change request.** It used to run as nobody. That
+  user must still be active, hold `workflows:execute` and hold what the deploy workflow's steps need;
+  otherwise the change request stays staged with the reason in `deploy_error` and the git host receives
+  `403 {"status":"not_deployed"}`. A change request staged by a run without a user can no longer be
+  auto-deployed and waits for a person to approve it. A workflow run that is in flight when this is
+  installed and has no user fails at its next step.
+- **Direct writes to some repositories need the admin role.** In a repository of category `templates`,
+  `agent`, `workflow_steps`, `workflows` or `cicd_pipeline` the Git Files editor now needs the `admin` role
+  in addition to `git.files:write`, and so do the workflow steps that push to a repository's configured
+  branch (`git-push`, `store-artifact` with a git destination, `backup-aci-config`) for the user the run
+  acts for. A workflow that does this as a non-admin fails with *git_write_not_permitted* (a schedule
+  of such a creator is disabled at its next fire); change the repository's category, run it as an
+  administrator, or use `open-change-request` (reviewed branch).
+
 - **Redis ACL file.** `docker/docker-compose.yml` starts `manus-redis` through `docker/redis/start.sh`, which
   writes an ACL file at every start (the `default` user with `MANUS_REDIS_PASSWORD`, plus users from the
   optional, git-ignored `docker/redis/agents.acl`). It replaces `--requirepass`; behaviour for the application

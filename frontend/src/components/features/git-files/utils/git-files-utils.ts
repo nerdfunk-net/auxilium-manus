@@ -1,4 +1,15 @@
+import type { AuthUser } from "@/lib/auth";
+import { isSensitiveGitCategory } from "@/lib/git-sensitive-categories";
+import { hasPermission, hasRole } from "@/lib/permissions";
+
 import type { GitFileSelection, GitFileFocus } from "../types/git-files";
+
+/** Whether to offer editing in a repository of this category. UX only; the backend enforces it. */
+export function canEditRepository(user: AuthUser | null, category: string | undefined): boolean {
+  if (!hasPermission(user, "git.files", "write")) return false;
+  if (!isSensitiveGitCategory(category)) return true;
+  return hasRole(user, "admin");
+}
 
 /** A comparison compares exactly two files. */
 export const MAX_COMPARE_SELECTION = 2;
