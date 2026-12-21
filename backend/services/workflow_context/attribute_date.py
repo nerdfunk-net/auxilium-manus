@@ -69,7 +69,15 @@ def _now_offset(text: str) -> relativedelta | None:
                 f"offset '{sign}{digits}{unit}' of now() is not valid: use {_NOW_SYNTAX}"
             )
         amounts[field] = amounts.get(field, 0) + (amount if sign == "+" else -amount)
-    return relativedelta(**amounts)
+    return relativedelta(
+        years=amounts.get("years", 0),
+        months=amounts.get("months", 0),
+        weeks=amounts.get("weeks", 0),
+        days=amounts.get("days", 0),
+        hours=amounts.get("hours", 0),
+        minutes=amounts.get("minutes", 0),
+        seconds=amounts.get("seconds", 0),
+    )
 
 
 def is_now_expression(text: str) -> bool:
