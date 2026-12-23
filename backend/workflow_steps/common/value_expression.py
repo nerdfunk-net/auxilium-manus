@@ -384,6 +384,19 @@ def _resolve_without_secrets(
 
 
 _CUSTOM_FIELD_PATH = "nautobot.custom_fields."
+_DEVICE_TYPE_CUSTOM_FIELD_PATH = "nautobot.device_type.custom_fields."
+
+
+def _custom_field_source(device: DeviceContext, name: str, path: str) -> Any:
+    """The stored custom field value behind ``path`` (of the device or of its device type)."""
+    holder: Any = device.attribute_bags.get("nautobot", {})
+    if path.startswith(_DEVICE_TYPE_CUSTOM_FIELD_PATH):
+        holder = holder.get("device_type")
+        key = path.removeprefix(_DEVICE_TYPE_CUSTOM_FIELD_PATH)
+    else:
+        key = name if path == "nautobot.origin" else path.removeprefix(_CUSTOM_FIELD_PATH)
+    custom_fields = holder.get("custom_fields") if isinstance(holder, dict) else None
+    return custom_fields.get(key) if isinstance(custom_fields, dict) else None
 
 
 def _resolve_custom_field(
@@ -397,10 +410,10 @@ def _resolve_custom_field(
     """
     match = BRACE_EXPRESSION.match(expression.strip())
     path = match.group("path").strip() if match else ""
-    if path == "nautobot.origin" or path.startswith(_CUSTOM_FIELD_PATH):
-        source = name if path == "nautobot.origin" else path.removeprefix(_CUSTOM_FIELD_PATH)
-        custom_fields = device.attribute_bags.get("nautobot", {}).get("custom_fields")
-        value = custom_fields.get(source) if isinstance(custom_fields, dict) else None
+    if path == "nautobot.origin" or path.startswith(
+        (_CUSTOM_FIELD_PATH, _DEVICE_TYPE_CUSTOM_FIELD_PATH)
+    ):
+        value = _custom_field_source(device, name, path)
         if path == "nautobot.origin" or isinstance(value, list):
             native = _custom_field_value(name, value)
             if native is not None:

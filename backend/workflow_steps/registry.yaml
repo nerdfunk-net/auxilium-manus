@@ -2888,7 +2888,10 @@ plugins:
             description, status, IP addresses and VLANs, read as
             nautobot.interfaces[name=Ethernet0/0].mac_address. Each tagged
             and untagged VLAN carries id, name, vid, description, vlan_group,
-            status and locations (a list: a VLAN can have several).
+            status and locations (a list: a VLAN can have several). The
+            custom_fields group brings the custom fields of the device
+            (nautobot.custom_fields.<name>) and of its device type
+            (nautobot.device_type.custom_fields.<name>).
           data_type: string_list
           required: false
           default: []
@@ -7567,32 +7570,10 @@ plugins:
 
   - id: store-for-report
     name: Store for Report
-    overview: Record per-device facts (serial, model, interface states, ...) for later reports.
+    overview: Store device facts for reports.
     description: >
-      Collect named, scalar-valued fields per device and append them to the
-      application database under a dataset name (table report_data_records, keyed
-      by device name). Every collection adds rows, so history is kept for trends;
-      rows also record the run they came from. Two modes. device: one row per
-      device; a field may count the items of a list (optionally only those whose
-      field equals a value). items: one row per element of a list (interfaces, NTP
-      servers, users), with the fields read relative to each element; an empty list
-      is stored as "none found" so it supersedes older data. Within one run, the same
-      step writing the same dataset and device again (a retry, a loop) replaces its
-      earlier rows; a different step writing that dataset for that device fails the
-      device: put all fields of a dataset into one step, or use a separate dataset
-      per step. Reports use the newest collection per device. A mapped
-      path that resolves to nothing is stored as null; a value that is not a string
-      (up to 2000 characters), number, boolean or null fails the device. Secrets are
-      refused: a field named like, or read from a path named like, a secret (password,
-      community, token, ...) is a configuration error, and a sealed value or a cleartext
-      secret the run has handled fails the device. Concurrency-safe:
-      fan-out children and sibling branches handle disjoint devices, so no Fan In
-      node is required. Reports read the dataset and field names, never workflow
-      step outputs; each collection also updates the dataset catalog (table
-      report_datasets) that the Reports app lists. Devices are identified by name:
-      two devices with the same name in one step fail the second, and same-named
-      devices at different locations share a history across runs unless the dataset
-      name is qualified (for example interfaces_{location}).
+      Stores named values per device (or one row per list item) in a dataset that
+      reports can read. See the Help tab for details.
     artifact_type: persistent_artifact
     directory: store_for_report
     enabled: true

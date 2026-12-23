@@ -219,7 +219,8 @@ def filter_nautobot_attributes(
         if needed is None:
             continue
         if policy.allows(needed):
-            kept[name] = value
+            # A basic attribute can carry gated keys (``device_type.custom_fields``).
+            kept[name] = _deny_by_key(policy, value) if needed is DataClass.INVENTORY else value
         else:
             withheld[name] = withheld_marker(needed)
     return kept, withheld

@@ -79,6 +79,7 @@ _DEVICE_FIELDS = """
         id
         name
       }
+      _custom_field_data @include(if: $get_custom_fields)
     }
     platform {
       id
@@ -388,16 +389,26 @@ def build_attribute_variables(list_of_attributes: list[str] | None) -> dict[str,
     return variables
 
 
+def _rename_custom_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """A copy of ``data`` with ``_custom_field_data`` named ``custom_fields``."""
+    renamed = dict(data)
+    custom_fields = renamed.pop("_custom_field_data", None)
+    if custom_fields is not None:
+        renamed["custom_fields"] = custom_fields
+    return renamed
+
+
 def attributes_from_detail(detail: dict[str, Any]) -> dict[str, Any]:
     """Turn a raw GraphQL device object into the ``nautobot`` bag.
 
-    Renames ``_custom_field_data`` to ``custom_fields``; everything else is
-    passed through verbatim so the bag matches the GraphQL response shape.
+    Renames ``_custom_field_data`` to ``custom_fields`` (of the device and of its
+    device type); everything else is passed through verbatim so the bag matches the
+    GraphQL response shape.
     """
-    attributes = dict(detail)
-    custom_fields = attributes.pop("_custom_field_data", None)
-    if custom_fields is not None:
-        attributes["custom_fields"] = custom_fields
+    attributes = _rename_custom_fields(detail)
+    device_type = attributes.get("device_type")
+    if isinstance(device_type, dict):
+        attributes["device_type"] = _rename_custom_fields(device_type)
     if isinstance(attributes.get("interfaces"), list):
         attributes["interfaces"] = [
             _with_association_priorities(item) for item in attributes["interfaces"]

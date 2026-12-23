@@ -197,7 +197,9 @@ nautobot.role.name            nautobot.status.name
 nautobot.platform.name        nautobot.platform.network_driver
 nautobot.location.name        nautobot.location.parent.name
 nautobot.primary_ip4.host     nautobot.device_type.model
-nautobot.device_type.manufacturer.name`}</CodeBlock>
+nautobot.device_type.manufacturer.name
+nautobot.custom_fields.<name>
+nautobot.device_type.custom_fields.<name>`}</CodeBlock>
             <p>Example — branch on role and status for device <strong>lab</strong>:</p>
             <CodeBlock>{`Device: {{ device.name }}
 Role: {{ nautobot.role.name }}

@@ -385,6 +385,9 @@ become `<key>#2`), `config-to-attributes` (devices without parsed data fail), `g
   form is not read either, and the step says so in its outcome summary (an interface that has it and no readable
   group). The same summary names Batfish interfaces that have HSRP group ids but no `HSRP_Details`.
   The step only builds the data; `update-nautobot-device` and `add-to-nautobot` write it (below).
+- **`get-nautobot-attributes` custom fields** (group `custom_fields`): the device's `_custom_field_data` becomes
+  `nautobot.custom_fields.<name>`, the device type's `nautobot.device_type.custom_fields.<name>`
+  (`attributes_from_detail` renames both). The two are kept apart, not merged.
 - **`get-nautobot-attributes` redundancy groups** (HSRP/VRRP): the `interfaces` group also selects
   `interface_redundancy_groups { id name description protocol protocol_group_id virtual_ip { id address parent { namespace } } }`
   and the interface's `interface_redundancy_group_associations { priority interface_redundancy_group { id } }`
@@ -1200,7 +1203,7 @@ from Nautobot. Outcomes `success` / `failure`, `requires: [identity]`, `produces
   Custom field values keep their type in the bag (git YAML too): list, boolean, number, JSON object. The editor
   converts typed text to the field's type on Save; a value saved earlier as text stays text until the dialog is
   saved again. `{nautobot.origin}` on a custom field, and `custom_fields_source: nautobot_origin`, send the value
-  with its type; `{nautobot.custom_fields.x}` keeps a list. Other expressions resolve to text, and one that hits a
+  with its type; `{nautobot.custom_fields.x}` and `{nautobot.device_type.custom_fields.x}` keep a list. Other expressions resolve to text, and one that hits a
   list of several items fails the device (unless it has a `default`). A sealed secret anywhere in a value fails it.
 - **Ask at run** (`set-default-attributes`, manual mode, `ask: true` on a field spec; not the interfaces list):
   the Run dialog and the schedule editor ask, pre-filled with the saved value. An answer replaces the device's
@@ -1444,7 +1447,8 @@ error, timeout, cut or empty answer) is a whole-step failure: every device leave
   codes, never error text; `build_run_summary` in `workflow_steps/common/run_message_template.py`, also usable
   in `notify-mattermost`) need *Inventory*. `device.hostname` / `primary_ip4` and the Nautobot address group
   (`hostname`, `serial`, `asset_tag`, `interfaces`, ...) need *Addresses*, `custom_fields` *Custom fields*,
-  `config_context` *Config context* (each of these needs *Inventory* as well, as in the assistant). A Nautobot
+  `config_context` *Config context* (each of these needs *Inventory* as well, as in the assistant). A key of one
+  of these groups inside a basic attribute (`device_type.custom_fields`) needs that group's switch too. A Nautobot
   attribute in none of those groups (`comments`, ...) is never sent. Any other bag (`custom`, `parsed`, `ise`,
   run inputs, ...) needs *Inventory* **and** *Content*, and a key named like one of the groups below it is
   withheld without its switch. A placeholder the policy withholds ends the step on `failure`
