@@ -1,18 +1,18 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:25.775Z",
+  "exported_at": "2026-12-23T16:49:43.159Z",
   "name": "Update Devices",
   "description": "Update Devices in Nautobot",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": "# Update Devices\n\n## Purpose\nThis workflow checks get the device list from nautobot and uses the \"Extract Facts\" step of batfish to get update the devices.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' credentials\n* inventory: 'LAB' (that is the correct name of the inventory, not only the device named LAB)\n* nautobot: the default nautobot source\n* batfish: the default batfish source\n* mattermost; the default mattermost source; team_name is 'Manus'; channel _name is 'manus' \n\n## Gotchas\n* batfish is required\n* Fan out is used in \"Get from Nautoot\" and after the workflow has all running configs, a Fan In is is used; batfish requires all devices at once\n* Interfaces are updated as well\n\n",
+  "notes": "# Update Devices\n\n## Purpose\nThis workflow gets the device list from Nautobot, reads the running configs of those devices, and uses the \"Extract Facts\" step of Batfish to update the devices in Nautobot (interfaces and primary IPv4). Each updated device is then assigned the contact \"contact-1\" (role Administrative, status Active), and a notification is sent to Mattermost.\n\nRun order: Get from Nautobot (get-nautobot-devices) -> Get Nautobot Attributes (get-nautobot-attributes) -> Get Configs (get-device-configs) -> Fan In (fan-in) -> Init Batfish Snapshot (batfish-init-snapshot) -> Extract Facts (batfish-extract-facts) -> Config to Attributes (config-to-attributes) -> Update Device (update-nautobot-device) -> Assign Contact to Device (assign-nautobot-contact) -> Notify Mattermost (notify-mattermost).\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' credentials\n* inventory: 'LAB' (that is the correct name of the inventory, not only the device named LAB)\n* nautobot: the default nautobot source\n* batfish: the default batfish source\n* mattermost: the default mattermost source; team_name is 'Manus'; channel_name is 'manus'\n* nautobot contact: 'contact-1' must exist in Nautobot, with the role 'Administrative' and the status 'Active'. The workflow never creates contacts.\n\n## Gotchas\n* batfish is required\n* Fan out is used in \"Get from Nautobot\" and after the workflow has all running configs, a Fan In is used; batfish requires all devices at once\n* Interfaces are updated as well\n* Update Device (update-nautobot-device) has dry_run enabled, so it only reports and writes nothing to the devices until dry_run is switched off\n* Assign Contact to Device (assign-nautobot-contact) writes to Nautobot (dry_run is off). Its mode is \"add\", so existing contacts and teams of each device are kept and \"contact-1\" is added if missing. Mode \"replace\" would remove every other contact and team of the device, so do not switch to it without a review\n\n## Example\nFor a device named `LAB` in inventory 'LAB' with a Batfish-extracted interface change, Update Device writes the interface data to Nautobot (once dry_run is off), and Assign Contact to Device adds 'contact-1' as Administrative and Active on `LAB`. Existing contacts of `LAB` remain in place.",
   "canvas_nodes": [
     {
       "id": "batfish-init-snapshot-4",
       "type": "workflowNode",
       "position": {
         "x": 79.04665054366473,
-        "y": 5.114553636999375
+        "y": 5.807779024693971
       },
       "zIndex": 1,
       "data": {
@@ -99,7 +99,7 @@
       "type": "workflowNode",
       "position": {
         "x": -304.3080848815638,
-        "y": 5.114553636999375
+        "y": 5.807779024693971
       },
       "zIndex": 1,
       "data": {
@@ -140,7 +140,7 @@
       "id": "get-nautobot-attributes-8",
       "type": "workflowNode",
       "position": {
-        "x": -681.939537550803,
+        "x": -681.8459129802656,
         "y": -180.030556646293
       },
       "zIndex": 1,
@@ -184,8 +184,8 @@
       "id": "config-to-attributes-10",
       "type": "workflowNode",
       "position": {
-        "x": -681.939537550803,
-        "y": 5.114553636999375
+        "x": -681.8459129802656,
+        "y": 5.807779024693971
       },
       "zIndex": 1,
       "data": {
@@ -221,7 +221,7 @@
         },
         "disabled": false,
         "incomeHandleSide": "right",
-        "outcomeHandleSide": "bottom"
+        "outcomeHandleSide": "left"
       },
       "selected": false,
       "measured": {
@@ -233,8 +233,8 @@
       "id": "notify-mattermost-8",
       "type": "workflowNode",
       "position": {
-        "x": -304.3080848815638,
-        "y": 197.53031025366204
+        "x": -681.8459129802656,
+        "y": 189.73721357151328
       },
       "zIndex": 1,
       "data": {
@@ -276,7 +276,7 @@
       "id": "get-nautobot-devices-8",
       "type": "workflowNode",
       "position": {
-        "x": -1067.7827794557256,
+        "x": -1069.1006411305261,
         "y": -180.030556646293
       },
       "zIndex": 1,
@@ -392,8 +392,8 @@
       "id": "update-nautobot-device-10",
       "type": "workflowNode",
       "position": {
-        "x": -681.939537550803,
-        "y": 197.53031025366204
+        "x": -1069.1006411305261,
+        "y": 5.807779024693971
       },
       "zIndex": 1,
       "data": {
@@ -418,8 +418,8 @@
             "name": "failure"
           }
         ],
-        "incomeHandleSide": "top",
-        "outcomeHandleSide": "right",
+        "incomeHandleSide": "right",
+        "outcomeHandleSide": "bottom",
         "pluginConfig": {
           "nautobot_source_id": "nautobot",
           "update_fields": {
@@ -435,6 +435,50 @@
           "default_prefix_length": "/24",
           "sync_interfaces": false
         }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "assign-nautobot-contact-10",
+      "type": "workflowNode",
+      "position": {
+        "x": -1069.1006411305261,
+        "y": 189.73721357151328
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "assign-nautobot-contact",
+        "stepUuid": "16d92a9b-ce7a-4d39-90d9-87b83da91132",
+        "title": "Assign Contact to Device",
+        "overview": "Assign existing Nautobot contacts or teams to devices.",
+        "description": "Assign contacts or teams that already exist in Nautobot to each device, with a role and a status. Mode add keeps what is there; mode replace leaves the device with exactly the configured ones. Contacts and teams are never created or deleted.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "assignments": []
+        },
+        "disabled": true
       },
       "selected": false,
       "measured": {
@@ -529,9 +573,21 @@
       "selected": false
     },
     {
-      "id": "xy-edge__update-nautobot-device-10success-notify-mattermost-8input",
+      "id": "xy-edge__update-nautobot-device-10success-assign-nautobot-contact-10input",
       "type": "waypoint",
       "source": "update-nautobot-device-10",
+      "target": "assign-nautobot-contact-10",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__assign-nautobot-contact-10success-notify-mattermost-8input",
+      "type": "waypoint",
+      "source": "assign-nautobot-contact-10",
       "target": "notify-mattermost-8",
       "sourceHandle": "success",
       "targetHandle": "input",
@@ -550,5 +606,7 @@
       "owner_username": null
     }
   ],
-  "templates": []
+  "templates": [],
+  "git_repositories": [],
+  "reports": []
 }

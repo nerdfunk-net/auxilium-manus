@@ -265,6 +265,10 @@ export const queryKeys = {
         sourceId,
         contentType,
       ] as const,
+    contacts: (sourceId: string) =>
+      [...queryKeys.sourcesNautobot.all, "contacts", sourceId] as const,
+    contactRoles: (sourceId: string) =>
+      [...queryKeys.sourcesNautobot.all, "contact-roles", sourceId] as const,
     jobVariables: (sourceId: string, jobId: string) =>
       [
         ...queryKeys.sourcesNautobot.all,

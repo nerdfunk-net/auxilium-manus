@@ -117,6 +117,7 @@ Endpoints (router `routers/report_definitions.py`, service `services/reports/rep
 | Endpoint | Permission |
 |----------|------------|
 | `GET/POST /api/reports/definitions`, `GET/PUT/DELETE .../definitions/{id}` | `reports:read` / `reports:write` / `reports:delete` for delete |
+| `GET /api/reports/definitions` also returns each report's `datasets` (the `report_data` datasets its sections read; the Store for Report picker sorts by it) | `reports:read` |
 | `POST /api/reports/definitions/{id}/generate` (10 per minute and user) | `reports:write` |
 | `GET /api/reports/snapshots[?definition_id=]`, `GET .../snapshots/{id}` | `reports:read` |
 | `DELETE /api/reports/snapshots/{id}` | `reports:delete` |
@@ -325,4 +326,4 @@ field-based metrics; run those as a separate query.
 Unit (SQLite): `test_report_query_compiler.py`, `test_report_sources.py`, `test_reports_router.py`,
 `test_report_field_stats.py`, `test_report_datasets_repository.py`, `test_report_service.py`, `test_report_definitions_router.py`, `test_report_definitions_repository.py`. PostgreSQL (needs
 `backend/.env.test`): `tests/integration/test_reports_pg.py`, `test_report_data_records_pg.py`, `test_report_definitions_pg.py`.
-Frontend: `utils/query-spec.test.ts`, `utils/report-sections.test.ts`, `components/ui/markdown-view.test.tsx`. Report templates: `test_report_renderer.py`, `test_templates_report_category.py` and the template cases in `test_report_service.py` / `test_report_definitions_router.py`. PDF and mail: `test_report_pdf.py`, `test_report_mailer.py`, `test_mail_settings.py`, `test_mail_router.py`. Nautobot source and CSV: `test_report_row_evaluator.py`, `test_report_nautobot_source.py`, `test_report_csv_export.py`, `test_report_template_sections.py`.
+Frontend: `utils/query-spec.test.ts`, `utils/report-sections.test.ts`, `components/ui/markdown-view.test.tsx`. Export with a workflow: `workflow-reports.test.ts`, `workflow-import-save.test.ts`, `workflow-import-reports.test.tsx`, `use-workflow-export-mutation.test.tsx`, `linked-reports-field.test.tsx`. Report templates: `test_report_renderer.py`, `test_templates_report_category.py` and the template cases in `test_report_service.py` / `test_report_definitions_router.py`. PDF and mail: `test_report_pdf.py`, `test_report_mailer.py`, `test_mail_settings.py`, `test_mail_router.py`. Nautobot source and CSV: `test_report_row_evaluator.py`, `test_report_nautobot_source.py`, `test_report_csv_export.py`, `test_report_template_sections.py`.

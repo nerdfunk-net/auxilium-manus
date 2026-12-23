@@ -138,6 +138,7 @@ export const CATEGORY_SUBGROUPS: Record<string, CategorySubgroup[]> = {
         "add-to-nautobot",
         "add-nautobot-metadata",
         "update-nautobot-device",
+        "assign-nautobot-contact",
         "remove-from-nautobot",
         "update-config-context",
       ],

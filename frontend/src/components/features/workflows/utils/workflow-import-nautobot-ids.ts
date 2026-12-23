@@ -30,6 +30,17 @@ function countFilterUuids(tree: unknown): number {
   return isUuid(record.value) ? 1 : 0;
 }
 
+/** `assignments` of assign-nautobot-contact: contact or team, role and status ids. */
+function countAssignmentUuids(assignments: unknown): number {
+  if (!Array.isArray(assignments)) return 0;
+  return assignments
+    .flatMap((entry) => {
+      const record = (entry ?? {}) as Record<string, unknown>;
+      return [record.id, record.role_id, record.status_id];
+    })
+    .filter(isUuid).length;
+}
+
 export function collectNautobotIdReferences(
   canvasNodes: Record<string, unknown>[],
 ): NautobotIdReference[] {
@@ -52,6 +63,7 @@ export function collectNautobotIdReferences(
     const deviceIds = pluginConfig.device_ids;
     add("device_ids", Array.isArray(deviceIds) ? deviceIds.length : 0);
     add("device_filter", countFilterUuids(pluginConfig.device_filter));
+    add("assignments", countAssignmentUuids(pluginConfig.assignments));
   }
   return found;
 }

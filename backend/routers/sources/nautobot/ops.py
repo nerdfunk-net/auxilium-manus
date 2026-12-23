@@ -30,12 +30,15 @@ from models.sources_nautobot import (
     InventoryPreviewRequest,
     InventoryPreviewResponse,
     NautobotConfiguredSourcesResponse,
+    NautobotContactListResponse,
+    NautobotContactRoleListResponse,
     NautobotJobListResponse,
     NautobotJobSummary,
     NautobotJobVariable,
     NautobotJobVariablesResponse,
     NautobotLocationTypeListResponse,
     NautobotLocationTypeSummary,
+    NautobotNamedObject,
     NautobotObjectResolveRequest,
     NautobotObjectResolveResponse,
     NautobotStatusListResponse,
@@ -49,6 +52,7 @@ from services.nautobot.common.exceptions import (
     NautobotAPIError,
     NautobotValidationError,
 )
+from services.nautobot.contacts import NautobotContactsService
 from services.nautobot.credentials import NautobotCredentials
 from services.nautobot.credentials_bound_client import CredentialsBoundNautobotClient
 from services.nautobot.devices.common import DeviceCommonService
@@ -451,6 +455,55 @@ async def list_statuses(
         )
     except Exception as exc:
         raise_internal_server_error(logger, "Failed to list Nautobot statuses: ", exc)
+
+
+def _build_contacts_service(credentials: NautobotCredentials) -> NautobotContactsService:
+    client = CredentialsBoundNautobotClient(service_factory.get_nautobot_app_service(), credentials)
+    return NautobotContactsService(client)
+
+
+def _named_objects(raw: list[dict]) -> list[NautobotNamedObject]:
+    return [
+        NautobotNamedObject(id=str(entry["id"]), name=str(entry["name"]))
+        for entry in raw
+        if entry.get("id") and entry.get("name")
+    ]
+
+
+@router.get(
+    "/contacts",
+    response_model=NautobotContactListResponse,
+    dependencies=[Depends(rate_limited("nautobot-contacts", attempts=30, window_seconds=60))],
+)
+async def list_contacts(
+    credentials: NautobotCredentials = Depends(nautobot_credentials_from_source_id),
+    _: User = Depends(get_current_user),
+) -> NautobotContactListResponse:
+    """The contacts and teams that can be assigned to a device (names only)."""
+    try:
+        service = _build_contacts_service(credentials)
+        return NautobotContactListResponse(
+            contacts=_named_objects(await service.list_contacts()),
+            teams=_named_objects(await service.list_teams()),
+        )
+    except Exception as exc:
+        raise_internal_server_error(logger, "Failed to list Nautobot contacts: ", exc)
+
+
+@router.get(
+    "/contact-roles",
+    response_model=NautobotContactRoleListResponse,
+    dependencies=[Depends(rate_limited("nautobot-contact-roles", attempts=30, window_seconds=60))],
+)
+async def list_contact_roles(
+    credentials: NautobotCredentials = Depends(nautobot_credentials_from_source_id),
+    _: User = Depends(get_current_user),
+) -> NautobotContactRoleListResponse:
+    try:
+        raw = await _build_contacts_service(credentials).list_roles()
+        return NautobotContactRoleListResponse(roles=_named_objects(raw))
+    except Exception as exc:
+        raise_internal_server_error(logger, "Failed to list Nautobot contact roles: ", exc)
 
 
 @router.get("/jobs/{job_id}/variables", response_model=NautobotJobVariablesResponse)

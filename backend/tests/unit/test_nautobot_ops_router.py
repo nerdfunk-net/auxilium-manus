@@ -191,6 +191,59 @@ def test_statuses_listing_failure_is_sanitised(ctx, monkeypatch):
     assert "secret-token" not in response.text
 
 
+def _contacts_service(client, monkeypatch) -> MagicMock:
+    from dependencies import nautobot_credentials_from_source_id
+
+    client.app.dependency_overrides[nautobot_credentials_from_source_id] = lambda: MagicMock()
+    service = MagicMock()
+    row = {"id": "1", "name": "Ann", "email": "a@x.test", "phone": "555"}
+    service.list_contacts = AsyncMock(return_value=[row, {"id": "2", "name": ""}])
+    service.list_teams = AsyncMock(return_value=[{"id": "3", "name": "Ops", "email": "o@x.test"}])
+    service.list_roles = AsyncMock(return_value=[{"id": "4", "name": "Billing"}])
+    monkeypatch.setattr(ops, "_build_contacts_service", lambda *_a, **_k: service)
+    return service
+
+
+def test_contact_listings_return_ids_and_names_only(ctx, monkeypatch):
+    client, _service = ctx
+    _contacts_service(client, monkeypatch)
+
+    contacts = client.get("/api/sources/nautobot/contacts?source_id=s")
+    roles = client.get("/api/sources/nautobot/contact-roles?source_id=s")
+
+    assert contacts.json() == {
+        "contacts": [{"id": "1", "name": "Ann"}],
+        "teams": [{"id": "3", "name": "Ops"}],
+    }
+    assert roles.json() == {"roles": [{"id": "4", "name": "Billing"}]}
+
+
+@pytest.mark.parametrize("path", ["contacts", "contact-roles"])
+def test_contact_listings_need_the_source_read_permission(ctx, monkeypatch, path):
+    client, _service = ctx
+    service = _contacts_service(client, monkeypatch)
+    monkeypatch.setattr(RBACService, "has_permission", lambda self, *_a, **_k: False)
+
+    response = client.get(f"/api/sources/nautobot/{path}?source_id=s")
+
+    assert response.status_code == 403
+    service.list_contacts.assert_not_called()
+    service.list_roles.assert_not_called()
+
+
+@pytest.mark.parametrize("path", ["contacts", "contact-roles"])
+def test_contact_listing_failure_is_sanitised(ctx, monkeypatch, path):
+    client, _service = ctx
+    service = _contacts_service(client, monkeypatch)
+    service.list_contacts.side_effect = RuntimeError("secret-token")
+    service.list_roles.side_effect = RuntimeError("secret-token")
+
+    response = client.get(f"/api/sources/nautobot/{path}?source_id=s")
+
+    assert response.status_code == 500
+    assert "secret-token" not in response.text
+
+
 def test_field_options_offer_all_devices_first(ctx) -> None:
     client, _service = ctx
     path = next(

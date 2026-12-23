@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import logging
 
+from nautobot_read.client import NautobotError as QueryError
+
 from services.nautobot.client import NautobotService
 from services.nautobot.common.utils import graphql_errors_summary
 from services.nautobot.credentials import NautobotCredentials
 from services.nautobot.devices.attribute_bag import (
+    CONTACTS_GROUP,
     attributes_from_detail,
     build_attribute_variables,
     build_device_attributes_query,
     cables_layout_for_groups,
     normalize_attribute_groups,
+    with_contacts,
 )
 from services.nautobot.devices.cable_normalize import normalize_cables
 
@@ -105,7 +109,9 @@ class DeviceQueryService:
         """
         groups = normalize_attribute_groups(list_of_attributes)
         cables_layout = await cables_layout_for_groups(self._nautobot, self._credentials, groups)
-        cache_key = self._attributes_cache_key(device_id, groups, cables_layout)
+        include_contacts = CONTACTS_GROUP in (list_of_attributes or [])
+        key_groups = [*groups, CONTACTS_GROUP] if include_contacts else groups
+        cache_key = self._attributes_cache_key(device_id, key_groups, cables_layout)
         if use_cache and self._cache is not None:
             cached = self._cache.get(cache_key)
             if cached is not None:
@@ -128,9 +134,18 @@ class DeviceQueryService:
         if cables_layout is not None:
             # Same default as the workflow step, so the preview shows what a run adds.
             attributes = normalize_cables(attributes)
+        if include_contacts:
+            attributes = await self._add_contacts(attributes, device_id)
         if self._cache is not None:
             self._cache.set(cache_key, attributes, self._device_ttl)
         return attributes
+
+    async def _add_contacts(self, attributes: dict, device_id: str) -> dict:
+        try:
+            return await with_contacts(attributes, self._nautobot, self._credentials, device_id)
+        except QueryError as exc:
+            # The library's messages are fixed sentences, safe to show.
+            raise ValueError(str(exc)) from exc
 
     async def get_device_details(self, device_id: str, use_cache: bool = True) -> dict:
         cache_key = self._details_cache_key(device_id)

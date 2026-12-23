@@ -767,7 +767,7 @@ useful for verification/check-style workflows, less so for pure ETL ones.
 
 ## Exporting and importing workflows (file and gallery)
 
-An export file carries the canvas plus a few sidecars (`credential_references`, `templates`, `git_repositories`). Ids in a
+An export file carries the canvas plus a few sidecars (`credential_references`, `templates`, `git_repositories`, `reports`). Ids in a
 step are counters of the source system's database, so the importer never trusts them: **every reference to an object of the
 source system is shown in the import dialog**, and Import stays disabled until each row is answered.
 
@@ -799,6 +799,11 @@ Rules worth knowing:
   name) depends on the started workflow, so the importer cannot ask for it.
 - A gallery batch creates the files one at a time and re-reads the template list before each, so a template name two files
   share is created once. The toast names each failure with its reason and counts the links left empty.
+- **Linked reports** (`linked_reports` of a `store-for-report` step) are not asked for in a mapping row. A report with the
+  same name is linked and left unchanged; a missing one is created (`reports:read` and `reports:write`), else its link is
+  removed and the user is told. Export asks for confirmation when a linked report or its template cannot be read. A gallery
+  file that links a report must embed it in `reports`, and its template in `templates` (`doc/REPORTS.md` "Exporting reports
+  with a workflow").
 - Ids of **Nautobot objects** (`job_id`, `device_ids`, ids in a device filter, literal `ip_id` / `vlan_id` / `prefix_id` /
-  `device_id`) cannot be translated. The dialog lists the steps that carry them as a warning; check them against the
+  `device_id`, the contact / team, role and status ids in `assignments`) cannot be translated. The dialog lists the steps that carry them as a warning; check them against the
   Nautobot of the target system.

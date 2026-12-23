@@ -13,7 +13,11 @@ interface NautobotStatusListResponse {
 }
 
 /** Object types whose statuses the backend lists (see services/nautobot/statuses.py). */
-export type NautobotStatusContentType = "ipam.ipaddress" | "ipam.prefix" | "ipam.vlan";
+export type NautobotStatusContentType =
+  | "ipam.ipaddress"
+  | "ipam.prefix"
+  | "ipam.vlan"
+  | "extras.contactassociation";
 
 interface UseNautobotStatusesOptions {
   sourceId: string;

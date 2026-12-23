@@ -2891,7 +2891,9 @@ plugins:
             status and locations (a list: a VLAN can have several). The
             custom_fields group brings the custom fields of the device
             (nautobot.custom_fields.<name>) and of its device type
-            (nautobot.device_type.custom_fields.<name>).
+            (nautobot.device_type.custom_fields.<name>). The contacts group adds the
+            contacts and teams assigned to the device as nautobot.contacts, each with kind
+            (contact or team), id, name, email, phone, role and status.
           data_type: string_list
           required: false
           default: []
@@ -4037,6 +4039,60 @@ plugins:
             model: "{custom.model}"
             height: "1"
             platform: "{custom.platform}"
+
+  - id: assign-nautobot-contact
+    name: Assign Contact to Device
+    overview: Assign existing Nautobot contacts or teams to devices.
+    description: >
+      Assign contacts or teams that already exist in Nautobot to each device, with a role and a
+      status. Mode add keeps what is there; mode replace leaves the device with exactly the
+      configured ones. Contacts and teams are never created or deleted.
+    artifact_type: command_execution
+    palette_category: nautobot
+    directory: assign_nautobot_contact
+    enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
+    requires: [identity]
+    produces: []
+    outcomes:
+      - name: success
+      - name: failure
+    metadata:
+      configuration_input:
+        - name: nautobot_source_id
+          description: ID of a Nautobot source configured under Settings → Sources.
+          data_type: string
+          required: true
+          example: prod-lab
+        - name: mode
+          description: >
+            add (default) keeps the existing contacts and teams of the device and adds the
+            missing ones. replace also removes every other contact and team of the device and
+            sets the configured status; new ones are created before old ones are removed.
+          data_type: string
+          required: false
+          default: add
+          example: replace
+        - name: assignments
+          description: >
+            One or more entries with kind (contact or team), id, role_id and status_id, all
+            chosen from Nautobot. One entry per contact or team and role.
+          data_type: object_list
+          required: true
+          example:
+            - kind: contact
+              id: 11111111-1111-1111-1111-111111111111
+              role_id: 33333333-3333-3333-3333-333333333333
+              status_id: 55555555-5555-5555-5555-555555555555
+        - name: dry_run
+          description: >
+            Write nothing; list per device what would be added, removed or change status.
+          data_type: boolean
+          required: false
+          default: false
+          example: true
 
   - id: update-nautobot-device
     name: Update Device

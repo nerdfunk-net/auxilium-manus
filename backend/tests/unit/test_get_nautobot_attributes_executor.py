@@ -52,6 +52,24 @@ class ParseConfigTests(unittest.TestCase):
         self.assertFalse(cfg.normalize_cables)
 
 
+class ContactsGroupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_contacts_group_adds_them_to_the_bag(self) -> None:
+        rows = [{"kind": "team", "id": "t1", "name": "Ops"}]
+        with patch(
+            "services.nautobot.devices.attribute_bag.fetch_contact_associations",
+            AsyncMock(return_value=rows),
+        ):
+            bag = await mod._nautobot_bag(
+                {"name": "r1"},
+                nautobot_service=MagicMock(),
+                credentials=MagicMock(),
+                device_id="d1",
+                normalize_cables=False,
+                include_contacts=True,
+            )
+        self.assertEqual(bag, {"name": "r1", "contacts": rows})
+
+
 class BindNautobotTests(unittest.TestCase):
     def test_no_db_session_raises(self) -> None:
         run = MagicMock()

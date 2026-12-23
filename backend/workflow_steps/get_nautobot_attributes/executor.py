@@ -6,6 +6,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from nautobot_read.client import NautobotError as QueryError
+
 import service_factory
 from core.models.runs import WorkflowRun
 from models.workflow_context import (
@@ -20,10 +22,12 @@ from services.nautobot.client import NautobotService
 from services.nautobot.common.exceptions import NautobotError
 from services.nautobot.credentials import NautobotCredentials
 from services.nautobot.devices.attribute_bag import (
+    CONTACTS_GROUP,
     attributes_from_detail,
     build_attribute_variables,
     device_query_for_groups,
     normalize_attribute_groups,
+    with_contacts,
 )
 from services.nautobot.devices.cable_normalize import normalize_cables as normalize_cables_in_bag
 from workflow_steps.common.device_outcomes import build_outcomes
@@ -101,6 +105,39 @@ def _bind_nautobot(
     return credentials, nautobot_service
 
 
+async def _nautobot_bag(
+    detail: dict[str, Any],
+    *,
+    nautobot_service: NautobotService,
+    credentials: NautobotCredentials,
+    device_id: str,
+    normalize_cables: bool,
+    include_contacts: bool,
+) -> dict[str, Any]:
+    bag = attributes_from_detail(detail)
+    if normalize_cables:
+        bag = normalize_cables_in_bag(bag)
+    if include_contacts:
+        bag = await with_contacts(bag, nautobot_service, credentials, device_id)
+    return bag
+
+
+def _with_attributes(
+    device: DeviceContext, detail: dict[str, Any], bag: dict[str, Any]
+) -> DeviceContext:
+    platform_raw = detail.get("platform")
+    platform = platform_raw if isinstance(platform_raw, dict) else {}
+    return device.model_copy(
+        update={
+            "attribute_bags": {**device.attribute_bags, "nautobot": bag},
+            "platform": platform.get("name") or device.platform,
+            "network_driver": platform.get("network_driver") or device.network_driver,
+            "capabilities": device.capabilities | {Capability.ATTRIBUTES},
+            "status": DeviceStatus.OK,
+        }
+    )
+
+
 async def _enrich_device(
     *,
     device_id: str,
@@ -111,6 +148,7 @@ async def _enrich_device(
     query: str,
     case_insensitive_lookup: bool,
     normalize_cables: bool = False,
+    include_contacts: bool = False,
 ) -> DeviceContext | Fail:
     """One device. Any exception is turned into a failed device by the runner."""
     nautobot_device_id = await resolve_nautobot_device_id(
@@ -137,20 +175,15 @@ async def _enrich_device(
             failure=NOT_FOUND,
         )
 
-    platform_raw = detail.get("platform")
-    platform = platform_raw if isinstance(platform_raw, dict) else {}
-    attribute_bags = dict(device.attribute_bags)
-    bag = attributes_from_detail(detail)
-    attribute_bags["nautobot"] = normalize_cables_in_bag(bag) if normalize_cables else bag
-    return device.model_copy(
-        update={
-            "attribute_bags": attribute_bags,
-            "platform": platform.get("name") or device.platform,
-            "network_driver": platform.get("network_driver") or device.network_driver,
-            "capabilities": device.capabilities | {Capability.ATTRIBUTES},
-            "status": DeviceStatus.OK,
-        }
+    bag = await _nautobot_bag(
+        detail,
+        nautobot_service=nautobot_service,
+        credentials=credentials,
+        device_id=nautobot_device_id,
+        normalize_cables=normalize_cables,
+        include_contacts=include_contacts,
     )
+    return _with_attributes(device, detail, bag)
 
 
 async def execute(
@@ -185,7 +218,6 @@ async def execute(
         parsed.list_of_attributes,
     )
 
-    # At most this many devices are read at once (each one is two Nautobot queries).
     async def work(device_id: str, device: DeviceContext) -> DeviceContext | Fail:
         return await _enrich_device(
             device_id=device_id,
@@ -196,6 +228,7 @@ async def execute(
             query=query,
             case_insensitive_lookup=parsed.case_insensitive_lookup,
             normalize_cables=parsed.normalize_cables,
+            include_contacts=CONTACTS_GROUP in parsed.list_of_attributes,
         )
 
     batch = await run_per_device(
@@ -204,7 +237,7 @@ async def execute(
         node_id=node_id,
         step_id=_STEP_ID,
         concurrency=NAUTOBOT_CONCURRENCY,
-        keep_text=(NautobotError,),
+        keep_text=(NautobotError, QueryError),
     )
     logger.info(
         "get-nautobot-attributes returning %d/%d devices run_id=%s",

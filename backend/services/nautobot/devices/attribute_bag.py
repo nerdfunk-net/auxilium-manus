@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from nautobot_read.queries.contacts import fetch_contact_associations
+
+from services.nautobot.graphql_client import NautobotServiceClient
 from services.nautobot.version import detect_nautobot_version
 
 if TYPE_CHECKING:
@@ -28,6 +31,9 @@ ATTR_TO_VAR: dict[str, str] = {
     "cables": "get_cables",
 }
 
+# Not part of the device query: contact associations are a separate REST read (``with_contacts``).
+CONTACTS_GROUP = "contacts"
+
 # Valid attribute group keys (order matches the frontend selector).
 ATTRIBUTE_GROUP_KEYS: tuple[str, ...] = (
     "interfaces",
@@ -38,6 +44,7 @@ ATTRIBUTE_GROUP_KEYS: tuple[str, ...] = (
     "console_ports",
     "power_ports",
     "cables",
+    CONTACTS_GROUP,
 )
 
 _DEVICE_FIELDS = """
@@ -446,3 +453,14 @@ def _with_association_priorities(interface: Any) -> Any:
             for group in groups
         ]
     return cleaned
+
+
+async def with_contacts(
+    bag: dict[str, Any],
+    service: NautobotService,
+    credentials: NautobotCredentials,
+    device_id: str,
+) -> dict[str, Any]:
+    """A copy of ``bag`` with the device's contacts and teams as ``contacts``."""
+    reader = NautobotServiceClient(service, credentials)
+    return {**bag, CONTACTS_GROUP: await fetch_contact_associations(reader, device_id)}

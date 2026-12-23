@@ -125,6 +125,11 @@ export function GetNautobotAttributesHelpPanel() {
             <HelpCode>power_ports</HelpCode> — power ports and power outlets.
           </li>
           <li>
+            <HelpCode>contacts</HelpCode> — the contacts and teams assigned to
+            the device, as <HelpCode>nautobot.contacts</HelpCode>. Each entry
+            has kind (contact or team), name, email, phone, role and status.
+          </li>
+          <li>
             <HelpCode>cables</HelpCode> — the cable on each interface. The
             shape depends on the Nautobot version (detected automatically):
             before 3.2 each interface carries <HelpCode>cable</HelpCode> (ID,

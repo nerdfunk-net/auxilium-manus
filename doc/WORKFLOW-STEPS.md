@@ -1149,6 +1149,23 @@ and works the same way (outcomes `success` / `failure`, `requires: [identity]`, 
 - **Shared engine.** Both "from interfaces" modes run `workflow_steps/common/device_location_sync.py` (`LocationSyncSpec`:
   how to find the objects in the bag, how to write one, how to check one); each step's `interfaces_mode.py` only supplies those.
 
+### Contacts and teams: `assign-nautobot-contact`
+
+A Nautobot contact or team is not a device field: it is linked by a **contact association**, which needs a role and a
+status and is unique per contact or team, object and role. The step assigns existing ones only (`assignments`:
+`{kind, id, role_id, status_id}`); it never creates or deletes a contact or team.
+
+- `mode: add` creates the associations that are missing. One that exists with the same role is left alone, status included.
+- `mode: replace` leaves the device with exactly the configured associations: create missing, set differing statuses,
+  then delete every other contact **and** team association of the device (all roles). Removal is last, so a failed write
+  never leaves the device with less than before. A failed device can be re-run.
+- `dry_run` records `{would_add, would_update_status, would_remove}`.
+
+The read (`nautobot_read.queries.contacts.fetch_contact_associations`, REST) is shared with the `contacts` group of
+`get-nautobot-attributes` (`nautobot.contacts`, includes email and phone). The writes and picker lists are
+`services/nautobot/contacts.py`; the pickers use `GET /sources/nautobot/contacts`, `/contact-roles` and
+`/statuses?content_type=extras.contactassociation`.
+
 ### Removing a device: `remove-from-nautobot`
 
 `remove-from-nautobot` ("Remove from Nautobot", `nautobot` palette category, DCIM sub-group) deletes a device

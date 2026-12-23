@@ -281,6 +281,20 @@ class NautobotStatusListResponse(BaseModel):
     statuses: list[NautobotStatusSummary]
 
 
+class NautobotNamedObject(BaseModel):
+    id: str
+    name: str
+
+
+class NautobotContactListResponse(BaseModel):
+    contacts: list[NautobotNamedObject]
+    teams: list[NautobotNamedObject]
+
+
+class NautobotContactRoleListResponse(BaseModel):
+    roles: list[NautobotNamedObject]
+
+
 class NautobotJobVariable(BaseModel):
     """Mirrors Nautobot's ``JobVariableSerializer`` (GET .../jobs/{id}/variables/)."""
 

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from nautobot_read.client import NautobotError
 
 from services.nautobot.credentials import NautobotCredentials
 from services.nautobot.devices.attribute_bag import (
@@ -185,6 +187,36 @@ class DeviceQueryServiceTests(unittest.IsolatedAsyncioTestCase):
             await _service({"errors": ["x"]}).get_device_details("d1")
         with self.assertRaises(ValueError):
             await _service({"data": {}}).get_device_details("d1")
+
+
+class ContactsGroupQueryTests(unittest.IsolatedAsyncioTestCase):
+    def _service(self) -> tuple[DeviceQueryService, MagicMock]:
+        nautobot = MagicMock()
+        nautobot.graphql_query = AsyncMock(return_value={"data": {"device": {"name": "r1"}}})
+        cache = MagicMock()
+        cache.get.return_value = None
+        return DeviceQueryService(nautobot, _CREDS, cache_service=cache), cache
+
+    async def test_preview_bag_has_contacts_and_its_own_cache_entry(self) -> None:
+        service, cache = self._service()
+        rows = [{"kind": "team", "name": "Ops"}]
+        with patch(
+            "services.nautobot.devices.attribute_bag.fetch_contact_associations",
+            AsyncMock(return_value=rows),
+        ):
+            bag = await service.get_device_attributes("d1", ["contacts"])
+        self.assertEqual(bag["contacts"], rows)
+        self.assertTrue(cache.set.call_args.args[0].endswith(":d1:contacts"))
+
+    async def test_a_failed_contacts_read_is_a_value_error(self) -> None:
+        service, cache = self._service()
+        with patch(
+            "services.nautobot.devices.attribute_bag.fetch_contact_associations",
+            AsyncMock(side_effect=NautobotError("Nautobot sent an unexpected response.")),
+        ):
+            with self.assertRaises(ValueError):
+                await service.get_device_attributes("d1", ["contacts"])
+        cache.set.assert_not_called()
 
 
 if __name__ == "__main__":

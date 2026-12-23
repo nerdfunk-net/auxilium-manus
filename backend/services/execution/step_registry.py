@@ -27,6 +27,7 @@ from workflow_steps.add_nautobot_metadata.executor import execute as add_nautobo
 from workflow_steps.add_pyats_testbed.executor import execute as add_pyats_testbed
 from workflow_steps.add_to_ise.executor import execute as add_to_ise
 from workflow_steps.add_to_nautobot.executor import execute as add_to_nautobot
+from workflow_steps.assign_nautobot_contact.executor import execute as assign_nautobot_contact
 from workflow_steps.backup_aci_config.executor import execute as backup_aci_config
 from workflow_steps.batfish_acl_check.executor import execute as batfish_acl_check
 from workflow_steps.batfish_bgp_facts.executor import execute as batfish_bgp_facts
@@ -252,6 +253,7 @@ STEP_REGISTRY: dict[str, StepExecutor] = {
     "update-nautobot-ip": update_nautobot_ip,
     "update-nautobot-vlan": update_nautobot_vlan,
     "update-nautobot-prefix": update_nautobot_prefix,
+    "assign-nautobot-contact": assign_nautobot_contact,
     "update-config-context": update_config_context,
     "upload-binary": upload_binary,
     "upload-config": upload_config,

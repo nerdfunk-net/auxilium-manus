@@ -36,6 +36,13 @@ describe("collectNautobotIdReferences", () => {
     expect(collectNautobotIdReferences([node("get-nautobot-devices", { device_ids: [] })])).toEqual([]);
   });
 
+  it("counts the contact, role and status UUIDs of assignments", () => {
+    const assignments = [{ kind: "contact", id: UUID, name: "Ann", role_id: UUID, status_id: "" }, null];
+    expect(collectNautobotIdReferences([node("assign-nautobot-contact", { assignments })])).toMatchObject([
+      { field: "assignments", count: 2 },
+    ]);
+  });
+
   it("counts UUID values in a filter tree, including nested groups, and ignores names", () => {
     const filter = tree(UUID, "Berlin");
     filter.items.push({ ...tree(UUID), id: "g" } as never);
