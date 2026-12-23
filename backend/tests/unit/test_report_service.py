@@ -470,3 +470,10 @@ def test_adhoc_pruning_never_touches_snapshots_kept_when_their_report_was_delete
     assert second_id in remaining and first_id not in remaining  # the ad-hoc cap still works
     assert service.get_snapshot(second_id).is_adhoc is True
     assert service.get_snapshot(kept[0]).is_adhoc is False
+
+
+def test_list_definitions_names_the_datasets(db: Session) -> None:
+    service = ReportService(db)
+    _create(service, sections=[_section("a", "ntp"), _section("b"), _section("c", "ntp")])
+
+    assert service.list_definitions()[0].datasets == ["inventory", "ntp"]

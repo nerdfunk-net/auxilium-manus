@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   deleteMutate: vi.fn(),
   exportMutate: vi.fn(),
   toast: vi.fn(),
+  pending: null as { problems: string[] } | null,
+  confirm: vi.fn(),
   update: { isPending: false },
   del: { isPending: false },
 }));
@@ -26,7 +28,14 @@ vi.mock("@/hooks/queries/use-workflow-mutations", () => ({
   }),
 }));
 vi.mock("@/hooks/queries/use-workflow-export-mutation", () => ({
-  useWorkflowExportMutation: () => ({ mutate: h.exportMutate, isPending: false, variables: undefined }),
+  useWorkflowExportMutation: () => ({
+    mutate: h.exportMutate,
+    isPending: false,
+    variables: undefined,
+    pending: h.pending,
+    confirm: h.confirm,
+    cancel: vi.fn(),
+  }),
 }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: h.toast }) }));
 vi.mock("../hooks/use-workflow-git-repositories", () => ({
@@ -331,5 +340,17 @@ describe("WorkflowManageDialog delete", () => {
     setup();
     clickIn("Audit", "Delete workflow");
     expect((screen.getByRole("button", { name: "Deleting…" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("WorkflowManageDialog incomplete export", () => {
+  it("names what is left out and exports only on request", () => {
+    h.pending = { problems: ['Report "X" will be left out: Forbidden'] };
+    setup();
+    expect(screen.getByText('Report "X" will be left out: Forbidden')).toBeTruthy();
+    // Both dialogs mount at once here, so Radix may mark this one hidden: look it up by text.
+    fireEvent.click(screen.getByText("Export anyway"));
+    expect(h.confirm).toHaveBeenCalled();
+    h.pending = null;
   });
 });

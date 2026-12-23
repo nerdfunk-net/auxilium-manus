@@ -22,6 +22,24 @@ export interface ReportField {
   where_equals: string;
 }
 
+export interface LinkedReport {
+  report_id: number;
+  report_name: string;
+}
+
+/** Well-formed, unique report links; anything else is dropped. */
+export function normalizeLinkedReports(value: unknown): LinkedReport[] {
+  if (!Array.isArray(value)) return [];
+  const byId = new Map<number, LinkedReport>();
+  for (const entry of value) {
+    const row = typeof entry === "object" && entry !== null ? (entry as Record<string, unknown>) : {};
+    const id = row.report_id;
+    if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) continue;
+    byId.set(id, { report_id: id, report_name: text(row.report_name) });
+  }
+  return [...byId.values()];
+}
+
 export const EMPTY_REPORT_FIELD: ReportField = {
   name: "",
   attribute_path: "",
@@ -89,6 +107,7 @@ export function buildStoreForReportConfig(
     mode,
     items_path: text(merged.items_path),
     fields: normalizeReportFields(merged.fields, mode),
+    linked_reports: normalizeLinkedReports(merged.linked_reports),
   };
 }
 

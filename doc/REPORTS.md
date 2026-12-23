@@ -202,6 +202,24 @@ Examples: `{{ sections["devices"].value }} devices in total`,
   (`TemplateEditorContext.category = "report"`); it writes templates from the documented shape and tests with
   `sample_variables`, never with the report's values.
 
+## Exporting reports with a workflow
+
+A `store-for-report` step can link saved reports (`linked_reports: [{report_id, report_name}]`,
+ignored by the executor). The workflow export adds an optional `reports` array (id, name,
+description, sections, `template_id`) and puts each report's template into `templates`. Collected
+data, snapshots and `default_recipients` are never exported. When a linked report (or its template)
+cannot be read, a dialog names it and the file is written only on confirmation: the report is left
+out, or exported with the default template.
+
+Import takes only reports a step links. A file with invalid report sections, or the same report
+twice, is rejected before anything is created. If the local report list cannot be loaded, Import is
+disabled.
+
+Manage-dialog and Gallery import share `frontend/.../workflows/utils/workflow-reports.ts`: a report
+whose name exists is linked and left unchanged; otherwise it is created (`reports:read` and
+`reports:write`), after its template and before the workflow is saved. Without the permission the
+report (and its report-only template) is not imported, the link is removed and the user is told.
+
 ## Dashboard card
 
 The dashboard's **Report Data** card (`doc/DASHBOARD.md`) shows one query as a card. It reuses the query builder

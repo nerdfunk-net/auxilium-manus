@@ -33,12 +33,14 @@ import { summarizeTemplateImport } from "../utils/workflow-import-templates";
 import { WorkflowImportTemplateSummary } from "./workflow-import-template-summary";
 import type { TemplateListResponse } from "@/components/features/templates/types";
 import { collectChildRunInputReferences, collectNautobotIdReferences } from "../utils/workflow-import-nautobot-ids";
+import { useReportImport } from "../hooks/use-report-import";
 import { useWorkflowImportRemap } from "../hooks/use-workflow-import-remap";
 import type { WorkflowExportFile } from "../types/workflow-export";
 import { parseWorkflowExportFile } from "../utils/workflow-import";
 import { WorkflowImportCredentialRemap } from "./workflow-import-credential-remap";
 import { WorkflowImportDatabaseIdRemap } from "./workflow-import-database-id-remap";
 import { WorkflowImportNautobotIdWarning } from "./workflow-import-nautobot-id-warning";
+import { WorkflowImportReportSummary } from "./workflow-import-report-summary";
 import { WorkflowImportSourceRemap } from "./workflow-import-source-remap";
 import { executeWorkflowImportSave } from "./workflow-import-save";
 
@@ -54,6 +56,7 @@ type GalleryStep = "select" | "remap";
 const EMPTY_CANVAS_NODES_LIST: Record<string, unknown>[][] = [];
 const EMPTY_CREDENTIAL_REFS_LIST: WorkflowExportFile["credential_references"][] = [];
 const EMPTY_NAMES: string[] = [];
+const EMPTY_FILES: WorkflowExportFile[] = [];
 const EMPTY_ID_LISTS: number[][] = [];
 const EMPTY_GIT_REFS: WorkflowExportFile["git_repositories"] = [];
 
@@ -116,13 +119,14 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
     () => collectChildRunInputReferences(canvasNodesList.flat()),
     [canvasNodesList],
   );
+  const reportImport = useReportImport(parsedFiles ?? EMPTY_FILES);
   const templateSummary = useMemo(
     () =>
       summarizeTemplateImport(
-        parsedFiles?.flatMap((file) => file.templates.map((t) => t.name)) ?? EMPTY_NAMES,
+        reportImport.templates.map((t) => t.name),
         existingTemplates.map((t) => t.name),
       ),
-    [parsedFiles, existingTemplates],
+    [reportImport.templates, existingTemplates],
   );
   const batchWorkflowNames = useMemo(
     () => parsedFiles?.map((file) => file.name) ?? EMPTY_NAMES,
@@ -196,6 +200,7 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
     setIsImporting(true);
     setProgress({ done: 0, total: parsedFiles.length });
     const result: GalleryImportResult = { imported: [], skipped: [], failed: [], clearedLinks: 0 };
+    const warnings: string[] = [];
 
     try {
       const { credentialRemap, sourceRemaps, databaseIdRemaps } = remap.buildRemapArgs();
@@ -238,6 +243,8 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
             queryClient,
             createWorkflow: createWorkflow.mutateAsync,
             updateWorkflow: updateWorkflow.mutateAsync,
+            reportAccess: reportImport.access,
+            onWarning: (warning) => warnings.push(`${file.name}: ${warning}`),
           });
           result.clearedLinks += countUnresolvedBatchLinks(file, databaseIdRemaps, createdIds);
           createdIds.set(batchTargetId(parsedFiles.indexOf(file)), created.id);
@@ -256,7 +263,7 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
 
       toast({
         title: result.failed.length > 0 ? "Gallery import finished with errors" : "Gallery import finished",
-        description: describeGalleryResult(result),
+        description: describeGalleryResult({ ...result, warnings }),
         variant: result.failed.length > 0 ? "destructive" : "default",
       });
       handleClose();
@@ -267,6 +274,7 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
   }, [
     parsedFiles,
     remap,
+    reportImport.access,
     checkName,
     existingTemplates,
     apiCall,
@@ -356,6 +364,8 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
                 />
               ) : null}
 
+              <WorkflowImportReportSummary plan={reportImport.plan} loadFailed={reportImport.loadFailed} />
+
               <WorkflowImportDatabaseIdRemap databaseIds={remap.databaseIds} />
 
               <WorkflowImportSourceRemap sources={remap.sources} subject="These workflows reference" />
@@ -380,7 +390,7 @@ export function WorkflowGalleryDialog({ open, onClose }: WorkflowGalleryDialogPr
               </Button>
               <Button
                 type="button"
-                disabled={isImporting || !remap.canProceed}
+                disabled={isImporting || !remap.canProceed || reportImport.isLoading || reportImport.loadFailed}
                 onClick={() => void handleImport()}
               >
                 {isImporting

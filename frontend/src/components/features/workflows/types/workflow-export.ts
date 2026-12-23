@@ -1,3 +1,4 @@
+import type { ReportSection } from "@/components/features/reports/types/report-definition";
 import type { TemplateExportPayload } from "@/components/features/templates/types/template-export";
 
 import type { StaticAttributeDef, WorkflowVisibility } from "./workflow-persistence";
@@ -25,6 +26,17 @@ export interface WorkflowExportGitRepositoryRef {
   category: string;
 }
 
+/** A report linked to a `store-for-report` step. Recipients and collected data are not exported. */
+export interface WorkflowExportReport {
+  /** Source-system id, for rewriting the step's link. */
+  id: number;
+  name: string;
+  description: string | null;
+  sections: ReportSection[];
+  /** Id of an entry in `templates`, or null for the default report template. */
+  template_id: number | null;
+}
+
 export interface WorkflowExportFile {
   export_format: typeof WORKFLOW_EXPORT_FORMAT;
   exported_at: string;
@@ -42,4 +54,6 @@ export interface WorkflowExportFile {
   templates: WorkflowExportTemplate[];
   /** Legacy files and gallery files may not carry it. */
   git_repositories: WorkflowExportGitRepositoryRef[];
+  /** Empty for files without linked reports. */
+  reports: WorkflowExportReport[];
 }

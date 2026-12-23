@@ -24,12 +24,14 @@ const file = {
   credential_references: [],
   templates: [],
   git_repositories: [],
+  reports: [],
 };
 
 async function run(databaseIdRemaps?: Parameters<typeof executeWorkflowImportSave>[0]["databaseIdRemaps"]) {
   const createWorkflow = vi.fn().mockResolvedValue({ id: 1 });
   await executeWorkflowImportSave({
     importFile: file,
+    reportAccess: { canRead: true, canWrite: true },
     values: { name: "W", description: "", folder: "/", visibility: "private" },
     existingTemplates: [],
     templatesToCreateCount: 0,
@@ -88,6 +90,7 @@ describe("executeWorkflowImportSave template ids", () => {
     const createWorkflow = vi.fn().mockResolvedValue({ id: 1 });
     await executeWorkflowImportSave({
       importFile: templateFile,
+      reportAccess: { canRead: true, canWrite: true },
       values: { name: "W", description: "", folder: "/", visibility: "private" },
       // "embedded" exists here as id 6: the file's template 5 becomes 6, and the chosen target for the
       // template the file lacks (6) is 5. A chained rewrite would end with both on the same id.
@@ -121,6 +124,7 @@ describe("executeWorkflowImportSave reference defaults of run inputs", () => {
           { name: "plain", type: "string", default: "keep", required: false },
         ],
       } as never,
+      reportAccess: { canRead: true, canWrite: true },
       values: { name: "W", description: "", folder: "/", visibility: "private" },
       existingTemplates: [],
       templatesToCreateCount: 0,
@@ -134,5 +138,82 @@ describe("executeWorkflowImportSave reference defaults of run inputs", () => {
     });
     const saved = createWorkflow.mock.calls[0][0].static_attributes;
     expect(saved.map((a: { default: unknown }) => a.default)).toEqual([42, "mine", "keep"]);
+  });
+});
+
+describe("executeWorkflowImportSave linked reports", () => {
+  const reportTemplate = {
+    id: 2,
+    name: "layout",
+    description: "",
+    notes: "",
+    template_type: "jinja2",
+    category: "report",
+    content: "x",
+    variables: {},
+    pre_run_commands: [],
+    pre_run_use_textfsm: false,
+    nautobot_attributes: [],
+  };
+  const reportFile = {
+    ...file,
+    canvas_nodes: [
+      {
+        id: "s",
+        data: {
+          kind: "store-for-report",
+          pluginConfig: { linked_reports: [{ report_id: 7, report_name: "Inventory" }] },
+        },
+      },
+    ],
+    templates: [reportTemplate],
+    reports: [{ id: 7, name: "Inventory", description: null, sections: [], template_id: 2 }],
+  } as never;
+
+  async function runReports(canWrite: boolean) {
+    const calls: string[] = [];
+    const apiCall = vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${path}`);
+      if (path === "templates") return { id: 30, name: "layout" };
+      if (path === "reports/definitions") {
+        return init?.method === "POST" ? { id: 20, name: "Inventory" } : [];
+      }
+      return {};
+    });
+    const createWorkflow = vi.fn().mockResolvedValue({ id: 1 });
+    const onWarning = vi.fn();
+    await executeWorkflowImportSave({
+      importFile: reportFile,
+      values: { name: "W", description: "", folder: "/", visibility: "private" },
+      reportAccess: { canRead: true, canWrite },
+      onWarning,
+      existingTemplates: [],
+      templatesToCreateCount: 0,
+      credentialRemap: new Map(),
+      sourceRemaps: Object.fromEntries(SOURCE_REMAP_TYPES.map((type) => [type, new Map()])) as never,
+      apiCall: apiCall as never,
+      queryClient: { invalidateQueries: vi.fn() } as never,
+      createWorkflow,
+      updateWorkflow: vi.fn(),
+    });
+    const config = createWorkflow.mock.calls[0][0].canvas_nodes[0].data.pluginConfig;
+    return { calls, config, onWarning };
+  }
+
+  it("creates the template, then the report, then saves the relinked workflow", async () => {
+    const { calls, config } = await runReports(true);
+    expect(calls.slice(0, 3)).toEqual([
+      "GET reports/definitions",
+      "POST templates",
+      "POST reports/definitions",
+    ]);
+    expect(config.linked_reports).toEqual([{ report_id: 20, report_name: "Inventory" }]);
+  });
+
+  it("without reports:write creates neither and clears the link with a warning", async () => {
+    const { calls, config, onWarning } = await runReports(false);
+    expect(calls.filter((call) => call.startsWith("POST"))).toEqual([]);
+    expect(config.linked_reports).toEqual([]);
+    expect(onWarning).toHaveBeenCalledWith(expect.stringContaining("Inventory"));
   });
 });

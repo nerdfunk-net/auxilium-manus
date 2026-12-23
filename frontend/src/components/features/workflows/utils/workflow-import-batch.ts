@@ -111,6 +111,7 @@ export interface GalleryImportResult {
   /** Workflows that raised an error, with the reason the user can act on. */
   failed: { name: string; message: string }[];
   clearedLinks: number;
+  warnings?: string[];
 }
 
 export function describeGalleryResult(result: GalleryImportResult): string {
@@ -128,5 +129,6 @@ export function describeGalleryResult(result: GalleryImportResult): string {
       `${result.clearedLinks} references to workflows that were not imported were left empty`,
     );
   }
-  return `${parts.join("; ")}.`;
+  const summary = `${parts.join("; ")}.`;
+  return result.warnings?.length ? `${summary} ${result.warnings.join(" ")}` : summary;
 }

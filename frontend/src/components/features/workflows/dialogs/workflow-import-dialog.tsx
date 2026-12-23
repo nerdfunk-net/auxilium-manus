@@ -21,6 +21,7 @@ import { useWorkflowMutations } from "@/hooks/queries/use-workflow-mutations";
 import { summarizeTemplateImport } from "../utils/workflow-import-templates";
 import { staticAttributeReferenceNodes } from "../utils/workflow-import-static-attributes";
 import { collectChildRunInputReferences, collectNautobotIdReferences } from "../utils/workflow-import-nautobot-ids";
+import { useReportImport } from "../hooks/use-report-import";
 import { useWorkflowImportRemap } from "../hooks/use-workflow-import-remap";
 import type { WorkflowExportFile } from "../types/workflow-export";
 import { WorkflowImportCredentialRemap } from "./workflow-import-credential-remap";
@@ -29,6 +30,7 @@ import { WorkflowImportFormFooter } from "./workflow-import-form-footer";
 import { WorkflowImportMetadataFields } from "./workflow-import-metadata-fields";
 import { WorkflowImportDatabaseIdRemap } from "./workflow-import-database-id-remap";
 import { WorkflowImportNautobotIdWarning } from "./workflow-import-nautobot-id-warning";
+import { WorkflowImportReportSummary } from "./workflow-import-report-summary";
 import { WorkflowImportSourceRemap } from "./workflow-import-source-remap";
 import { executeWorkflowImportSave } from "./workflow-import-save";
 import {
@@ -43,6 +45,7 @@ interface WorkflowImportDialogProps {
   onClose: () => void;
 }
 
+const EMPTY_FILES: WorkflowExportFile[] = [];
 const EMPTY_ID_LISTS: number[][] = [];
 const EMPTY_CANVAS_NODES: Record<string, unknown>[] = [];
 const EMPTY_CANVAS_NODES_LIST: Record<string, unknown>[][] = [];
@@ -97,6 +100,9 @@ export function WorkflowImportDialog({
     [importFile],
   );
 
+  const reportFiles = useMemo(() => (importFile ? [importFile] : EMPTY_FILES), [importFile]);
+  const reportImport = useReportImport(reportFiles);
+
   const remap = useWorkflowImportRemap({
     canvasNodesList,
     credentialReferencesList,
@@ -138,10 +144,10 @@ export function WorkflowImportDialog({
       !importFile || templatesLoading
         ? { reuse: [], create: [] }
         : summarizeTemplateImport(
-            importFile.templates.map((template) => template.name),
+            reportImport.templates.map((template) => template.name),
             existingTemplates.map((template) => template.name),
           ),
-    [importFile, existingTemplates, templatesLoading],
+    [importFile, reportImport.templates, existingTemplates, templatesLoading],
   );
 
   const resetState = useCallback(() => {
@@ -189,6 +195,7 @@ export function WorkflowImportDialog({
       if (!importFile) return;
 
       setIsResolvingTemplates(true);
+      const warnings: string[] = [];
       try {
         const { credentialRemap, sourceRemaps, databaseIdRemaps } =
           remap.buildRemapArgs();
@@ -205,11 +212,13 @@ export function WorkflowImportDialog({
           queryClient,
           createWorkflow: createWorkflow.mutateAsync,
           updateWorkflow: updateWorkflow.mutateAsync,
+          reportAccess: reportImport.access,
+          onWarning: (warning) => warnings.push(warning),
         });
 
         toast({
           title: "Import complete",
-          description: `"${values.name}" was imported.`,
+          description: [`"${values.name}" was imported.`, ...warnings].join(" "),
         });
         handleClose();
       } catch (error) {
@@ -230,6 +239,7 @@ export function WorkflowImportDialog({
       existingTemplates,
       templateImportSummary.create.length,
       remap,
+      reportImport.access,
       apiCall,
       queryClient,
       createWorkflow,
@@ -283,9 +293,7 @@ export function WorkflowImportDialog({
   );
 
   const showTemplateSummary =
-    Boolean(importFile) &&
-    (importFile?.templates.length ?? 0) > 0 &&
-    !templatesLoading;
+    templateImportSummary.reuse.length + templateImportSummary.create.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
@@ -339,6 +347,8 @@ export function WorkflowImportDialog({
               />
             ) : null}
 
+            {importFile ? <WorkflowImportReportSummary plan={reportImport.plan} loadFailed={reportImport.loadFailed} /> : null}
+
             {importFile ? <WorkflowImportDatabaseIdRemap databaseIds={remap.databaseIds} /> : null}
 
             {importFile ? <WorkflowImportNautobotIdWarning references={nautobotIdReferences} childRunInputs={childRunInputs} /> : null}
@@ -355,6 +365,8 @@ export function WorkflowImportDialog({
               isSaving ||
               isChecking ||
               templatesLoading ||
+              reportImport.isLoading ||
+              reportImport.loadFailed ||
               !remap.canProceed
             }
             submitLabel={

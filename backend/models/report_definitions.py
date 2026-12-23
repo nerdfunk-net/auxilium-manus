@@ -127,6 +127,8 @@ class ReportDefinitionSummary(_Strict):
     name: str
     description: str | None
     section_count: int
+    # report_data datasets the sections read, used to sort the Store for Report picker.
+    datasets: list[str] = Field(default_factory=list)
     updated_at: datetime
     snapshot_count: int
     last_generated_at: datetime | None

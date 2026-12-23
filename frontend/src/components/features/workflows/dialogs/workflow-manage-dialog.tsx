@@ -44,6 +44,7 @@ import {
   getSortedFolders,
   normalizeFolder,
 } from "../utils/workflow-folders";
+import { WorkflowExportConfirmDialog } from "./workflow-export-confirm-dialog";
 import { WorkflowGalleryDialog } from "./workflow-gallery-dialog";
 import { WorkflowImportDialog } from "./workflow-import-dialog";
 import { WorkflowManageFilters } from "./workflow-manage-filters";
@@ -62,6 +63,8 @@ interface WorkflowManageDialogProps {
   open: boolean;
   onClose: () => void;
 }
+
+const NO_PROBLEMS: string[] = [];
 
 export function WorkflowManageDialog({
   open,
@@ -432,6 +435,11 @@ export function WorkflowManageDialog({
       <WorkflowGalleryDialog
         open={isGalleryOpen}
         onClose={() => setIsGalleryOpen(false)}
+      />
+      <WorkflowExportConfirmDialog
+        problems={exportWorkflow.pending?.problems ?? NO_PROBLEMS}
+        onConfirm={exportWorkflow.confirm}
+        onCancel={exportWorkflow.cancel}
       />
     </>
   );

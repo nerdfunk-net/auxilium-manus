@@ -28,15 +28,18 @@ import {
   datasetNameError,
   EMPTY_REPORT_FIELD,
   fieldNameError,
+  normalizeLinkedReports,
   normalizeReportFields,
   normalizeReportMode,
   REPORT_MODE_OPTIONS,
   removeReportField,
   updateReportField,
+  type LinkedReport,
   type ReportAggregate,
   type ReportField,
 } from "./config";
 import { StoreForReportHelpPanel } from "./help-panel";
+import { LinkedReportsField } from "./linked-reports-field";
 
 type PickerTarget = { kind: "items" } | { kind: "field"; index: number } | null;
 
@@ -67,6 +70,10 @@ function StoreForReportConfigPanel({
   const mode = normalizeReportMode(config.mode);
   const isItems = mode === "items";
   const fields = useMemo(() => normalizeReportFields(config.fields, mode), [config.fields, mode]);
+  const linkedReports = useMemo(
+    () => normalizeLinkedReports(config.linked_reports),
+    [config.linked_reports],
+  );
   const datasetError = datasetNameError(dataset);
   const modeHint = REPORT_MODE_OPTIONS.find((option) => option.value === mode)?.hint;
 
@@ -77,6 +84,11 @@ function StoreForReportConfigPanel({
 
   const handleFieldsChange = useCallback(
     (next: ReportField[]) => patchConfig({ fields: next }),
+    [patchConfig],
+  );
+
+  const handleLinkedReportsChange = useCallback(
+    (next: LinkedReport[]) => patchConfig({ linked_reports: next }),
     [patchConfig],
   );
 
@@ -286,6 +298,12 @@ function StoreForReportConfigPanel({
             : "A path that resolves to nothing is stored as null; a list/object value or a secret fails the device. Use “Count list items” to store how many items a list has, optionally only those where a field equals a value."}
         </p>
       </div>
+
+      <LinkedReportsField
+        dataset={dataset}
+        value={linkedReports}
+        onChange={handleLinkedReportsChange}
+      />
 
       <AttributePathPicker
         open={picker !== null}

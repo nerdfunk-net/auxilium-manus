@@ -72,6 +72,17 @@ class InvalidReportError(ValueError):
     """The definition cannot be saved (for example a section names an unknown source)."""
 
 
+def _report_data_datasets(sections: list[Any]) -> list[str]:
+    queries = (s.get("query") or {} for s in sections)
+    return sorted(
+        {
+            q["dataset"]
+            for q in queries
+            if q.get("dataset") and q.get("source", "report_data") == "report_data"
+        }
+    )
+
+
 class ReportService:
     def __init__(self, db: Session, *, actor_user_id: int | None = None) -> None:
         self.db = db
@@ -94,6 +105,7 @@ class ReportService:
                     name=d.name,
                     description=d.description,
                     section_count=len(d.sections),
+                    datasets=_report_data_datasets(d.sections),
                     updated_at=d.updated_at,
                     snapshot_count=count,
                     last_generated_at=last,

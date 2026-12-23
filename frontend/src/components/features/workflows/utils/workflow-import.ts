@@ -5,6 +5,7 @@ import type {
 } from "@/components/features/templates/types";
 import { parseTemplateExportPayload } from "@/components/features/templates/utils/template-import";
 import { templateExportToCreatePayload } from "@/components/features/templates/utils/template-export";
+import { parseWorkflowReports } from "./workflow-reports";
 
 import type { StaticAttributeDef } from "../types/workflow-persistence";
 import {
@@ -290,6 +291,7 @@ export function parseWorkflowExportFile(raw: unknown): WorkflowExportFile {
     credential_references: parseCredentialReferences(obj.credential_references),
     templates: parseWorkflowTemplates(obj.templates),
     git_repositories: parseGitRepositoryRefs(obj.git_repositories),
+    reports: parseWorkflowReports(obj.reports),
   };
 }
 

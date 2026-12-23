@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import { useApi } from "@/hooks/use-api";
@@ -7,6 +8,11 @@ import { useToast } from "@/hooks/use-toast";
 import { saveTextFile } from "@/lib/file-utils";
 import type { CredentialListResponse } from "@/components/features/settings/credentials/types";
 import type { Template } from "@/components/features/templates/types";
+import type { ReportDefinition } from "@/components/features/reports/types/report-definition";
+import {
+  buildWorkflowExportReports,
+  collectLinkedReports,
+} from "@/components/features/workflows/utils/workflow-reports";
 import type { ReferenceTarget } from "@/components/features/workflows/utils/workflow-import";
 import type { WorkflowListResponse, WorkflowResponse } from "@/components/features/workflows/types/workflow-persistence";
 import {
@@ -24,6 +30,16 @@ import {
   namedReferenceKeysMissingName,
   slugifyWorkflowName,
 } from "@/components/features/workflows/utils/workflow-export";
+
+interface ExportDownload {
+  fileName: string;
+  content: string;
+}
+
+/** A finished export that leaves something out and waits for the user's yes. */
+export interface PendingExport extends ExportDownload {
+  problems: string[];
+}
 
 /** Lists of the objects an id in the canvas can point at, fetched only for the kinds that need a name. */
 async function fetchReferenceTargets(
@@ -54,8 +70,17 @@ async function fetchReferenceTargets(
 export function useWorkflowExportMutation() {
   const { apiCall } = useApi();
   const { toast } = useToast();
+  const [pending, setPending] = useState<PendingExport | null>(null);
 
-  return useMutation({
+  const download = useCallback(
+    (file: ExportDownload) => {
+      saveTextFile(file.fileName, file.content, "application/json");
+      toast({ title: "Export complete", description: "Workflow JSON was downloaded." });
+    },
+    [toast],
+  );
+
+  const mutation = useMutation({
     mutationFn: async (workflowId: number) => {
       const [wf, credentialsResponse] = await Promise.all([
         apiCall<WorkflowResponse>(`workflows/${workflowId}`),
@@ -77,14 +102,50 @@ export function useWorkflowExportMutation() {
         credentialsResponse.credentials ?? [],
       );
 
-      const templateIds = collectTemplateIdsFromCanvas(canvasNodes);
+      // What cannot be read is collected, and the user decides whether to export without it.
+      const problems: string[] = [];
+      const linked = collectLinkedReports(canvasNodes);
+      const readReports = await Promise.all(
+        linked.map((link) =>
+          apiCall<ReportDefinition>(`reports/definitions/${link.report_id}`).catch(
+            (error: Error) => {
+              problems.push(
+                `Report "${link.report_name}" will be left out: ${error.message}`,
+              );
+              return null;
+            },
+          ),
+        ),
+      );
+      const reports = readReports.filter((report): report is ReportDefinition => report !== null);
+
+      const templateIds = [
+        ...new Set([
+          ...collectTemplateIdsFromCanvas(canvasNodes),
+          ...reports.flatMap((r) => (r.template_id === null ? [] : [r.template_id])),
+        ]),
+      ];
+      const failures = new Map<number, string>();
       const templates = (
         await Promise.all(
           templateIds.map((id) =>
-            apiCall<Template>(`templates/${id}`).catch(() => null),
+            apiCall<Template>(`templates/${id}`).catch((error: Error) => {
+              failures.set(id, error.message);
+              return null;
+            }),
           ),
         )
       ).filter((template): template is Template => template !== null);
+
+      // A step's stale template id is simply left out; a report's template is worth asking about.
+      const exportedReports = reports.map((report) => {
+        const failure = report.template_id === null ? undefined : failures.get(report.template_id);
+        if (failure === undefined) return report;
+        problems.push(
+          `Report "${report.name}" will be exported with the default template: ${failure}`,
+        );
+        return { ...report, template_id: null };
+      });
 
       // Names of the git repositories the canvas points at, so an import can match them by name.
       const gitRepositoryIds = collectGitRepositoryIdsFromCanvas(canvasNodes);
@@ -112,19 +173,18 @@ export function useWorkflowExportMutation() {
         credential_references: credentialReferences,
         templates: buildWorkflowExportTemplates(templateIds, templates),
         git_repositories: buildGitRepositoryExportRefs(gitRepositoryIds, gitRepositories),
+        reports: buildWorkflowExportReports(exportedReports),
       };
 
-      saveTextFile(
-        `${slugifyWorkflowName(wf.name)}.json`,
-        JSON.stringify(envelope, null, 2),
-        "application/json",
-      );
+      const file: ExportDownload = {
+        fileName: `${slugifyWorkflowName(wf.name)}.json`,
+        content: JSON.stringify(envelope, null, 2),
+      };
+      return { ...file, problems };
     },
-    onSuccess: () => {
-      toast({
-        title: "Export complete",
-        description: "Workflow JSON was downloaded.",
-      });
+    onSuccess: ({ problems, ...file }) => {
+      if (problems.length > 0) setPending({ ...file, problems });
+      else download(file);
     },
     onError: (error: Error) => {
       toast({
@@ -134,4 +194,13 @@ export function useWorkflowExportMutation() {
       });
     },
   });
+
+  const confirm = useCallback(() => {
+    if (!pending) return;
+    download(pending);
+    setPending(null);
+  }, [pending, download]);
+  const cancel = useCallback(() => setPending(null), []);
+
+  return { ...mutation, pending, confirm, cancel };
 }

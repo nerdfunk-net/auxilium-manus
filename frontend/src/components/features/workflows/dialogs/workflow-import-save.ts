@@ -20,6 +20,14 @@ import {
   applyNodesToStaticAttributes,
   staticAttributeReferenceNodes,
 } from "../utils/workflow-import-static-attributes";
+import {
+  fetchExistingReports,
+  importLinkedReports,
+  linkedReportsInFile,
+  planReportImport,
+  templatesNeededForImport,
+  type ReportAccess,
+} from "../utils/workflow-reports";
 import { DATABASE_ID_REFERENCE_KINDS } from "../utils/workflow-reference-kinds";
 import { sanitizeCanvasEdgeRows, sanitizeCanvasNodeRows } from "../utils/canvas-allow-list";
 import type { WorkflowImportFormValues } from "./workflow-import-schema";
@@ -54,6 +62,9 @@ interface ExecuteWorkflowImportSaveArgs {
     id: number;
     data: WorkflowImportSavePayload;
   }) => Promise<WorkflowResponse>;
+  reportAccess: ReportAccess;
+  /** Things the user should know about that did not stop the import. */
+  onWarning?: (message: string) => void;
 }
 
 export async function executeWorkflowImportSave({
@@ -69,9 +80,22 @@ export async function executeWorkflowImportSave({
   queryClient,
   createWorkflow,
   updateWorkflow,
+  reportAccess,
+  onWarning,
 }: ExecuteWorkflowImportSaveArgs): Promise<WorkflowResponse> {
+  // Decide which reports are created first: a report's template is only imported with its report.
+  const linkedReports = linkedReportsInFile(importFile);
+  const existingReports = await fetchExistingReports(linkedReports, reportAccess, apiCall);
+  const reportPlan = planReportImport(linkedReports, existingReports, reportAccess);
+  const exportedTemplates = templatesNeededForImport(
+    importFile.templates,
+    importFile.canvas_nodes,
+    importFile.reports,
+    reportPlan.create,
+  );
+
   const templateIdRemap = await resolveWorkflowTemplatesOnImport({
-    exportedTemplates: importFile.templates,
+    exportedTemplates,
     existingTemplates,
     createTemplate: (payload) =>
       apiCall<Template>("templates", {
@@ -112,7 +136,27 @@ export async function executeWorkflowImportSave({
     return remapped;
   };
 
-  const canvasNodes = applyRemaps(importFile.canvas_nodes);
+  const reportTemplateIds = new Set(
+    exportedTemplates.flatMap((exported) => {
+      const local = existingTemplates.find((template) => template.name === exported.name);
+      const id = templateIdRemap.get(exported.id);
+      return id !== undefined && (local ?? exported).category === "report" ? [id] : [];
+    }),
+  );
+  const reportImport = await importLinkedReports({
+    reports: linkedReports,
+    nodes: applyRemaps(importFile.canvas_nodes),
+    access: reportAccess,
+    existing: existingReports,
+    templateIdRemap,
+    reportTemplateIds,
+    apiCall,
+  });
+  if (reportPlan.create.length > 0) {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.reports.definitions() });
+  }
+  reportImport.warnings.forEach((warning) => onWarning?.(warning));
+  const canvasNodes = reportImport.nodes;
   // Reference defaults of the run inputs (an inventory id, a credential name) are remapped the same way.
   const staticAttributes = applyNodesToStaticAttributes(
     importFile.static_attributes,

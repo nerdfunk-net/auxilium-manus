@@ -393,7 +393,8 @@ class StoreForReportExecutorTests(_ExecutorTestBase):
 
     def test_default_config_shape(self) -> None:
         self.assertEqual(
-            get_config(), {"dataset": "", "mode": "device", "items_path": "", "fields": []}
+            get_config(),
+            {"dataset": "", "mode": "device", "items_path": "", "fields": [], "linked_reports": []},
         )
 
 

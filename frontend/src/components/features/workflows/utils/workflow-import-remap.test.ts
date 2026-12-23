@@ -405,6 +405,7 @@ describe("export -> import round trip", () => {
         collectGitRepositoryIdsFromCanvas(canvasNodes),
         [{ id: 3, name: "configs", category: "device_configs" }],
       ),
+      reports: [],
     };
 
     const parsed = parseWorkflowExportFile(JSON.parse(JSON.stringify(file)));

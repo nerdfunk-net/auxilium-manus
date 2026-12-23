@@ -312,6 +312,15 @@ export function StoreForReportHelpPanel() {
         </ul>
       </HelpSection>
 
+      <HelpSection title="Export reports with workflow">
+        <p>
+          Link saved reports to this step to take them along when the workflow is exported. The
+          report and its template are written to the file. Collected data, snapshots and e-mail
+          recipients are not. On import a report with the same name is linked and left unchanged;
+          a missing one is created (needs reports:read and reports:write).
+        </p>
+      </HelpSection>
+
       <HelpSection title="Reusing fields across workflows">
         <p>
           Reports read data by dataset and field name, so use the same dataset and field

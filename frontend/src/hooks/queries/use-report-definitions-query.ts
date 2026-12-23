@@ -9,12 +9,15 @@ import type {
 import { useApi } from "@/hooks/use-api";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useReportDefinitionsQuery() {
+const DEFAULT_OPTIONS: { enabled?: boolean } = {};
+
+export function useReportDefinitionsQuery({ enabled = true } = DEFAULT_OPTIONS) {
   const { apiCall } = useApi();
   return useQuery<ReportDefinitionSummary[]>({
     queryKey: queryKeys.reports.definitions(),
     queryFn: () =>
       apiCall<ReportDefinitionSummary[]>("reports/definitions", { method: "GET" }),
+    enabled,
     staleTime: 30 * 1000,
   });
 }

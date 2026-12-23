@@ -40,6 +40,8 @@ export interface ReportDefinitionSummary {
   name: string;
   description: string | null;
   section_count: number;
+  /** report_data datasets the sections read. */
+  datasets: string[];
   updated_at: string;
   snapshot_count: number;
   last_generated_at: string | null;

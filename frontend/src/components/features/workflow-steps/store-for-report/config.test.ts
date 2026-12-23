@@ -4,6 +4,7 @@ import {
   buildStoreForReportConfig,
   datasetNameError,
   fieldNameError,
+  normalizeLinkedReports,
   normalizeReportFields,
   normalizeReportMode,
   removeReportField,
@@ -19,6 +20,7 @@ describe("buildStoreForReportConfig", () => {
       mode: "device",
       items_path: "",
       fields: [],
+      linked_reports: [],
     });
   });
 
@@ -31,7 +33,7 @@ describe("buildStoreForReportConfig", () => {
         items_path: "parsed.x",
         fields,
       }),
-    ).toEqual({ dataset: "interfaces", mode: "items", items_path: "parsed.x", fields });
+    ).toEqual({ dataset: "interfaces", mode: "items", items_path: "parsed.x", fields, linked_reports: [] });
   });
 
   it("applies the patch last", () => {
@@ -56,6 +58,14 @@ describe("buildStoreForReportConfig", () => {
     ];
     const built = buildStoreForReportConfig({ mode: "device", fields }, { mode: "items" });
     expect(built.fields).toEqual([{ name: "n", attribute_path: "p", ...BLANK }]);
+  });
+});
+
+describe("normalizeLinkedReports", () => {
+  it("keeps unique, well-formed links", () => {
+    const link = { report_id: 2, report_name: "a" };
+    expect(normalizeLinkedReports([link, link, { report_id: "3" }, null])).toEqual([link]);
+    expect(normalizeLinkedReports("x")).toEqual([]);
   });
 });
 

@@ -7630,6 +7630,15 @@ plugins:
               aggregate: count
               where_field: status
               where_equals: disabled
+        - name: linked_reports
+          description: >
+            Saved reports exported together with the workflow, as report_id and report_name
+            entries. Used by export and import only; the step ignores it when it runs.
+          data_type: object_list
+          required: false
+          example:
+            - report_id: 3
+              report_name: Inventory
 
   - id: collect-client-data
     name: Collect Client Data

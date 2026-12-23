@@ -1,0 +1,247 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-23T13:52:26.071Z",
+  "name": "Report End of Support",
+  "description": "Report End of Support",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Report End of Support\n\n## Purpose\nThis workflow reads the devices of a saved Nautobot inventory and stores each device's type name and its end-of-support date (a device type custom field) in the `support` report dataset. The linked report \"End of Support\" (report id 5) reads that dataset. Run it to get an end-of-support overview of the lab devices. It only reports; it does not change devices or Nautobot.\n\nSteps in run order:\n1. Get from Nautobot (get-nautobot-devices) resolves the saved inventory \"alle test lab devices\" (id 3) at run time.\n2. Get Nautobot Attributes (get-nautobot-attributes) fetches the core device fields plus the `custom_fields` group, which includes the device type custom fields.\n3. Store for Report (store-for-report) writes one row per device into dataset `support` with two fields: `end_of_support` (from `nautobot.device_type.custom_fields.end_of_support`) and `device_type` (from `nautobot.device_type.model`).\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices' (saved filter inventory)\n* nautobot: source `nautobot`\n* report: 'End of Support' (linked to this workflow and exported with it)\n* Nautobot: the device type custom field `end_of_support` must exist and be filled on the device types of the inventory devices. Without it the row stores null.\n* credentials: none used\n\n## Gotchas\nNothing destructive: no device, git or Nautobot writes.\n\nNo fan-out: all devices run in one workflow run.\n\nThe failure outcomes of Get Nautobot Attributes and Store for Report are not connected, so a failure ends the run without a report row for the device set. Check the run result if the report is empty.\n\nThe \"End of Support\" report is exported with the workflow (linked_reports). Its data comes from dataset `support`, so keep the dataset name and field names `end_of_support` and `device_type` in sync with the report.\n\nStore for Report runs in device mode (one row per device). Do not add item rows to the `support` dataset.\n\n## Example\nFor a device named `LAB` whose device type model is `Model-X` with custom field `end_of_support` = `2026-06-30`, the run stores one row in dataset `support`:\n\n    device_type: Model-X\n    end_of_support: 2026-06-30\n\nThe \"End of Support\" report shows this row next to the other devices of the inventory.\n",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": 336.1181979763965,
+        "y": 371.3795325274623
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "d0cb7e3a-9844-4a14-b2f0-338395f65f47",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": []
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 336.1181979763965,
+        "y": 535.1249638692997
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "de69119c-9a56-4157-98d6-b9bc49a124e8",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "list_of_attributes": [
+            "custom_fields"
+          ]
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "store-for-report-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 336.1181979763965,
+        "y": 716.6315821063716
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "store-for-report",
+        "stepUuid": "c7d1237f-20f5-4ff3-b1f5-b19bc4af93ab",
+        "title": "Store for Report",
+        "overview": "Store device facts for reports.",
+        "description": "Stores named values per device (or one row per list item) in a dataset that reports can read. See the Help tab for details.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "dataset": "support",
+          "mode": "device",
+          "items_path": "",
+          "fields": [
+            {
+              "name": "end_of_support",
+              "attribute_path": "nautobot.device_type.custom_fields.end_of_support",
+              "aggregate": "",
+              "where_field": "",
+              "where_equals": ""
+            },
+            {
+              "name": "device_type",
+              "attribute_path": "nautobot.device_type.model",
+              "aggregate": "",
+              "where_field": "",
+              "where_equals": ""
+            }
+          ],
+          "linked_reports": [
+            {
+              "report_id": 5,
+              "report_name": "End of Support"
+            }
+          ]
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-2success-store-for-report-3input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-2",
+      "target": "store-for-report-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": [],
+  "git_repositories": [],
+  "reports": [
+    {
+      "id": 5,
+      "name": "End of Support",
+      "description": null,
+      "sections": [
+        {
+          "id": "section-1",
+          "title": "End of Support",
+          "query": {
+            "source": "report_data",
+            "dataset": "support",
+            "scope": {
+              "kind": "latest"
+            },
+            "filters": [],
+            "group_by": [
+              "device_type",
+              "end_of_support"
+            ],
+            "metrics": [
+              {
+                "op": "count",
+                "field": null,
+                "alias": "device_count"
+              }
+            ],
+            "select": [],
+            "order_by": [
+              {
+                "key": "device_type",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500
+          },
+          "presentation": "table",
+          "text": null
+        }
+      ],
+      "template_id": null
+    }
+  ]
+}
