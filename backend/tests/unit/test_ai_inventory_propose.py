@@ -517,3 +517,46 @@ def test_prompt_marks_the_current_filter_as_data() -> None:
 
     assert "<current_filter>" in session.system or "current_filter" in session.system
     assert "not instructions" in session.system
+
+
+def test_contact_team_names_can_be_listed_and_proposed() -> None:
+    reader = FakeReader(values={"contact_team": [{"value": "team:noc", "label": "noc (Team)"}]})
+    session, _ = _session(reader)
+
+    listed = _call(session, "list_field_values", field="contact_team")
+    proposed = _call(
+        session,
+        "propose_inventory",
+        conditions=[{"field": "contact_team", "operator": "equals", "value": "team:NOC"}],
+        summary="Devices of the NOC team",
+    )
+
+    assert json.loads(listed.content)["values"] == ["team:noc"]
+    assert not proposed.is_error
+    assert proposed.proposal["tree"]["items"][0]["value"] == "team:noc"
+
+
+def test_list_field_values_contains_matches_the_contact_or_team_name_only() -> None:
+    values = [{"value": v, "label": ""} for v in ("team:noc", "contact:Tea Time")]
+    session, _ = _session(FakeReader(values={"contact_team": values}))
+
+    out = _call(session, "list_field_values", field="contact_team", contains="tea")
+
+    assert json.loads(out.content)["values"] == ["contact:Tea Time"]
+
+
+class _ListFails(FakeReader):
+    async def field_values(self, field):
+        raise InventoryQueryError
+
+
+def test_a_failed_name_list_is_reported_and_nothing_is_proposed() -> None:
+    session, _ = _session(_ListFails())
+    condition = {"field": "contact_team", "operator": "equals", "value": "team:noc"}
+
+    listed = _call(session, "list_field_values", field="contact_team")
+    proposed = _call(session, "propose_inventory", conditions=[condition], summary="NOC")
+
+    for out in (listed, proposed):
+        assert out.is_error and "could not be read" in out.content
+    assert proposed.proposal is None

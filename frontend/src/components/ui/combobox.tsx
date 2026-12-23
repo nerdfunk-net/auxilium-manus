@@ -23,6 +23,8 @@ interface ComboboxProps {
   className?: string;
   /** Id of the trigger button, so a `<Label htmlFor>` can point at it. */
   id?: string;
+  /** Name of the trigger button where no visible label exists. */
+  "aria-label"?: string;
   /** Render the list in normal flow instead of an absolutely positioned
    * popover — use inside scroll/overflow containers (e.g. dialogs) that
    * would otherwise clip it. */
@@ -45,6 +47,7 @@ export function Combobox({
   disabled = false,
   className,
   id,
+  "aria-label": ariaLabel,
   inline = false,
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
@@ -112,6 +115,7 @@ export function Combobox({
   return (
     <div className="relative" ref={containerRef}>
       <Button
+        aria-label={ariaLabel}
         className={cn(
           "w-full justify-between font-normal",
           !selectedOption && "text-muted-foreground",

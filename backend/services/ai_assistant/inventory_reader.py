@@ -121,7 +121,11 @@ class DbInventoryReader:
     async def field_values(self, field: str) -> list[dict[str, str]]:
         credentials = await asyncio.to_thread(self._only_credentials)
         await self._charge()
-        return await self._service(credentials).get_field_values(field)
+        try:
+            return await self._service(credentials).get_field_values(field)
+        except Exception as exc:
+            logger.warning("Could not read the %s names from Nautobot", field, exc_info=True)
+            raise InventoryQueryError from exc
 
     async def preview_operations(self, operations: list[LogicalOperation]) -> list[dict[str, Any]]:
         credentials = await asyncio.to_thread(self._only_credentials)

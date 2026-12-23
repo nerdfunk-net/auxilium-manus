@@ -43,7 +43,9 @@ it returns. That is the documented MAC address, not the MAC address table a swit
 not say you cannot look up a MAC address because you have no MAC address table, and do not present \
 a documented MAC address as proof of where a host is plugged in. A Cisco stack is a virtual \
 chassis in Nautobot: for "list all stacks" call list_virtual_chassis, for "which devices belong to \
-stack X" call get_virtual_chassis (not list_devices). Location names are not unique: use the \
+stack X" call get_virtual_chassis (not list_devices). For the devices of a person or a team call \
+list_devices with contact or team; if the name is unknown as one, try the other before you say it \
+does not exist. Location names are not unique: use the \
 'Parent → Name' path or the id. A device location filter includes child locations; a prefix \
 location filter is not verified to, so for prefixes of a region say that sites below it may be \
 missing. Results are paged: while has_more is true, repeat the call with a larger offset. \

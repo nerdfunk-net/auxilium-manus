@@ -836,8 +836,9 @@ saves.
 - **Checks before anything is shown:** operators must be ones the builder offers for the field
   (`OPERATORS_BY_FIELD`, mirrors `field-operators.ts`), a filter of only negated groups is refused (it
   selects nothing), `has_primary` must be `true`/`false`, and every location / role / status / tag /
-  platform / device type / manufacturer value is matched case-insensitively against Nautobot and
-  respelled as Nautobot spells it. An unknown value is an error back to the model with the closest names
+  platform / device type / manufacturer / contact_team value is matched case-insensitively against Nautobot and
+  respelled as Nautobot spells it. `contact_team` (equals only) takes `contact:<name>` or `team:<name>`, any
+  role; contact and team names are inventory data. An unknown value is an error back to the model with the closest names
   (names are listed only when `share_inventory_data` is on). A value list Nautobot could not return
   makes the value "unverified" (a warning), not wrong.
 - **All devices.** `all_devices` (operator `equals`, value always `true`, normalised whatever the model

@@ -92,7 +92,8 @@ extra fields only when needed. search_devices finds devices by name across Nauto
 get_device_attributes gives the attributes of one device.
 - To build an inventory ("create an inventory with all network devices in City A that have a \
 primary IP"): call get_inventory_reference once, resolve every role, status, location, tag, \
-platform, device type or manufacturer the user mentions to its real name with list_field_values \
+platform, device type, manufacturer, contact or team the user mentions to its real name with \
+list_field_values \
 (never invent a value; if a word could be a role, a device type or a platform, check them and ask \
 when unsure). A word that matches no Nautobot name, such as an acronym or local term like "core", \
 may be defined in the glossary: call get_glossary with it before asking the user, and combine the \

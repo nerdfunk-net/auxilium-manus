@@ -94,6 +94,8 @@ VOCAB = {
     "roles": [{"name": "Network"}, {"name": "Server"}],
     "statuses": [{"name": "Active"}],
     "tags": [],
+    "contacts": [{"name": "contact-1"}],
+    "teams": [{"name": "noc"}],
     "device_types": [{"model": "c9300", "manufacturer": {"name": "Cisco"}}],
     "platforms": [{"name": "Cisco IOS", "manufacturer": None, "network_driver": "cisco_ios"}],
     "namespaces": [{"name": "Global"}],
@@ -212,6 +214,27 @@ def test_inputs_reject_unknown_fields_empty_names_and_oversized_pages() -> None:
         out = _call(box, "list_devices", **bad)
         assert out.is_error and "Invalid input for list_devices" in out.content
     assert nautobot.requests == 0
+
+
+def test_list_devices_takes_a_contact_or_a_team() -> None:
+    box, nautobot = _toolbox(sharing=BASIC)
+
+    for args, filters in (
+        ({"contact": "Contact-1"}, {"contacts": ["contact-1"]}),
+        ({"team": "noc"}, {"teams": ["noc"]}),
+    ):
+        data = _data(_call(box, "list_devices", **args))
+        assert data["items"][0]["name"] == "sw-1"
+        assert nautobot.page_calls[-1]["filters"] == filters
+
+
+def test_contact_names_are_not_looked_up_without_the_inventory_switch() -> None:
+    box, nautobot = _toolbox(sharing=SharingPolicy())
+
+    out = _call(box, "list_devices", team="guess")
+
+    assert _data(out)["not_shared"] == "inventory_data"
+    assert nautobot.requests == 0 and "noc" not in out.content
 
 
 # -- data sharing: devices -------------------------------------------------------------------
@@ -1132,7 +1155,7 @@ def test_the_service_client_counts_through_rest_with_the_filters_in_the_query_st
     count = asyncio.run(client.count("devices", {"tags": ["lab"]}))
 
     assert (count.total, count.exact) == (12, True)
-    endpoint = "dcim/devices/?tags=lab&limit=1&brief=true"
+    endpoint = "dcim/devices/?tags=lab&limit=1&depth=0"
     assert service.calls == [(endpoint, "GET", None, CREDENTIALS)]
 
 
@@ -1144,7 +1167,7 @@ def test_a_failed_rest_get_does_not_chain_the_endpoint_with_its_filter_values() 
     client = NautobotServiceClient(_RestService(error=error), CREDENTIALS)
 
     with pytest.raises(QueryError) as raised:
-        asyncio.run(client.rest_get("dcim/devices/?name__ic=secret-host&limit=1&brief=true"))
+        asyncio.run(client.rest_get("dcim/devices/?name__ic=secret-host&limit=1&depth=0"))
 
     assert raised.value.__cause__ is None and raised.value.__suppress_context__
     assert "secret-host" not in str(raised.value)

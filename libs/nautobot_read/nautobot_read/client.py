@@ -137,10 +137,10 @@ class GraphQLClient(ABC):
         to ``COUNT_FALLBACK_CAP`` rows, after which the count is a lower bound. Root and filter
         names are code constants (checked to be plain identifiers); values are URL-encoded.
 
-        The REST request carries ``brief=true`` so the one row Nautobot sends back is its short
-        form (no comments or custom fields; only ``count`` is read). A 200 without a usable
-        count (``count: null`` after Nautobot's count timeout) is not an error: the capped
-        GraphQL count answers instead. Anything else that is not a count is.
+        Only ``count`` is read; ``depth=0`` keeps the one row Nautobot sends back flat. There is
+        no ``brief`` parameter: Nautobot rejects it as an unknown filter field (HTTP 400).
+        A 200 without a usable count (``count: null`` after Nautobot's count timeout) is not an
+        error: the capped GraphQL count answers instead. Anything else that is not a count is.
         """
         active = _active_filters(filters)
         for name in (root, *active):
@@ -154,7 +154,7 @@ class GraphQLClient(ABC):
                 for value in ([str(values).lower()] if isinstance(values, bool) else values)
             ]
             try:
-                query = urlencode([*pairs, ("limit", 1), ("brief", "true")])
+                query = urlencode([*pairs, ("limit", 1), ("depth", 0)])
                 data = await self.rest_get(f"{endpoint}/?{query}")
             except RestNotSupported:
                 pass

@@ -88,6 +88,8 @@ VOCAB_ROWS = {
     "roles": [{"name": "Network"}, {"name": "Server"}],
     "statuses": [{"name": "Active"}, {"name": "Planned"}],
     "tags": [{"name": "lab"}],
+    "contacts": [{"name": "Jane Doe"}, {"name": "contact-1"}],
+    "teams": [{"name": "noc"}],
     "location_types": [
         {"name": "Country", "nestable": False, "parent": None, "content_types": []},
         {"name": "City", "nestable": False, "parent": {"name": "Country"}, "content_types": []},
@@ -120,10 +122,13 @@ class FakeNautobot:
         self.all_calls: list[dict[str, Any]] = []
         self.too_many_devices = False
         self.devices_error: NautobotError | None = None
+        self.too_large: tuple[str, ...] = ()
 
     async def list_all(self, root, selection, filters=None, **_):
         if self.fail_with:
             raise self.fail_with
+        if root in self.too_large:
+            raise TooManyRowsError(f"Nautobot has more than 5000 {root}; too many to load.")
         if root == "locations" and self.too_many_locations:
             raise TooManyRowsError("Nautobot has more than 5000 locations; too many to load.")
         if root == "devices":

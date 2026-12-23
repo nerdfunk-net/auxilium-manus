@@ -280,11 +280,13 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       {
         name: "list_devices / get_device",
         description:
-          "Searches devices by name, role, location, status, platform or tag, and shows one device. The interfaces of a device also show their documented MAC address, their documented cable and the device and interface at the other end.",
+          "Searches devices by name, role, location, status, platform, tag, or the contact or team a device is associated with (in any role), and shows one device. Say whether a name is a contact or a team if you know. The device reads need the inventory opt-in. The interfaces of a device also show their documented MAC address, their documented cable and the device and interface at the other end.",
         questions: [
           "How many devices are in Nautobot?",
           "List the active switches in Berlin.",
           "Show the details of r1 in Nautobot.",
+          "Which devices are associated with the team noc?",
+          "List all devices of the contact Jane Doe.",
         ],
       },
       {

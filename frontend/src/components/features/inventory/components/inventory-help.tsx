@@ -99,6 +99,13 @@ export function InventoryHelpContent() {
   Location not_equals "City A"`}
           />
           <CodeExample
+            title="Devices of a team, without those of one person"
+            code={`Root (AND)
+  Contact / Team equals "noc (Team)"
+  GROUP (NOT)
+    Contact / Team equals "Jane Doe (Contact)"`}
+          />
+          <CodeExample
             title="Devices excluding a status"
             code={`Root (AND)
   Status not_equals "offline"

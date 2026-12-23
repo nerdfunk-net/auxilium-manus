@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from models.sources_nautobot import LogicalOperation
+from models.sources_nautobot import CONTACT_TEAM_FIELD, LogicalOperation
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryQueryError
@@ -56,7 +56,16 @@ class NoInput(BaseModel):
 class FieldValuesInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    field: Literal["location", "role", "status", "tag", "device_type", "manufacturer", "platform"]
+    field: Literal[
+        "location",
+        "role",
+        "status",
+        "tag",
+        "device_type",
+        "manufacturer",
+        "platform",
+        "contact_team",
+    ]
     contains: str | None = Field(
         default=None, max_length=100, description="Only names containing this text"
     )
@@ -74,6 +83,13 @@ _QUERY_FAILED = ToolOutput(
     "Nautobot could not evaluate the filter: a condition failed (Nautobot unreachable or the "
     "filter was rejected). Nothing was proposed and the result is not '0 devices'. Check the "
     "values, or tell the user to try again.",
+    is_error=True,
+)
+
+
+_NAMES_FAILED = ToolOutput(
+    "The names could not be read from Nautobot. This is not an empty list and nothing was "
+    "proposed; tell the user to try again.",
     is_error=True,
 )
 
@@ -113,6 +129,8 @@ async def _prepare(ctx: ToolContext, args: FilterInput) -> _Prepared | ToolOutpu
         known = await load_value_lists(reader.field_values, fields)
     except InventoryAccessError:
         return NO_ACCESS
+    except InventoryQueryError:
+        return _NAMES_FAILED
     except BudgetExceededError:
         return RATE_LIMITED
     if fields:  # a filter without a spelled field reads nothing here
@@ -160,13 +178,16 @@ async def _list_field_values(ctx: ToolContext, args: FieldValuesInput) -> ToolOu
         rows = await inventory_state(ctx).reader.field_values(args.field)
     except InventoryAccessError:
         return NO_ACCESS
+    except InventoryQueryError:
+        return _NAMES_FAILED
     except BudgetExceededError:
         return RATE_LIMITED
     record_inventory_source(ctx)
     names = [str(r["value"]) for r in rows]
     if args.contains:
         needle = args.contains.lower()
-        names = [n for n in names if needle in n.lower()]
+        prefixed = args.field == CONTACT_TEAM_FIELD
+        names = [n for n in names if needle in (n.partition(":")[2] if prefixed else n).lower()]
     result: dict[str, Any] = {
         "field": args.field,
         "total": len(names),
@@ -261,8 +282,8 @@ INVENTORY_FILTER_TOOLS: tuple[Tool, ...] = (
     Tool(
         "list_field_values",
         "Nautobot's real names for a filter field (location, role, status, tag, device_type, "
-        "manufacturer, platform). Use it to find the exact value for what the user said. Needs "
-        "the inventory switch.",
+        "manufacturer, platform, contact_team). Use it to find the exact value for what the user "
+        "said. Needs the inventory switch.",
         FieldValuesInput,
         _list_field_values,
     ),

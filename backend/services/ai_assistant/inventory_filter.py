@@ -19,7 +19,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from models.sources_nautobot import ALL_DEVICES_FIELD, ALL_DEVICES_OR_MESSAGE
+from models.sources_nautobot import (
+    ALL_DEVICES_FIELD,
+    ALL_DEVICES_OR_MESSAGE,
+    CONTACT_TEAM_FIELD,
+    CONTACT_TEAM_VALUE_MESSAGE,
+    split_contact_team_value,
+)
 from services.ai_assistant.data_sharing import DataClass
 
 Logic = Literal["AND", "OR"]
@@ -42,6 +48,7 @@ OPERATORS_BY_FIELD: dict[str, tuple[str, ...]] = {
     "manufacturer": _EQUALS_OR_NOT,
     "platform": _EQUALS,
     "has_primary": _EQUALS,
+    CONTACT_TEAM_FIELD: _EQUALS,
     "ip_prefix": ("within_include", "within", "exact"),
     "primary_prefix": ("within_include",),
 }
@@ -55,6 +62,7 @@ VALUE_LIST_FIELDS = (
     "device_type",
     "manufacturer",
     "platform",
+    CONTACT_TEAM_FIELD,
 )
 MAX_CONDITIONS = 20
 MAX_GROUPS = 10
@@ -117,6 +125,14 @@ def _bad_prefix(value: str) -> bool:
     return len(parts) > 1 and not _PREFIX_NAMESPACE.match(parts[1].strip())
 
 
+def _bad_contact_team(value: str) -> bool:
+    try:
+        split_contact_team_value(value)
+    except ValueError:
+        return True
+    return False
+
+
 def allowed_operators(field: str) -> tuple[str, ...]:
     return OPERATORS_BY_FIELD.get(field, _TEXT)  # custom fields behave like names
 
@@ -177,6 +193,12 @@ def structure_errors(filter_: FilterInput) -> list[str]:
         for c in conditions_of(filter_)
         if c.field in _PREFIX_FIELDS and _bad_prefix(c.value)
     )
+    errors.extend(
+        f"{c.field} value {c.value!r} is invalid. {CONTACT_TEAM_VALUE_MESSAGE} Find the exact "
+        "value with list_field_values."
+        for c in conditions_of(filter_)
+        if c.field == CONTACT_TEAM_FIELD and _bad_contact_team(c.value)
+    )
     errors.extend(_all_devices_or_errors(filter_))
     if not filter_.conditions and not any(not g.negate for g in filter_.groups):
         errors.append(
@@ -209,6 +231,9 @@ def _canonical_value(
     if condition.field == ALL_DEVICES_FIELD:
         # Takes no value; the builder stores the fixed "true", whatever the model wrote.
         return condition.model_copy(update={"value": "true"}), None
+    if condition.field == CONTACT_TEAM_FIELD:
+        kind, _, name = condition.value.partition(":")
+        condition = condition.model_copy(update={"value": f"{kind.lower()}:{name}"})
     if condition.field == "has_primary":
         lowered = condition.value.strip().lower()
         if lowered in ("true", "false"):

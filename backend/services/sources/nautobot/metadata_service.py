@@ -80,6 +80,8 @@ class NautobotSourceMetadataService:
             return await self._get_standard_field_values(field_name)
         except Exception as exc:
             logger.error("Error getting field values for '%s': %s", field_name, exc)
+            if field_name == "contact_team":
+                raise  # "no contacts or teams exist" would be a wrong answer
             return []
 
     async def _get_contact_team_values(self) -> list[dict[str, str]]:

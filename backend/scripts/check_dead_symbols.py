@@ -81,6 +81,14 @@ REVIEWED_LIVE: dict[tuple[str, str], str] = {
     ): "input field forwarded to the reader by **args.model_dump()",
     (
         "services/ai_assistant/tools/nautobot_tools.py",
+        "contact",
+    ): "input field forwarded to the reader by **args.model_dump()",
+    (
+        "services/ai_assistant/tools/nautobot_tools.py",
+        "team",
+    ): "input field forwarded to the reader by **args.model_dump()",
+    (
+        "services/ai_assistant/tools/nautobot_tools.py",
         "dns_name_contains",
     ): "input field forwarded to the reader by **args.model_dump()",
 }

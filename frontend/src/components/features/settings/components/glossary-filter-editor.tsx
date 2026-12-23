@@ -11,6 +11,8 @@ import type {
 import {
   ALL_DEVICES_FIELD,
   ALL_DEVICES_VALUE,
+  CONTACT_TEAM_FIELD,
+  formatConditionValue,
   operatorRuleForField,
 } from "@/components/features/inventory/utils/field-operators";
 import { Button } from "@/components/ui/button";
@@ -23,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { useGetNautobotDevicesFieldValuesQuery } from "@/hooks/queries/use-get-nautobot-devices-field-values-query";
 
 const CUSTOM_FIELD = "cf_";
@@ -38,6 +41,7 @@ const FIELDS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "manufacturer", label: "Manufacturer" },
   { value: "platform", label: "Platform" },
   { value: "has_primary", label: "Has primary IP" },
+  { value: CONTACT_TEAM_FIELD, label: "Contact / Team" },
   { value: "ip_prefix", label: "IP prefix" },
   { value: "primary_prefix", label: "Primary IP prefix" },
   { value: CUSTOM_FIELD, label: "Custom field" },
@@ -50,6 +54,7 @@ const VALUE_LIST_FIELDS = new Set([
   "device_type",
   "manufacturer",
   "platform",
+  CONTACT_TEAM_FIELD,
 ]);
 const DEFAULT_OPERATORS = [
   { value: "equals", label: "Equals" },
@@ -63,6 +68,12 @@ export const EMPTY_GLOSSARY_FILTER: GlossaryFilter = {
   conditions: [{ field: "role", operator: "equals", value: "" }],
   groups: [],
 };
+
+/** A stored name Nautobot no longer lists stays visible instead of looking unset. */
+function withStoredValue(options: ComboboxOption[], value: string): ComboboxOption[] {
+  if (!value || options.some((option) => option.value === value)) return options;
+  return [...options, { value, label: formatConditionValue(CONTACT_TEAM_FIELD, value) }];
+}
 
 function selectKey(field: string): string {
   return field.startsWith(CUSTOM_FIELD) ? CUSTOM_FIELD : field;
@@ -174,6 +185,18 @@ function ConditionRow({
       </Select>
       {condition.field === ALL_DEVICES_FIELD ? (
         <span className="flex-1 text-sm text-muted-foreground">Selects every device</span>
+      ) : condition.field === CONTACT_TEAM_FIELD ? (
+        <div className="flex-1">
+          <Combobox
+            aria-label={`Condition ${index + 1} value`}
+            inline
+            options={withStoredValue(data?.values ?? [], condition.value)}
+            value={condition.value}
+            onValueChange={(picked) => onChange({ ...condition, value: picked })}
+            placeholder="Choose contact or team..."
+            searchPlaceholder="Search contacts and teams..."
+          />
+        </div>
       ) : (
         <Input
           className="flex-1"

@@ -16,10 +16,13 @@ from nautobot_read.queries.common import (
 )
 from nautobot_read.queries.locations import directory_or_none, path_or_name, resolve_location
 from nautobot_read.vocabularies import (
+    CONTACTS_SPEC,
     DEVICE_TYPES_SPEC,
     PLATFORMS_SPEC,
+    TEAMS_SPEC,
     AmbiguousNameError,
     LocationDirectory,
+    VocabSpec,
     roles_spec,
     statuses_spec,
     tags_spec,
@@ -160,6 +163,24 @@ async def _device_filters(
     return filters, applied
 
 
+async def _assignee_name(ctx: QueryContext, spec: VocabSpec, value: str) -> str:
+    """Nautobot's spelling of a contact or team name.
+
+    These lists can outgrow what a vocabulary loads; the one name is then looked up directly.
+    """
+    try:
+        return (await ctx.vocabularies.get(spec)).resolve(value)
+    except TooManyRowsError:
+        text = value.strip()
+    page = await ctx.client.list_page(
+        spec.root, spec.field, {"name__ie": [text]}, limit=MAX_NAME_MATCHES, offset=0
+    )
+    found = [row[spec.field] for row in page.items]
+    if not found:
+        raise UnknownNameError(f"No {spec.kind} '{text}'. The whole name must be given.")
+    return text if text in found else found[0]
+
+
 async def list_devices(
     ctx: QueryContext,
     *,
@@ -169,17 +190,29 @@ async def list_devices(
     tag: str | None = None,
     device_type: str | None = None,
     platform: str | None = None,
+    contact: str | None = None,
+    team: str | None = None,
     name_contains: str | None = None,
     limit: int = DEFAULT_LIMIT,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """Devices, filtered. Filters combine with AND; a location includes its child locations."""
+    """Devices, filtered. Filters combine with AND; a location includes its child locations.
+
+    ``contact`` / ``team`` keep the devices that one is associated with, in any role.
+    """
     check_paging(limit, offset)
     directory = await directory_or_none(ctx)
     filters, applied = await _device_filters(
         ctx, directory, location=location, role=role, status=status, tag=tag,
         device_type=device_type, platform=platform,
     )
+    for param, filter_name, value, spec in (
+        ("contact", "contacts", contact, CONTACTS_SPEC),
+        ("team", "teams", team, TEAMS_SPEC),
+    ):
+        if value:
+            canonical = await _assignee_name(ctx, spec, value)
+            filters[filter_name], applied[param] = [canonical], canonical
     if name_contains:
         filters["name__ic"], applied["name_contains"] = [name_contains], name_contains
     return await list_with_total(

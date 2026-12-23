@@ -346,3 +346,35 @@ def test_describe_hides_values_of_fields_the_caller_marks() -> None:
     text = describe_condition_tree(tree, hide=lambda field: field.startswith("cf_"))
 
     assert "secret" not in text and "(not shared)" in text and "role equals Network" in text
+
+
+def test_contact_team_is_an_equals_field_with_a_prefixed_value() -> None:
+    good = FilterInput(conditions=[_cond("contact_team", "equals", "team:noc")])
+    assert structure_errors(good) == []
+    negated = FilterInput(conditions=[_cond("contact_team", "not_equals", "team:noc")])
+    assert any("contact_team" in e and "not_equals" in e for e in structure_errors(negated))
+
+
+def test_contact_team_value_without_a_kind_is_an_error_even_without_a_value_list() -> None:
+    bare = FilterInput(conditions=[_cond("contact_team", "equals", "noc")])
+
+    assert any("contact:<name>" in e for e in structure_errors(bare))
+
+
+def test_contact_team_value_is_respelled_as_nautobot_spells_it() -> None:
+    known = {"contact_team": [{"value": "team:NOC", "label": "NOC (Team)"}]}
+    filter_ = FilterInput(conditions=[_cond("contact_team", "equals", "team:noc")])
+
+    fixed, errors = canonicalize_values(filter_, known)
+
+    assert errors == []
+    assert fixed.conditions[0].value == "team:NOC"
+
+
+def test_contact_team_prefix_is_accepted_in_any_case_and_written_lowercase() -> None:
+    filter_ = FilterInput(conditions=[_cond("contact_team", "equals", "Team:noc")])
+    assert structure_errors(filter_) == []
+
+    fixed, errors = canonicalize_values(filter_, {})
+
+    assert errors == [] and fixed.conditions[0].value == "team:noc"

@@ -8,7 +8,12 @@ from unittest.mock import AsyncMock, MagicMock
 from pydantic import ValidationError
 
 from core.domain_exceptions import InvalidFilterInputError
-from models.sources_nautobot import DeviceInfo, LogicalCondition, LogicalOperation
+from models.sources_nautobot import (
+    DeviceInfo,
+    LogicalCondition,
+    LogicalOperation,
+    split_contact_team_value,
+)
 from services.nautobot.credentials import NautobotCredentials
 from services.sources.nautobot.evaluator import NautobotSourceEvaluator
 from services.sources.nautobot.live_query_mixin import NautobotLiveQueryMixin
@@ -109,6 +114,22 @@ class FieldValueTests(unittest.IsolatedAsyncioTestCase):
                 {"value": "contact:zoe", "label": "zoe (Contact)"},
             ],
         )
+
+
+class PrefixCaseTests(unittest.TestCase):
+    def test_the_kind_may_be_written_in_any_case(self) -> None:
+        self.assertEqual(split_contact_team_value("Team:NOC"), ("team", "NOC"))
+        self.assertEqual(_condition("Contact:Jane").value, "Contact:Jane")
+
+
+class FailedListTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_failed_contact_list_is_an_error_not_an_empty_list(self) -> None:
+        nautobot = MagicMock()
+        nautobot.rest_request = AsyncMock(side_effect=RuntimeError("down"))
+        service = NautobotSourceMetadataService(nautobot, _CREDS)
+
+        with self.assertRaises(RuntimeError):
+            await service.get_field_values("contact_team")
 
 
 class SaveValidationTests(unittest.TestCase):

@@ -17,7 +17,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from services.ai_assistant.data_sharing import DataClass, not_shared_marker
 from services.ai_assistant.glossary_kinds import fold
 from services.ai_assistant.glossary_reader import StepAliasLookup
-from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryReader
+from services.ai_assistant.inventory_contract import (
+    InventoryAccessError,
+    InventoryQueryError,
+    InventoryReader,
+)
 from services.ai_assistant.inventory_filter import (
     FilterInput,
     canonicalize_values,
@@ -92,7 +96,11 @@ async def _entry_view(
         return True, {"term": entry["term"], **not_shared_marker(blocked)}
     fields = value_list_fields(filter_)
     try:
-        await load_value_lists(reader.field_values, fields, known)
+        for field in fields:
+            try:
+                await load_value_lists(reader.field_values, [field], known)
+            except InventoryQueryError:
+                known[field] = []  # reported below as "could not be checked"
     except InventoryAccessError:
         return None
     if fields:

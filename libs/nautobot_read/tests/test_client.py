@@ -126,7 +126,7 @@ async def test_count_asks_rest_for_one_row_and_reads_the_total():
     client = RestClient({"count": 137, "results": []})
     count = await client.count("devices", {"tags": ["lab"], "role": None})
     assert count == Count(137, exact=True)
-    assert client.endpoints == ["dcim/devices/?tags=lab&limit=1&brief=true"]
+    assert client.endpoints == ["dcim/devices/?tags=lab&limit=1&depth=0"]
     assert client.calls == []  # GraphQL was not used
 
 
@@ -134,7 +134,7 @@ async def test_count_repeats_a_key_for_several_values_and_encodes_the_values():
     client = RestClient({"count": 2})
     await client.count("prefixes", {"within_include": ["10.0.0.0/8", "a b&c=d"]})
     assert client.endpoints == [
-        "ipam/prefixes/?within_include=10.0.0.0%2F8&within_include=a+b%26c%3Dd&limit=1&brief=true"
+        "ipam/prefixes/?within_include=10.0.0.0%2F8&within_include=a+b%26c%3Dd&limit=1&depth=0"
     ]
 
 
@@ -221,5 +221,5 @@ async def test_count_sends_a_boolean_filter_to_rest_as_true_or_false():
     client = RestClient({"count": 3})
     await client.count("interfaces", {"device_id": ["d1"], "has_cable": True, "enabled": False})
     assert client.endpoints == [
-        "dcim/interfaces/?device_id=d1&has_cable=true&enabled=false&limit=1&brief=true"
+        "dcim/interfaces/?device_id=d1&has_cable=true&enabled=false&limit=1&depth=0"
     ]

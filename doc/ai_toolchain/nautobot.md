@@ -39,7 +39,9 @@ live question.
   `list_locations`, `get_location`, `list_location_types`, `list_roles`, `list_statuses`, `list_tags`,
   `list_device_types`, `list_platforms`, `list_ip_addresses`, `list_prefixes`, `list_namespaces`); the
   names are shared on purpose, the library's errors say "use list_devices". A page is 20 rows by default, 100 at
-  most. The general session adds them when the router passes `nautobot_reader`: independent of the Batfish
+  most. `list_devices` also filters by `contact` and `team` (name, any role, resolved like every other name, so a miss lists
+  the available ones; both are inventory data, gated with the tool). The MCP `list_devices` does not offer the two.
+  The inventory builder has the same as one field, `contact_team`. The general session adds them when the router passes `nautobot_reader`: independent of the Batfish
   permission, so a user without it still has these tools.
 * **Gating** (no new data class):
 
@@ -82,8 +84,8 @@ live question.
   devices are tagged Production" is one call with the filters and `limit=1`; there is no separate count tool. One
   implementation: `queries/common.py::list_with_total` (every list query calls it) and `GraphQLClient.count`
   (`client.py`). On the last page `total = offset + returned` costs nothing; otherwise one count request is made.
-  `count` asks the REST list endpoint for `?limit=1&brief=true` (`brief` so the one row sent back is the short form,
-  without comments or custom fields) and reads `count` (`REST_LIST_ENDPOINTS`, one entry per root; Nautobot's
+  `count` asks the REST list endpoint for `?limit=1&depth=0` (never `brief`: Nautobot rejects it as an unknown filter
+  field, seen on 3.2.11) and reads `count` (`REST_LIST_ENDPOINTS`, one entry per root; Nautobot's
   GraphQL has no total); a client without REST (`RestNotSupported`), or a 200 whose `count` is null (Nautobot's count
   timeout), pages `id` over GraphQL up to 5000 rows and then reports `total_exact: false` (a lower bound). A count
   that is smaller than the page proves (`has_more` means a row exists beyond `offset + returned`) is a filter applied

@@ -139,6 +139,7 @@ CONTACT_TEAM_VALUE_MESSAGE = "The contact_team field needs 'contact:<name>' or '
 def split_contact_team_value(value: str) -> tuple[str, str]:
     """``(kind, name)`` of a contact_team value; ``ValueError`` for anything else."""
     kind, _, name = value.partition(":")
+    kind = kind.lower()
     if kind not in ("contact", "team") or not name.strip():
         raise ValueError(CONTACT_TEAM_VALUE_MESSAGE)
     return kind, name

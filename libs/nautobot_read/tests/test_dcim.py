@@ -379,3 +379,32 @@ async def test_list_interfaces_by_mac_rejects_a_malformed_mac_before_calling_nau
     with pytest.raises(InvalidInputError, match="MAC"):
         await run(ctx, "list_interfaces_by_mac", mac_address=bad)
     assert nautobot.page_calls == []
+
+
+async def test_list_devices_by_contact_and_team_uses_nautobots_spelling(ctx, nautobot):
+    nautobot.list_rows["devices"] = [DEVICE_ROW]
+    data = await run(ctx, "list_devices", contact="jane doe", team="NOC")
+    assert nautobot.page_calls[-1]["filters"] == {"contacts": ["Jane Doe"], "teams": ["noc"]}
+    assert data["applied_filters"] == {"contact": "Jane Doe", "team": "noc"}
+
+
+async def test_list_devices_unknown_team_explains_what_exists(ctx, nautobot):
+    text = await error_text(ctx, "list_devices", team="contact-1")
+    assert "No team 'contact-1'" in text and "Available: noc" in text
+    assert nautobot.page_calls == []
+
+
+async def test_list_devices_looks_a_team_up_by_name_when_there_are_too_many(ctx, nautobot):
+    nautobot.too_large = ("teams",)
+    nautobot.list_rows["teams"] = [{"name": "noc"}]
+    data = await run(ctx, "list_devices", team=" NOC ")
+    assert nautobot.page_calls[0]["filters"] == {"name__ie": ["NOC"]}
+    assert nautobot.page_calls[-1]["filters"] == {"teams": ["noc"]}
+    assert data["applied_filters"] == {"team": "noc"}
+
+
+async def test_list_devices_unknown_contact_when_there_are_too_many(ctx, nautobot):
+    nautobot.too_large = ("contacts",)
+    text = await error_text(ctx, "list_devices", contact="nobody")
+    assert "No contact 'nobody'" in text
+    assert [call["root"] for call in nautobot.page_calls] == ["contacts"]

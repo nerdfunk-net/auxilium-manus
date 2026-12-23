@@ -446,7 +446,7 @@ Offered with: the assistant of that page.
 | `search_devices` | Find devices by part of their name across Nautobot (not limited to one inventory); withheld_fields says what was left out. | Needs the inventory switch; the primary IP also needs the addresses switch. |
 | `get_device_attributes` | Nautobot attributes of one device (by id from another result), optionally only some; withheld_attributes says which were left out and why. | Needs the inventory switch; addresses, custom fields and config context also need their own switches. |
 | `get_inventory_reference` | How the inventory builder selects devices: fields, operators per field, value formats, AND/OR/NOT, recipes. | - |
-| `list_field_values` | Nautobot's real names for a filter field (location, role, status, tag, device_type, manufacturer, platform). | Needs the inventory switch. |
+| `list_field_values` | Nautobot's real names for a filter field (location, role, status, tag, device_type, manufacturer, platform, contact_team). | Needs the inventory switch. |
 | `preview_filter` | Run a filter now without proposing it: returns total_count, counts by role/platform/location/status and a few sample devices. | Needs the inventory switch, and the addresses or custom fields switch for a condition on such a field; otherwise the filter is checked but not run. |
 | `propose_inventory` | Propose a filter as a new inventory. | Needs no switch; the device count needs the switches preview_filter needs. |
 | `get_glossary` | Look up a word or acronym the user used that matches no Nautobot name (for example 'core' or 'DC'). | Needs the inventory switch; an entry whose filter uses an address or custom field also needs that switch. |

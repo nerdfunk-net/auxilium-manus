@@ -7,7 +7,12 @@ import { GlossaryFilterEditor } from "./glossary-filter-editor";
 
 vi.mock("@/components/ui/select", () => import("@/test/native-select-mock"));
 vi.mock("@/hooks/queries/use-get-nautobot-devices-field-values-query", () => ({
-  useGetNautobotDevicesFieldValuesQuery: () => ({ data: undefined }),
+  useGetNautobotDevicesFieldValuesQuery: ({ field }: { field: string }) => ({
+    data:
+      field === "contact_team"
+        ? { values: [{ value: "team:noc", label: "noc (Team)" }] }
+        : undefined,
+  }),
 }));
 
 const ALL_DEVICES = { field: "all_devices", operator: "equals", value: "true" };
@@ -68,5 +73,33 @@ describe("GlossaryFilterEditor: All Devices", () => {
     renderEditor(value);
     const exclude = screen.getByLabelText("Exclude group 1") as HTMLInputElement;
     expect(exclude.getAttribute("aria-checked") ?? String(exclude.checked)).toBe("true");
+  });
+});
+
+describe("GlossaryFilterEditor: Contact / Team", () => {
+  it("offers the field and only the equals operator", () => {
+    renderEditor(filter([{ field: "contact_team", operator: "equals", value: "team:noc" }]));
+    expect(fieldSelect().value).toBe("contact_team");
+    const operator = document.querySelectorAll("select")[2] as HTMLSelectElement;
+    expect(Array.from(operator.options).map((o) => o.value)).toEqual(["equals"]);
+  });
+});
+
+describe("GlossaryFilterEditor: Contact / Team value", () => {
+  const condition = (value: string) => ({ field: "contact_team", operator: "equals", value });
+
+  it("picks from labelled names and stores the token", () => {
+    const onChange = renderEditor(filter([condition("")]));
+    expect(screen.queryByRole("textbox", { name: "Condition 1 value" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Condition 1 value" }));
+    fireEvent.click(screen.getByRole("button", { name: "noc (Team)" }));
+    expect(onChange).toHaveBeenCalledWith(filter([condition("team:noc")]));
+  });
+
+  it("still shows a stored name that Nautobot no longer lists", () => {
+    renderEditor(filter([condition("contact:Gone")]));
+    expect(screen.getByRole("button", { name: "Condition 1 value" }).textContent).toContain(
+      "Gone (Contact)",
+    );
   });
 });

@@ -130,6 +130,12 @@ class ListDevicesInput(_Input):
     tag: Name | None = Field(None, description="Tag name.")
     device_type: Name | None = Field(None, description="Device type model. See list_device_types.")
     platform: Name | None = Field(None, description="Platform, e.g. 'Cisco IOS'.")
+    contact: Name | None = Field(
+        None, description="Name of a contact associated with the device, in any role."
+    )
+    team: Name | None = Field(
+        None, description="Name of a team associated with the device, in any role."
+    )
     name_contains: Name | None = Field(None, description="Part of the device name.")
     limit: Page = DEFAULT_PAGE
     offset: Skip = 0
@@ -608,7 +614,8 @@ def _device_tools() -> tuple[Tool, ...]:
         _tool(
             "list_devices",
             "Nautobot devices (the documented inventory, not live state), filtered. Filters "
-            "combine with AND; a location includes its child locations. Names are matched "
+            "combine with AND; a location includes its child locations; contact and team select "
+            "the devices that person or team is associated with. Names are matched "
             "case-insensitively and an unknown name returns the closest and the available ones. "
             "Page with offset while has_more is true; total is the number of matches in all "
             "(use it, with limit 1, for 'how many'). Needs the inventory data switch.",

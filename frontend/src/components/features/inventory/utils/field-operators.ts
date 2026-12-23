@@ -21,9 +21,9 @@ export const CONTACT_TEAM_FIELD = "contact_team";
 /** A condition value as shown to the user: "team:noc" reads "noc (Team)". */
 export function formatConditionValue(field: string, value: string): string {
   if (field !== CONTACT_TEAM_FIELD) return value;
-  const match = /^(contact|team):(.+)$/.exec(value);
+  const match = /^(contact|team):(.+)$/i.exec(value);
   if (!match) return value;
-  return `${match[2]} (${match[1] === "team" ? "Team" : "Contact"})`;
+  return `${match[2]} (${match[1]?.toLowerCase() === "team" ? "Team" : "Contact"})`;
 }
 
 const EQUALS: FieldOption = { value: "equals", label: "Equals" };

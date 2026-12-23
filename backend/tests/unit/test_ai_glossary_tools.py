@@ -8,7 +8,7 @@ from typing import Any
 
 from models.ai_assistant import InventoryContext
 from services.ai_assistant.data_sharing import SharingPolicy
-from services.ai_assistant.inventory_contract import InventoryAccessError
+from services.ai_assistant.inventory_contract import InventoryAccessError, InventoryQueryError
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.surfaces import build_inventory_session
 
@@ -163,3 +163,16 @@ def test_suggestions_are_not_given_when_the_inventory_data_is_not_shared() -> No
 
     assert json.loads(out.content)["not_shared"] == "inventory_data"
     assert "core-lab" not in out.content
+
+
+def test_a_contact_entry_is_stale_when_the_names_cannot_be_read() -> None:
+    class Failing(Reader):
+        async def field_values(self, field):
+            raise InventoryQueryError
+
+    noc = {"conditions": [{"field": "contact_team", "operator": "equals", "value": "team:noc"}]}
+
+    _, out = run(Failing([entry(filter_=noc)]), inventory=True)
+
+    found = json.loads(out.content)["entries"][0]
+    assert not out.is_error and found["stale"] is True and "filter" not in found
