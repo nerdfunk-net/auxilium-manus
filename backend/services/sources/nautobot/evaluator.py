@@ -134,6 +134,7 @@ class NautobotSourceEvaluator:
             "manufacturer": query_service._query_devices_by_manufacturer,
             "platform": query_service._query_devices_by_platform,
             "has_primary": query_service._query_devices_by_has_primary,
+            "contact_team": query_service._query_devices_by_contact_team,
         }
 
     async def _execute_operation_conditions(

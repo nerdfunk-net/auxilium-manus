@@ -19,7 +19,12 @@ from pydantic import ValidationError
 
 from core.domain_exceptions import InvalidFilterInputError
 from core.safe_http_errors import client_error_message
-from models.sources_nautobot import ALL_DEVICES_FIELD, LogicalCondition, LogicalOperation
+from models.sources_nautobot import (
+    ALL_DEVICES_FIELD,
+    CONTACT_TEAM_FIELD,
+    LogicalCondition,
+    LogicalOperation,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -229,8 +234,9 @@ def convert_saved_inventory_to_operations(
 
 def validate_conditions_for_save(conditions: Any) -> None:
     """Refuse to store a tree whose ``all_devices`` use is wrong (an OR beside other conditions,
-    a value other than "true"). The same rules run when the tree is evaluated; checking at save
-    time tells the author at once instead of failing a later run. Trees without ``all_devices``
+    a value other than "true") or with a malformed ``contact_team`` condition. The same rules run
+    when the tree is evaluated; checking at save time tells the author at once instead of failing
+    a later run. Trees without these fields
     are left alone: their other rules are unchanged and enforced where they always were.
 
     Raises ``InvalidFilterInputError`` (a 400 with a safe message)."""
@@ -239,7 +245,8 @@ def validate_conditions_for_save(conditions: Any) -> None:
     for item in conditions:
         if not isinstance(item, dict) or not isinstance(item.get("tree"), dict):
             continue
-        if f'"{ALL_DEVICES_FIELD}"' not in json.dumps(item["tree"], default=str):
+        stored = json.dumps(item["tree"], default=str)
+        if not any(f'"{field}"' in stored for field in (ALL_DEVICES_FIELD, CONTACT_TEAM_FIELD)):
             continue
         try:
             tree_to_operations(item["tree"])

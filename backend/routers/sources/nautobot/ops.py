@@ -6,12 +6,18 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 import service_factory
 from core.auth import get_current_user, require_permission
 from core.database import get_db
-from core.domain_exceptions import AccessDeniedError, DomainError, NotFoundError
+from core.domain_exceptions import (
+    AccessDeniedError,
+    DomainError,
+    InvalidFilterInputError,
+    NotFoundError,
+)
 from core.models.users import User
 from core.rate_limit import rate_limited
 from core.safe_http_errors import client_error_message, raise_internal_server_error
@@ -62,6 +68,7 @@ from services.nautobot.location_types import NautobotLocationTypesService
 from services.nautobot.statuses import NautobotStatusesService, StatusContentType
 from services.settings.settings_service import SettingsService
 from services.sources.nautobot.connection import test_nautobot_connection
+from services.sources.nautobot.evaluator import InventoryEvaluationError
 from services.sources.nautobot.persistence_service import InventoryService
 from services.sources.nautobot.source_service import NautobotSourceService
 
@@ -208,12 +215,19 @@ async def preview_inventory(
                 total_count=0,
                 operations_executed=0,
             )
-        devices, operations_count = await source_service.preview_inventory(request.operations)
+        # strict, like a run: a failed condition inside a NOT group excludes nothing, so a
+        # degraded preview would show more devices than the filter allows.
+        devices, operations_count = await source_service.preview_inventory(
+            request.operations, strict=True
+        )
         return InventoryPreviewResponse(
             devices=devices,
             total_count=len(devices),
             operations_executed=operations_count,
         )
+    except InventoryEvaluationError as exc:
+        # Its message names only the field and operator.
+        raise InvalidFilterInputError(str(exc)) from exc
     except DomainError:
         raise
     except Exception as exc:
@@ -321,6 +335,7 @@ async def get_field_options(_: User = Depends(get_current_user)) -> dict:
             {"value": "role", "label": "Role"},
             {"value": "status", "label": "Status"},
             {"value": "tag", "label": "Tag"},
+            {"value": "contact_team", "label": "Contact / Team"},
             {"value": "device_type", "label": "Device Type"},
             {"value": "manufacturer", "label": "Manufacturer"},
             {"value": "platform", "label": "Platform"},
@@ -356,7 +371,15 @@ async def get_custom_fields(
         raise_internal_server_error(logger, "Failed to get custom fields: ", exc)
 
 
-@router.get("/field-values/{field_name}")
+_contacts_budget = rate_limited("nautobot-contacts", attempts=30, window_seconds=60)
+
+
+def _field_values_budget(field_name: str, current_user: User = Depends(get_current_user)) -> None:
+    if field_name == "contact_team":
+        _contacts_budget(current_user)
+
+
+@router.get("/field-values/{field_name}", dependencies=[Depends(_field_values_budget)])
 async def get_field_values(
     field_name: str,
     credentials: NautobotCredentials = Depends(nautobot_credentials_from_source_id),
@@ -536,6 +559,11 @@ async def get_inventory_devices(
 
         source_service = _build_source_service(credentials, persistence)
         return await source_service.resolve_saved_inventory_devices(inventory)
+    except InventoryEvaluationError as exc:
+        raise InvalidFilterInputError(str(exc)) from exc
+    except ValidationError as exc:
+        # A stored condition the model no longer accepts (saved before it was checked).
+        raise InvalidFilterInputError(client_error_message(exc)) from exc
     except PermissionError as exc:
         raise AccessDeniedError(str(exc)) from exc
     except DomainError:

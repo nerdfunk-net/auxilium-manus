@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, unquote
 
 from core.domain_exceptions import InvalidFilterInputError
-from models.sources_nautobot import DeviceInfo
+from models.sources_nautobot import DeviceInfo, split_contact_team_value
 
 if TYPE_CHECKING:
     from services.cache.redis_cache_service import RedisCacheService
@@ -261,6 +261,28 @@ class NautobotLiveQueryMixin:
             )
         except Exception as exc:
             logger.warning("Redis write failed for '%s': %s", cache_key, exc)
+
+    async def _query_devices_by_contact_team(self, value: str) -> list[DeviceInfo]:
+        """Devices a contact or team is associated with, in any role (``contact:<name>`` /
+        ``team:<name>``).
+
+        A live call, not cached: the bulk device cache holds no associations. An unknown name is
+        a GraphQL error, so with ``strict`` it fails the condition instead of matching nothing.
+        """
+        kind, name = split_contact_team_value(value)
+        query = f"""
+            query devices_by_contact_team ($name_filter: [String]) {{
+                devices ({kind}s: $name_filter) {{
+                    {_DEVICE_SELECTION_FIELDS}
+                }}
+            }}
+            """
+        result = await self._nautobot.graphql_query(
+            query, {"name_filter": [name]}, self._credentials, strict=True
+        )
+        devices_data = (result.get("data") or {}).get("devices") or []
+        logger.info("contact_team query returned %s devices", len(devices_data))
+        return self._parse_device_data(devices_data)
 
     async def _query_devices_by_ip_prefix(
         self, prefix_filter: str, operator: str = "within_include"

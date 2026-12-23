@@ -19,6 +19,17 @@ describe("ConditionItem", () => {
     expect(screen.getByText('"City A"')).toBeTruthy();
   });
 
+  it("shows a contact or team by name and kind, not as the stored token", () => {
+    render(
+      <ConditionItem
+        getFieldLabel={() => "Contact / Team"}
+        item={{ id: "3", field: "contact_team", operator: "equals", value: "team:a: b" }}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('"a: b (Team)"')).toBeTruthy();
+  });
+
   it("shows an all devices condition as its label only", () => {
     const onRemove = vi.fn();
     render(

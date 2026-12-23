@@ -129,6 +129,21 @@ ALL_DEVICES_OR_MESSAGE = (
 )
 
 
+# A device's contact or team, stored as "contact:<name>" or "team:<name>". Nautobot filters the
+# two through separate arguments, so the value has to say which one it names.
+CONTACT_TEAM_FIELD = "contact_team"
+CONTACT_TEAM_OPERATORS_MESSAGE = "The contact_team field only supports the 'equals' operator."
+CONTACT_TEAM_VALUE_MESSAGE = "The contact_team field needs 'contact:<name>' or 'team:<name>'."
+
+
+def split_contact_team_value(value: str) -> tuple[str, str]:
+    """``(kind, name)`` of a contact_team value; ``ValueError`` for anything else."""
+    kind, _, name = value.partition(":")
+    if kind not in ("contact", "team") or not name.strip():
+        raise ValueError(CONTACT_TEAM_VALUE_MESSAGE)
+    return kind, name
+
+
 class LogicalCondition(BaseModel):
     field: str
     operator: str
@@ -145,6 +160,10 @@ class LogicalCondition(BaseModel):
                 raise ValueError(ALL_DEVICES_OPERATORS_MESSAGE)
             if self.value != ALL_DEVICES_VALUE:
                 raise ValueError(ALL_DEVICES_VALUE_MESSAGE)
+        if self.field == CONTACT_TEAM_FIELD:
+            if self.operator != "equals":
+                raise ValueError(CONTACT_TEAM_OPERATORS_MESSAGE)
+            split_contact_team_value(self.value)
         return self
 
 

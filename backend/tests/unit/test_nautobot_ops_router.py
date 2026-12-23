@@ -9,13 +9,24 @@ from _auth_helpers import make_auth_db, token_payload
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from core.auth import get_current_user, verify_token
 from core.database import get_db
 from core.domain_exceptions import DomainError, InvalidFilterInputError
 from core.models.users import User
+from models.sources_nautobot import LogicalCondition
 from routers.sources.nautobot import ops
 from services.auth.rbac_service import RBACService
+from services.sources.nautobot.evaluator import InventoryEvaluationError
+
+
+def _invalid_condition() -> ValidationError:
+    try:
+        LogicalCondition(field="contact_team", operator="equals", value="noc")
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("expected a validation error")
 
 
 @pytest.fixture
@@ -253,3 +264,64 @@ def test_field_options_offer_all_devices_first(ctx) -> None:
     )
     fields = client.get(path).json()["fields"]
     assert fields[0] == {"value": "all_devices", "label": "All Devices"}
+
+
+def test_field_options_offer_contact_team(ctx) -> None:
+    client, _service = ctx
+    path = next(
+        "/api" + r.path
+        for r in ops.router.routes
+        if getattr(r, "path", "").endswith("/field-options")
+    )
+    fields = client.get(path).json()["fields"]
+    assert {"value": "contact_team", "label": "Contact / Team"} in fields
+
+
+_FAILED = "The inventory could not be evaluated because a condition failed (contact_team equals)."
+
+
+def test_preview_is_strict_so_a_failed_exclusion_cannot_widen_it(ctx) -> None:
+    client, service = ctx
+    service.preview_inventory = AsyncMock(side_effect=InventoryEvaluationError(_FAILED))
+
+    response = client.post(_preview_path(client), json=_BODY)
+
+    assert service.preview_inventory.await_args.kwargs == {"strict": True}
+    assert response.status_code == 400
+    assert response.json()["detail"] == _FAILED
+
+
+@pytest.mark.parametrize(
+    ("error", "detail"),
+    [
+        (InventoryEvaluationError(_FAILED), "condition failed"),
+        (_invalid_condition(), "contact:<name>"),
+    ],
+)
+def test_saved_inventory_devices_explains_a_bad_condition(ctx, error, detail) -> None:
+    client, service = ctx
+    persistence = MagicMock()
+    client.app.dependency_overrides[ops.get_inventory_service] = lambda: persistence
+    service.resolve_saved_inventory_devices = AsyncMock(side_effect=error)
+    ops_credentials = lambda: MagicMock()  # noqa: E731
+    client.app.dependency_overrides[ops.nautobot_credentials_from_source_id] = ops_credentials
+
+    response = client.get("/api/sources/nautobot/7/devices?source_id=s")
+
+    assert response.status_code == 400
+    assert detail in response.json()["detail"]
+
+
+def test_field_values_for_contact_team_share_the_contacts_budget(ctx, monkeypatch) -> None:
+    client, service = ctx
+    client.app.dependency_overrides[ops.nautobot_credentials_from_source_id] = lambda: MagicMock()
+    service.get_field_values = AsyncMock(return_value=[])
+    checked: list[str] = []
+    limiter = MagicMock()
+    limiter.check.side_effect = checked.append
+    monkeypatch.setattr(ops.service_factory, "build_user_rate_limiter", lambda *_a, **_k: limiter)
+
+    client.get("/api/sources/nautobot/field-values/role?source_id=s")
+    assert checked == []
+    client.get("/api/sources/nautobot/field-values/contact_team?source_id=s")
+    assert checked == ["nautobot-contacts:1"]

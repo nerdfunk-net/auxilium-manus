@@ -29,6 +29,8 @@ workflow (see hatchet/workflows/cache_devices.py):
                         as it sees any device added, removed, moved or edited — so
                         changes normally show up on the next cron cycle rather than
                         after the TTL
+    • contact_team   — contact / team associations are not part of the cached
+                        devices; not cached
     • ip_prefix      — requires server-side CIDR containment logic
     • primary_prefix — requires server-side CIDR containment logic, restricted
                         to each device's primary_ip4

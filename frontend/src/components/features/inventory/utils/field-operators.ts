@@ -15,6 +15,17 @@ export interface FieldOperatorRule {
 export const ALL_DEVICES_FIELD = "all_devices";
 export const ALL_DEVICES_VALUE = "true";
 
+/** A device's contact or team; the value is "contact:<name>" or "team:<name>". */
+export const CONTACT_TEAM_FIELD = "contact_team";
+
+/** A condition value as shown to the user: "team:noc" reads "noc (Team)". */
+export function formatConditionValue(field: string, value: string): string {
+  if (field !== CONTACT_TEAM_FIELD) return value;
+  const match = /^(contact|team):(.+)$/.exec(value);
+  if (!match) return value;
+  return `${match[2]} (${match[1] === "team" ? "Team" : "Contact"})`;
+}
+
 const EQUALS: FieldOption = { value: "equals", label: "Equals" };
 const NOT_EQUALS: FieldOption = { value: "not_equals", label: "Not Equals" };
 const CONTAINS: FieldOption = { value: "contains", label: "Contains" };
@@ -33,6 +44,7 @@ const RULES_BY_FIELD: Readonly<Record<string, FieldOperatorRule>> = {
   [ALL_DEVICES_FIELD]: EQUALS_ONLY,
   platform: EQUALS_ONLY,
   has_primary: EQUALS_ONLY,
+  [CONTACT_TEAM_FIELD]: EQUALS_ONLY,
   role: EQUALS_OR_NOT_EQUALS,
   manufacturer: EQUALS_OR_NOT_EQUALS,
   device_type: EQUALS_OR_NOT_EQUALS,

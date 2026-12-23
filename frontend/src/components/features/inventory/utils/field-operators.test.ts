@@ -28,6 +28,7 @@ describe("operatorRuleForField", () => {
       "has_primary",
       "ip_prefix",
       "primary_prefix",
+      "contact_team",
     ];
     for (const field of fields) {
       expect(values(field), field).not.toContain("contains");
@@ -43,8 +44,8 @@ describe("operatorRuleForField", () => {
     },
   );
 
-  it("restricts platform and has-primary to equals and forces it", () => {
-    for (const field of ["platform", "has_primary"]) {
+  it("restricts platform, has-primary and contact/team to equals and forces it", () => {
+    for (const field of ["platform", "has_primary", "contact_team"]) {
       expect(values(field)).toEqual(["equals"]);
       expect(operatorRuleForField(field).forcedOperator).toBe("equals");
     }

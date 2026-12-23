@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import type { ConditionItem as ConditionItemType } from "../types/device-selector";
-import { ALL_DEVICES_FIELD } from "../utils/field-operators";
+import { ALL_DEVICES_FIELD, formatConditionValue } from "../utils/field-operators";
 
 interface ConditionItemProps {
   item: ConditionItemType;
@@ -21,7 +21,7 @@ export function ConditionItem({ item, onRemove, getFieldLabel }: ConditionItemPr
         {item.field === ALL_DEVICES_FIELD ? null : (
           <>
             <span className="text-muted-foreground">{item.operator}</span>
-            <span className="font-medium">&quot;{item.value}&quot;</span>
+            <span className="font-medium">&quot;{formatConditionValue(item.field, item.value)}&quot;</span>
           </>
         )}
         <Button

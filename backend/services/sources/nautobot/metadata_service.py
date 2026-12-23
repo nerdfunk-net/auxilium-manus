@@ -7,7 +7,9 @@ from typing import Any
 
 from services.nautobot.client import NautobotService
 from services.nautobot.common.rest import rest_query
+from services.nautobot.contacts import NautobotContactsService
 from services.nautobot.credentials import NautobotCredentials
+from services.nautobot.credentials_bound_client import CredentialsBoundNautobotClient
 
 logger = logging.getLogger(__name__)
 
@@ -73,10 +75,32 @@ class NautobotSourceMetadataService:
                 return await self._get_custom_field_values(field_name)
             if field_name == "custom_fields":
                 return await self._get_custom_field_list()
+            if field_name == "contact_team":
+                return await self._get_contact_team_values()
             return await self._get_standard_field_values(field_name)
         except Exception as exc:
             logger.error("Error getting field values for '%s': %s", field_name, exc)
             return []
+
+    async def _get_contact_team_values(self) -> list[dict[str, str]]:
+        """Contacts and teams in one list. Values are by name, so same-named ones show once."""
+        service = NautobotContactsService(
+            CredentialsBoundNautobotClient(self._nautobot, self._credentials)
+        )
+        rows_by_kind = {
+            "contact": await service.list_contacts(),
+            "team": await service.list_teams(),
+        }
+        labels = {
+            f"{kind}:{row['name']}": f"{row['name']} ({kind.title()})"
+            for kind, rows in rows_by_kind.items()
+            for row in rows
+            if row.get("name")
+        }
+        return sorted(
+            ({"value": value, "label": label} for value, label in labels.items()),
+            key=lambda item: item["label"].lower(),
+        )
 
     async def _get_custom_field_values(self, field_name: str) -> list[dict[str, str]]:
         cf_key = field_name[3:]
