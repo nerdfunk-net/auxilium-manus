@@ -45,9 +45,11 @@ def answer_inputs_given(run_inputs: Any, static_attributes: Any) -> list[str]:
     if not isinstance(run_inputs, dict) or not isinstance(static_attributes, list):
         return []
     names = {
-        attr.get("name")
+        attr["name"]
         for attr in static_attributes
-        if isinstance(attr, dict) and attr.get("type") == "attributes"
+        if isinstance(attr, dict)
+        and attr.get("type") == "attributes"
+        and isinstance(attr.get("name"), str)
     }
     return sorted(name for name in run_inputs if name in names)
 
