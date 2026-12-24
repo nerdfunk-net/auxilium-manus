@@ -13,6 +13,7 @@ import {
   type QueryScope,
   type ReportQuerySpec,
 } from "../types/report-query";
+import { CONTACT_TEAM_FIELD } from "../../inventory/utils/field-operators";
 
 export const MAX_QUERY_LIMIT = 5000;
 /** Same rule as the backend (`Metric.alias`): the name of a metric's result column. */
@@ -122,6 +123,17 @@ export function operatorsForType(type: FieldType): FilterOp[] {
 export function fieldChoices(dataset: DatasetInfo | undefined): FieldChoice[] {
   const own = (dataset?.fields ?? []).map((f) => ({ name: f.name, type: f.type }));
   return [{ name: DEVICE_NAME_FIELD, type: "string" }, ...own];
+}
+
+/** What a filter may name: every field plus the filter-only ones. */
+export function filterChoices(dataset: DatasetInfo | undefined): FieldChoice[] {
+  const extra = (dataset?.filter_fields ?? []).map((f) => ({ name: f.name, type: f.type }));
+  return [...fieldChoices(dataset), ...extra];
+}
+
+/** A contact or team is picked from a list, and Nautobot only matches it exactly. */
+export function operatorsForFilter(field: string, type: FieldType): FilterOp[] {
+  return field === CONTACT_TEAM_FIELD ? ["eq"] : operatorsForType(type);
 }
 
 /** Columns a list query can return: every field plus the collection time. */
@@ -255,13 +267,13 @@ export function normalizeBuilderState(
   state: BuilderState,
   dataset: DatasetInfo | undefined,
 ): BuilderState {
-  const choices = fieldChoices(dataset);
+  const choices = filterChoices(dataset);
   const columns = columnOptions(dataset);
   const groups = groupByOptions(state, dataset);
 
   const filters = state.filters.map((row) => {
     const field = choices.find((c) => c.name === row.field);
-    if (!field || operatorsForType(field.type).includes(row.op)) return row;
+    if (!field || operatorsForFilter(field.name, field.type).includes(row.op)) return row;
     return { ...row, op: "eq" as FilterOp, value: "" };
   });
   const metrics = state.metrics.map((row) =>
@@ -298,7 +310,7 @@ export function buildReportQuery(
   const limit = parseLimit(state.limit);
   if (limit === null) errors.push(`Limit must be a whole number from 1 to ${MAX_QUERY_LIMIT}.`);
 
-  const filters = buildFilters(state, fieldChoices(dataset), errors);
+  const filters = buildFilters(state, filterChoices(dataset), errors);
   const summary = state.mode === "summary";
   const metrics = summary ? buildMetrics(state, errors) : [];
   if (errors.length > 0) return { ok: false, errors };

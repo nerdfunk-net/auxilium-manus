@@ -24,18 +24,29 @@ BUDGET_REFUSAL = (
     "ask the user to try again in a minute."
 )
 
+#: How to use a field that only works in ``filters``.
+_FILTER_USAGE = {
+    "contact_team": "filters only, op 'eq', value 'contact:<name>' or 'team:<name>'",
+}
+
 #: Query rows shown to the model; the counts and the note cover the rest.
 MAX_ROWS_SHOWN = 100
 
 
 def dataset_view(dataset: DatasetInfo) -> dict[str, Any]:
     """Names and types only: sample values and null shares describe the data, so they stay out."""
-    return {
+    view: dict[str, Any] = {
         "name": dataset.name,
         "mode": dataset.mode,
         "fields": [{"name": f.name, "type": f.type} for f in dataset.fields],
         "last_collected_at": dataset.last_collected_at,
     }
+    if dataset.filter_fields:
+        view["filter_only_fields"] = [
+            {"name": f.name, "usage": _FILTER_USAGE.get(f.name, "filters only")}
+            for f in dataset.filter_fields
+        ]
+    return view
 
 
 def rows_as_dicts(columns: list[dict[str, Any]], rows: list[list[Any]]) -> list[dict[str, Any]]:

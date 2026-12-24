@@ -59,6 +59,8 @@ class DatasetInfo(_Strict):
     name: str
     mode: Literal["device", "items"]
     fields: list[FieldInfo]
+    # Fields that only work in ``filters`` (never a column, group or metric).
+    filter_fields: list[FieldInfo] = Field(default_factory=list)
     last_collected_at: datetime | None = None
 
 

@@ -15,10 +15,12 @@ import { Input } from "@/components/ui/input";
 import type { DatasetInfo, FilterOp } from "../types/report-query";
 import {
   FILTER_OP_LABELS,
-  fieldChoices,
-  operatorsForType,
+  filterChoices,
+  operatorsForFilter,
   type BuilderState,
 } from "../utils/query-spec";
+import { CONTACT_TEAM_FIELD } from "../../inventory/utils/field-operators";
+import { ContactTeamValue } from "./contact-team-value";
 import { LabeledSelect } from "./labeled-select";
 
 interface FiltersEditorProps {
@@ -39,7 +41,7 @@ export function FiltersEditor({
     name: "filters",
   });
   const rows = useWatch({ control, name: "filters" });
-  const choices = fieldChoices(dataset);
+  const choices = filterChoices(dataset);
 
   return (
     <div className="space-y-2">
@@ -62,12 +64,14 @@ export function FiltersEditor({
                     value={field.value}
                     onChange={(name) => {
                       field.onChange(name);
-                      // The old operator and value may not fit the new field's type.
+                      // The old operator and value may not fit the new field. A contact
+                      // or team and typed text never do.
                       const nextType =
                         choices.find((c) => c.name === name)?.type ?? "unknown";
                       if (
                         !current ||
-                        !operatorsForType(nextType).includes(current.op)
+                        [name, current.field].includes(CONTACT_TEAM_FIELD) ||
+                        !operatorsForFilter(name, nextType).includes(current.op)
                       ) {
                         setValue(`filters.${index}.op`, "eq");
                         setValue(`filters.${index}.value`, "");
@@ -75,7 +79,10 @@ export function FiltersEditor({
                     }}
                     options={choices.map((c) => ({
                       value: c.name,
-                      label: c.name,
+                      label:
+                        c.name === CONTACT_TEAM_FIELD
+                          ? "Contact / Team"
+                          : c.name,
                     }))}
                     placeholder="Field"
                     ariaLabel={`Filter ${index + 1} field`}
@@ -102,17 +109,31 @@ export function FiltersEditor({
                   <LabeledSelect
                     value={field.value}
                     onChange={field.onChange}
-                    options={operatorsForType(type).map((op) => ({
-                      value: op,
-                      label: FILTER_OP_LABELS[op],
-                    }))}
+                    options={operatorsForFilter(current?.field ?? "", type).map(
+                      (op) => ({
+                        value: op,
+                        label: FILTER_OP_LABELS[op],
+                      }),
+                    )}
                     placeholder="Operator"
                     ariaLabel={`Filter ${index + 1} operator`}
                     className="h-8 w-40 shrink-0 text-xs"
                   />
                 )}
               />
-              {showValue ? (
+              {showValue && current?.field === CONTACT_TEAM_FIELD ? (
+                <Controller
+                  control={control}
+                  name={`filters.${index}.value`}
+                  render={({ field }) => (
+                    <ContactTeamValue
+                      value={field.value}
+                      onChange={field.onChange}
+                      ariaLabel={`Filter ${index + 1} value`}
+                    />
+                  )}
+                />
+              ) : showValue ? (
                 <Controller
                   control={control}
                   name={`filters.${index}.value`}

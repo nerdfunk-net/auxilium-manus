@@ -29,6 +29,7 @@ from nautobot_read.queries.locations import directory_or_none
 from sqlalchemy.orm import Session
 
 from models.reports import DatasetInfo, FieldInfo, FieldType, QueryResult, ReportQuery
+from models.sources_nautobot import split_contact_team_value
 from services.reports.errors import ReportQueryError
 from services.reports.sources.row_evaluator import Row, evaluate, validate
 
@@ -55,6 +56,10 @@ _DEVICE_FIELDS: tuple[tuple[str, FieldType], ...] = (
     ("software_lts", "boolean"),
     ("software_images", "string"),
 )
+# Filter-only: the devices a contact or team is associated with, ``contact:<name>`` /
+# ``team:<name>`` as in the inventory builder. A device row does not carry its associations, so
+# Nautobot applies this filter and the in-memory evaluation never sees it.
+CONTACT_TEAM_FIELD = "contact_team"
 # The shared device selection plus the software of the device (Nautobot 2.2 and later). It is
 # kept here, not in the shared library, so Ask the Net's own device reads do not depend on it.
 SOFTWARE_SELECTION = (
@@ -134,14 +139,21 @@ _LOCATION_FIELDS: tuple[tuple[str, FieldType], ...] = (
 LOCATION_SELECTION = "name location_type { name } parent { name }"
 
 
-def _dataset(name: str, mode: Any, fields: tuple[tuple[str, FieldType], ...]) -> DatasetInfo:
+def _field(name: str, kind: FieldType) -> FieldInfo:
+    return FieldInfo(name=name, type=kind, null_share=0.0, sample_values=[])
+
+
+def _dataset(
+    name: str,
+    mode: Any,
+    fields: tuple[tuple[str, FieldType], ...],
+    filter_only: tuple[str, ...] = (),
+) -> DatasetInfo:
     return DatasetInfo(
         name=name,
         mode=mode,
-        fields=[
-            FieldInfo(name=field, type=kind, null_share=0.0, sample_values=[])
-            for field, kind in fields
-        ],
+        fields=[_field(field, kind) for field, kind in fields],
+        filter_fields=[_field(field, "string") for field in filter_only],
     )
 
 
@@ -367,7 +379,7 @@ _TABLES = {
     table.dataset.name: table
     for table in (
         _Table(
-            _dataset("devices", "device", _DEVICE_FIELDS),
+            _dataset("devices", "device", _DEVICE_FIELDS, (CONTACT_TEAM_FIELD,)),
             "devices",
             REPORT_DEVICE_SELECTION,
             _device_row,
@@ -433,6 +445,29 @@ def _server_filters(table: _Table, query: ReportQuery) -> dict[str, list[str]]:
     return {name: sorted(values) for name, values in wanted.items()}
 
 
+def _split_assignees(
+    dataset: DatasetInfo, query: ReportQuery
+) -> tuple[ReportQuery, list[tuple[str, str]]]:
+    """``query`` without its contact/team filters, and those filters as ``(Nautobot filter
+    name, name)``. A dataset without the field keeps them, so they fail as an unknown field.
+    """
+    if not any(f.name == CONTACT_TEAM_FIELD for f in dataset.filter_fields):
+        return query, []
+    assignees: list[tuple[str, str]] = []
+    for flt in query.filters:
+        if flt.field != CONTACT_TEAM_FIELD:
+            continue
+        if flt.op != "eq":
+            raise ReportQueryError(f"{CONTACT_TEAM_FIELD!r} only works with 'eq'")
+        try:
+            kind, name = split_contact_team_value(str(flt.value))
+        except ValueError as exc:
+            raise ReportQueryError(str(exc)) from exc
+        assignees.append((f"{kind}s", name))
+    others = [f for f in query.filters if f.field != CONTACT_TEAM_FIELD]
+    return query.model_copy(update={"filters": others}), assignees
+
+
 class NautobotReportSource:
     id = SOURCE_ID
     label = "Nautobot"
@@ -452,16 +487,18 @@ class NautobotReportSource:
         return [table.dataset for table in _TABLES.values()]
 
     def validate(self, query: ReportQuery) -> None:
-        validate(query, self._dataset(query))
+        dataset = self._dataset(query)
+        validate(_split_assignees(dataset, query)[0], dataset)
 
     def run(self, query: ReportQuery) -> QueryResult:
         table = self._table(query)
+        query, assignees = _split_assignees(table.dataset, query)
         validate(query, table.dataset)  # before any request to Nautobot
         filters = _server_filters(table, query)
         if any(not values for values in filters.values()):
             rows: list[Row] = []  # contradicting filters: nothing can match, nothing to read
         else:
-            rows = asyncio.run(self._fetch(table, filters))
+            rows = asyncio.run(self._fetch(table, filters, assignees))
         return evaluate(query, table.dataset, rows)
 
     def _table(self, query: ReportQuery) -> _Table:
@@ -473,7 +510,12 @@ class NautobotReportSource:
     def _dataset(self, query: ReportQuery) -> DatasetInfo:
         return self._table(query).dataset
 
-    async def _fetch(self, table: _Table, filters: Mapping[str, list[str]]) -> list[Row]:
+    async def _fetch(
+        self,
+        table: _Table,
+        filters: Mapping[str, list[str]],
+        assignees: list[tuple[str, str]],
+    ) -> list[Row]:
         if self._user_id is None:
             raise ReportQueryError("Nautobot reports need a signed-in user")
         # Late import: ``NautobotAccessError`` lives with the reader that raises it.
@@ -482,9 +524,25 @@ class NautobotReportSource:
         try:
             ctx = await self._context_factory(self._user_id)
             directory = await directory_or_none(ctx) if table.needs_locations else None
+            # Nautobot ORs the values of one filter but a report ANDs its filters: the first
+            # contact and the first team narrow the main read, every further one is a read of
+            # its own whose device ids the rows must also be in.
+            main = dict(filters)
+            further: list[tuple[str, str]] = []
+            for key, name in assignees:
+                if key in main:
+                    further.append((key, name))
+                else:
+                    main[key] = [name]
             raw = await ctx.client.list_all(
-                table.root, table.selection, filters, max_items=MAX_DEVICES
+                table.root, table.selection, main, max_items=MAX_DEVICES
             )
+            for key, name in further:
+                found = await ctx.client.list_all(
+                    table.root, "id", {key: [name]}, max_items=MAX_DEVICES
+                )
+                ids = {row.get("id") for row in found}
+                raw = [row for row in raw if row.get("id") in ids]
         except NautobotAccessError as exc:
             raise ReportQueryError(
                 "Nautobot is not available: you need the permission to read Nautobot "

@@ -12,6 +12,9 @@ import {
   outputKeys,
   operatorsForType,
   type BuilderState,
+  filterChoices,
+  operatorsForFilter,
+  columnOptions,
 } from "./query-spec";
 
 const DATASET: DatasetInfo = {
@@ -314,5 +317,44 @@ describe("metric column names", () => {
 
   it("allows an empty name (an automatic one is used)", () => {
     expect(summary("  ").ok).toBe(true);
+  });
+});
+
+describe("contact / team filter", () => {
+  const devices: DatasetInfo = {
+    name: "devices",
+    mode: "device",
+    fields: [],
+    filter_fields: [{ name: "contact_team", type: "string", null_share: 0, sample_values: [] }],
+    last_collected_at: null,
+  };
+  const state = {
+    ...DEFAULT_BUILDER_STATE,
+    sourceId: "nautobot",
+    dataset: "devices",
+    filters: [{ field: "contact_team", op: "eq" as const, value: "team:NOC" }],
+  };
+
+  it("is offered for filtering only", () => {
+    expect(filterChoices(devices).map((c) => c.name)).toContain("contact_team");
+    expect(columnOptions(devices)).not.toContain("contact_team");
+    expect(operatorsForFilter("contact_team", "string")).toEqual(["eq"]);
+  });
+
+  it("is sent with the query", () => {
+    const result = buildReportQuery(state, devices);
+
+    expect(result.ok && result.query.filters).toEqual([
+      { field: "contact_team", op: "eq", value: "team:NOC" },
+    ]);
+  });
+
+  it("asks for a value when none is chosen", () => {
+    const result = buildReportQuery(
+      { ...state, filters: [{ field: "contact_team", op: "eq", value: "" }] },
+      devices,
+    );
+
+    expect(result.ok).toBe(false);
   });
 });

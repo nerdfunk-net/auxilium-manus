@@ -546,5 +546,82 @@ class PrefixTests(unittest.TestCase):
         )
 
 
+class _ContactClient:
+    """Answers per filter, like Nautobot's ``contacts`` / ``teams`` device filters."""
+
+    MEMBERS = {
+        ("contacts", "Ann"): ["sw1", "sw2"],
+        ("contacts", "Bob"): ["sw2"],
+        ("teams", "NOC"): ["sw2", "sw3"],
+    }
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, list[str]]]] = []
+
+    async def list_all(self, root: str, selection: str, filters: Any, *, max_items: int) -> Any:
+        self.calls.append((selection, dict(filters)))
+        names = ["sw1", "sw2", "sw3"]
+        for key, values in filters.items():
+            members = {n for v in values for n in self.MEMBERS.get((key, v), [])}
+            names = [n for n in names if n in members]
+        return [_raw(n) for n in names]
+
+
+def _contact_source() -> tuple[NautobotReportSource, _ContactClient]:
+    client = _ContactClient()
+
+    async def factory(user_id: int) -> QueryContext:
+        return QueryContext(client=client, vocabularies=_Vocab())  # type: ignore[arg-type]
+
+    return NautobotReportSource(None, actor_user_id=7, context_factory=factory), client  # type: ignore[arg-type]
+
+
+def _assigned(value: str, op: str = "eq") -> dict[str, Any]:
+    return {"field": "contact_team", "op": op, "value": value}
+
+
+class ContactTeamFilterTests(unittest.TestCase):
+    def _names(self, *filters: dict[str, Any]) -> list[str]:
+        src, _ = _contact_source()
+        result = src.run(devices(select=["device_name"], filters=list(filters)))
+        return [row[0] for row in result.rows]
+
+    def test_catalog_offers_it_for_filtering_devices_only(self) -> None:
+        datasets = {d.name: d for d in source([])[0].describe()}
+        self.assertEqual([f.name for f in datasets["devices"].filter_fields], ["contact_team"])
+        self.assertNotIn("contact_team", [f.name for f in datasets["devices"].fields])
+        self.assertEqual(datasets["interfaces"].filter_fields, [])
+
+    def test_nautobot_applies_the_contact_and_the_team(self) -> None:
+        src, client = _contact_source()
+        src.run(devices(filters=[_assigned("contact:Ann")]))
+        self.assertEqual([f for _, f in client.calls], [{"contacts": ["Ann"]}])
+        self.assertEqual(self._names(_assigned("team:NOC")), ["sw2", "sw3"])
+
+    def test_several_filters_all_have_to_match(self) -> None:
+        both = self._names(_assigned("contact:Ann"), _assigned("team:NOC"))
+        self.assertEqual(both, ["sw2"])
+        # Nautobot ORs two values of one filter, so the second contact is its own read.
+        self.assertEqual(self._names(_assigned("contact:Ann"), _assigned("contact:Bob")), ["sw2"])
+
+    def test_bad_operator_value_dataset_or_column_is_refused_without_a_request(self) -> None:
+        src, client = _contact_source()
+        bad = (
+            devices(filters=[_assigned("contact:Ann", "ne")]),
+            devices(filters=[_assigned("Ann")]),
+            devices(filters=[{"field": "contact_team", "op": "is_null"}]),
+            devices(select=["contact_team"]),
+            ReportQuery(
+                source="nautobot", dataset="interfaces", filters=[_assigned("contact:Ann")]
+            ),
+        )
+        for query in bad:
+            with self.subTest(query=query), self.assertRaises(ReportQueryError):
+                src.validate(query)
+            with self.assertRaises(ReportQueryError):
+                src.run(query)
+        self.assertEqual(client.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

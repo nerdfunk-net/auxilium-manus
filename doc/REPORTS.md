@@ -91,6 +91,11 @@ Nautobot 2.2 or later. The catalog is static and shows no values.
   template preview answer 403 for a snapshot with a Nautobot section unless the user holds `sources.nautobot:read`
   (`SOURCE_PERMISSIONS` in `sources/registry.py`, `ReportService.required_source_permissions`); the assistant's
   `get_report_results` applies it too. `reports:read` alone still lists snapshots (name, time, status, no content).
+* **Contact / team:** the `devices` dataset has one filter-only field, `contact_team` (`filter_fields` in the catalog),
+  with the values of the inventory builder (`contact:<name>` / `team:<name>`, `eq` only). Nautobot applies it through its
+  `contacts` / `teams` device filters, because a row does not carry its associations; several such filters all have to
+  match (each further one of a kind is a read of its own). It is never a column, group or metric. Not yet run against a
+  live Nautobot.
 * **Filters are pushed down where Nautobot can apply them exactly:** `eq` / `in` on `devices.device_name` (Nautobot `name`)
   and `software_versions.version`. Every filter is applied again in memory, so a looser server filter cannot add a row. Other
   filters (location, tags, software version of a device, ...) are applied after the read, so they do not avoid the 5000-row

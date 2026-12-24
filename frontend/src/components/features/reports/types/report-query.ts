@@ -40,6 +40,8 @@ export interface DatasetInfo {
   name: string;
   mode: "device" | "items";
   fields: FieldInfo[];
+  /** Fields that only work in filters (never a column, group or metric). */
+  filter_fields?: FieldInfo[];
   last_collected_at: string | null;
 }
 
