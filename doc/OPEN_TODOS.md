@@ -679,14 +679,3 @@ users, git repositories) beyond loading them. The isolated stack has no Nautobot
   measured 38.2 / 29.7 / 29.1 / 37.9 (2026-10-22).
 - **Pages that fetch more than they need** — the import dialogs were the case found; a quick check of the other
   always-mounted dialogs for queries that ignore `enabled` is cheap (`grep -rn "use.*Query()" frontend/src`).
-
----
-
-## `textfsm` pin (recheck regularly)
-
-**Added:** 2026-11-17 · **Area:** `backend/requirements.txt`
-
-- `textfsm==2.1.0` is pinned (transitive, via netmiko and `ntc_templates`). The 2.1.1 wheel installs a top-level `tests/` package that shadows
-  `backend/tests` (`ModuleNotFoundError: tests.unit`). Checked 2026-11-17: 2.1.1 is the latest release and still has it; 2.1.0 does not.
-- **Automated:** the `textfsm-pin` job in the weekly `audit.yml` runs `backend/scripts/check_textfsm_pin.py`. It goes red when a release newer than the pin has a wheel
-  without a top-level `tests/`. Then raise the pin, run the full pytest and delete this section.

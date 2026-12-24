@@ -16,7 +16,7 @@ import logging
 import posixpath
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 from core.models.runs import WorkflowRun
 from models.failure import FailureInfo
@@ -65,6 +65,14 @@ logger = logging.getLogger(__name__)
 _STEP_ID = "upload-binary"
 # `verify /md5` of an IOS image on slow flash takes minutes: the longest wait the helper allows.
 _VERIFY_ALGORITHM = "md5"
+
+
+class _RemoteFile(TypedDict):
+    """The file on the device, spread into the remote file helpers. Typed per key: a plain
+    ``dict[str, str]`` could also fill their other keywords."""
+
+    file_system: str
+    filename: str
 
 
 @dataclass(frozen=True)
@@ -206,7 +214,10 @@ async def _transfer_and_verify(
         device_type=device_type,
         credential_reference=parsed.credential_reference,
     )
-    named = {"file_system": parsed.file_system, "filename": parsed.destination_filename}
+    named: _RemoteFile = {
+        "file_system": parsed.file_system,
+        "filename": parsed.destination_filename,
+    }
     on_device = f"{parsed.file_system}{parsed.destination_filename}"
     rows: list[CommandResult] = []
 
