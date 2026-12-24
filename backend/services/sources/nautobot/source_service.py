@@ -52,8 +52,8 @@ class NautobotSourceService:
     ) -> tuple[list[DeviceInfo], int]:
         """Evaluate ``operations`` to devices.
 
-        A condition that fails evaluates to "no devices" so the inventory page degrades. That is
-        wrong for anything that acts on the result: a failed exclusion matches nobody, so
+        A condition that fails evaluates to "no devices". That is wrong for anything that shows or
+        acts on the result: a failed exclusion matches nobody, so
         ``all_devices`` minus that exclusion is every device. With ``strict`` the call raises
         ``InventoryEvaluationError`` instead of returning such a list.
         """

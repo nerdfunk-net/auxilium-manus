@@ -23,7 +23,8 @@ live question.
   5000 locations `list_all` raises `TooManyRowsError`; the queries then fall back instead of failing
   (`queries/locations.py`): a location filter is looked up by exact name or id (an ambiguous name lists
   candidates with their ids), a `Parent → Name` path is refused with a clear message, and labels are plain names.
-  Any other Nautobot failure while loading the tree still propagates. `get_location` children carry `id`, `name`,
+  Contact and team names fall back the same way (`queries/dcim.py::_assignee_name`, a case-insensitive `name__ie`
+  lookup). Any other Nautobot failure while loading the tree still propagates. `get_location` children carry `id`, `name`,
   `location_type` and `path`, so two children with one name can be told apart. Offsets are capped at 100,000.
 * **Child locations.** Only the device filter is verified to include them; the prompt, the `location` input and
   the tool description for prefixes say the prefix filter is not (`mcp/nautobot/doc/TODO.md`).

@@ -850,7 +850,7 @@ saves.
 - **Evaluation** reuses `utils/inventory_converter.tree_to_operations` and
   `NautobotSourceService.preview_inventory`, the code a saved inventory runs through, so the count the
   model sees is the count the builder will show. The evaluator turns a failed condition into "no devices"
-  (the inventory page relies on that), so a strict evaluation raises instead:
+  (only for a caller that does not ask for a strict evaluation; the inventory page preview does too), so:
   `DbInventoryReader.preview_operations` calls `preview_inventory(strict=True)` and maps
   `InventoryEvaluationError` to `InventoryQueryError`, and the tools then return an error and emit **no proposal**: a failure is never shown as "0 devices". Prefix values are
   also validated up front (CIDR plus an optional namespace). Resolving a *saved* inventory

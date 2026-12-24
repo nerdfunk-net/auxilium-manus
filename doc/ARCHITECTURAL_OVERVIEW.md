@@ -768,7 +768,7 @@ the device list with `service_factory.build_nautobot_source_service` and
   inventory fails the step with a message naming it — it never silently falls
   back to an old copy.
   Resolution is **strict** (`preview_inventory(..., strict=True)`): the evaluator turns a
-  failed condition into "no devices" so the inventory *page* degrades, but a run must not act
+  failed condition into "no devices", and a run (like the inventory page preview) must not act
   on that. For a filter that subtracts (`all_devices` minus a negated group) a failed
   exclusion would otherwise select the whole fleet, so a failed condition raises
   `InventoryEvaluationError` and fails the step.

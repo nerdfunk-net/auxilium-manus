@@ -6,6 +6,12 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 
 ---
 
+## Contact / team filter (inventory, inventory assistant, Ask the Net)
+
+- **Live checks.** Not clicked through in a browser (builder, glossary editor dropdown, help pages) and not tried
+  with a real model. The lookup for more than 5000 contacts or teams is unit-tested only.
+- **Nautobot MCP server.** Its `list_devices` has no `contact` / `team` filter.
+
 ## Neighbour discovery (Ask the Net, L2 / L3)
 
 - **Live checks.** Built and unit-tested only (`doc/AI_TOOL_CHAIN.md` §45). Nothing ran against a device, a Batfish
