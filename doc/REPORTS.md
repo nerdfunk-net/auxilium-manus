@@ -145,6 +145,19 @@ id) otherwise. A failed section has no data and is left out (422 when none has d
 text cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading apostrophe so a spreadsheet does not
 run them as a formula. The snapshot viewer has a **Data (CSV)** button next to **PDF**.
 
+## Generating and mailing on a schedule
+
+The `generate-report` step (`workflow_steps/generate_report/`) generates a snapshot of one saved report as the user the run
+acts for and creates a PDF and/or CSV (`create_pdf`, `create_csv`). The **Send Mail** step after it sends them
+(`attach_files`, and `report_body` for the formatted report text). Schedule the workflow on `/schedules`. It needs
+`reports:write` and the permission of every source the report reads (`sources.nautobot:read`), checked when the step runs.
+A partial snapshot takes the `failure` outcome (with its files). The report is stored in `linked_reports`, so it travels
+with a workflow export. A retried step generates again.
+
+The files are run artifacts listed in the context metadata (`workflow_steps/common/run_files.py`). The run viewer shows a
+placeholder instead of their content, because reading report data can need more than access to the run; they are
+downloaded from the Reports page (the snapshot) and deleted with the run.
+
 ## Ad-hoc snapshots
 
 A report that Ask the Net proposed and the user confirmed (`doc/AI_TOOL_CHAIN.md` §53) is generated as a snapshot **without

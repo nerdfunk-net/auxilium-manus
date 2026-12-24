@@ -286,6 +286,7 @@ const nodeIconsByKind: Record<string, LucideIcon> = {
   "generate-password": Dices,
   "store-in-db": Database,
   "store-for-report": ClipboardList,
+  "generate-report": ClipboardList,
   "collect-client-data": Radar,
   "discover-network": Compass,
   "get-from-db": Database,

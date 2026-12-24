@@ -26,7 +26,7 @@ export interface WorkflowExportGitRepositoryRef {
   category: string;
 }
 
-/** A report linked to a `store-for-report` step. Recipients and collected data are not exported. */
+/** A report linked to a `store-for-report` or `generate-report` step. Recipients and collected data are not exported. */
 export interface WorkflowExportReport {
   /** Source-system id, for rewriting the step's link. */
   id: number;

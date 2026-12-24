@@ -87,6 +87,16 @@ export function SendMailHelpPanel() {
         </HelpWarning>
       </HelpSection>
 
+      <HelpSection title="attach_files / report_body">
+        <p>
+          <HelpCode>attach_files</HelpCode> attaches every file earlier steps handed on, such as
+          the PDF or CSV of Generate Report (at most 15 MB together).{" "}
+          <HelpCode>report_body</HelpCode> puts that report&apos;s text below your body,
+          formatted. If there is nothing to attach or no report text, the step sends nothing and
+          takes the failure outcome.
+        </p>
+      </HelpSection>
+
       <HelpSection title="Outcomes">
         <ul className="list-disc space-y-1 pl-4">
           <li>

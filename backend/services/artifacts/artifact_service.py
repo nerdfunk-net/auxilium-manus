@@ -29,7 +29,33 @@ class ArtifactService(ABC):
 
     @abstractmethod
     async def resolve(self, ref: ArtifactRef) -> str:
-        """Load stored content as text."""
+        """Load stored content as text; a file stored with ``store_file`` is only described."""
+
+    @abstractmethod
+    async def store_file(
+        self, *, content: bytes, kind: str, run_id: str, media_type: str
+    ) -> ArtifactRef:
+        """Persist a binary file of the run. Its bytes are read with ``read_bytes`` only: run
+        views never show them, because reading them may need more than access to the run."""
+
+    @abstractmethod
+    async def read_bytes(self, ref: ArtifactRef) -> bytes:
+        """The bytes of a file stored with ``store_file``."""
+
+
+def file_placeholder(size: int) -> str:
+    """What a reader of text sees instead of the content of a stored file."""
+    return f"[file, {size} bytes: not shown here]"
+
+
+def file_ref(content: bytes, *, kind: str, media_type: str) -> ArtifactRef:
+    return ArtifactRef(
+        artifact_id=str(uuid4()),
+        kind=kind,
+        media_type=media_type,
+        size_bytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+    )
 
 
 class InMemoryArtifactService(ArtifactService):
@@ -37,6 +63,20 @@ class InMemoryArtifactService(ArtifactService):
 
     def __init__(self) -> None:
         self._store: dict[str, str] = {}
+        self._files: dict[str, bytes] = {}
+
+    async def store_file(
+        self, *, content: bytes, kind: str, run_id: str, media_type: str = "text/plain"
+    ) -> ArtifactRef:
+        ref = file_ref(content, kind=kind, media_type=media_type)
+        self._files[ref.artifact_id] = content
+        return ref
+
+    async def read_bytes(self, ref: ArtifactRef) -> bytes:
+        try:
+            return self._files[ref.artifact_id]
+        except KeyError as exc:
+            raise RuntimeError(f"Artifact not found: {ref.artifact_id}") from exc
 
     async def store(
         self,
@@ -61,6 +101,8 @@ class InMemoryArtifactService(ArtifactService):
         )
 
     async def resolve(self, ref: ArtifactRef) -> str:
+        if ref.artifact_id in self._files:
+            return file_placeholder(len(self._files[ref.artifact_id]))
         try:
             return self._store[ref.artifact_id]
         except KeyError as exc:

@@ -86,6 +86,7 @@ const PLUGIN_UI_LOADERS: Record<string, PluginUILoader> = {
   "render-jinja-template": () => import("@/components/features/workflow-steps/render-jinja-template").then((m) => m.RenderJinjaTemplatePlugin),
   "store-artifact": () => import("@/components/features/workflow-steps/store-artifact").then((m) => m.StoreArtifactPlugin),
   "store-in-db": () => import("@/components/features/workflow-steps/store-in-db").then((m) => m.StoreInDbPlugin),
+  "generate-report": () => import("@/components/features/workflow-steps/generate-report").then((m) => m.GenerateReportPlugin),
   "store-for-report": () => import("@/components/features/workflow-steps/store-for-report").then((m) => m.StoreForReportPlugin),
   "collect-client-data": () => import("@/components/features/workflow-steps/collect-client-data").then((m) => m.CollectClientDataPlugin),
   "discover-network": () => import("@/components/features/workflow-steps/discover-network").then((m) => m.DiscoverNetworkPlugin),

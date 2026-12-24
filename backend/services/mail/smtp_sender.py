@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from email.message import EmailMessage
+from pathlib import PurePath
 
 import aiosmtplib
 
@@ -19,7 +20,13 @@ from services.mail.errors import MailNotConfiguredError, MailSendError
 logger = logging.getLogger(__name__)
 
 SMTP_TIMEOUT_SECONDS = 30.0
-PDF_MIME = ("application", "pdf")
+# Attachments by file name ending; anything else goes out as raw bytes.
+_MIME_TYPES = {
+    ".pdf": ("application", "pdf"),
+    ".csv": ("text", "csv"),
+    ".zip": ("application", "zip"),
+}
+_OCTET_STREAM = ("application", "octet-stream")
 
 
 def build_message(
@@ -31,7 +38,7 @@ def build_message(
     html: str | None = None,
     attachments: Sequence[tuple[str, bytes]] = (),
 ) -> EmailMessage:
-    """A multipart message: plain text, optional HTML alternative, optional PDF attachments.
+    """A multipart message: plain text, optional HTML alternative, optional attachments.
 
     The caller passes bare, validated addresses and a single-line subject (``clean_address``)."""
     message = EmailMessage()
@@ -42,7 +49,8 @@ def build_message(
     if html is not None:
         message.add_alternative(html, subtype="html")
     for filename, data in attachments:
-        message.add_attachment(data, maintype=PDF_MIME[0], subtype=PDF_MIME[1], filename=filename)
+        maintype, subtype = _MIME_TYPES.get(PurePath(filename).suffix.lower(), _OCTET_STREAM)
+        message.add_attachment(data, maintype=maintype, subtype=subtype, filename=filename)
     return message
 
 

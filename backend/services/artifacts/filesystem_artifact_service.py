@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from models.workflow_context import ArtifactRef, now_iso
-from services.artifacts.artifact_service import ArtifactService
+from services.artifacts.artifact_service import ArtifactService, file_placeholder, file_ref
 from services.artifacts.scrub import scrub_for_storage
 
 logger = logging.getLogger(__name__)
@@ -99,14 +99,29 @@ class FilesystemArtifactService(ArtifactService):
         )
         return ref
 
-    def _write_files(self, artifact_id: str, text: str, meta: dict) -> None:
+    async def store_file(
+        self, *, content: bytes, kind: str, run_id: str, media_type: str = "text/plain"
+    ) -> ArtifactRef:
+        ref = file_ref(content, kind=kind, media_type=media_type)
+        meta = {**ref.model_dump(mode="json"), "run_id": run_id, "device_id": "", "file": True}
+        await asyncio.to_thread(self._write_files, ref.artifact_id, content, meta)
+        return ref
+
+    async def read_bytes(self, ref: ArtifactRef) -> bytes:
+        path = self._content_path(ref.artifact_id)
+        if not path.is_file():
+            raise ArtifactNotFoundError(f"Artifact not found: {ref.artifact_id}")
+        return await asyncio.to_thread(path.read_bytes)
+
+    def _write_files(self, artifact_id: str, content: str | bytes, meta: dict) -> None:
         # Each file is written to a temporary name and renamed, so the meta file (which the
         # retention sweep and readers trust) appears complete or not at all.
         content_path = self._content_path(artifact_id)
         meta_path = self._meta_path(artifact_id)
-        for target, payload in ((content_path, text), (meta_path, json.dumps(meta))):
+        for target, payload in ((content_path, content), (meta_path, json.dumps(meta))):
             tmp = target.with_name(target.name + ".tmp")
-            tmp.write_text(payload, encoding="utf-8")
+            data = payload.encode("utf-8") if isinstance(payload, str) else payload
+            tmp.write_bytes(data)
             os.replace(tmp, target)
 
     async def resolve(self, ref: ArtifactRef) -> str:
@@ -117,6 +132,9 @@ class FilesystemArtifactService(ArtifactService):
         content_path = self._content_path(artifact_id)
         if not content_path.is_file():
             raise ArtifactNotFoundError(f"Artifact not found: {artifact_id}")
+        meta = self.read_meta(artifact_id)
+        if meta is not None and meta.get("file"):
+            return file_placeholder(content_path.stat().st_size)[:max_chars]
         if max_chars is None:
             return content_path.read_text(encoding="utf-8")
         with content_path.open(encoding="utf-8") as handle:

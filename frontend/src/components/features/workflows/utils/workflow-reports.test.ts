@@ -40,6 +40,14 @@ describe("linked reports of a canvas", () => {
   });
 });
 
+describe("linked reports of a generate-report step", () => {
+  it("travel with the export like those of store-for-report", () => {
+    const linked = [{ report_id: 3, report_name: "Fleet" }];
+
+    expect(collectLinkedReports([node(linked, "generate-report")])).toEqual(linked);
+  });
+});
+
 describe("buildWorkflowExportReports", () => {
   it("leaves the e-mail recipients and creator out", () => {
     const [built] = buildWorkflowExportReports([

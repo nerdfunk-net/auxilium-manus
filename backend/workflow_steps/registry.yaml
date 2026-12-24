@@ -6714,6 +6714,21 @@ plugins:
           data_type: string
           required: true
           example: "Workflow finished: {device_count} device(s) ({devices})"
+        - name: attach_files
+          description: >
+            Attach the files earlier steps handed on (for example the PDF or CSV of
+            Generate Report).
+          data_type: boolean
+          required: false
+          default: false
+        - name: report_body
+          description: >
+            Put the report text of an earlier Generate Report step below the body,
+            formatted. The body may then be empty.
+          data_type: boolean
+          required: false
+          default: false
+
   - id: send-webhook
     name: Send Webhook
     overview: Send a freely configured HTTP request to a URL.
@@ -7623,6 +7638,47 @@ plugins:
           data_type: string
           required: false
           example: device_config
+
+  - id: generate-report
+    name: Generate Report
+    overview: Generate a saved report as PDF and/or CSV.
+    description: >
+      Generates a snapshot of one saved report as the user the run acts for and
+      hands its PDF and/or CSV to the next step (Send Mail can attach them). Runs
+      once per step execution and needs no devices; place it after Fan In in a
+      fanned-out workflow. See the Help tab for details.
+    artifact_type: persistent_artifact
+    directory: generate_report
+    enabled: true
+    required_permissions:
+      - reports:write
+    requires: [identity]
+    produces: []
+    outcomes:
+      - name: success
+      - name: failure
+    metadata:
+      configuration_input:
+        - name: linked_reports
+          description: >
+            The saved report to generate: one entry with report_id and report_name.
+          data_type: object_list
+          required: true
+          example:
+            - report_id: 3
+              report_name: Fleet inventory
+        - name: create_pdf
+          description: Create the report as a PDF.
+          data_type: boolean
+          required: false
+          default: true
+        - name: create_csv
+          description: >
+            Create the data as CSV (a zip with one file per section when the report
+            has several). A snapshot holds at most 1000 rows per section.
+          data_type: boolean
+          required: false
+          default: false
 
   - id: store-for-report
     name: Store for Report

@@ -11,6 +11,7 @@ import type {
   PluginUIComponent,
 } from "@/components/features/workflows/types/plugin-ui";
 
+import { CheckboxField } from "../shared/checkbox-field";
 import { SendMailHelpPanel } from "./help-panel";
 import { PlaceholderField } from "../shared/placeholder-field";
 
@@ -76,6 +77,20 @@ function SendMailConfigPanel({
           <span className="font-mono">{"{device_count}"}</span> summarize a multi-device run.
         </p>
       </PlaceholderField>
+      <CheckboxField
+        id="send-mail-attach-files"
+        label="attach_files"
+        checked={config.attach_files === true}
+        onCheckedChange={(checked) => patch("attach_files", checked)}
+        description="Attach the files of earlier steps, e.g. Generate Report's PDF or CSV."
+      />
+      <CheckboxField
+        id="send-mail-report-body"
+        label="report_body"
+        checked={config.report_body === true}
+        onCheckedChange={(checked) => patch("report_body", checked)}
+        description="Put the report text of Generate Report below the body; the body may be empty."
+      />
     </div>
   );
 }

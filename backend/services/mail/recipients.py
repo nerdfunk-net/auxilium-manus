@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+
+_SEPARATORS = re.compile(r"[,;]")
+
+
+def split_recipients(value: str) -> list[str]:
+    """The non-blank entries of a comma or semicolon separated address list."""
+    return [entry.strip() for entry in _SEPARATORS.split(value) if entry.strip()]
 
 
 def disallowed_recipients(recipients: Sequence[str], allowed_domains: Sequence[str]) -> list[str]:

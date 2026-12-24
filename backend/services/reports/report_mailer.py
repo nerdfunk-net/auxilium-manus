@@ -45,7 +45,7 @@ class ReportMailer:
         self.db = db
         self.reports = ReportService(db)
 
-    def _markdown(self, snapshot_id: int) -> tuple[str, str]:
+    def markdown(self, snapshot_id: int) -> tuple[str, str]:
         """``(snapshot name, markdown)``; raises ``ReportNotFoundError``."""
         snapshot = self.reports.get_snapshot(snapshot_id)
         body = SnapshotContent.model_validate(snapshot.content).body
@@ -56,7 +56,7 @@ class ReportMailer:
 
     def pdf(self, snapshot_id: int) -> tuple[str, bytes]:
         """``(file name, PDF bytes)`` of the snapshot's report text."""
-        name, markdown = self._markdown(snapshot_id)
+        name, markdown = self.markdown(snapshot_id)
         return pdf_filename(name), render_pdf(title=name, markdown=markdown)
 
     def send(
@@ -70,7 +70,7 @@ class ReportMailer:
                 f"Not allowed as recipient: {', '.join(blocked)}. "
                 f"Allowed domains: {', '.join(allowed)}"
             )
-        name, markdown = self._markdown(snapshot_id)
+        name, markdown = self.markdown(snapshot_id)
         attachments: list[tuple[str, bytes]] = []
         if request.include_pdf:
             data = render_pdf(title=name, markdown=markdown)

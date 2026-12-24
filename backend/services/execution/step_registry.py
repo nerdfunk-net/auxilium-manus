@@ -61,6 +61,7 @@ from workflow_steps.filter_output.executor import execute as filter_output
 from workflow_steps.find_aci_endpoints.executor import execute as find_aci_endpoints
 from workflow_steps.from_change_request.executor import execute as from_change_request
 from workflow_steps.generate_password.executor import execute as generate_password
+from workflow_steps.generate_report.executor import execute as generate_report
 from workflow_steps.get_aci_details.executor import execute as get_aci_details
 from workflow_steps.get_aci_devices.executor import execute as get_aci_devices
 from workflow_steps.get_aci_policy.executor import execute as get_aci_policy
@@ -232,6 +233,7 @@ STEP_REGISTRY: dict[str, StepExecutor] = {
     "store-artifact": store_artifact,
     "store-in-db": store_in_db,
     "store-for-report": store_for_report,
+    "generate-report": generate_report,
     "collect-client-data": collect_client_data,
     "discover-network": discover_network,
     "get-from-db": get_from_db,

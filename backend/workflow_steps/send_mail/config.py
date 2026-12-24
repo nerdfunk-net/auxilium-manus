@@ -5,4 +5,6 @@ def get_config() -> dict:
         "to": "",
         "subject": "Workflow finished: {device_count} device(s)",
         "body": "Workflow finished: {device_count} device(s) ({devices})",
+        "attach_files": False,
+        "report_body": False,
     }

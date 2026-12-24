@@ -128,6 +128,7 @@ PINNED: dict[str, frozenset[str]] = {
     "secret-set": frozenset({"secret_manager.secrets:write"}),
     "send-webhook": frozenset({"webhooks:send"}),
     "send-mail": frozenset({"mail:send"}),
+    "generate-report": frozenset({"reports:write"}),
     "store-in-db": frozenset({"device_data:write"}),
     "get-from-db": frozenset({"device_data:read"}),
     "contact-the-ai": frozenset({"ai_assistant:use"}),

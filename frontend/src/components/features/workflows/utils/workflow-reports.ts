@@ -1,5 +1,5 @@
 /**
- * Reports linked to a `store-for-report` step travel with the workflow export. Only the report
+ * Reports linked to a `store-for-report` or `generate-report` step travel with the workflow export. Only the report
  * definition (and its template) is exported, never collected data, snapshots or e-mail recipients.
  * On import a report is matched by name; an existing one is used unchanged.
  */
@@ -15,7 +15,7 @@ import {
 import type { WorkflowExportReport, WorkflowExportTemplate } from "../types/workflow-export";
 import { collectTemplateIdsFromCanvas, toNumericId } from "./workflow-export";
 
-const STORE_FOR_REPORT_KIND = "store-for-report";
+const REPORT_STEP_KINDS: readonly unknown[] = ["store-for-report", "generate-report"];
 
 export interface ReportAccess {
   canRead: boolean;
@@ -34,7 +34,7 @@ type CanvasNode = Record<string, unknown>;
 
 function linkedReportsOf(node: CanvasNode): LinkedReport[] {
   const data = node.data as { kind?: unknown; pluginConfig?: Record<string, unknown> } | undefined;
-  if (data?.kind !== STORE_FOR_REPORT_KIND) return [];
+  if (!data || !REPORT_STEP_KINDS.includes(data.kind)) return [];
   return normalizeLinkedReports(data.pluginConfig?.linked_reports);
 }
 
