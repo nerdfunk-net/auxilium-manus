@@ -43,7 +43,7 @@ def sessions(monkeypatch: pytest.MonkeyPatch):
         db.commit()
     monkeypatch.setattr(step, "get_db_session", factory)
     monkeypatch.setattr(step, "_username", lambda db, user_id: "alice")
-    monkeypatch.setattr(step, "_missing_permission", lambda db, user_id, needed: None)
+    monkeypatch.setattr(step, "first_missing_permission", lambda db, user_id, needed: None)
     yield factory
     engine.dispose()
 
@@ -122,7 +122,7 @@ def test_a_partial_report_takes_the_failure_path_with_its_files(sessions) -> Non
 
 def test_a_missing_source_permission_generates_nothing(sessions, monkeypatch) -> None:
     monkeypatch.setattr(
-        step, "_missing_permission", lambda db, user_id, needed: "sources.nautobot:read"
+        step, "first_missing_permission", lambda db, user_id, needed: "sources.nautobot:read"
     )
 
     outcome = _run(_config(_report(sessions)))

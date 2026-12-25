@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from core.models.credentials import Credential
 from core.models.inventories import Inventory
 from core.models.rbac import Permission, Role, RolePermission, UserPermission, UserRole
+from core.models.report_schedules import ReportSchedule, ReportScheduleRun
 from core.models.schedules import WorkflowSchedule
 from core.models.users import User
 from core.models.workflows import Workflow
@@ -35,6 +36,8 @@ def _make_session() -> Session:
             Inventory.__table__,
             Workflow.__table__,
             WorkflowSchedule.__table__,
+            ReportSchedule.__table__,
+            ReportScheduleRun.__table__,
             Credential.__table__,
         ],
     )

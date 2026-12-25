@@ -249,7 +249,7 @@ export function ReportsTab({ draftRequest = null, onDraftConsumed }: ReportsTabP
           <DialogHeader>
             <DialogTitle>Delete report?</DialogTitle>
             <DialogDescription>
-              {toDelete ? `“${toDelete.name}” will be deleted. Its snapshots are kept.` : ""}
+              {toDelete ? `“${toDelete.name}” will be deleted, together with its report schedules. Its snapshots are kept.` : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -93,7 +93,8 @@ const navigationItems: NavigationItem[] = [
     icon: CalendarClock,
     href: "/schedules",
     isActive: (pathname) => pathname === "/schedules",
-    canShow: (user) => hasPermission(user, "workflows", "execute"),
+    canShow: (user) =>
+      hasPermission(user, "workflows", "execute") || hasPermission(user, "reports", "read"),
   },
   {
     label: "Reports",

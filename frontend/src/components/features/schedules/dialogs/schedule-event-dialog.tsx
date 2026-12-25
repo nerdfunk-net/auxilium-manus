@@ -29,6 +29,11 @@ function describeTime(event: ScheduleCalendarEvent): string {
   return `${formatInstant(event.start)} – ${stop}`;
 }
 
+/** A report execution has no run page: its history is on the schedule. */
+function opensSchedules(event: ScheduleCalendarEvent): boolean {
+  return event.kind === "planned" || event.target === "report";
+}
+
 interface ScheduleEventDialogProps {
   event: ScheduleCalendarEvent | null;
   onOpenChange: (open: boolean) => void;
@@ -62,8 +67,8 @@ export function ScheduleEventDialog({ event, onOpenChange }: ScheduleEventDialog
             </dl>
             <DialogFooter>
               <Button asChild variant="outline">
-                <Link href={event.kind === "planned" ? "/schedules" : "/workflows/runs"}>
-                  {event.kind === "planned" ? "Open schedules" : "Open runs"}
+                <Link href={opensSchedules(event) ? "/schedules" : "/workflows/runs"}>
+                  {opensSchedules(event) ? "Open schedules" : "Open runs"}
                 </Link>
               </Button>
             </DialogFooter>

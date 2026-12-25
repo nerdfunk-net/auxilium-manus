@@ -14,6 +14,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  buildCronExpression,
   DAY_OPTIONS,
   type DayValue,
   parseCronExpression,
@@ -60,6 +61,40 @@ export function timingFromSchedule(
     schedule_type: "cron",
     ...parseCronExpression(cron_expression ?? ""),
   };
+}
+
+export type TimingPayload =
+  | { schedule_type: "cron"; cron_expression: string; run_at: null }
+  | { schedule_type: "once"; cron_expression: null; run_at: string };
+
+/** The API fields of a timing, or the message saying what is missing. */
+export function timingPayload(value: TimingValue): TimingPayload | { problem: string } {
+  if (value.schedule_type === "once") {
+    if (!value.runAt) return { problem: "Pick a date and time." };
+    return { schedule_type: "once", cron_expression: null, run_at: `${value.runAt}:00Z` };
+  }
+  const cron = buildCronExpression(value);
+  if (!cron) return { problem: "Enter a cron expression." };
+  return { schedule_type: "cron", cron_expression: cron, run_at: null };
+}
+
+/** The "Timer" column of the schedule list. */
+export function describeTiming(schedule: {
+  schedule_type: ScheduleType;
+  cron_expression: string | null;
+  run_at: string | null;
+}): string {
+  if (schedule.schedule_type === "once") {
+    return schedule.run_at
+      ? `Once · ${schedule.run_at.replace("T", " ").slice(0, 16)} UTC`
+      : "Once";
+  }
+  const parsed = parseCronExpression(schedule.cron_expression ?? "");
+  if (parsed.frequency === "hourly") return `Hourly at :${parsed.minute ?? "00"}`;
+  if (parsed.frequency === "daily") return `Daily at ${parsed.time ?? ""} UTC`;
+  if (parsed.frequency === "weekly")
+    return `Weekly ${(parsed.days ?? []).join(", ")} at ${parsed.time ?? ""} UTC`;
+  return `cron: ${schedule.cron_expression ?? ""}`;
 }
 
 const DAY_LABEL: Record<string, string> = Object.fromEntries(

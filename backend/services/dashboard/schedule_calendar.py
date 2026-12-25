@@ -13,8 +13,10 @@ from datetime import UTC, datetime, timedelta
 
 from croniter import CroniterError, croniter
 
+from core.models.report_schedules import ReportSchedule
 from core.models.schedules import WorkflowSchedule
 from models.dashboard import DashboardCalendarEvent, DashboardScheduleCalendarResponse
+from repositories.report_schedules_repository import ReportSchedulesRepository
 from repositories.run_repository import RunRepository
 from repositories.schedule_repository import ScheduleRepository
 
@@ -77,7 +79,7 @@ def _planned_event(
 
 
 def _occurrences(
-    schedule: WorkflowSchedule, after: datetime, end: datetime
+    schedule: WorkflowSchedule | ReportSchedule, after: datetime, end: datetime
 ) -> tuple[list[datetime], bool]:
     """Fire times of one enabled schedule in (after, end] and whether the cap cut the list."""
     if schedule.schedule_type == "once":
@@ -104,6 +106,51 @@ def _occurrences(
         return [], False
 
 
+def _report_events(
+    repo: ReportSchedulesRepository, start: datetime, end: datetime, now: datetime
+) -> tuple[list[DashboardCalendarEvent], bool]:
+    """Executions and planned fires of report schedules. Reports are shared by permission."""
+    events = [
+        DashboardCalendarEvent(
+            id=f"report-run-{run.id}",
+            kind="run",
+            target="report",
+            workflow_id=None,
+            workflow_name=report_name,
+            schedule_id=schedule.id,
+            schedule_name=schedule.name,
+            start=_utc(run.started_at),
+            end=_utc(run.finished_at) if run.finished_at else None,
+            status="pending" if run.status == "queued" else run.status,
+            run_id=None,
+        )
+        for run, schedule, report_name in repo.list_runs_between(start, min(end, now))
+    ]
+    truncated = False
+    if end <= now:
+        return events, truncated
+    for schedule, report_name in repo.list_with_report_name(enabled_only=True):
+        fires, cut = _occurrences(schedule, max(start, now), end)
+        truncated = truncated or cut
+        events.extend(
+            DashboardCalendarEvent(
+                id=f"planned-report-{schedule.id}-{at.isoformat()}",
+                kind="planned",
+                target="report",
+                workflow_id=None,
+                workflow_name=report_name,
+                schedule_id=schedule.id,
+                schedule_name=schedule.name,
+                start=at,
+                end=None,
+                status=None,
+                run_id=None,
+            )
+            for at in fires
+        )
+    return events, truncated
+
+
 def build_schedule_calendar(
     run_repo: RunRepository,
     schedule_repo: ScheduleRepository,
@@ -111,16 +158,24 @@ def build_schedule_calendar(
     start: datetime,
     end: datetime,
     now: datetime,
+    report_repo: ReportSchedulesRepository | None = None,
+    include_workflows: bool = True,
 ) -> DashboardScheduleCalendarResponse:
+    """``report_repo`` is None for a user who may not read reports; ``include_workflows`` is
+    False for one who may not read workflows and their runs."""
     start, end, now = _utc(start), _utc(end), _utc(now)
     if end <= start:
         raise CalendarRangeError("end must be after start")
     if end - start > MAX_RANGE:
         raise CalendarRangeError(f"the range may not be longer than {MAX_RANGE.days} days")
 
-    events = _past_events(run_repo, schedule_repo, user_id, start, min(end, now))
+    events = (
+        _past_events(run_repo, schedule_repo, user_id, start, min(end, now))
+        if include_workflows
+        else []
+    )
     truncated = False
-    if end > now:
+    if include_workflows and end > now:
         after = max(start, now)
         for schedule, workflow_name, _ in schedule_repo.list_enabled_with_workflow(user_id):
             fires, cut = _occurrences(schedule, after, end)
@@ -128,6 +183,11 @@ def build_schedule_calendar(
             events.extend(
                 _planned_event(schedule, workflow_name, schedule.workflow_id, at) for at in fires
             )
+
+    if report_repo is not None:
+        report_events, cut = _report_events(report_repo, start, end, now)
+        events.extend(report_events)
+        truncated = truncated or cut
 
     events.sort(key=lambda event: (event.start, event.id))
     if len(events) > MAX_EVENTS_TOTAL:

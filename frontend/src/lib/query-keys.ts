@@ -106,6 +106,11 @@ export const queryKeys = {
         : ([...queryKeys.schedules.all, "list"] as const),
     detail: (id: number) => [...queryKeys.schedules.all, "detail", id] as const,
   },
+  reportSchedules: {
+    all: ["report-schedules"] as const,
+    list: () => [...queryKeys.reportSchedules.all, "list"] as const,
+    runs: (id: number) => [...queryKeys.reportSchedules.all, "runs", id] as const,
+  },
   pluginConfig: {
     all: ["plugin-config"] as const,
     detail: (pluginId: string) =>

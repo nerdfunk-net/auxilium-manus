@@ -269,6 +269,11 @@ process needs to be running for it to fire — only PostgreSQL and the Hatchet
 > properties panel. See `doc/SCHEDULES.md`. The mechanics below are otherwise
 > unchanged.
 
+> **Report schedules** use the same Hatchet cron / one-time triggers
+> (`services/execution/hatchet_triggers.py`) with their own task,
+> `ReportScheduleTrigger`; they create no workflow run. See `doc/SCHEDULES.md`
+> "Report schedules".
+
 ### 1. Saving a schedule registers it with Hatchet immediately
 
 `ScheduleService.create_schedule` / `update_schedule`

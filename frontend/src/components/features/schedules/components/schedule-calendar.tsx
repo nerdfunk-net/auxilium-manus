@@ -41,7 +41,7 @@ interface ScheduleCalendarProps {
 export function ScheduleCalendar({ height = "100%" }: ScheduleCalendarProps) {
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [selected, setSelected] = useState<ScheduleCalendarEvent | null>(null);
-  const { data, isFetching } = useDashboardScheduleCalendarQuery(range);
+  const { data, isFetching, error } = useDashboardScheduleCalendarQuery(range);
 
   const events = useMemo(() => (data?.events ?? []).map(toCalendarEvent), [data]);
 
@@ -70,6 +70,7 @@ export function ScheduleCalendar({ height = "100%" }: ScheduleCalendarProps) {
           </span>
         ))}
         {isFetching ? <Loader2 aria-label="Loading" className="size-3.5 animate-spin" /> : null}
+        {error ? <span className="text-destructive">{error.message}</span> : null}
         {data?.truncated ? (
           <span className="text-warning-foreground">Too many planned runs to show them all.</span>
         ) : null}

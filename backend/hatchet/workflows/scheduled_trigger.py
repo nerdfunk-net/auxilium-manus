@@ -12,11 +12,17 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from hatchet_sdk import Context
 from pydantic import BaseModel
 
 from hatchet.client import hatchet
+from services.execution import hatchet_triggers
+
+if TYPE_CHECKING:
+    from core.models.schedules import WorkflowSchedule
+    from repositories.schedule_repository import ScheduleRepository
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +33,19 @@ class ScheduledTriggerInput(BaseModel):
 
 
 workflow = hatchet.workflow(name="ScheduledWorkflowTrigger", input_validator=ScheduledTriggerInput)
+
+
+def _disable(schedule_repo: ScheduleRepository, schedule: WorkflowSchedule) -> None:
+    """Switch off and remove the engine trigger: a left-over cron would fire a second time once
+    the schedule is enabled again."""
+    removed = hatchet_triggers.delete_trigger(
+        hatchet,
+        schedule.hatchet_cron_id,
+        schedule.hatchet_scheduled_id,
+        best_effort=True,
+        label=f"schedule_id={schedule.id} workflow_id={schedule.workflow_id}",
+    )
+    schedule_repo.disable(schedule, forget_trigger=removed)
 
 
 @workflow.task(name="dispatch", execution_timeout=timedelta(seconds=30))
@@ -72,7 +91,7 @@ async def dispatch(input: ScheduledTriggerInput, ctx: Context) -> dict:
             and not (workflow_row.visibility == "private" and workflow_row.creator_id != owner.id)
         )
         if not authorised or workflow_row is None:
-            schedule_repo.update(schedule, enabled=False)
+            _disable(schedule_repo, schedule)
             logger.warning(
                 "Schedule %s disabled: its creator is no longer allowed to run workflow %s",
                 schedule.id,
@@ -95,7 +114,7 @@ async def dispatch(input: ScheduledTriggerInput, ctx: Context) -> dict:
             schedule.created_by_id, workflow_row.canvas_nodes or []
         )
         if missing or git_denials:
-            schedule_repo.update(schedule, enabled=False)
+            _disable(schedule_repo, schedule)
             logger.warning(
                 "Schedule %s disabled: its creator may not run workflow %s (%s)",
                 schedule.id,

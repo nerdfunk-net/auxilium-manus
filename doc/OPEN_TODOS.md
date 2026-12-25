@@ -245,6 +245,17 @@ Redesigned 2026-12-07 (KPI tiles, Runs over Time, Runs by Status, Schedule Calen
 
 ---
 
+## Report schedules: live checks open (built 2026-12-25, `doc/SCHEDULES.md`)
+
+Unit-tested only (SQLite, faked Hatchet, SMTP and Mattermost). Open:
+
+- A fire and "Run now" against a real Hatchet worker and PostgreSQL (table creation, the per-schedule queue,
+  the timeout settings).
+- A real email with PDF and CSV, and a real Mattermost message.
+- The Schedules page, editor, history and calendar in a browser.
+- Workflow schedules disabled at fire time before 2026-12-25 and enabled again may still have a second cron in
+  Hatchet (names `workflow-<id>-schedule-<id>...`); delete the older one by hand.
+
 ## Credential-resolver adapters: kept on purpose (decided)
 
 **Added:** 2026-09-10 · **Area:** `backend/services/credentials`, `backend/workflow_steps`

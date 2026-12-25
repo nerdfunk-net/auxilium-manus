@@ -1,6 +1,6 @@
 # Schedules
 
-The **Schedules** app (`/schedules`, sidebar entry gated on `workflows:execute`)
+The **Schedules** app (`/schedules`, sidebar entry gated on `workflows:execute` or `reports:read`)
 runs a workflow on a timer with per-schedule parameters — chiefly *which
 inventory* and *which SSH credential*. One workflow definition can back many
 schedules (e.g. one per site), so you no longer copy a workflow ten times to
@@ -55,7 +55,7 @@ is stored as `failed` and the response says so (`status`, `error_message`).
 Ownership: a schedule fires as its creator and only the creator (or an administrator, logged)
 edits, disables, deletes or runs it. At every fire `hatchet/workflows/scheduled_trigger.py` re-validates
 that the creator is active, still holds `workflows:execute` and can still see the workflow; otherwise
-the schedule is disabled instead of run. Deactivating a user disables, and deleting a user deletes,
+the schedule is disabled (and its Hatchet trigger removed) instead of run. Deactivating a user disables, and deleting a user deletes,
 their schedules.
 
 **Step permissions.** `workflows:execute` is not enough: every step declares the permissions it needs and
@@ -158,9 +158,52 @@ MIT, standard plugins only: day grid, time grid, list). Times are shown in the b
   the run length is unknown). A `once` schedule gives its `run_at`; a `cron` schedule is expanded with
   croniter in UTC. Disabled schedules and `once` schedules whose time has passed produce no planned
   event (the run itself is shown instead).
-- Backend: `GET /dashboard/schedule-calendar?start=&end=` (`workflows:read` **and** `workflow_runs:read`;
+- Backend: `GET /dashboard/schedule-calendar?start=&end=` (workflow events need `workflows:read` **and** `workflow_runs:read`, report
+  events `reports:read`;
   range at most 100 days, otherwise 422), `services/dashboard/schedule_calendar.py`. Same visibility rule
   as the other dashboard reads (public workflow or its creator). Planned occurrences are capped (500 per
   schedule, 2000 in all) and the response says `truncated`.
 - Past runs are attributed to their schedule through `workflow_runs.schedule_id` (set when a schedule
   fires, `doc/claude/database.md`); older scheduled runs have none and show the workflow name only.
+
+## Report schedules
+
+The same page also generates saved reports on a timer, without a workflow. A report schedule has a report, a
+cron or one-time timer and two optional deliveries:
+
+- **Email:** recipients (the report's default recipients are proposed), the report text as the body, optional PDF and CSV.
+- **Mattermost:** a message only, with `{report_name}` and `{generated_at}` replaced. The report is never posted.
+
+The snapshot is always stored under Reports. An **incomplete** (`partial`) report is kept but not delivered, and
+nobody is notified. A failed email also stops the Mattermost message. Every execution is recorded with its reason
+(`report_schedule_runs`, the newest 50 per schedule; the list shows a failed last execution, the History dialog all).
+For a failure notification, or to report right after a collection, use a workflow with `generate-report` instead.
+
+**Permissions.** `reports:read` lists the schedules and their history; without `reports:write` the email's recipients,
+subject, note and the failure reasons are not returned. Creating, changing and running need `reports:write`. The
+creator, whom the schedule runs as, also needs the permission of every source the report reads, `mail:send` **and**
+`reports:send` for email and `sources.mattermost:read` for Mattermost: checked at save, at "Run now", at every fire,
+and again right before generating, mailing and posting. A fire that fails the check disables the schedule, removes its
+Hatchet trigger and records why. Only the creator (or an administrator, logged)
+edits, deletes or runs a schedule; "Run now" runs as the creator too. Deactivating a user disables their report
+schedules, deleting the user or the report removes them.
+
+**Execution.** `hatchet/workflows/report_schedule_trigger.py` (`ReportScheduleTrigger`): one execution per schedule
+at a time, **no retries** (a retry could mail twice); a second delivery of the same engine run is
+ignored. Restart the worker after an upgrade so that it registers the task.
+
+**Timeouts.** A worker thread cannot be killed, so nothing is generated, mailed or posted later than 10 minutes after
+the execution began, after the task was cancelled, or once its history entry was closed. The task timeout is 20 minutes,
+so an abandoned thread can no longer send when the next execution gets the slot. A queued execution waits up to 2 hours.
+Only finished history entries are pruned.
+
+| Method | Path (`/api/report-schedules`) | Permission |
+|---|---|---|
+| GET | `` , `/{id}/runs` | `reports:read` |
+| POST / PUT / DELETE | ``, `/{id}` | `reports:write` |
+| POST | `/{id}/run` (10/min per user) | `reports:write` |
+
+Code: `services/reports/scheduling/` (`schedule_service.py`, `fire.py`, `delivery.py`, `authorization.py`); the
+Hatchet register/delete logic is shared with workflow schedules (`services/execution/hatchet_triggers.py`). The
+calendar (`GET /dashboard/schedule-calendar`) needs `reports:read` **or** `workflows:read` with `workflow_runs:read`,
+and shows each kind only to a user who may read it (`target: "report"` for reports).

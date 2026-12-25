@@ -10,6 +10,7 @@ import type { ScheduleCalendarEvent } from "@/components/features/schedules/type
 const BASE: ScheduleCalendarEvent = {
   id: "run-1",
   kind: "run",
+  target: "workflow",
   workflow_id: 3,
   workflow_name: "backup",
   schedule_id: 7,

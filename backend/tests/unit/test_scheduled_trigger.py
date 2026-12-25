@@ -279,9 +279,7 @@ def test_open_breaker_fails_run_now_fast_without_calling_hatchet(db_factory) -> 
     try:
         with (
             patch("hatchet.workflows.dispatch.resolve_dispatch_workflow", return_value=engine),
-            patch(
-                "services.execution.schedule_fire.WorkflowValidationService"
-            ) as validation,
+            patch("services.execution.schedule_fire.WorkflowValidationService") as validation,
         ):
             validation.return_value.validate.return_value.has_errors = False
             _, status, message = _start(db_factory, sid, wid, uid, use_dispatch_breaker=True)
@@ -302,9 +300,7 @@ def test_worker_path_ignores_the_breaker(db_factory) -> None:
     try:
         with (
             patch("hatchet.workflows.dispatch.resolve_dispatch_workflow", return_value=engine),
-            patch(
-                "services.execution.schedule_fire.WorkflowValidationService"
-            ) as validation,
+            patch("services.execution.schedule_fire.WorkflowValidationService") as validation,
         ):
             validation.return_value.validate.return_value.has_errors = False
             _, status, _ = _start(db_factory, sid, wid, uid)
@@ -335,3 +331,56 @@ def test_collision_is_an_already_started_run_not_a_failure(db_factory) -> None:
     assert status != "failed"
     with db_factory() as db:
         assert db.get(WorkflowRun, run_id).hatchet_run_id == "engine-run-9"
+
+
+def _register_cron(factory, schedule_id: int) -> None:
+    with factory() as db:
+        db.get(WorkflowSchedule, schedule_id).hatchet_cron_id = "cron-1"
+        db.commit()
+
+
+def _cron_id(factory, schedule_id: int) -> str | None:
+    with factory() as db:
+        return db.get(WorkflowSchedule, schedule_id).hatchet_cron_id
+
+
+@pytest.fixture
+def engine_client(monkeypatch) -> MagicMock:
+    client = MagicMock()
+    monkeypatch.setattr(scheduled_trigger, "hatchet", client)
+    return client
+
+
+@pytest.mark.parametrize(
+    ("may_execute", "canvas_nodes"), [(False, []), (True, [SSH_STEP])], ids=["creator", "step"]
+)
+def test_disabling_at_fire_removes_the_cron(
+    db_factory, monkeypatch, engine_client, may_execute, canvas_nodes
+) -> None:
+    # A left-over cron would fire a second time once the schedule is enabled again.
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: may_execute)
+    monkeypatch.setattr(StepPermissionService, "missing_for_canvas", lambda *a, **k: ["x"])
+    monkeypatch.setattr(
+        "services.auth.step_permission_service.describe_missing", lambda *a, **k: "x"
+    )
+    sid, wid, _ = _seed(db_factory, canvas_nodes=canvas_nodes)
+    _register_cron(db_factory, sid)
+
+    _fire(db_factory, sid, wid)
+
+    engine_client.crons.delete.assert_called_once_with("cron-1")
+    assert (_enabled(db_factory, sid), _cron_id(db_factory, sid)) == (False, None)
+
+
+def test_a_cron_that_could_not_be_removed_is_remembered(
+    db_factory, monkeypatch, engine_client
+) -> None:
+    monkeypatch.setattr(RBACService, "has_permission", lambda *a, **k: False)
+    engine_client.crons.delete.side_effect = RuntimeError("down")
+    sid, wid, _ = _seed(db_factory)
+    _register_cron(db_factory, sid)
+
+    _fire(db_factory, sid, wid)
+
+    # The next edit of the schedule removes it.
+    assert (_enabled(db_factory, sid), _cron_id(db_factory, sid)) == (False, "cron-1")

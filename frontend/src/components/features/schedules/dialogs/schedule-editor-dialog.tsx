@@ -24,7 +24,6 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useWorkflowsQuery } from "@/hooks/queries/use-workflows-query";
 import { useWorkflowQuery } from "@/hooks/queries/use-workflow-query";
-import { buildCronExpression } from "@/components/features/workflows/utils/schedule-cron";
 
 import { computeDeviceParamConfigs } from "@/components/features/workflows/utils/device-param-hints";
 import { mergeRunInputAttributes } from "@/components/features/workflows/utils/run-input-attributes";
@@ -39,6 +38,7 @@ import {
   ScheduleTimingFields,
   describeTimingRun,
   timingFromSchedule,
+  timingPayload,
   useUtcClock,
   type TimingValue,
 } from "../components/schedule-timing-fields";
@@ -107,36 +107,16 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
 
   const pending = createSchedule.isPending || updateSchedule.isPending;
 
-  const buildTimingPayload = ():
-    | { schedule_type: "cron"; cron_expression: string; run_at: null }
-    | { schedule_type: "once"; cron_expression: null; run_at: string }
-    | null => {
-    if (timing.schedule_type === "once") {
-      if (!timing.runAt) {
-        toast({ description: "Pick a date and time.", variant: "destructive" });
-        return null;
-      }
-      return {
-        schedule_type: "once",
-        cron_expression: null,
-        run_at: `${timing.runAt}:00Z`,
-      };
-    }
-    const cron = buildCronExpression(timing);
-    if (!cron) {
-      toast({ description: "Enter a cron expression.", variant: "destructive" });
-      return null;
-    }
-    return { schedule_type: "cron", cron_expression: cron, run_at: null };
-  };
-
   const handleSubmit = () => {
     if (!isEdit && workflowId == null) {
       toast({ description: "Select a workflow.", variant: "destructive" });
       return;
     }
-    const timingPayload = buildTimingPayload();
-    if (!timingPayload) return;
+    const timingFields = timingPayload(timing);
+    if ("problem" in timingFields) {
+      toast({ description: timingFields.problem, variant: "destructive" });
+      return;
+    }
 
     const { inputs, problem } = scheduleAnswers(paramValues, askConfigs, { isNew: !isEdit });
     if (problem) {
@@ -158,7 +138,7 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
         enabled,
         run_inputs: editedInputs,
         concurrency_limit,
-        ...timingPayload,
+        ...timingFields,
       };
       updateSchedule.mutate(
         { id: schedule.id, data },
@@ -173,7 +153,7 @@ export function ScheduleEditorDialog({ onOpenChange, schedule }: ScheduleEditorD
       enabled,
       run_inputs: inputs,
       concurrency_limit,
-      ...timingPayload,
+      ...timingFields,
     };
     createSchedule.mutate(data, { onSuccess: () => onOpenChange(false) });
   };

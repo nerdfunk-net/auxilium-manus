@@ -2,27 +2,18 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime
 from typing import Any, cast
 
-from hatchet_sdk.clients.rest.exceptions import NotFoundError as HatchetNotFoundError
-from hatchet_sdk.clients.rest.exceptions import (
-    RestTransportError,
-    ServiceException,
-)
-from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from core.config import settings
 from core.domain_exceptions import (
     AccessDeniedError,
-    DomainError,
     NotFoundError,
     ValidationFailedError,
 )
 from core.models.schedules import WorkflowSchedule
 from core.models.workflows import Workflow
-from core.safe_http_errors import raise_internal_server_error
 from hatchet.client import hatchet
 from models.background_tier import BackgroundTierUpsert
 from models.schedules import (
@@ -37,9 +28,9 @@ from repositories.plugin_repository import PluginRepository
 from repositories.schedule_repository import ScheduleRepository
 from repositories.workflow_repository import WorkflowRepository
 from services.auth.step_permission_service import StepPermissionService, describe_missing
+from services.execution import hatchet_triggers
 from services.execution.attribute_answers import restore_redacted
 from services.execution.background_tier_service import BackgroundTierService
-from services.execution.dispatch_breaker import ENGINE_UNAVAILABLE_MESSAGE
 from services.execution.reference_resolver import (
     ReferenceValidationError,
     validate_reference_inputs,
@@ -212,21 +203,6 @@ class ScheduleService:
             raise ValidationFailedError(str(exc)) from exc
         return resolved
 
-    @staticmethod
-    def _validate_timing(
-        schedule_type: str, cron_expression: str | None, run_at: datetime | None
-    ) -> None:
-        if schedule_type == "cron":
-            if not cron_expression:
-                raise ValidationFailedError(
-                    "cron_expression is required for a recurring schedule"
-                )
-        else:
-            if run_at is None:
-                raise ValidationFailedError("run_at is required for a one-time schedule")
-            if run_at <= datetime.now(UTC):
-                raise ValidationFailedError("run_at must be in the future")
-
     def _delete_hatchet_entry(self, schedule: WorkflowSchedule) -> None:
         self._delete_entry_ids(
             schedule.hatchet_cron_id,
@@ -243,110 +219,37 @@ class ScheduleService:
         best_effort: bool,
         schedule: WorkflowSchedule | None = None,
     ) -> None:
-        """Removal of a Hatchet cron/scheduled entry by id.
+        hatchet_triggers.delete_trigger(
+            hatchet,
+            cron_id,
+            scheduled_id,
+            best_effort=best_effort,
+            label=(
+                f"schedule_id={schedule.id} workflow_id={schedule.workflow_id}"
+                if schedule
+                else "schedule"
+            ),
+        )
 
-        A 404 means Hatchet already has no such entry — a consumed one-time
-        trigger, an entry lost across a Hatchet restart, or a double delete.
-        That is the desired end state, so it is logged and ignored; only an
-        unexpected failure is surfaced as a 5xx.
-        """
-        try:
-            if cron_id:
-                hatchet.crons.delete(cron_id)
-            if scheduled_id:
-                hatchet.scheduled.delete(scheduled_id)
-        except HatchetNotFoundError:
-            logger.info(
-                "Hatchet schedule entry already gone for schedule_id=%s workflow_id=%s "
-                "(cron_id=%s scheduled_id=%s) — nothing to remove",
-                schedule.id if schedule else None,
-                schedule.workflow_id if schedule else None,
-                cron_id,
-                scheduled_id,
-            )
-        except Exception as exc:
-            if best_effort:
-                # The row no longer points at this entry; a leftover entry is skipped by the
-                # trigger (it re-checks the row) and is logged for the operator.
-                logger.warning(
-                    "Could not remove old Hatchet schedule entry cron_id=%s scheduled_id=%s: %s",
-                    cron_id,
-                    scheduled_id,
-                    type(exc).__name__,
-                )
-                return
-            raise_internal_server_error(
-                logger,
-                "Failed to remove Hatchet schedule for workflow_id="
-                f"{schedule.workflow_id if schedule else None}",
-                exc,
-            )
-
-    def _register_hatchet_entry(
-        self, schedule: WorkflowSchedule, *, name_suffix: str = ""
-    ) -> None:
+    def _register_hatchet_entry(self, schedule: WorkflowSchedule, *, name_suffix: str = "") -> None:
         if not schedule.enabled:
             return
-        trigger_input = {
-            "workflow_id": schedule.workflow_id,
-            "schedule_id": schedule.id,
-        }
-        try:
-            if schedule.schedule_type == "cron":
-                result = hatchet.crons.create(
-                    workflow_name=_TARGET_WORKFLOW_NAME,
-                    # An update registers the new entry while the old one still exists, so its
-                    # name must differ (Hatchet keeps cron name + expression unique).
-                    cron_name=(
-                        f"workflow-{schedule.workflow_id}-schedule-{schedule.id}{name_suffix}"
-                    ),
-                    expression=schedule.cron_expression or "",
-                    input=trigger_input,
-                    additional_metadata={"workflow_id": schedule.workflow_id},
-                )
-                self.repo.set_hatchet_ids(schedule, hatchet_cron_id=str(result.id))
-            else:
-                if schedule.run_at is None:
-                    raise ValidationFailedError("run_at is required for a one-time schedule")
-                result = hatchet.scheduled.create(
-                    workflow_name=_TARGET_WORKFLOW_NAME,
-                    trigger_at=schedule.run_at,
-                    input=trigger_input,
-                    additional_metadata={"workflow_id": schedule.workflow_id},
-                )
-                self.repo.set_hatchet_ids(schedule, hatchet_scheduled_id=str(result.id))
-        except ValidationError as exc:
-            # The engine SDK validated the request; its raw text names library classes and echoes
-            # input values, so only the field and the rule reach the user. The rest is logged.
-            logger.warning(
-                "Hatchet SDK rejected the schedule for workflow_id=%s: %s",
-                schedule.workflow_id,
-                exc,
-            )
-            problems = "; ".join(
-                f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
-                for error in exc.errors(include_input=False, include_url=False)
-            )
-            raise ValidationFailedError(f"Invalid schedule configuration ({problems})") from exc
-        except DomainError:
-            raise
-        except (RestTransportError, ServiceException) as exc:
-            # O4-09: the engine cannot be reached (or answered 5xx): the same 503 and message as a
-            # manual trigger gets, not a generic 500.
-            raise_internal_server_error(
-                logger,
-                f"Hatchet unavailable while registering a schedule for "
-                f"workflow_id={schedule.workflow_id}",
-                exc,
-                status_code=503,
-                public_message=ENGINE_UNAVAILABLE_MESSAGE,
-            )
-        except Exception as exc:
-            raise_internal_server_error(
-                logger,
-                f"Failed to register Hatchet schedule for workflow_id={schedule.workflow_id}",
-                exc,
-            )
+        cron_id, scheduled_id = hatchet_triggers.create_trigger(
+            hatchet,
+            workflow_name=_TARGET_WORKFLOW_NAME,
+            # An update registers the new entry while the old one still exists, so its
+            # name must differ (Hatchet keeps cron name + expression unique).
+            cron_name=f"workflow-{schedule.workflow_id}-schedule-{schedule.id}{name_suffix}",
+            schedule_type=schedule.schedule_type,
+            cron_expression=schedule.cron_expression,
+            run_at=schedule.run_at,
+            trigger_input={"workflow_id": schedule.workflow_id, "schedule_id": schedule.id},
+            metadata={"workflow_id": schedule.workflow_id},
+            label=f"workflow_id={schedule.workflow_id}",
+        )
+        self.repo.set_hatchet_ids(
+            schedule, hatchet_cron_id=cron_id, hatchet_scheduled_id=scheduled_id
+        )
 
     def _ensure_published(
         self, workflow_id: int, concurrency_limit: int | None, user_id: int
@@ -495,7 +398,7 @@ class ScheduleService:
         plugin_registry_service: PluginRegistryService | None = None,
     ) -> WorkflowScheduleResponse:
         workflow = self._load_workflow(data.workflow_id, user_id)
-        self._validate_timing(data.schedule_type, data.cron_expression, data.run_at)
+        hatchet_triggers.validate_timing(data.schedule_type, data.cron_expression, data.run_at)
         if data.enabled:
             self._assert_creator_may_run(workflow, user_id, plugin_registry_service)
         run_inputs = self._resolve_run_inputs(workflow, data.run_inputs, user_id)
@@ -552,9 +455,7 @@ class ScheduleService:
 
         schedule_type = data.schedule_type or schedule.schedule_type
         cron_expression = (
-            data.cron_expression
-            if data.cron_expression is not None
-            else schedule.cron_expression
+            data.cron_expression if data.cron_expression is not None else schedule.cron_expression
         )
         run_at = data.run_at if data.run_at is not None else schedule.run_at
         enabled = data.enabled if data.enabled is not None else schedule.enabled
@@ -571,7 +472,7 @@ class ScheduleService:
         )
         becoming_active = data.enabled is True and not schedule.enabled
         if timing_changed or becoming_active:
-            self._validate_timing(schedule_type, cron_expression, run_at)
+            hatchet_triggers.validate_timing(schedule_type, cron_expression, run_at)
 
         run_inputs = schedule.run_inputs or {}
         if data.run_inputs is not None:

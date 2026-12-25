@@ -44,6 +44,7 @@ from routers.netmiko import router as netmiko_router
 from routers.oidc import router as oidc_router
 from routers.rbac import router as rbac_router
 from routers.report_definitions import router as report_definitions_router
+from routers.report_schedules import router as report_schedules_router
 from routers.reports import router as reports_router
 from routers.secret_manager import router as secret_manager_router
 from routers.settings import router as settings_router
@@ -191,6 +192,7 @@ app.include_router(ai_glossary_router, prefix=settings.api_prefix)
 app.include_router(client_data_router, prefix=settings.api_prefix)
 app.include_router(reports_router, prefix=settings.api_prefix)
 app.include_router(report_definitions_router, prefix=settings.api_prefix)
+app.include_router(report_schedules_router, prefix=settings.api_prefix)
 app.include_router(mail_router, prefix=settings.api_prefix)
 app.include_router(ai_conversations_router, prefix=settings.api_prefix)
 app.include_router(oidc_router, prefix=settings.api_prefix)

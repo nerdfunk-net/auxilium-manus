@@ -134,7 +134,7 @@ detail is in the server log). Limits: 20 sections per report, 1000 rows per sect
 (`SNAPSHOT_ROW_CAP`, `truncated` is set), 8 MB per snapshot (`MAX_SNAPSHOT_BYTES`; a section that no
 longer fits is recorded as failed), the newest 50 snapshots per report are kept
 (`MAX_SNAPSHOTS_PER_DEFINITION`, older ones are deleted on generate). NaN/Infinity cells are stored as null.
-Deleting a report keeps its snapshots. Section queries are only checked statically on save (known
+Deleting a report keeps its snapshots and removes its report schedules. Section queries are only checked statically on save (known
 source); the dataset and fields are checked when the report is generated.
 
 ## Raw data (CSV)
@@ -147,9 +147,13 @@ run them as a formula. The snapshot viewer has a **Data (CSV)** button next to *
 
 ## Generating and mailing on a schedule
 
+To generate and deliver a saved report on a timer, create a **report schedule** on `/schedules`
+(`doc/SCHEDULES.md` "Report schedules"). The step below is for reporting as part of a workflow, for example right
+after the data was collected.
+
 The `generate-report` step (`workflow_steps/generate_report/`) generates a snapshot of one saved report as the user the run
 acts for and creates a PDF and/or CSV (`create_pdf`, `create_csv`). The **Send Mail** step after it sends them
-(`attach_files`, and `report_body` for the formatted report text). Schedule the workflow on `/schedules`. It needs
+(`attach_files`, and `report_body` for the formatted report text). It needs
 `reports:write` and the permission of every source the report reads (`sources.nautobot:read`), checked when the step runs.
 A partial snapshot takes the `failure` outcome (with its files). The report is stored in `linked_reports`, so it travels
 with a workflow export. A retried step generates again.

@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import re
 import unicodedata
+from collections.abc import Sequence
 
 from sqlalchemy.orm import Session
 
@@ -60,7 +61,12 @@ class ReportMailer:
         return pdf_filename(name), render_pdf(title=name, markdown=markdown)
 
     def send(
-        self, snapshot_id: int, request: SendSnapshotRequest, *, actor_id: int | None
+        self,
+        snapshot_id: int,
+        request: SendSnapshotRequest,
+        *,
+        actor_id: int | None,
+        extra_attachments: Sequence[tuple[str, bytes]] = (),
     ) -> SendSnapshotResult:
         mail = MailService(self.db)
         allowed = mail.settings().allowed_recipient_domains
@@ -79,6 +85,10 @@ class ReportMailer:
                     "The PDF is too large to attach; send without the PDF attachment"
                 )
             attachments.append((pdf_filename(name), data))
+        pdf_attached = bool(attachments)
+        attachments.extend(extra_attachments)
+        if sum(len(data) for _, data in attachments) > MAX_ATTACHMENT_BYTES:
+            raise AttachmentTooLargeError("The attachments are too large to send")
         text = f"{request.message}\n\n{markdown}" if request.message else markdown
         mail.send(
             recipients=request.to,
@@ -95,6 +105,6 @@ class ReportMailer:
             actor_id,
             len(request.to),
             ", ".join(domains),
-            bool(attachments),
+            pdf_attached,
         )
-        return SendSnapshotResult(sent_to=request.to, pdf_attached=bool(attachments))
+        return SendSnapshotResult(sent_to=request.to, pdf_attached=pdf_attached)

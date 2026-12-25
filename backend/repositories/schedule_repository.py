@@ -151,6 +151,15 @@ class ScheduleRepository:
         self.db.refresh(schedule)
         return schedule
 
+    def disable(self, schedule: WorkflowSchedule, *, forget_trigger: bool) -> None:
+        """Switch off. The Hatchet ids are kept when the trigger could not be removed, so that
+        the next edit removes it."""
+        schedule.enabled = False
+        if forget_trigger:
+            schedule.hatchet_cron_id = None
+            schedule.hatchet_scheduled_id = None
+        self.db.commit()
+
     def delete(self, schedule: WorkflowSchedule) -> None:
         self.db.delete(schedule)
         self.db.commit()

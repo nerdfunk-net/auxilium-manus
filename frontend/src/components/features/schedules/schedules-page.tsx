@@ -26,9 +26,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { parseCronExpression } from "@/components/features/workflows/utils/schedule-cron";
+import { useAuthStore } from "@/lib/auth-store";
+import { hasPermission } from "@/lib/permissions";
 
+import { ReportScheduleRow } from "./components/report-schedule-row";
+import { describeTiming } from "./components/schedule-timing-fields";
+import { ReportScheduleDialogs, useReportScheduleActions } from "./report-schedule-actions";
 import { ScheduleEditorDialog } from "./dialogs/schedule-editor-dialog";
+import { useReportSchedulesQuery } from "./hooks/use-report-schedules-query";
 import { useSchedulesQuery } from "./hooks/use-schedules-query";
 import { useScheduleMutations } from "./hooks/use-schedule-mutations";
 import type { WorkflowSchedule } from "./types/schedule";
@@ -40,20 +45,6 @@ const ScheduleCalendar = dynamic(
 );
 
 type ScheduleView = "list" | "calendar";
-
-function describeTiming(schedule: WorkflowSchedule): string {
-  if (schedule.schedule_type === "once") {
-    return schedule.run_at
-      ? `Once · ${schedule.run_at.replace("T", " ").slice(0, 16)} UTC`
-      : "Once";
-  }
-  const parsed = parseCronExpression(schedule.cron_expression ?? "");
-  if (parsed.frequency === "hourly") return `Hourly at :${parsed.minute ?? "00"}`;
-  if (parsed.frequency === "daily") return `Daily at ${parsed.time ?? ""} UTC`;
-  if (parsed.frequency === "weekly")
-    return `Weekly ${(parsed.days ?? []).join(", ")} at ${parsed.time ?? ""} UTC`;
-  return `cron: ${schedule.cron_expression ?? ""}`;
-}
 
 function describeParams(schedule: WorkflowSchedule): string {
   const entries = Object.entries(schedule.run_inputs ?? {});
@@ -70,7 +61,16 @@ interface PendingWorkflowNav {
 
 export function SchedulesPage() {
   const router = useRouter();
-  const { data: schedules, isLoading, error } = useSchedulesQuery();
+  const user = useAuthStore((state) => state.user);
+  const canWorkflows = hasPermission(user, "workflows", "execute");
+  const canReadReports = hasPermission(user, "reports", "read");
+  const canWriteReports = hasPermission(user, "reports", "write");
+  const workflowSchedules = useSchedulesQuery({ enabled: canWorkflows });
+  const reportSchedules = useReportSchedulesQuery({ enabled: canReadReports });
+  const schedules = workflowSchedules.data;
+  const isLoading = workflowSchedules.isLoading || reportSchedules.isLoading;
+  const error = workflowSchedules.error ?? reportSchedules.error;
+  const reports = useReportScheduleActions();
   const { updateSchedule, deleteSchedule, runNow } = useScheduleMutations();
 
   const builderWorkflowId = useWorkflowBuilderStore((state) => state.workflowId);
@@ -136,6 +136,8 @@ export function SchedulesPage() {
   );
 
   const rows = schedules ?? [];
+  const reportRows = reportSchedules.data ?? [];
+  const isEmpty = rows.length === 0 && reportRows.length === 0;
 
   return (
     <div className="h-full overflow-y-auto p-6">
@@ -148,14 +150,24 @@ export function SchedulesPage() {
             <div>
               <h1 className="text-3xl font-bold text-foreground">Schedules</h1>
               <p className="mt-1 text-muted-foreground">
-                Run a workflow on a timer with its own inventory and credentials.
+                Run workflows and generate reports on a timer.
               </p>
             </div>
           </div>
-          <Button onClick={openCreate} type="button">
-            <Plus className="size-4" />
-            New schedule
-          </Button>
+          <div className="flex gap-2">
+            {canWriteReports && canReadReports ? (
+              <Button onClick={reports.openCreate} type="button" variant="outline">
+                <Plus className="size-4" />
+                New report schedule
+              </Button>
+            ) : null}
+            {canWorkflows ? (
+              <Button onClick={openCreate} type="button">
+                <Plus className="size-4" />
+                New schedule
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <Tabs onValueChange={(value) => setView(value as ScheduleView)} value={view}>
@@ -173,9 +185,9 @@ export function SchedulesPage() {
           <div className="flex items-center justify-center py-16 text-muted-foreground">
             <Loader2 className="size-5 animate-spin" aria-hidden />
           </div>
-        ) : error && !schedules ? (
+        ) : error && isEmpty ? (
           <p className="text-sm text-destructive">{error.message}</p>
-        ) : rows.length === 0 ? (
+        ) : isEmpty ? (
           <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center text-muted-foreground">
             <CalendarClock className="size-10 opacity-30" aria-hidden />
             <p className="text-sm">No schedules yet.</p>
@@ -186,9 +198,10 @@ export function SchedulesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead>Workflow</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Target</TableHead>
                   <TableHead>Timer</TableHead>
-                  <TableHead>Parameters</TableHead>
+                  <TableHead>Parameters / delivery</TableHead>
                   <TableHead>Last run</TableHead>
                   <TableHead className="text-right">Enabled</TableHead>
                   <TableHead className="w-32" />
@@ -199,6 +212,9 @@ export function SchedulesPage() {
                   <TableRow key={schedule.id}>
                     <TableCell className="font-medium">
                       {schedule.name || "Schedule"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">Workflow</Badge>
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">
@@ -278,6 +294,19 @@ export function SchedulesPage() {
                     </TableCell>
                   </TableRow>
                 ))}
+                {reportRows.map((schedule) => (
+                  <ReportScheduleRow
+                    key={`report-${schedule.id}`}
+                    schedule={schedule}
+                    canWrite={canWriteReports}
+                    runPending={reports.runPending}
+                    onToggle={reports.toggle}
+                    onHistory={reports.showHistory}
+                    onRun={reports.askRun}
+                    onEdit={reports.openEdit}
+                    onDelete={reports.askDelete}
+                  />
+                ))}
               </TableBody>
             </Table>
           </div>
@@ -291,6 +320,8 @@ export function SchedulesPage() {
           schedule={editing}
         />
       ) : null}
+
+      <ReportScheduleDialogs actions={reports} />
 
       <Dialog
         open={pendingDelete != null}

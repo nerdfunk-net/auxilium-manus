@@ -11,6 +11,7 @@ from core.models.base import Base
 from core.models.report_data_records import ReportDataRecord
 from core.models.report_datasets import ReportDataset
 from core.models.report_definitions import ReportDefinition
+from core.models.report_schedules import ReportSchedule, ReportScheduleRun
 from core.models.report_snapshots import ReportSnapshot
 from core.models.templates import Template
 from models.report_definitions import (
@@ -42,6 +43,8 @@ def db() -> Session:
             ReportDataset.__table__,
             ReportDefinition.__table__,
             ReportSnapshot.__table__,
+            ReportSchedule.__table__,
+            ReportScheduleRun.__table__,
             Template.__table__,
         ],
     )

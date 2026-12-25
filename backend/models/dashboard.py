@@ -107,7 +107,9 @@ class DashboardCalendarEvent(BaseModel):
 
     id: str
     kind: CalendarEventKind
-    workflow_id: int
+    # "report": a report schedule; ``workflow_id`` is None and ``workflow_name`` the report's name.
+    target: Literal["workflow", "report"] = "workflow"
+    workflow_id: int | None
     workflow_name: str
     schedule_id: int | None
     schedule_name: str | None

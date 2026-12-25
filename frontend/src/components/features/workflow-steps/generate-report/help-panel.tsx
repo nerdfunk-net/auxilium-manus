@@ -20,7 +20,7 @@ export function GenerateReportHelpPanel() {
           outcome and switch on <span className="font-mono">attach_files</span>{" "}
           (PDF and CSV) and, if wanted,{" "}
           <span className="font-mono">report_body</span> (the report text in the
-          mail). Schedule the workflow to get the report regularly.
+          mail). For a report on a timer alone, create a report schedule on the Schedules page.
         </p>
       </HelpSection>
 

@@ -158,7 +158,7 @@ by `constants/default-layout.ts`; the others are added through Add card.
 | `device-data` | Stored Data | charts | `DeviceDataWidget` (dynamic) | `useDashboardDeviceDataQuery`, `...KeysQuery`, `...PathsQuery` -> `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | 5x6 | no | `storageKey`, `mode`, `attributePath`, `matchValue`, `deviceName` |
 | `report-data` | Report Data | charts | `ReportDataWidget` (dynamic) | `useDashboardReportDataQuery` -> `POST /reports/sources/{source}/query` (the Reports app's endpoint, no `/dashboard/*` route) | `reports:read` (the `nautobot` source also needs `sources.nautobot:read`) | 5x6 | no | `query` (a Reports `ReportQuery`), `presentation` |
 | `schedules` | Schedules | planning | `SchedulesWidget` | `useDashboardSchedulesQuery` -> `GET /dashboard/schedules` | `workflows:read` | 5x6 | yes | - |
-| `schedule-calendar` | Schedule Calendar | planning | `ScheduleCalendarWidget` (dynamic) | `useDashboardScheduleCalendarQuery` -> `GET /dashboard/schedule-calendar` | `workflows:read` **and** `workflow_runs:read` | 10x10 | no | - (the calendar keeps its own view state) |
+| `schedule-calendar` | Schedule Calendar | planning | `ScheduleCalendarWidget` (dynamic) | `useDashboardScheduleCalendarQuery` -> `GET /dashboard/schedule-calendar` | `reports:read`, **or** `workflows:read` with `workflow_runs:read` | 10x10 | no | - (the calendar keeps its own view state) |
 
 Behaviour details worth knowing:
 
@@ -222,7 +222,7 @@ requires a signed-in active user (router-level `get_current_user`).
 | `GET /dashboard/runs-timeseries` | `workflow_runs:read` | `granularity`, `range` | `runs_timeseries` |
 | `GET /dashboard/runs-status-timeseries` | `workflow_runs:read` | `granularity`, `range` | `runs_status_timeseries` |
 | `GET /dashboard/run-kpis` | `workflow_runs:read` | `range` (default `7d`) | `run_kpis` |
-| `GET /dashboard/schedule-calendar` | `workflows:read` and `workflow_runs:read` | `start`, `end` (ISO; 422 if `end <= start` or longer than 100 days) | `schedule_calendar` |
+| `GET /dashboard/schedule-calendar` | `reports:read`, or `workflows:read` and `workflow_runs:read` (each kind of event by its own permission) | `start`, `end` (ISO; 422 if `end <= start` or longer than 100 days) | `schedule_calendar` |
 | `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | `storage_key`, `mode`, `attribute_path`, `match_value`, `device_name` (paths: `storage_key`) | `device_data`, `device_data_keys`, `device_data_paths` |
 | `GET /statistics/jobs`, `GET /statistics/jobs/{workflow_id}/pie` | `workflow_runs:read` | pie: `statistic` (omitted = every row of the latest run, empty = unnamed rows) | `JobStatisticsService` |
 
@@ -234,6 +234,8 @@ Backend rules every dashboard read follows:
 - **Visibility**: a card that reads run or schedule data shows only workflows that are `public` or created by
   the user (`or_(Workflow.visibility == "public", Workflow.creator_id == user_id)`). Reuse the filter of
   `RunRepository.list_recent_runs` / `list_run_times_since`; do not invent a new one.
+  Report schedule events of the Schedule Calendar follow no owner rule: reports are shared by permission, so
+  `reports:read` shows them all.
   **Exception: the three `/dashboard/device-data*` routes (Stored Data card).** `device_data_records` is a
   global table keyed by device name and storage key; it has no workflow id, owner or visibility column, so there is
   nothing to filter on and no join to a workflow. Every holder of `workflow_runs:read` can list the keys and read

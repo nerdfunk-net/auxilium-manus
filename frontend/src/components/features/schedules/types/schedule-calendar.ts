@@ -4,7 +4,9 @@ export type CalendarEventKind = "run" | "planned";
 export interface ScheduleCalendarEvent {
   id: string;
   kind: CalendarEventKind;
-  workflow_id: number;
+  /** For a report schedule `workflow_id` is null and `workflow_name` is the report's name. */
+  target: "workflow" | "report";
+  workflow_id: number | null;
   workflow_name: string;
   schedule_id: number | null;
   schedule_name: string | null;

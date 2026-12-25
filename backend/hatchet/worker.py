@@ -34,6 +34,9 @@ from hatchet.workflows.device_group_execution import (  # noqa: E402
     child_workflow as device_group_workflow,
 )
 from hatchet.workflows.purge_retention import workflow as purge_retention_workflow  # noqa: E402
+from hatchet.workflows.report_schedule_trigger import (  # noqa: E402
+    workflow as report_schedule_trigger_workflow,
+)
 from hatchet.workflows.run_reaper import workflow as run_reaper_workflow  # noqa: E402
 from hatchet.workflows.scheduled_trigger import workflow as scheduled_trigger_workflow  # noqa: E402
 from hatchet.workflows.workflow_run import workflow as workflow_execution  # noqa: E402
@@ -59,6 +62,7 @@ def main() -> None:
             cache_devices_workflow,
             cache_rebuild_workflow,
             scheduled_trigger_workflow,
+            report_schedule_trigger_workflow,
             purge_retention_workflow,
             run_reaper_workflow,
         ],

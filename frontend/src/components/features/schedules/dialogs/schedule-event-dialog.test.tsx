@@ -15,6 +15,7 @@ afterEach(cleanup);
 const RUN: ScheduleCalendarEvent = {
   id: "run-4",
   kind: "run",
+  target: "workflow",
   workflow_id: 3,
   workflow_name: "backup",
   schedule_id: 7,

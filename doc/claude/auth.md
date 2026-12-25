@@ -329,6 +329,10 @@ or sends data out of the host.
 
 ## Run control, change requests, schedules
 
+**Report schedules** (`/report-schedules`) run as their creator, who needs `reports:write`, the permission of every
+source the report reads, `mail:send` and `reports:send` for email and `sources.mattermost:read` for Mattermost, checked
+at save, "Run now", every fire and right before generating and delivering. Only the creator (or an admin, logged) edits, deletes or runs one (`doc/SCHEDULES.md`).
+
 **Child runs.** A `start-workflow` step starts another workflow as the *triggering user of the
 calling run* (`RunService.require_child_target`: the workflow must be visible to them and they need
 `workflows:execute`; a run without a triggering user cannot start one). It cannot be used to run

@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.auth import get_current_user, require_all_permissions, require_permission
+from core.auth import get_current_user, require_any_permission, require_permission
 from core.database import get_db
 from core.models.users import User
 from models.dashboard import (
@@ -24,6 +24,7 @@ from models.dashboard import (
     RunsRange,
 )
 from models.user_preferences import DashboardLayoutResponse, DashboardLayoutUpdate
+from services.auth.rbac_service import RBACService
 from services.dashboard.dashboard_service import DashboardService
 from services.dashboard.schedule_calendar import CalendarRangeError
 from services.users.user_preference_service import UserPreferenceService
@@ -128,18 +129,31 @@ def get_dashboard_run_kpis(
 @router.get(
     "/schedule-calendar",
     response_model=DashboardScheduleCalendarResponse,
-    dependencies=[
-        Depends(require_all_permissions([("workflows", "read"), ("workflow_runs", "read")]))
-    ],
+    dependencies=[Depends(require_any_permission([("workflows", "read"), ("reports", "read")]))],
 )
 def get_dashboard_schedule_calendar(
     start: datetime = Query(...),
     end: datetime = Query(...),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
     service: DashboardService = Depends(_dashboard_service),
 ) -> DashboardScheduleCalendarResponse:
+    # Each kind of schedule is shown only to a user who may read it.
+    rbac = RBACService(db)
+    include_reports = rbac.has_permission(current_user.id, "reports", "read")
+    include_workflows = rbac.has_permission(
+        current_user.id, "workflows", "read"
+    ) and rbac.has_permission(current_user.id, "workflow_runs", "read")
+    if not (include_reports or include_workflows):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Permission denied")
     try:
-        return service.schedule_calendar(current_user.id, start, end)
+        return service.schedule_calendar(
+            current_user.id,
+            start,
+            end,
+            include_reports=include_reports,
+            include_workflows=include_workflows,
+        )
     except CalendarRangeError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 

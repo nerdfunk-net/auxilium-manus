@@ -23,12 +23,15 @@ from core.models.runs import WorkflowRun
 from models.failure import FailureInfo
 from models.report_definitions import SnapshotContent
 from models.workflow_context import StepOutcome, WorkflowContext
-from services.auth.rbac_service import RBACService
+from services.reports.access import first_missing_permission, source_permissions
 from services.reports.csv_export import NothingToExportError, snapshot_csv
 from services.reports.pdf_renderer import PdfRenderError, PdfTooLargeError
 from services.reports.report_mailer import ReportMailer, pdf_filename
-from services.reports.report_service import ReportNotFoundError, ReportService
-from services.reports.sources.registry import SOURCE_PERMISSIONS
+from services.reports.report_service import (
+    ReportNotFoundError,
+    ReportService,
+    incomplete_reasons,
+)
 from services.users.user_service import UserService
 from services.workflow_context.flags import parse_bool_flag
 from workflow_steps.common.failure_records import INVALID_INPUT
@@ -97,28 +100,6 @@ def _username(db: Session, user_id: int) -> str:
     return user.username
 
 
-def _missing_permission(db: Session, user_id: int, needed: set[tuple[str, str]]) -> str | None:
-    """The first of ``needed`` the user does not hold, as ``resource:action``."""
-    rbac = RBACService(db)
-    for resource, action in sorted(needed):
-        if not rbac.has_permission(user_id, resource, action):
-            return f"{resource}:{action}"
-    return None
-
-
-def _source_permissions(sections: list[dict[str, Any]]) -> set[tuple[str, str]]:
-    sources = {(section.get("query") or {}).get("source") for section in sections}
-    return {SOURCE_PERMISSIONS[source] for source in sources if source in SOURCE_PERMISSIONS}
-
-
-def _incomplete_reasons(content: dict[str, Any]) -> str:
-    parsed = SnapshotContent.model_validate(content)
-    failed = [f"{s.section.title}: {s.error}" for s in parsed.sections if s.status != "ok"]
-    if parsed.body is not None and parsed.body.error:
-        failed.append(f"report text: {parsed.body.error}")
-    return "; ".join(failed)
-
-
 def _generate(settings: _Settings, user_id: int) -> _Result:
     db = get_db_session()
     try:
@@ -127,7 +108,7 @@ def _generate(settings: _Settings, user_id: int) -> _Result:
             definition = reports.get_definition(settings.report_id)
         except ReportNotFoundError as exc:
             raise ValueError(f"{_STEP_ID}: the selected report no longer exists") from exc
-        missing = _missing_permission(db, user_id, _source_permissions(definition.sections))
+        missing = first_missing_permission(db, user_id, source_permissions(definition.sections))
         if missing is not None:
             return _Result(
                 "failure",
@@ -136,7 +117,7 @@ def _generate(settings: _Settings, user_id: int) -> _Result:
             )
         snapshot = reports.generate(settings.report_id, actor_name=_username(db, user_id))
         snapshot_id, name, status = snapshot.id, snapshot.name, snapshot.status
-        reasons = _incomplete_reasons(snapshot.content) if status != "complete" else ""
+        reasons = incomplete_reasons(snapshot.content) if status != "complete" else ""
         try:
             files = _files(db, snapshot_id, settings)
         except (PdfTooLargeError, PdfRenderError) as exc:

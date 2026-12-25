@@ -20,6 +20,7 @@ from core.models.rbac import Permission, Role, RolePermission, UserPermission, U
 from core.models.report_data_records import ReportDataRecord
 from core.models.report_datasets import ReportDataset
 from core.models.report_definitions import ReportDefinition
+from core.models.report_schedules import ReportSchedule, ReportScheduleRun
 from core.models.report_snapshots import ReportSnapshot
 from core.models.runs import (
     WorkflowRun,
@@ -51,6 +52,8 @@ __all__ = [
     "ReportDataRecord",
     "ReportDataset",
     "ReportDefinition",
+    "ReportSchedule",
+    "ReportScheduleRun",
     "ReportSnapshot",
     "GitRepository",
     "Inventory",

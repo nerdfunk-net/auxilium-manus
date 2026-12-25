@@ -36,6 +36,7 @@ from models.dashboard import (
 from models.schedules import ScheduleType
 from repositories.device_data_records_repository import DeviceDataRecordRepository
 from repositories.notification_repository import NotificationRepository
+from repositories.report_schedules_repository import ReportSchedulesRepository
 from repositories.run_repository import RunRepository
 from repositories.schedule_repository import ScheduleRepository
 from services.dashboard import device_data_card
@@ -87,6 +88,7 @@ def _compute_next_run(schedule: WorkflowSchedule) -> datetime | None:
 class DashboardService:
     def __init__(self, db: Session) -> None:
         self._schedule_repo = ScheduleRepository(db)
+        self._report_schedule_repo = ReportSchedulesRepository(db)
         self._run_repo = RunRepository(db)
         self._notification_repo = NotificationRepository(db)
         self._device_data_repo = DeviceDataRecordRepository(db)
@@ -155,7 +157,14 @@ class DashboardService:
         )
 
     def schedule_calendar(
-        self, user_id: int, start: datetime, end: datetime, *, now: datetime | None = None
+        self,
+        user_id: int,
+        start: datetime,
+        end: datetime,
+        *,
+        now: datetime | None = None,
+        include_reports: bool = False,
+        include_workflows: bool = True,
     ) -> DashboardScheduleCalendarResponse:
         """Past scheduled runs (start and stop) and planned fires (start only) in [start, end]."""
         return build_schedule_calendar(
@@ -165,6 +174,8 @@ class DashboardService:
             start,
             end,
             now if now is not None else datetime.now(UTC),
+            report_repo=self._report_schedule_repo if include_reports else None,
+            include_workflows=include_workflows,
         )
 
     def runs_status_timeseries(

@@ -166,6 +166,10 @@ class ReportService:
 
     def delete_definition(self, definition_id: int) -> None:
         definition = self.get_definition(definition_id)
+        # Their Hatchet triggers first; the database cascade alone would leave them firing.
+        from services.reports.scheduling.schedule_service import ReportScheduleService
+
+        ReportScheduleService(self.db).delete_for_definition(definition.id)
         # One commit (inside delete): a failed delete must not leave the snapshots detached.
         self.snapshots.detach_definition(definition.id)
         self.definitions.delete(definition)
@@ -369,6 +373,15 @@ class ReportService:
             result = result.model_copy(update={"rows": result.rows[:SNAPSHOT_ROW_CAP]})
             truncated = True
         return SnapshotSection(section=section, status="ok", result=result, truncated=truncated)
+
+
+def incomplete_reasons(content: dict[str, Any]) -> str:
+    """Why a snapshot is ``partial``: the failed sections and a failed report text."""
+    parsed = SnapshotContent.model_validate(content)
+    failed = [f"{s.section.title}: {s.error}" for s in parsed.sections if s.status != "ok"]
+    if parsed.body is not None and parsed.body.error:
+        failed.append(f"report text: {parsed.body.error}")
+    return "; ".join(failed)
 
 
 def _dump_sections(sections: list[ReportSection]) -> list[dict[str, Any]]:

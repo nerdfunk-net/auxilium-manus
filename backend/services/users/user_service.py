@@ -58,6 +58,11 @@ class UserService:
 
         return ScheduleService(self._db)
 
+    def _report_schedules(self):  # noqa: ANN202 - local import, as above
+        from services.reports.scheduling.schedule_service import ReportScheduleService
+
+        return ReportScheduleService(self._db)
+
     def _assert_username_free(self, username: str, *, except_user_id: int | None = None) -> None:
         """Usernames are unique case-insensitively (S1-18)."""
         existing = self._repo.get_by_username_ci(username)
@@ -126,6 +131,7 @@ class UserService:
             self._inventories.reassign_creator(target.username, username)
         if updates.get("is_active") is False and target is not None:
             self._schedules().disable_for_user(user_id)
+            self._report_schedules().disable_for_user(user_id)
         return self._repo.update_user(user_id, bump_token_version=bump, **updates)
 
     def delete_user(self, user_id: int, *, actor_user_id: int | None = None) -> bool:
@@ -140,6 +146,7 @@ class UserService:
             self._delete_private_credentials(user_id)
             # Schedules fire as their creator: they go with the account (S2-04).
             self._schedules().delete_for_user(user_id)
+            self._report_schedules().delete_for_user(user_id)
             # Their workflows go to the acting administrator instead of becoming ownerless.
             if actor_user_id is not None:
                 self._workflows.reassign_creator(user_id, actor_user_id)
@@ -155,6 +162,7 @@ class UserService:
                 return None
             # Deactivation must also invalidate outstanding tokens.
             self._schedules().disable_for_user(user_id)
+            self._report_schedules().disable_for_user(user_id)
             return self._repo.update_user(user_id, is_active=False, bump_token_version=True)
         # R3 / P4: only an admin may bring a deactivated administrator back.
         # Approving a pending OIDC user (a non-admin target) still passes.

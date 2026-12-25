@@ -199,7 +199,7 @@ Dashboard cards (the `/dashboard` grid, its Add card panel, the `/dashboard/*` e
 
 Dashboard routes share `DashboardShell` with `AppSidebar`. Settings sections use
 `/settings/[section]`. Workflow runs live at `/workflows/runs`. Timed runs live at
-`/schedules` (see `doc/SCHEDULES.md`). Staged changes live at `/change-requests`
+`/schedules`, for workflows and for reports (see `doc/SCHEDULES.md`). Staged changes live at `/change-requests`
 (see `doc/CICD_PIPELINE.md`).
 
 Agents (Route to Agent step, `sources.agent.*` sources, `/agent`, Redis ACL users): read
