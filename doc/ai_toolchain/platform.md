@@ -104,7 +104,7 @@ tool), `tools/inventory_common.py` (state, refusal answers, device-field helpers
 
 Small shared pieces of the inventory and glossary family (AT5-04): `inventory_filter.value_list_fields` / `load_value_lists` (which
 fields of a filter have a Nautobot value list, and the one read per field; the empty-list policy stays with each caller),
-`tools/inputs.Name`, `vocab.DEVICE_FILTER_FIELDS` (the device filters of `list_devices` and `compare_file_with_nautobot`), and one glossary
+`tools/inputs.Name`, `vocab.DEVICE_FILTER_FIELDS` (the device filters that `list_devices` and `compare_file_with_nautobot` share), and one glossary
 reader shape, `lookup` / `suggest`, on `InventoryReader` and `DbGlossaryReader` alike.
 
 **Proposal kinds and activity labels (WP-16, G11 / G12).** `proposal_kinds.py` names the twelve `kind` values a tool may put in

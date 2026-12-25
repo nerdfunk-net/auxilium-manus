@@ -23,7 +23,7 @@ live question.
   5000 locations `list_all` raises `TooManyRowsError`; the queries then fall back instead of failing
   (`queries/locations.py`): a location filter is looked up by exact name or id (an ambiguous name lists
   candidates with their ids), a `Parent → Name` path is refused with a clear message, and labels are plain names.
-  Contact and team names fall back the same way (`queries/dcim.py::_assignee_name`, a case-insensitive `name__ie`
+  Tenant, contact and team names fall back the same way (`queries/dcim.py::_canonical_name`, a case-insensitive `name__ie`
   lookup). Any other Nautobot failure while loading the tree still propagates. `get_location` children carry `id`, `name`,
   `location_type` and `path`, so two children with one name can be told apart. Offsets are capped at 100,000.
 * **Child locations.** Only the device filter is verified to include them; the prompt, the `location` input and
@@ -40,9 +40,11 @@ live question.
   `list_locations`, `get_location`, `list_location_types`, `list_roles`, `list_statuses`, `list_tags`,
   `list_device_types`, `list_platforms`, `list_ip_addresses`, `list_prefixes`, `list_namespaces`); the
   names are shared on purpose, the library's errors say "use list_devices". A page is 20 rows by default, 100 at
-  most. `list_devices` also filters by `contact` and `team` (name, any role, resolved like every other name, so a miss lists
-  the available ones; both are inventory data, gated with the tool). The MCP `list_devices` does not offer the two.
-  The inventory builder has the same as one field, `contact_team`. The general session adds them when the router passes `nautobot_reader`: independent of the Batfish
+  most. `list_devices` also filters by `tenant`, `contact` and `team` (name; contact and team in any role; resolved like every
+  other name, so a miss lists the available ones; all are inventory data, gated with the tool). Each device row carries its
+  `tenant`. The MCP `list_devices` offers `tenant`, but not `contact` or `team`. The file comparison
+  (§61) has no tenant filter.
+  The inventory builder has a `tenant` field and one `contact_team` field. The general session adds them when the router passes `nautobot_reader`: independent of the Batfish
   permission, so a user without it still has these tools.
 * **Gating** (no new data class):
 

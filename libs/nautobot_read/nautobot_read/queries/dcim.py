@@ -20,6 +20,7 @@ from nautobot_read.vocabularies import (
     DEVICE_TYPES_SPEC,
     PLATFORMS_SPEC,
     TEAMS_SPEC,
+    TENANTS_SPEC,
     AmbiguousNameError,
     LocationDirectory,
     VocabSpec,
@@ -35,7 +36,7 @@ MAX_NAME_MATCHES = 6
 DEVICE_SELECTION = (
     "id name serial role { name } status { name } "
     "device_type { model manufacturer { name } } platform { name } "
-    "location { id name } primary_ip4 { address } tags { name }"
+    "location { id name } tenant { name } primary_ip4 { address } tags { name }"
 )
 DEVICE_DETAIL_QUERY = (
     "query($id: ID!) { device(id: $id) { "
@@ -80,6 +81,7 @@ def device_item(row: dict[str, Any], directory: LocationDirectory | None) -> dic
         "manufacturer": (device_type.get("manufacturer") or {}).get("name"),
         "platform": (row.get("platform") or {}).get("name"),
         "location": path_or_name(directory, location.get("id", ""), location.get("name")),
+        "tenant": (row.get("tenant") or {}).get("name"),
         "primary_ip4": (row.get("primary_ip4") or {}).get("address"),
         "serial": row.get("serial") or "",
         "tags": names(row.get("tags")),
@@ -163,8 +165,8 @@ async def _device_filters(
     return filters, applied
 
 
-async def _assignee_name(ctx: QueryContext, spec: VocabSpec, value: str) -> str:
-    """Nautobot's spelling of a contact or team name.
+async def _canonical_name(ctx: QueryContext, spec: VocabSpec, value: str) -> str:
+    """Nautobot's spelling of a tenant, contact or team name.
 
     These lists can outgrow what a vocabulary loads; the one name is then looked up directly.
     """
@@ -190,6 +192,7 @@ async def list_devices(
     tag: str | None = None,
     device_type: str | None = None,
     platform: str | None = None,
+    tenant: str | None = None,
     contact: str | None = None,
     team: str | None = None,
     name_contains: str | None = None,
@@ -198,7 +201,8 @@ async def list_devices(
 ) -> dict[str, Any]:
     """Devices, filtered. Filters combine with AND; a location includes its child locations.
 
-    ``contact`` / ``team`` keep the devices that one is associated with, in any role.
+    ``tenant`` keeps the devices of one tenant. ``contact`` / ``team`` keep the devices
+    that one is associated with, in any role.
     """
     check_paging(limit, offset)
     directory = await directory_or_none(ctx)
@@ -207,11 +211,12 @@ async def list_devices(
         device_type=device_type, platform=platform,
     )
     for param, filter_name, value, spec in (
+        ("tenant", "tenant", tenant, TENANTS_SPEC),
         ("contact", "contacts", contact, CONTACTS_SPEC),
         ("team", "teams", team, TEAMS_SPEC),
     ):
         if value:
-            canonical = await _assignee_name(ctx, spec, value)
+            canonical = await _canonical_name(ctx, spec, value)
             filters[filter_name], applied[param] = [canonical], canonical
     if name_contains:
         filters["name__ic"], applied["name_contains"] = [name_contains], name_contains
@@ -327,7 +332,6 @@ async def get_device(ctx: QueryContext, *, device: str) -> dict[str, Any]:
         asset_tag=row.get("asset_tag"),
         comments=row.get("comments") or "",
         rack=(row.get("rack") or {}).get("name"),
-        tenant=(row.get("tenant") or {}).get("name"),
         primary_ip6=(row.get("primary_ip6") or {}).get("address"),
         interfaces=[_interface_item(i) for i in page.items],
         interfaces_truncated=page.has_more,

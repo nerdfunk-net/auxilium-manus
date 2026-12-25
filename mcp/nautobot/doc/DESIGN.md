@@ -95,7 +95,7 @@ vocabulary **before** the GraphQL call, and a miss returns the guiding error fro
 | `list_roles` | `content_type` |
 | `list_statuses` | `content_type` |
 | `list_tags` | `content_type` |
-| `list_devices` | `location`, `role`, `status`, `tag`, `device_type`, `platform`, `name_contains`, `limit`, `offset` |
+| `list_devices` | `location`, `role`, `status`, `tag`, `device_type`, `platform`, `tenant`, `name_contains`, `limit`, `offset` |
 | `get_device` | `device` (name or id) — includes interfaces, IPs and the cabling (`cable`, `connected_to`; cable labels are free text and not gated here, `doc/AI_TOOL_CHAIN.md` §44) |
 | `list_interfaces_by_mac` | `mac_address` (a complete MAC, any notation: colon, Cisco-dotted, dashes, any case; normalized by the lib to `AA:BB:CC:DD:EE:FF`), `limit`, `offset` — each row has `device`, `device_id`, `interface`, `mac_address`, `type`, `enabled`, `status`, `ip_addresses`; several rows are possible (shared virtual / all-zero MACs); the documented MAC, not a learned MAC table (`doc/AI_TOOL_CHAIN.md` §46) |
 | `list_device_types`, `list_platforms` | — (vocabulary) |

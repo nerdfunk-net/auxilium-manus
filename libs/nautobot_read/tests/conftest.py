@@ -90,6 +90,7 @@ VOCAB_ROWS = {
     "tags": [{"name": "lab"}],
     "contacts": [{"name": "Jane Doe"}, {"name": "contact-1"}],
     "teams": [{"name": "noc"}],
+    "tenants": [{"name": "Tenant-1"}, {"name": "Tenant-2"}],
     "location_types": [
         {"name": "Country", "nestable": False, "parent": None, "content_types": []},
         {"name": "City", "nestable": False, "parent": {"name": "Country"}, "content_types": []},
@@ -150,7 +151,8 @@ class FakeNautobot:
         if self.fail_with:
             raise self.fail_with
         self.page_calls.append(
-            {"root": root, "filters": dict(filters), "limit": limit, "offset": offset}
+            {"root": root, "selection": selection, "filters": dict(filters),
+             "limit": limit, "offset": offset}
         )
         return Page(items=tuple(self.list_rows.get(root, [])), has_more=self.has_more)
 

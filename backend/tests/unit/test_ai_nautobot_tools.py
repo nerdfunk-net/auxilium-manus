@@ -96,6 +96,7 @@ VOCAB = {
     "tags": [],
     "contacts": [{"name": "contact-1"}],
     "teams": [{"name": "noc"}],
+    "tenants": [{"name": "Tenant-1"}],
     "device_types": [{"model": "c9300", "manufacturer": {"name": "Cisco"}}],
     "platforms": [{"name": "Cisco IOS", "manufacturer": None, "network_driver": "cisco_ios"}],
     "namespaces": [{"name": "Global"}],
@@ -216,12 +217,13 @@ def test_inputs_reject_unknown_fields_empty_names_and_oversized_pages() -> None:
     assert nautobot.requests == 0
 
 
-def test_list_devices_takes_a_contact_or_a_team() -> None:
+def test_list_devices_takes_a_contact_a_team_or_a_tenant() -> None:
     box, nautobot = _toolbox(sharing=BASIC)
 
     for args, filters in (
         ({"contact": "Contact-1"}, {"contacts": ["contact-1"]}),
         ({"team": "noc"}, {"teams": ["noc"]}),
+        ({"tenant": "tenant-1"}, {"tenant": ["Tenant-1"]}),
     ):
         data = _data(_call(box, "list_devices", **args))
         assert data["items"][0]["name"] == "sw-1"
@@ -230,6 +232,11 @@ def test_list_devices_takes_a_contact_or_a_team() -> None:
 
 def test_contact_names_are_not_looked_up_without_the_inventory_switch() -> None:
     box, nautobot = _toolbox(sharing=SharingPolicy())
+
+    out = _call(box, "list_devices", tenant="guess")
+
+    assert _data(out)["not_shared"] == "inventory_data"
+    assert nautobot.requests == 0 and "Tenant-1" not in out.content
 
     out = _call(box, "list_devices", team="guess")
 
@@ -284,6 +291,17 @@ def test_get_device_withholds_interfaces_without_addresses_and_never_shows_comme
     # A field never shared at any setting is left out without an entry (D1-e).
     assert "comments" not in data and "comments" not in data["withheld_fields"]
     assert "free text" not in json.dumps(data)
+
+
+def test_list_and_get_device_show_the_tenant_with_the_inventory_switch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    box, nautobot = _toolbox(sharing=BASIC)
+    nautobot.rows["devices"] = [{**DEVICE, "tenant": {"name": "Tenant-1"}}]
+    monkeypatch.setitem(DEVICE_DETAIL, "tenant", {"name": "Tenant-1"})
+
+    assert _data(_call(box, "list_devices"))["items"][0]["tenant"] == "Tenant-1"
+    assert _data(_call(box, "get_device", device=UUID_DEV))["tenant"] == "Tenant-1"
 
 
 def test_get_device_with_addresses_includes_interfaces_but_still_not_comments() -> None:

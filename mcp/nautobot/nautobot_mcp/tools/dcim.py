@@ -36,6 +36,7 @@ def register(server: MCPServer, app: QueryContext) -> None:
         platform: Annotated[
             str | None, Field(description="Platform name, e.g. 'Cisco IOS'. See list_platforms.")
         ] = None,
+        tenant: Annotated[str | None, Field(description="Tenant name.")] = None,
         name_contains: Annotated[
             str | None, Field(description="Case-insensitive part of the device name.")
         ] = None,
@@ -51,7 +52,8 @@ def register(server: MCPServer, app: QueryContext) -> None:
         """
         return await dcim.list_devices(
             app, location=location, role=role, status=status, tag=tag, device_type=device_type,
-            platform=platform, name_contains=name_contains, limit=limit, offset=offset,
+            platform=platform, tenant=tenant, name_contains=name_contains, limit=limit,
+            offset=offset,
         )
 
     @server.tool(annotations=READ_ONLY)

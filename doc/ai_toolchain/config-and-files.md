@@ -169,8 +169,8 @@ download.
   fetch of the lists (`..._view`); never a value.
 * **Nautobot side** `libs/nautobot_read/queries/dcim.py::list_device_values(field, filters...)` (backend-only, not an MCP tool): all matching devices
   with a lean selection (`id name location` + the field), fields `serial`, `name`, `primary_ip4`, `location`, `software_version` (needs Nautobot
-  2.2; the error says so), the same filters as `list_devices` (location including children, role, status, tag, device type, platform; the resolution
-  is shared). It stops at **5000 devices** (`TooManyRowsError`, rewritten to "add a filter"); the real Nautobot's device count is not known yet.
+  2.2; the error says so), these filters of `list_devices`: location including children, role, status, tag, device type, platform (the resolution
+  is shared; tenant, contact, team and name are not offered). It stops at **5000 devices** (`TooManyRowsError`, rewritten to "add a filter"); the real Nautobot's device count is not known yet.
 * **Tools** `tools/file_compare_tools.py`: `list_file_repositories` and `compare_file_with_nautobot(repository?, file, key_column, nautobot_field,
   match_mode, case_insensitive, delimiter?, location?, role?, status?, tag?, device_type?, platform?)`. A bare file name is searched in the checkout; several
   hits are an error listing the paths. The stored table (`kind=compare_result`, 4 hours, per user) has one row per item with `side`

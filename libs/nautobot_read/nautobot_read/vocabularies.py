@@ -139,6 +139,7 @@ PLATFORMS_SPEC = VocabSpec("platform", "platforms")
 NAMESPACES_SPEC = VocabSpec("namespace", "namespaces")
 CONTACTS_SPEC = VocabSpec("contact", "contacts")
 TEAMS_SPEC = VocabSpec("team", "teams")
+TENANTS_SPEC = VocabSpec("tenant", "tenants")
 VIRTUAL_CHASSIS_SPEC = VocabSpec("virtual chassis", "virtual_chassis")
 
 

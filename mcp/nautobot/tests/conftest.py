@@ -72,6 +72,7 @@ VOCAB_ROWS = {
         {"model": "networkA", "manufacturer": {"name": "NetworkInc"}},
         {"model": "serverA", "manufacturer": {"name": "ServerInc"}},
     ],
+    "tenants": [{"name": "Tenant-1"}],
     "platforms": [
         {"name": "Cisco IOS", "manufacturer": None, "network_driver": "cisco_ios"},
         {"name": "ServerPlatform", "manufacturer": {"name": "ServerInc"}, "network_driver": ""},

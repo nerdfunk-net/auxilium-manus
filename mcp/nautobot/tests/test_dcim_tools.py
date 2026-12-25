@@ -29,7 +29,7 @@ async def test_list_devices_passes_every_argument_to_the_query(mcp_client, nauto
             {
                 "location": "germany", "role": "network", "status": "active", "tag": "LAB",
                 "device_type": "NETWORKA", "platform": "cisco ios", "name_contains": "dev",
-                "limit": 5, "offset": 10,
+                "tenant": "tenant-1", "limit": 5, "offset": 10,
             },
         )
     )
@@ -37,6 +37,7 @@ async def test_list_devices_passes_every_argument_to_the_query(mcp_client, nauto
     assert call["filters"] == {
         "location": [UUID_DE], "role": ["Network"], "status": ["Active"], "tags": ["lab"],
         "device_type": ["networkA"], "platform": ["Cisco IOS"], "name__ic": ["dev"],
+        "tenant": ["Tenant-1"],
     }
     assert (call["limit"], call["offset"]) == (5, 10)
     assert data["items"][0]["name"] == "device-1"

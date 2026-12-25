@@ -35,6 +35,25 @@ async def test_list_devices_resolves_every_filter_to_a_canonical_value(ctx, naut
     assert data["applied_filters"]["role"] == "Network"
 
 
+async def test_list_devices_filters_by_tenant_and_shows_it(ctx, nautobot):
+    nautobot.list_rows["devices"] = [
+        {**DEVICE_ROW, "tenant": {"name": "Tenant-1"}},
+        {**DEVICE_ROW, "tenant": None},
+    ]
+    data = await run(ctx, "list_devices", tenant="tenant-1")
+    call = nautobot.page_calls[-1]
+    assert call["filters"] == {"tenant": ["Tenant-1"]}
+    assert "tenant { name }" in call["selection"]
+    assert [item["tenant"] for item in data["items"]] == ["Tenant-1", None]
+    assert data["applied_filters"] == {"tenant": "Tenant-1"}
+
+
+async def test_list_devices_unknown_tenant_explains_what_exists(ctx, nautobot):
+    text = await error_text(ctx, "list_devices", tenant="acme")
+    assert "No tenant 'acme'" in text and "Available: Tenant-1, Tenant-2" in text
+    assert nautobot.page_calls == []
+
+
 async def test_list_devices_without_filters_sends_none(ctx, nautobot):
     await run(ctx, "list_devices")
     assert nautobot.page_calls[-1]["filters"] == {}
@@ -401,6 +420,15 @@ async def test_list_devices_looks_a_team_up_by_name_when_there_are_too_many(ctx,
     assert nautobot.page_calls[0]["filters"] == {"name__ie": ["NOC"]}
     assert nautobot.page_calls[-1]["filters"] == {"teams": ["noc"]}
     assert data["applied_filters"] == {"team": "noc"}
+
+
+async def test_list_devices_looks_a_tenant_up_by_name_when_there_are_too_many(ctx, nautobot):
+    nautobot.too_large = ("tenants",)
+    nautobot.list_rows["tenants"] = [{"name": "Tenant-1"}]
+    data = await run(ctx, "list_devices", tenant=" tenant-1 ")
+    assert nautobot.page_calls[0]["filters"] == {"name__ie": ["tenant-1"]}
+    assert nautobot.page_calls[-1]["filters"] == {"tenant": ["Tenant-1"]}
+    assert data["applied_filters"] == {"tenant": "Tenant-1"}
 
 
 async def test_list_devices_unknown_contact_when_there_are_too_many(ctx, nautobot):

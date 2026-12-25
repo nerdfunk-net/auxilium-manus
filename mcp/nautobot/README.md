@@ -30,7 +30,7 @@ into tool arguments. The server makes that reliable:
 |------|------|---------|
 | Organization | `list_locations`, `get_location` | Location tree; filter by type, parent, status, tag, name |
 | | `list_location_types`, `list_roles`, `list_statuses`, `list_tags` | Vocabulary (roles/statuses/tags take a `content_type`, e.g. `dcim.device`) |
-| DCIM | `list_devices` | Filter by location (incl. children), role, status, tag, device type, platform, name |
+| DCIM | `list_devices` | Filter by location (incl. children), role, status, tag, device type, platform, tenant, name |
 | | `get_device` | One device with interfaces, their IPs and cabling (by name or id) |
 | | `list_interfaces_by_mac` | The interface, on any device, that has a given MAC address (any notation) in Nautobot: documented, not a switch's learned MAC table |
 | | `list_device_types`, `list_platforms` | Vocabulary for the device filters |
