@@ -89,3 +89,4 @@ Original status line and purpose, as written when the file was a log of one desi
 | 62 | Per-user read budgets of the remaining readers (2026-12-01) | `ai_toolchain/platform.md` |
 | 63 | Reader contracts and import direction (2026-12-01) | `ai_toolchain/platform.md` |
 | 64 | Live client lookup: `find_catalyst_center_client` (2026-12-07) | `ai_toolchain/controllers.md` |
+| 65 | Scheduled workflows and reports: `list_workflow_schedules`, `list_report_schedules` (2026-12-25) | `ai_toolchain/runs-and-workflows.md` |

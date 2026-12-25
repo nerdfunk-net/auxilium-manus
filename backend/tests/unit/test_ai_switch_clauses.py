@@ -54,6 +54,8 @@ EXEMPT: dict[str, str] = {
     "list_runs": "run metadata only (ids, status, timings)",
     "get_run_workflow": "needs workflows:read; the definition is redacted, no data class",
     "list_released_workflows": _RELEASED,
+    "list_workflow_schedules": "§65: names, timing and state; no run inputs",
+    "list_report_schedules": "§65: names, timing and state; no recipients",
     "describe_workflow": _RELEASED,
     "propose_workflow_run": _RELEASED,
     "list_report_sources": _CATALOGUE,

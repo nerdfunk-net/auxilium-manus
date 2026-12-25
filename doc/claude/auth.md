@@ -220,6 +220,8 @@ come from a reviewed catalogue, never from the model. `get_discovery_result` is 
 (content opt-in checked on every call); comparing it with Nautobot cabling (always for the device the output came from, never one the model
 names) also needs `sources.nautobot:read` and the addresses switch. `get_modelled_neighbors` needs Batfish access and the addresses switch.
 
+**Ask the Net schedules** (`list_workflow_schedules`, `list_report_schedules`, `doc/AI_TOOL_CHAIN.md` §65). Pure reads with the rules of the Schedules page, checked on every call: workflow schedules need `workflows:execute` and follow workflow visibility, report schedules need `reports:read`. Run input values and recipients are never read into an answer; no data switch applies.
+
 **Discover Network and `walk-the-network`** (`discover-network` step, `doc/WORKFLOW-STEPS.md`; playbook, `doc/AI_TOOL_CHAIN.md` §52). Following the
 neighbours CDP reports needs the operator switch `DISCOVER_NETWORK_FOLLOW_ENABLED` (not `ALLOW_NETMIKO_ARBITRARY_HOSTS`, which startup refuses outside
 development), the workflow author's permitted CIDR prefixes (/8 or more specific) and the host policy; the run's SSH credential is offered to every
@@ -244,10 +246,10 @@ check and dependencies per capability); the chat route only asks it. Config back
 + `netmiko:execute` + content) are their own capabilities, not part of the Batfish tools; `query_result` / `fetch_slice` come whenever a result store exists and a
 tool that stores handles (Batfish, device commands, config backups) is offered; the playbooks come with any tool a playbook names. Three things are **not** a
 permission: the DNS lookup (`get_dns_lookup`, `doc/AI_TOOL_CHAIN.md` §50) is offered by the operator switch `AI_DNS_LOOKUP_ENABLED` alone and is limited by the
-user's inventory and addresses switches; released workflows only come with the run tools (`workflows:execute` held alone attaches nothing); and
+user's inventory and addresses switches; released workflows only come with the run tools (`workflows:execute` held alone attaches only the workflow schedules); and
 `sources.nautobot:read` attaches the Nautobot tools only when a Nautobot source is configured. A user with the assistant and none of the permissions that attach
 tools alone (`ASK_THE_NET_DATA_PERMISSIONS`; `git.files:read` and `netmiko:execute` count only while the user shares content) sees a note that Ask the Net cannot
-look anything up in Batfish, Nautobot, runs or reports for them; the note does not claim "general knowledge only", because the DNS tool may still be there. The
+look anything up in Batfish, Nautobot, runs, schedules or reports for them; the note does not claim "general knowledge only", because the DNS tool may still be there. The
 system prompt names only tools the session offers (a guard test, G5).
 
 **Ask the Net interface errors** (`summarize_interface_errors`, playbook `interface-errors-of-a-device`, `doc/AI_TOOL_CHAIN.md` §54). A pure read of the parsed rows of a

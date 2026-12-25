@@ -66,6 +66,8 @@ EXEMPT: dict[str, str] = {
     "playbook_tools.py:_list_playbooks": "lists the playbook files shipped with the app: "
     + _STATIC,
     "released_workflow_tools.py:_list_released": _LISTING,
+    "schedule_tools.py:_list_workflow_schedules": _LISTING,
+    "schedule_tools.py:_list_report_schedules": _LISTING,
     "report_general_tools.py:_list_sources": "lists the report sources the user may use: "
     + _LISTING,
     "report_general_tools.py:_list_datasets": "a source's dataset catalogue: names and types only",

@@ -328,3 +328,21 @@ can use a report template, be opened in the Reports app and downloaded as PDF an
   a lower bound). Filters other than a device name or a version are applied after the read. Later: more Nautobot datasets
   (interfaces, IP addresses, locations), more filters pushed down, an XLSX download, saved reports as a tool target
   (`propose_report` only drafts a new one-off report).
+
+## 65. Scheduled workflows and reports (2026-12-25)
+
+"Show me the scheduled workflows" and "show me the scheduled reports" in Ask the Net: two pure reads,
+`list_workflow_schedules` and `list_report_schedules` (`tools/schedule_tools.py`, `schedule_reader.py`).
+
+* **Rights** are those of the Schedules page, checked on every call: workflow schedules need `workflows:execute` and
+  cover the workflows the user may see (`ScheduleRepository.list_visible`); report schedules need `reports:read`. Each
+  is its own capability, so one permission offers one tool.
+* **What leaves the reader:** workflow or report name, schedule name, cron expression or one-time date (UTC), enabled,
+  last and next run; for reports also the last execution's status and the delivery channels. Run input values, email
+  recipients, subjects, channel names and error texts are never read into the answer, so no data switch applies.
+* The next run is `compute_next_run`, shared with the dashboard. Disabled schedules have none. Enabled schedules come
+  first, soonest first; at most 50 are listed, `total` says how many there are.
+* Both tools filter by `name_contains` (workflow, report or schedule name) before the cap, the workflow tool also by
+  `workflow_id`, which every workflow row carries because workflow names are not unique. A one-time schedule whose time
+  has passed has no next run.
+* **Not verified live** with a real model.

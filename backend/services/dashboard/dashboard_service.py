@@ -8,6 +8,7 @@ from typing import cast
 from croniter import CroniterError, croniter
 from sqlalchemy.orm import Session
 
+from core.models.report_schedules import ReportSchedule
 from core.models.schedules import WorkflowSchedule
 from models.dashboard import (
     DashboardDeviceDataKey,
@@ -61,7 +62,8 @@ OTHER_SERIES_ID = 0
 OTHER_SERIES_NAME = "Other"
 
 
-def _compute_next_run(schedule: WorkflowSchedule) -> datetime | None:
+def compute_next_run(schedule: WorkflowSchedule | ReportSchedule) -> datetime | None:
+    """When ``schedule`` fires next: ``run_at`` for a one-time one, else by its cron (UTC)."""
     if schedule.schedule_type == "once":
         return schedule.run_at
 
@@ -104,7 +106,7 @@ class DashboardService:
                 schedule_type=cast("ScheduleType", schedule.schedule_type),
                 cron_expression=schedule.cron_expression,
                 run_at=schedule.run_at,
-                next_run_at=_compute_next_run(schedule),
+                next_run_at=compute_next_run(schedule),
                 last_triggered_at=schedule.last_triggered_at,
             )
             for schedule, workflow_name, workflow_visibility in rows

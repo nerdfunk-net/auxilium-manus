@@ -237,7 +237,7 @@ describe("AskTheNetPage", () => {
     },
   );
 
-  it.each([["workflows:execute"], ["reports:write"]])(
+  it.each([["reports:write"]])(
     "does not treat %s as data to read: held alone it gives no tool",
     (permission) => {
       permissions = ["ai_assistant:use", permission];

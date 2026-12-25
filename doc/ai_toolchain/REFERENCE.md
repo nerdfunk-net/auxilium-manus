@@ -155,7 +155,7 @@ The rest of the rules for a budget (what a call costs, what is not metered) are
 
 <!-- BEGIN GENERATED: tool-catalogue (scripts/gen_ai_tool_catalogue.py) -->
 
-134 tools; a tool offered on two surfaces is listed under each.
+136 tools; a tool offered on two surfaces is listed under each.
 
 #### Ask the Net: `batfish`
 
@@ -353,6 +353,22 @@ Offered with: `workflows:execute` + with `runs`.
 | `describe_workflow` | What a released workflow does, its inputs (which ones you set and which only the user can) and device limit. | - |
 | `propose_workflow_run` | Ask the user to start a released workflow with the inputs and devices you give. | - |
 | `get_run_result` | The result the releaser designated for a finished run of a released workflow: the output of one step. | Needs the content switch; device names also need the inventory switch, the crawl record the inventory, addresses and content switches. |
+
+#### Ask the Net: `workflow_schedules`
+
+Offered with: `workflows:execute`.
+
+| Tool | What | Needs |
+|---|---|---|
+| `list_workflow_schedules` | The scheduled workflows the user may see: workflow, schedule name, cron expression or one-time date (UTC), whether it is enabled, and when it last fired and fires next. | - |
+
+#### Ask the Net: `report_schedules`
+
+Offered with: `reports:read`.
+
+| Tool | What | Needs |
+|---|---|---|
+| `list_report_schedules` | The scheduled reports: report, schedule name, cron expression or one-time date (UTC), whether it is enabled, when it last fired and fires next, the result of the last execution and the delivery channels (not the recipients). | - |
 
 #### Ask the Net: `reports`
 

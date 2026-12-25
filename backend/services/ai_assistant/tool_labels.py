@@ -103,6 +103,8 @@ TOOL_LABELS: dict[str, str] = {
     "list_prefixes": "Looking through Nautobot prefixes",
     "list_references": "Looking up credentials, repositories and sources",
     "list_released_workflows": "Looking for released workflows",
+    "list_workflow_schedules": "Looking up scheduled workflows",
+    "list_report_schedules": "Looking up scheduled reports",
     "list_report_datasets": "Reading report datasets",
     "list_report_sources": "Looking for report sources",
     "list_report_templates": "Looking for report layouts",

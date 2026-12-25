@@ -14,7 +14,7 @@ from core.models.runs import WorkflowRun
 from core.models.schedules import WorkflowSchedule
 from core.models.users import User
 from core.models.workflows import Workflow
-from services.dashboard.dashboard_service import DashboardService, _compute_next_run
+from services.dashboard.dashboard_service import DashboardService, compute_next_run
 
 
 def _make_session() -> Session:
@@ -55,7 +55,7 @@ class ComputeNextRunTests(unittest.TestCase):
         schedule = WorkflowSchedule(
             workflow_id=1, uuid="u", schedule_type="once", run_at=run_at, enabled=True
         )
-        self.assertEqual(_compute_next_run(schedule), run_at)
+        self.assertEqual(compute_next_run(schedule), run_at)
 
     def test_cron_schedule_computes_next_occurrence_after_now(self) -> None:
         before_call = datetime.now(UTC)
@@ -66,11 +66,11 @@ class ComputeNextRunTests(unittest.TestCase):
             cron_expression="* * * * *",
             enabled=True,
         )
-        next_run = _compute_next_run(schedule)
+        next_run = compute_next_run(schedule)
         assert next_run is not None
         # Compare against a timestamp captured before the call (not a fresh
         # `now()` after it) so this can't race a minute boundary: the value
-        # `_compute_next_run` computed internally is always >= before_call.
+        # `compute_next_run` computed internally is always >= before_call.
         self.assertGreater(next_run, before_call)
 
     def test_cron_schedule_advances_past_stale_last_triggered_at(self) -> None:
@@ -83,7 +83,7 @@ class ComputeNextRunTests(unittest.TestCase):
             enabled=True,
             last_triggered_at=before_call - timedelta(days=30),
         )
-        next_run = _compute_next_run(schedule)
+        next_run = compute_next_run(schedule)
         assert next_run is not None
         self.assertGreater(next_run, before_call)
 
@@ -95,13 +95,13 @@ class ComputeNextRunTests(unittest.TestCase):
             cron_expression="not a cron",
             enabled=True,
         )
-        self.assertIsNone(_compute_next_run(schedule))
+        self.assertIsNone(compute_next_run(schedule))
 
     def test_cron_schedule_without_expression_returns_none(self) -> None:
         schedule = WorkflowSchedule(
             workflow_id=1, uuid="u", schedule_type="cron", cron_expression=None, enabled=True
         )
-        self.assertIsNone(_compute_next_run(schedule))
+        self.assertIsNone(compute_next_run(schedule))
 
 
 class DashboardServiceVisibilityTests(unittest.TestCase):

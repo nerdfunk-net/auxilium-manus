@@ -34,10 +34,7 @@ ATTACHES_ALONE: dict[tuple[str, str], str] = {
     ("reports", "read"): "report_reader",
     ("git.files", "read"): "config_reader",  # and the content opt-in (D5-d)
     ("netmiko", "execute"): "device_resolver",  # the operator switch and content opt-in (D5-a)
-}
-# Held alone these attach nothing (the reader is built but the session does not use it).
-ATTACHES_NOTHING_ALONE: dict[tuple[str, str], str] = {
-    ("workflows", "execute"): "released_reader",  # needs the run reader as well
+    ("workflows", "execute"): "workflow_schedule_reader",  # released workflows also need runs
 }
 
 
@@ -70,14 +67,6 @@ def test_each_listed_permission_attaches_tools_by_itself(
     assert _tool_names(**{reader: _Unused()}), f"{permission} alone attaches no tool"
 
 
-@pytest.mark.parametrize(("permission", "reader"), sorted(ATTACHES_NOTHING_ALONE.items()))
-def test_permissions_that_attach_nothing_alone_are_not_listed(
-    permission: tuple[str, str], reader: str
-) -> None:
-    assert _tool_names(**{reader: _Unused()}) == set(), f"{permission} alone attaches tools"
-    assert permission not in _listed_in_frontend()
-
-
 def test_batfish_query_attaches_tools_by_itself() -> None:
     session = general_session(
         user_id=1,
@@ -94,6 +83,7 @@ def test_the_frontend_list_is_exactly_batfish_plus_what_attaches_alone() -> None
 
 
 def test_released_workflows_need_the_run_reader_too() -> None:
+    assert _tool_names(released_reader=_Unused()) == set()
     names = _tool_names(released_reader=_Unused(), run_reader=_Unused())
     assert "propose_workflow_run" in names
 

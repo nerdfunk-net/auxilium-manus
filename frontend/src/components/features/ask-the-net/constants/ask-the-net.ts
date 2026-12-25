@@ -16,8 +16,8 @@ export const ASK_THE_NET_SCOPE: ConversationScope = {
  * `git.files:read` (config backups) and `netmiko:execute` (device commands, when the operator has
  * switched them on) attach tools only while the user shares run and device content
  * (`ASK_THE_NET_CONTENT_PERMISSIONS`); neither needs Batfish any more (the backend's capability
- * table, decisions D5-a / D5-d). Not listed on purpose: `workflows:execute` (released workflows
- * also need `workflow_runs:read`) and `reports:write` (only adds to `reports:read`).
+ * table, decisions D5-a / D5-d). `workflows:execute` alone gives the workflow schedules (released
+ * workflows also need `workflow_runs:read`). Not listed on purpose: `reports:write` (only adds to `reports:read`).
  * `sources.nautobot:read` counts only when a Nautobot source is configured (see `data-access.ts`).
  * The DNS tool has no permission (an operator switch), so it is not here either.
  * `backend/tests/unit/test_ask_the_net_data_permissions.py` pins this list to what
@@ -34,6 +34,7 @@ export const ASK_THE_NET_DATA_PERMISSIONS: readonly (readonly [
   ["client_data", "read"],
   ["workflow_runs", "read"],
   ["reports", "read"],
+  ["workflows", "execute"],
   ["git.files", "read"],
   ["netmiko", "execute"],
 ];

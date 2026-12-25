@@ -32,6 +32,7 @@ from services.ai_assistant.prompts.general import (
     general_prompt,
 )
 from services.ai_assistant.prompts.reports import (
+    REPORT_SCHEDULES_PROMPT,
     REPORTS_GENERAL_PROMPT,
     REPORTS_NAUTOBOT_PROMPT,
     REPORTS_PROMPT,
@@ -42,6 +43,7 @@ from services.ai_assistant.prompts.runs import (
     RUN_ANALYSIS_RULES,
     RUN_EXPLAIN_PROMPT,
     RUN_VIEWER_PROMPT,
+    WORKFLOW_SCHEDULES_PROMPT,
 )
 from services.ai_assistant.prompts.sources import (
     ACI_PROMPT,
@@ -58,6 +60,8 @@ __all__ = [
     "ACI_PROMPT",
     "BASE_SYSTEM_PROMPT",
     "BATFISH_PROMPT",
+    "REPORT_SCHEDULES_PROMPT",
+    "WORKFLOW_SCHEDULES_PROMPT",
     "CATALYST_PROMPT",
     "CLIENT_DATA_PROMPT",
     "CONFIG_BACKUP_LIVE_PROMPT",

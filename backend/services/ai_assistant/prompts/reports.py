@@ -105,3 +105,10 @@ primary_ip4 and the interfaces, ip_addresses and prefixes datasets needs the add
 and their descriptions the content switch; a result that says not_shared names the missing \
 switch, so say so instead of guessing. A list of devices without select returns every field.
 """
+
+REPORT_SCHEDULES_PROMPT = """\
+For "which reports are scheduled", or when a report runs next, call list_report_schedules; for one \
+named report or schedule pass name_contains. Say which schedules are switched off and which failed \
+last time, and give times with "UTC". You cannot create, change or run a schedule; the user does \
+that on the Schedules page.
+"""

@@ -896,6 +896,34 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     ],
   },
   {
+    id: "schedules",
+    title: "Schedules",
+    summary:
+      "Says which workflows and reports are scheduled, when they run next and whether a schedule is switched off. It only reads: schedules are created and changed on the Schedules page.",
+    requirement:
+      "Workflow schedules need permission to execute workflows and cover the workflows you can see. Report schedules need permission to read reports. Email recipients and run input values are never read.",
+    tools: [
+      {
+        name: "list_workflow_schedules",
+        description:
+          "Lists the scheduled workflows with their timing, the last and the next run and whether each is enabled.",
+        questions: [
+          "Show me the scheduled workflows.",
+          "When does the config backup run next?",
+        ],
+      },
+      {
+        name: "list_report_schedules",
+        description:
+          "Lists the scheduled reports with their timing, the result of the last execution and the delivery channels.",
+        questions: [
+          "Show me the scheduled reports.",
+          "Did a scheduled report fail?",
+        ],
+      },
+    ],
+  },
+  {
     id: "reports",
     title: "Reports",
     summary:

@@ -55,14 +55,20 @@ from services.ai_assistant.prompts import (
     PLAYBOOK_PROMPT,
     PROBE_PROMPT,
     RELEASED_WORKFLOWS_PROMPT,
+    REPORT_SCHEDULES_PROMPT,
     REPORTS_GENERAL_PROMPT,
     REPORTS_READ_PROMPT,
     RESULT_HANDLES_PROMPT,
     RUN_EXPLAIN_PROMPT,
+    WORKFLOW_SCHEDULES_PROMPT,
 )
 from services.ai_assistant.released_workflow_reader import DbReleasedWorkflowReader
 from services.ai_assistant.report_reader import DbReportReader
 from services.ai_assistant.run_reader import DbRunReader
+from services.ai_assistant.schedule_reader import (
+    DbReportScheduleReader,
+    DbWorkflowScheduleReader,
+)
 from services.ai_assistant.tools.aci_common import ACI_READER_KEY
 from services.ai_assistant.tools.aci_tools import build_aci_tools
 from services.ai_assistant.tools.base import Tool
@@ -132,6 +138,12 @@ from services.ai_assistant.tools.run_tools import (
     RUN_LOOKUP_TOOLS,
     RUN_VIEWER_TOOLS,
     run_viewer_extras,
+)
+from services.ai_assistant.tools.schedule_tools import (
+    REPORT_SCHEDULES_KEY,
+    WORKFLOW_SCHEDULES_KEY,
+    build_report_schedule_tools,
+    build_workflow_schedule_tools,
 )
 from services.settings.settings_service import SettingsService
 
@@ -452,6 +464,27 @@ CAPABILITIES: tuple[Capability, ...] = (
         tools=lambda _offer: build_released_workflow_tools(),
         extras=_extra(RELEASED_WORKFLOWS_KEY, "released_reader"),
         blocks=_blocks(RELEASED_WORKFLOWS_PROMPT),
+    ),
+    # What is scheduled (§65): the rules of the Schedules page, checked per call by the readers.
+    Capability(
+        "workflow_schedules",
+        label="workflow schedule",
+        permissions=(("workflows", "execute"),),
+        argument="workflow_schedule_reader",
+        factory=DbWorkflowScheduleReader,
+        tools=lambda _offer: build_workflow_schedule_tools(),
+        extras=_extra(WORKFLOW_SCHEDULES_KEY, "workflow_schedule_reader"),
+        blocks=_blocks(WORKFLOW_SCHEDULES_PROMPT),
+    ),
+    Capability(
+        "report_schedules",
+        label="report schedule",
+        permissions=(("reports", "read"),),
+        argument="report_schedule_reader",
+        factory=DbReportScheduleReader,
+        tools=lambda _offer: build_report_schedule_tools(),
+        extras=_extra(REPORT_SCHEDULES_KEY, "report_schedule_reader"),
+        blocks=_blocks(REPORT_SCHEDULES_PROMPT),
     ),
     # Reports (§53): the reader checks reports:read per call.
     Capability(

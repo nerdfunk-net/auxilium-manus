@@ -79,10 +79,11 @@ export function AskTheNetPage() {
                   None of your permissions lets Ask the Net read your network
                   (for example sources.nautobot:read with a Nautobot source,
                   sources.batfish:query, reports:read or workflow_runs:read), so
-                  it cannot look anything up in Batfish, Nautobot, runs or
-                  reports for you. Tools that need no permission, such as a DNS
-                  lookup when the operator has switched it on, still follow your
-                  data settings. Ask an administrator for access.
+                  it cannot look anything up in Batfish, Nautobot, runs,
+                  schedules or reports for you. Tools that need no permission,
+                  such as a DNS lookup when the operator has switched it on,
+                  still follow your data settings. Ask an administrator for
+                  access.
                 </AlertDescription>
               </Alert>
             )}

@@ -93,6 +93,13 @@ workflow_id or status='failed'), then use the tools below. Runs are read-only he
     + _RUN_EXPLAIN_RULES
 )
 
+WORKFLOW_SCHEDULES_PROMPT = """\
+For "which workflows are scheduled", or when a workflow runs next, call list_workflow_schedules; \
+for one named workflow or schedule pass name_contains. Say which schedules are switched off, and \
+give times with "UTC". You cannot create, change or run a schedule; the user does that on the \
+Schedules page.
+"""
+
 RELEASED_WORKFLOWS_PROMPT = """\
 You can start workflows that a person with the right permission has released for you, for \
 example a procedure that collects data from devices, compares it with a stored baseline (a \
