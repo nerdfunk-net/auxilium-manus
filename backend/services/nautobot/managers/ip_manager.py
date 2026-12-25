@@ -297,9 +297,12 @@ class IPManager:
     ) -> dict[str, str]:
         """The values of ``fields`` the address does not have yet (a read; nothing is written).
 
-        Nautobot ignores ``namespace`` on an existing address (it answers 200 and keeps the
-        parent), so a namespace move is a change of ``parent``: ``find_parent`` receives the
-        host address and returns the id of the prefix in the target namespace to move to.
+        A namespace move is sent as a change of ``parent``: ``find_parent`` receives the host
+        address and returns the id of the prefix in the target namespace to move to.
+
+        Do not send ``namespace`` instead. We support Nautobot 3.2.x and 3.3.x: 3.2 ignores
+        ``namespace`` on an existing address (it answers 200 and keeps the parent), 3.3 applies
+        it. Changing ``parent`` works on both.
 
         Raises:
             ValueError: If ``ip_id`` is not a UUID.

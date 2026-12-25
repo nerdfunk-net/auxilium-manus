@@ -1020,8 +1020,9 @@ All are in the `nautobot` palette category; the first two share
   Like Add IP, it resolves `{path}` values with `reveal_secrets=False` (`<field>_is_secret`) and never repeats
   a resolved value in an error, so a failed namespace, role or status lookup reports a fixed sentence, not the
   name. It produces no attributes (`produces: []`).
-  **Namespace is a move of the parent prefix.** Nautobot answers 200 and changes nothing when `namespace` is
-  PATCHed on an existing address, so the step never sends it: it finds the most specific prefix of the target
+  **Namespace is a move of the parent prefix.** We support Nautobot 3.2.x and 3.3.x, which differ here: 3.2
+  answers 200 and changes nothing when `namespace` is PATCHed on an existing address, 3.3 applies it. The step
+  therefore never sends `namespace`: it finds the most specific prefix of the target
   namespace that contains the host address (`find_containing_prefix`) and PATCHes `parent`. A namespace with no
   such prefix fails the device with `prefix_not_found` and writes nothing; an address already under that prefix
   is `unchanged`. Verified on Nautobot 3.2.7 (live: moved, repeat no-op, empty namespace refused); a version that
