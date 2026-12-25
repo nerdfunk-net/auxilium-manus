@@ -35,6 +35,11 @@ describe("AddConditionBar value control", () => {
     expect(screen.getByText("Choose contact or team...")).toBeTruthy();
   });
 
+  it("offers no free text for tenant, even with an empty list", () => {
+    renderBar("tenant");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("keeps the text box for other fields without a value list", () => {
     renderBar("name");
     expect(screen.getByRole("textbox")).toBeTruthy();

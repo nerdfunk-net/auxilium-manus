@@ -11,7 +11,7 @@ workflow (see hatchet/workflows/cache_devices.py):
     nautobot:devices:idx:<scope>:<field>     field value -> JSON list of device ids
                                              (field in ``INDEXED_FIELDS``)
   Equality filters on an indexed field (role, status, device_type, manufacturer,
-  platform) read the id list from the index and fetch only those devices (HMGET), so
+  platform, tenant) read the id list from the index and fetch only those devices (HMGET), so
   they never deserialise the whole fleet. Every other filter (name, tag, custom
   field, has_primary, ...) loads the full list (HVALS) and filters in Python. The full
   list is held in self._devices_cache for the lifetime of the service instance so
@@ -50,7 +50,10 @@ from typing import TYPE_CHECKING, Any
 
 from models.sources_nautobot import DeviceInfo
 from services.nautobot.common.exceptions import NautobotAPIError
-from services.sources.nautobot.live_query_mixin import NautobotLiveQueryMixin
+from services.sources.nautobot.live_query_mixin import (
+    NautobotLiveQueryMixin,
+    is_current_cache_entry,
+)
 
 if TYPE_CHECKING:
     from services.cache.redis_cache_service import RedisCacheService
@@ -62,7 +65,7 @@ logger = logging.getLogger(__name__)
 _BULK_CACHE_KEY_PREFIX = "nautobot:devices:data"
 _INDEX_CACHE_KEY_PREFIX = "nautobot:devices:idx"
 # Single-valued DeviceInfo attributes that get a value -> device ids index.
-INDEXED_FIELDS = ("role", "status", "device_type", "manufacturer", "platform")
+INDEXED_FIELDS = ("role", "status", "device_type", "manufacturer", "platform", "tenant")
 
 
 def _bulk_payload_changed(
@@ -140,6 +143,7 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
             platform_network_driver=raw.get("platform_network_driver"),
             tags=tags,
             manufacturer=raw.get("manufacturer"),
+            tenant=raw.get("tenant"),
             custom_fields=raw.get("custom_fields") or {},
         )
 
@@ -158,7 +162,7 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
                 started = time.perf_counter()
                 raw_list = self._cache_service.hvals_json(self._bulk_cache_key)
                 fetched = time.perf_counter()
-                if raw_list:
+                if raw_list and all(is_current_cache_entry(d) for d in raw_list):
                     devices = [self._parse_device_from_cache(d) for d in raw_list]
                     logger.info(
                         "Cache hit for '%s': %s devices (redis %.1f ms, parse %.1f ms)",
@@ -325,7 +329,7 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
         try:
             started = time.perf_counter()
             raws = cache.hmget_json(self._bulk_cache_key, list(ids))
-            if raws is None or not all(isinstance(r, dict) for r in raws):
+            if raws is None or not all(is_current_cache_entry(r) for r in raws):
                 logger.info("Cache index and data disagree, falling back to the full list")
                 return None
             fetched = time.perf_counter()
@@ -424,6 +428,9 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
                     name
                 }
                 location {
+                    name
+                }
+                tenant {
                     name
                 }
                 tags {
@@ -574,6 +581,16 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
         logger.info("Cache filter platform='%s': %s devices", platform_filter, len(result))
         return result
 
+    async def _query_devices_by_tenant(self, tenant_filter: str) -> list[DeviceInfo]:
+        """Filter devices by tenant name using the bulk cache."""
+        if not tenant_filter or tenant_filter.strip() == "":
+            logger.warning("Empty tenant_filter provided, returning empty result")
+            return []
+
+        result = await self._devices_by_attribute("tenant", tenant_filter)
+        logger.info("Cache filter tenant='%s': %s devices", tenant_filter, len(result))
+        return result
+
     async def _query_devices_by_has_primary(self, has_primary_filter: str) -> list[DeviceInfo]:
         """Filter devices by whether they have a primary IP using the bulk cache."""
         has_primary_bool = has_primary_filter.lower() == "true"
@@ -671,6 +688,8 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
                 platform = device_data["platform"].get("name")
                 platform_network_driver = device_data["platform"].get("network_driver")
 
+            tenant = (device_data.get("tenant") or {}).get("name")
+
             tags = []
             if device_data.get("tags"):
                 tags = [tag.get("name", "") for tag in device_data["tags"] if tag.get("name")]
@@ -688,6 +707,7 @@ class NautobotSourceQueryService(NautobotLiveQueryMixin):
                 platform_network_driver=platform_network_driver,
                 tags=tags,
                 manufacturer=manufacturer,
+                tenant=tenant,
                 custom_fields=device_data.get("_custom_field_data") or {},
             )
 

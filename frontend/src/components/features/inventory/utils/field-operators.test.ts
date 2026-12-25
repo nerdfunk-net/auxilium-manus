@@ -44,8 +44,8 @@ describe("operatorRuleForField", () => {
     },
   );
 
-  it("restricts platform, has-primary and contact/team to equals and forces it", () => {
-    for (const field of ["platform", "has_primary", "contact_team"]) {
+  it("restricts platform, has-primary, contact/team and tenant to equals and forces it", () => {
+    for (const field of ["platform", "has_primary", "contact_team", "tenant"]) {
       expect(values(field)).toEqual(["equals"]);
       expect(operatorRuleForField(field).forcedOperator).toBe("equals");
     }

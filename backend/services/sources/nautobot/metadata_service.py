@@ -14,6 +14,21 @@ from services.nautobot.credentials_bound_client import CredentialsBoundNautobotC
 logger = logging.getLogger(__name__)
 
 _CHOICE_FIELD_TYPES = frozenset({"select", "multi-select"})
+_TENANTS_QUERY = """
+query tenants {
+    tenants {
+        id
+        name
+        description
+        tenant_group {
+            id
+        }
+        tags {
+            id
+        }
+    }
+}
+"""
 
 
 class NautobotSourceMetadataService:
@@ -77,12 +92,22 @@ class NautobotSourceMetadataService:
                 return await self._get_custom_field_list()
             if field_name == "contact_team":
                 return await self._get_contact_team_values()
+            if field_name == "tenant":
+                return await self._get_tenant_values()
             return await self._get_standard_field_values(field_name)
         except Exception as exc:
             logger.error("Error getting field values for '%s': %s", field_name, exc)
-            if field_name == "contact_team":
-                raise  # "no contacts or teams exist" would be a wrong answer
+            if field_name in ("contact_team", "tenant"):
+                raise  # "none exist" would be a wrong answer
             return []
+
+    async def _get_tenant_values(self) -> list[dict[str, str]]:
+        result = await self._nautobot.graphql_query(
+            _TENANTS_QUERY, {}, self._credentials, strict=True
+        )
+        tenants = (result.get("data") or {}).get("tenants") or []
+        names = sorted({t["name"] for t in tenants if t.get("name")}, key=str.lower)
+        return [{"value": name, "label": name} for name in names]
 
     async def _get_contact_team_values(self) -> list[dict[str, str]]:
         """Contacts and teams in one list. Values are by name, so same-named ones show once."""

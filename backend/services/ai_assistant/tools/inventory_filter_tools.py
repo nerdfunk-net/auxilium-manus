@@ -64,6 +64,7 @@ class FieldValuesInput(BaseModel):
         "device_type",
         "manufacturer",
         "platform",
+        "tenant",
         "contact_team",
     ]
     contains: str | None = Field(
@@ -282,8 +283,8 @@ INVENTORY_FILTER_TOOLS: tuple[Tool, ...] = (
     Tool(
         "list_field_values",
         "Nautobot's real names for a filter field (location, role, status, tag, device_type, "
-        "manufacturer, platform, contact_team). Use it to find the exact value for what the user "
-        "said. Needs the inventory switch.",
+        "manufacturer, platform, tenant, contact_team). Use it to find the exact value for what "
+        "the user said. Needs the inventory switch.",
         FieldValuesInput,
         _list_field_values,
     ),

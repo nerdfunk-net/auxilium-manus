@@ -20,6 +20,7 @@ A condition is `field`, `operator`, `value` (all text).
 | `device_type` | equals, not_equals | Device type model name. |
 | `manufacturer` | equals, not_equals | Manufacturer name. |
 | `platform` | equals | Platform name. |
+| `tenant` | equals | Tenant name. To exclude one, use a group with `negate` true. |
 | `has_primary` | equals | `true` (device has a primary IPv4 address) or `false`. |
 | `contact_team` | equals | A contact or team of the device: `contact:<name>` or `team:<name>`. Any role. To exclude one, use a group with `negate` true. |
 | `name` | equals, contains | Device name or a part of it. |
@@ -32,7 +33,7 @@ A condition is `field`, `operator`, `value` (all text).
 ## Writing a filter
 
 1. Find the real names first with `list_field_values` (role, status, location, tag, platform,
-   device_type, manufacturer, contact_team). Never invent a value; names are matched case-insensitively and the
+   device_type, manufacturer, tenant, contact_team). Never invent a value; names are matched case-insensitively and the
    tool corrects the spelling, but a name that does not exist is an error.
 2. Words like "router", "switch" or "network devices" may be a role, a device type or a platform in
    this instance. Look at the lists; if more than one fits, ask the user which they mean.

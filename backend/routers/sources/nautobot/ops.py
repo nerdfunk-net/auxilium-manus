@@ -335,6 +335,7 @@ async def get_field_options(_: User = Depends(get_current_user)) -> dict:
             {"value": "role", "label": "Role"},
             {"value": "status", "label": "Status"},
             {"value": "tag", "label": "Tag"},
+            {"value": "tenant", "label": "Tenant"},
             {"value": "contact_team", "label": "Contact / Team"},
             {"value": "device_type", "label": "Device Type"},
             {"value": "manufacturer", "label": "Manufacturer"},

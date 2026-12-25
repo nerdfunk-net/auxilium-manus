@@ -53,6 +53,7 @@ def _cache() -> RedisCacheService:
 
 def _seed(svc: NautobotSourceQueryService, devices: list[dict]) -> None:
     """Write already-flattened cache dicts the way ``refresh_bulk_cache`` lays them out."""
+    devices = [{"tenant": None, **d} for d in devices]  # the writer stores every key
     indexes: dict[str, dict[str, list[str]]] = {}
     for field in ("role", "status", "device_type", "manufacturer", "platform"):
         index: dict[str, list[str]] = {}

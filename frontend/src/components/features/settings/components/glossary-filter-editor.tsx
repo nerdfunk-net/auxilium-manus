@@ -12,6 +12,7 @@ import {
   ALL_DEVICES_FIELD,
   ALL_DEVICES_VALUE,
   CONTACT_TEAM_FIELD,
+  TENANT_FIELD,
   formatConditionValue,
   operatorRuleForField,
 } from "@/components/features/inventory/utils/field-operators";
@@ -40,6 +41,7 @@ const FIELDS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "device_type", label: "Device type" },
   { value: "manufacturer", label: "Manufacturer" },
   { value: "platform", label: "Platform" },
+  { value: TENANT_FIELD, label: "Tenant" },
   { value: "has_primary", label: "Has primary IP" },
   { value: CONTACT_TEAM_FIELD, label: "Contact / Team" },
   { value: "ip_prefix", label: "IP prefix" },
@@ -54,6 +56,7 @@ const VALUE_LIST_FIELDS = new Set([
   "device_type",
   "manufacturer",
   "platform",
+  TENANT_FIELD,
   CONTACT_TEAM_FIELD,
 ]);
 const DEFAULT_OPERATORS = [

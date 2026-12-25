@@ -133,6 +133,7 @@ class NautobotSourceEvaluator:
             "device_type": query_service._query_devices_by_devicetype,
             "manufacturer": query_service._query_devices_by_manufacturer,
             "platform": query_service._query_devices_by_platform,
+            "tenant": query_service._query_devices_by_tenant,
             "has_primary": query_service._query_devices_by_has_primary,
             "contact_team": query_service._query_devices_by_contact_team,
         }

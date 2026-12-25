@@ -55,6 +55,9 @@ _DEVICE_SELECTION_FIELDS = """
                     location {
                         name
                     }
+                    tenant {
+                        name
+                    }
                     primary_ip4 {
                         address
                     }
@@ -87,6 +90,16 @@ _REWARM_CONCURRENCY = 5
 # argument), and "Location contains City" must never match "City A".
 # Inverse of ``_location_match_mode``: key segment -> use_negation.
 _LOCATION_MATCH_MODES: dict[str, bool] = {"eq": False, "not": True}
+
+
+# Keys a cached device must carry. A snapshot written before a field existed lacks its key, which
+# would read as "no device has a value": a filter would match nothing and an exclusion keep all.
+_REQUIRED_CACHE_KEYS = frozenset({"tenant"})
+
+
+def is_current_cache_entry(raw: Any) -> bool:
+    """True when a cached device has every key; a device without a value stores ``None``."""
+    return isinstance(raw, dict) and _REQUIRED_CACHE_KEYS <= raw.keys()
 
 
 def _location_match_mode(use_negation: bool) -> str:
@@ -243,7 +256,7 @@ class NautobotLiveQueryMixin:
             return None
         try:
             raw_list: list[dict[str, Any]] | None = self._cache_service.get(cache_key)
-            if not raw_list:
+            if not raw_list or not all(is_current_cache_entry(raw) for raw in raw_list):
                 return None
             devices = [self._parse_device_from_cache(raw) for raw in raw_list]
             logger.info("Cache hit for '%s': %s devices", cache_key, len(devices))
@@ -344,6 +357,7 @@ class NautobotLiveQueryMixin:
                                 device_type {{ model manufacturer {{ name }} }}
                                 role {{ name }}
                                 location {{ name }}
+                                tenant {{ name }}
                                 tags {{ name }}
                                 platform {{ name network_driver }}
                             }}
@@ -430,6 +444,7 @@ class NautobotLiveQueryMixin:
                     device_type {{ model manufacturer {{ name }} }}
                     role {{ name }}
                     location {{ name }}
+                    tenant {{ name }}
                     tags {{ name }}
                     platform {{ name network_driver }}
                 }}

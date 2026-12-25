@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 
 import { createEmptyTree } from "../hooks/use-condition-tree";
-import { ALL_DEVICES_FIELD, CONTACT_TEAM_FIELD } from "../utils/field-operators";
+import { ALL_DEVICES_FIELD, CONTACT_TEAM_FIELD, TENANT_FIELD } from "../utils/field-operators";
 import type { ConditionTree, CustomField, FieldOption } from "../types/device-selector";
 
 interface AddConditionBarProps {
@@ -180,7 +180,9 @@ export function AddConditionBar({
                 <SelectItem value="False">False</SelectItem>
               </SelectContent>
             </Select>
-          ) : currentField === CONTACT_TEAM_FIELD || fieldValues.length > 0 ? (
+          ) : currentField === CONTACT_TEAM_FIELD ||
+            currentField === TENANT_FIELD ||
+            fieldValues.length > 0 ? (
             <Combobox
               className="border-2 border-input bg-card shadow-sm focus:border-ring focus:ring-2 focus:ring-ring/30"
               disabled={isLoadingFieldValues}

@@ -47,6 +47,7 @@ OPERATORS_BY_FIELD: dict[str, tuple[str, ...]] = {
     "device_type": _EQUALS_OR_NOT,
     "manufacturer": _EQUALS_OR_NOT,
     "platform": _EQUALS,
+    "tenant": _EQUALS,
     "has_primary": _EQUALS,
     CONTACT_TEAM_FIELD: _EQUALS,
     "ip_prefix": ("within_include", "within", "exact"),
@@ -62,6 +63,7 @@ VALUE_LIST_FIELDS = (
     "device_type",
     "manufacturer",
     "platform",
+    "tenant",
     CONTACT_TEAM_FIELD,
 )
 MAX_CONDITIONS = 20

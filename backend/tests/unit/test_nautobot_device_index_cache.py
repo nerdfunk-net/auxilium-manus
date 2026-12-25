@@ -1,6 +1,6 @@
 """Indexed Nautobot device cache: one hash of devices + one hash index per attribute.
 
-role/status/device_type/manufacturer/platform equality filters must read only the
+role/status/device_type/manufacturer/platform/tenant equality filters must read only the
 matching devices from Redis (index -> HMGET), never the whole list. Runs against a
 real RedisCacheService backed by fakeredis so the actual key layout is exercised.
 """
@@ -34,6 +34,7 @@ def _gql(did: str, role: str | None = "leaf", status: str = "Active", **over) ->
         "location": {"name": "dc1"},
         "tags": [],
         "platform": {"name": "ios", "network_driver": "ios"},
+        "tenant": None,
     }
     d.update(over)
     return d
@@ -64,7 +65,7 @@ def _ids(devices) -> list[str]:
 
 
 _FLEET = [
-    _gql("a", role="leaf"),
+    _gql("a", role="leaf", tenant={"name": "acme"}),
     _gql("b", role="server", status="Planned"),
     _gql("c", role="server"),
     _gql("d", role=None),
@@ -96,7 +97,14 @@ class IndexedReadTests(unittest.IsolatedAsyncioTestCase):
                     f"test-cache:nautobot:devices:data:{scope}",
                     *[
                         f"test-cache:nautobot:devices:idx:{scope}:{f}"
-                        for f in ("role", "status", "device_type", "manufacturer", "platform")
+                        for f in (
+                            "role",
+                            "status",
+                            "device_type",
+                            "manufacturer",
+                            "platform",
+                            "tenant",
+                        )
                     ],
                 ]
             ),
@@ -126,6 +134,12 @@ class IndexedReadTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(_ids(await self.svc._query_devices_by_platform("junos")), ["e"])
         hvals.assert_not_called()
+
+    async def test_tenant_filter_uses_the_index(self) -> None:
+        with patch.object(self.cache, "hvals_json") as hvals:
+            self.assertEqual(_ids(await self.svc._query_devices_by_tenant("acme")), ["a"])
+        hvals.assert_not_called()
+        self.nautobot.graphql_query.assert_not_awaited()
 
     async def test_negation_includes_devices_without_a_value(self) -> None:
         result = await self.svc._query_devices_by_role("server", use_negation=True)
@@ -396,3 +410,42 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _make_predate_tenant(cache: RedisCacheService, svc) -> None:
+    """Rewrite the snapshot as the release before the tenant field left it."""
+    redis = cache._redis
+    key = f"test-cache:{svc._bulk_cache_key}"
+    for device_id, raw in redis.hgetall(key).items():
+        body = json.loads(raw)
+        del body["tenant"]
+        redis.hset(key, device_id, json.dumps(body))
+    redis.delete(f"test-cache:{svc._index_key('tenant')}")
+
+
+class OutdatedSnapshotTests(unittest.IsolatedAsyncioTestCase):
+    """Cached devices without a field are unknown, not "has no value": read Nautobot."""
+
+    async def asyncSetUp(self) -> None:
+        self.cache = _cache()
+        writer, _ = _service(self.cache, _FLEET)
+        await writer.refresh_bulk_cache()
+        _make_predate_tenant(self.cache, writer)
+        self.svc, self.nautobot = _service(self.cache, _FLEET)
+
+    async def test_tenant_filter_is_answered_by_nautobot(self) -> None:
+        self.assertEqual(_ids(await self.svc._query_devices_by_tenant("acme")), ["a"])
+        self.nautobot.graphql_query.assert_awaited_once()
+
+    async def test_indexed_read_does_not_return_outdated_devices(self) -> None:
+        # Narrowing by role hands these devices to the tenant condition of the same AND.
+        devices = await self.svc._devices_by_ids({"a"}, [("role", "leaf", False)])
+        self.assertEqual([d.tenant for d in devices], ["acme"])
+
+    async def test_outdated_location_entry_is_ignored(self) -> None:
+        key = self.svc._location_cache_key("dc1", False)
+        body = self.svc._parse_device_data([_FLEET[0]])[0].model_dump()
+        del body["tenant"]
+        self.cache.set(key, [body], 600)
+
+        self.assertIsNone(self.svc._read_location_cache(key))

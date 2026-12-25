@@ -136,6 +136,11 @@ CONTACT_TEAM_OPERATORS_MESSAGE = "The contact_team field only supports the 'equa
 CONTACT_TEAM_VALUE_MESSAGE = "The contact_team field needs 'contact:<name>' or 'team:<name>'."
 
 
+# A device's tenant, matched by name.
+TENANT_FIELD = "tenant"
+TENANT_OPERATORS_MESSAGE = "The tenant field only supports the 'equals' operator."
+
+
 def split_contact_team_value(value: str) -> tuple[str, str]:
     """``(kind, name)`` of a contact_team value; ``ValueError`` for anything else."""
     kind, _, name = value.partition(":")
@@ -165,6 +170,8 @@ class LogicalCondition(BaseModel):
             if self.operator != "equals":
                 raise ValueError(CONTACT_TEAM_OPERATORS_MESSAGE)
             split_contact_team_value(self.value)
+        if self.field == TENANT_FIELD and self.operator != "equals":
+            raise ValueError(TENANT_OPERATORS_MESSAGE)
         return self
 
 
@@ -216,6 +223,7 @@ class DeviceInfo(BaseModel):
     platform_network_driver: str | None = None
     primary_ip4: str | None = None
     status: str | None = None
+    tenant: str | None = None
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 

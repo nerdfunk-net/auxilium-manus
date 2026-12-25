@@ -15,6 +15,9 @@ export interface FieldOperatorRule {
 export const ALL_DEVICES_FIELD = "all_devices";
 export const ALL_DEVICES_VALUE = "true";
 
+/** A device's tenant, matched by name. */
+export const TENANT_FIELD = "tenant";
+
 /** A device's contact or team; the value is "contact:<name>" or "team:<name>". */
 export const CONTACT_TEAM_FIELD = "contact_team";
 
@@ -43,6 +46,7 @@ const EQUALS_OR_NOT_EQUALS: FieldOperatorRule = {
 const RULES_BY_FIELD: Readonly<Record<string, FieldOperatorRule>> = {
   [ALL_DEVICES_FIELD]: EQUALS_ONLY,
   platform: EQUALS_ONLY,
+  [TENANT_FIELD]: EQUALS_ONLY,
   has_primary: EQUALS_ONLY,
   [CONTACT_TEAM_FIELD]: EQUALS_ONLY,
   role: EQUALS_OR_NOT_EQUALS,
