@@ -836,7 +836,7 @@ saves.
 - **Checks before anything is shown:** operators must be ones the builder offers for the field
   (`OPERATORS_BY_FIELD`, mirrors `field-operators.ts`), a filter of only negated groups is refused (it
   selects nothing), `has_primary` must be `true`/`false`, and every location / role / status / tag /
-  platform / device type / manufacturer / contact_team value is matched case-insensitively against Nautobot and
+  platform / device type / manufacturer / tenant / contact_team value is matched case-insensitively against Nautobot and
   respelled as Nautobot spells it. `contact_team` (equals only) takes `contact:<name>` or `team:<name>`, any
   role; contact and team names are inventory data. An unknown value is an error back to the model with the closest names
   (names are listed only when `share_inventory_data` is on). A value list Nautobot could not return
@@ -917,7 +917,7 @@ defined by administrators and read by the `get_glossary` tool. The same table an
   fields, and the model is told to apply the filter, so they are held to plain text: a save is
   refused when a value contains a control character, a newline, `<` or `>`, and `get_glossary`
   flattens values to one line and escapes angle brackets again on every read. Value-list fields
-  (location, role, status, tag, device type, manufacturer, platform) must match a Nautobot name.
+  (location, role, status, tag, device type, manufacturer, platform, tenant) must match a Nautobot name.
 - **Did you mean.** The lookup is exact, so a paraphrase ("gets the devices from git" for the term
   "get devices from git") finds nothing. A miss therefore returns up to 5 close names under
   `did_you_mean` (`GlossaryService.suggest`: spelling similarity or one name containing the other,

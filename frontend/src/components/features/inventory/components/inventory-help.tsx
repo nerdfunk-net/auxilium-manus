@@ -35,7 +35,7 @@ export function InventoryHelpContent() {
             <div className="rounded-lg border bg-muted/50 p-4">
               <h4 className="mb-2 font-semibold">Logical Conditions</h4>
               <p className="text-sm text-muted-foreground">
-                Filter by role, location, status, tags, device type, manufacturer, platform,
+                Filter by role, location, status, tags, tenant, device type, manufacturer, platform,
                 IP prefix, primary prefix, or custom fields.
               </p>
             </div>

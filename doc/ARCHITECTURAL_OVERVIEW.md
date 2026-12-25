@@ -675,11 +675,17 @@ derived from them. "Cached items" counts Redis keys, not devices.
 `<scope>` is a hash of the Nautobot URL and token, so several sources never
 share entries.
 
-- **Indexed filters** (role, status, device type, manufacturer, platform —
-  equals / not equals) read the id list from the index and fetch only those
+- **Indexed filters** (role, status, device type, manufacturer, platform,
+  tenant — equals / not equals; the builder offers only equals for platform and
+  tenant) read the id list from the index and fetch only those
   devices (`HMGET`), so `role = server` on a few thousand devices only
   deserialises the servers. If the cache is cold or an index is missing they fall
   back to the full list.
+- **Outdated entries:** a cached device that lacks a key listed in
+  `_REQUIRED_CACHE_KEYS` (`live_query_mixin.py`) was written before that field
+  existed, and Nautobot is read instead. Add every new cached device field to the
+  set, or a warm cache from the previous release makes its filter match nothing
+  and its exclusion keep everything.
 - **AND narrowing:** in an AND, the indexed conditions are resolved to device ids
   straight from the indexes and intersected; only the survivors are fetched, and
   the AND's other conditions (name, tag, custom field, nested groups) run over
