@@ -145,6 +145,28 @@ class WorkflowContextGuardTests(unittest.TestCase):
             spec.produces,
         )
 
+    def test_effective_produces_add_ip_follows_result_attribute(self) -> None:
+        """Add IP writes a device attribute only when ``result_attribute`` is set."""
+        spec = StepCapabilitySpec(
+            step_id="add-ip-to-nautobot",
+            requires=frozenset({Capability.IDENTITY}),
+            produces=frozenset({Capability.ATTRIBUTES}),
+        )
+        for config in ({}, {"result_attribute": ""}, {"result_attribute": "  "}):
+            self.assertEqual(
+                effective_produces(spec=spec, step_type="add-ip-to-nautobot", config=config),
+                frozenset(),
+                config,
+            )
+        self.assertEqual(
+            effective_produces(
+                spec=spec,
+                step_type="add-ip-to-nautobot",
+                config={"result_attribute": "custom.ip_id"},
+            ),
+            spec.produces,
+        )
+
     def test_unfound_device_passes_relaxed_post_step_guard(self) -> None:
         """A Get from List device (IDENTITY only) that ISE has no key for."""
         spec = StepCapabilitySpec(

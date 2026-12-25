@@ -119,6 +119,10 @@ def effective_produces(
         # resolves to nothing is passed through untouched — so the capability
         # can't be promised on every device.
         return frozenset()
+    if step_type == "add-ip-to-nautobot" and not str(config.get("result_attribute") or "").strip():
+        # The only thing this step writes to a device is the IP's Nautobot id, and only
+        # when ``result_attribute`` names a place for it.
+        return frozenset()
     if step_type in _PER_DEVICE_ATTRIBUTE_STEPS:
         # The registry lists ``produces: [attributes]`` for canvas wiring, but a
         # device that already carried the key (get-ise-tacacs-key) or already

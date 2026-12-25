@@ -283,8 +283,6 @@ def test_interface_addresses_are_replaced_added_and_moved_to_another_namespace(
                 "ip_address": _SECOND_IP,
                 "namespace": home,
                 "interface_name": "Ethernet2",
-                # Without it the step fails here: it promises attributes and writes none.
-                "result_attribute": "custom.ip_id",
             },
         )
         for _ in range(2):
