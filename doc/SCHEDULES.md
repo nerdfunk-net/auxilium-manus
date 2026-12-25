@@ -145,6 +145,12 @@ stores it fails until saved again. Details: `doc/WORKFLOW-STEPS.md` "Static attr
   removed; `WorkflowStaticAttributesPanel` stays — it *declares* the parameters
   the Schedules app then *fills*.
 
+## Ask the Net
+
+The assistant lists workflow and report schedules (`list_workflow_schedules`, `list_report_schedules`, read only;
+`doc/AI_TOOL_CHAIN.md` §65). `services/ai_assistant/schedule_reader.py` applies the permissions and visibility of this
+page itself, so change it together with a change to who may see a schedule or what a reader is shown.
+
 ## Schedule calendar
 
 A calendar of the schedules: the **Calendar** tab on `/schedules` and the dashboard card
