@@ -209,3 +209,99 @@ def test_updating_devices_where_one_does_not_exist_fails_only_that_one(
         assert nautobot_rest.device(first)["serial"] == "ITEST-MIXED"
         assert nautobot_rest.device(second)["serial"] == "ITEST-MIXED"
         assert nautobot_rest.device(ghost) is None, "an update never creates a device"
+
+
+# --------------------------------------------------------------------------- #
+# Interfaces and IP addresses. Nautobot 3.3 refuses to edit an IP address
+# assignment, so an update has to delete it and create a new one.
+# --------------------------------------------------------------------------- #
+_TEST_PREFIX = "198.51.100.0/24"  # TEST-NET-2, inside scratch namespaces only
+_FIRST_IP, _SECOND_IP = "198.51.100.10/24", "198.51.100.20/24"
+
+
+def _interface(name: str, **extra) -> dict:
+    return {"name": name, "type": "1000base-t", "status": "Active", **extra}
+
+
+def _assignments(device_name: str, interface_name: str) -> list[dict]:
+    (interface,) = [
+        row
+        for row in nautobot_rest.get("/dcim/interfaces/", device=device_name)
+        if row["name"] == interface_name
+    ]
+    return nautobot_rest.get("/ipam/ip-address-to-interface/", interface=interface["id"])
+
+
+def _host_of_primary(device_name: str) -> str | None:
+    primary = (nautobot_rest.device(device_name) or {}).get("primary_ip4")
+    return primary["address"] if primary else None
+
+
+def test_interface_addresses_are_replaced_added_and_moved_to_another_namespace(
+    admin_user, nautobot_source, nautobot_app
+) -> None:
+    name = nautobot_rest.new_device_name()
+    with (
+        nautobot_rest.scratch_namespaces(_TEST_PREFIX) as namespaces,
+        nautobot_rest.cleanup_devices(name),
+    ):
+        (home, _, home_prefix), (other, _, other_prefix) = namespaces
+        first = _interface("Ethernet1", ip_address=_FIRST_IP, namespace=home, is_primary_ipv4=True)
+
+        add = _add_node(nautobot_source, name)
+        add["data"]["pluginConfig"]["interfaces"] = [first, _interface("Ethernet2")]
+        results = _execute(admin_user, [_list_node(name), add], [edge("list", "add")])
+        assert _names(results["add"], "success") == {name}
+        (created,) = _assignments(name, "Ethernet1")
+        assert _host_of_primary(name) == _FIRST_IP
+
+        update = node(
+            "update",
+            "update-nautobot-device",
+            {
+                "nautobot_source_id": nautobot_source,
+                "update_fields": {},
+                "interfaces": [first],
+                "add_prefix": False,
+            },
+        )
+        previous = created
+        for _ in range(2):
+            results = _execute(admin_user, [_list_node(name), update], [edge("list", "update")])
+            assert _names(results["update"], "success") == {name}
+            (current,) = _assignments(name, "Ethernet1")
+            assert current["id"] != previous["id"], "the assignment was deleted and recreated"
+            assert current["ip_address"]["id"] == created["ip_address"]["id"]
+            assert _host_of_primary(name) == _FIRST_IP, "the primary IP was set again"
+            previous = current
+
+        add_ip = node(
+            "add-ip",
+            "add-ip-to-nautobot",
+            {
+                "nautobot_source_id": nautobot_source,
+                "ip_address": _SECOND_IP,
+                "namespace": home,
+                "interface_name": "Ethernet2",
+                # Without it the step fails here: it promises attributes and writes none.
+                "result_attribute": "custom.ip_id",
+            },
+        )
+        for _ in range(2):
+            results = _execute(admin_user, [_list_node(name), add_ip], [edge("list", "add-ip")])
+            assert _names(results["add-ip"], "success") == {name}
+            (second,) = _assignments(name, "Ethernet2")
+
+        ip_id = second["ip_address"]["id"]
+        move = node(
+            "move",
+            "update-nautobot-ip",
+            {"nautobot_source_id": nautobot_source, "ip_id": ip_id, "namespace": other},
+        )
+        for _ in range(2):
+            results = _execute(admin_user, [_list_node(name), move], [edge("list", "move")])
+            assert _names(results["move"], "success") == {name}
+            (address,) = nautobot_rest.get("/ipam/ip-addresses/", id=ip_id)
+            assert address["parent"]["id"] == other_prefix != home_prefix
+        (moved,) = _assignments(name, "Ethernet2")
+        assert moved["id"] == second["id"], "moving an address keeps its assignment"
