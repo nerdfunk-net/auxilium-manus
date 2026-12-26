@@ -192,6 +192,8 @@ class _Compiler:
         if name in _PSEUDO_TYPES:
             return _PSEUDO_TYPES[name]
         kind = self._type(name)
+        if kind == "date":  # not a type of stored report data
+            return "string"
         return "mixed" if kind in ("mixed", "unknown") else kind
 
     # -- expressions ------------------------------------------------------------------------

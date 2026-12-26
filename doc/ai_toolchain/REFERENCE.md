@@ -274,13 +274,14 @@ Offered with: `git.files:read` + `sources.nautobot:read` + result store.
 
 #### Ask the Net: `datasets`
 
-Offered with: `git.files:read` + `sources.nautobot:read`.
+Offered with: `sources.nautobot:read`.
 
 | Tool | What | Needs |
 |---|---|---|
 | `list_query_datasets` | The datasets query_dataset can answer questions over. | Needs no switch; names and descriptions only. |
-| `describe_query_dataset` | The fields of one dataset with their type, meaning and what each needs. | Needs no switch; field definitions only. |
-| `query_dataset` | Filter, sort, count and group the rows of a dataset, for example config_backups: when a backup was last checked and when the configuration last changed, which devices have no backup, how many per location. | Needs the inventory data switch; backup fields also need the content switch. |
+| `describe_query_dataset` | The fields of one dataset with their type, meaning and what each needs. | Needs the inventory data switch; custom fields also need the custom field switch. |
+| `query_dataset` | Filter, sort, count and group the rows of a dataset, for example config_backups: when a backup was last checked and when the configuration last changed, which devices have no backup. | Needs the inventory data switch; backup fields also need the content switch, custom fields the custom field switch, serials and addresses the addresses switch. |
+| `get_glossary` | Look up a local word or acronym for a group of devices (for example 'core' or 'not-lab') that the administrators defined. | Needs the inventory data switch. |
 
 #### Ask the Net: `catalyst_center`
 

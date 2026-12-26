@@ -133,6 +133,8 @@ def _kind(name: str, types: dict[str, FieldType]) -> FieldType:
 
 def _column_type(name: str, types: dict[str, FieldType]) -> ColumnType:
     kind = _kind(name, types)
+    if kind == "date":  # an ISO day; shown as text
+        return "string"
     return "mixed" if kind in ("mixed", "unknown") else kind
 
 
@@ -159,14 +161,15 @@ def _predicate(
         needle = str(flt.value).lower()
         return lambda row: row.get(name) is not None and needle in str(row[name]).lower()
     if flt.op in _NUMERIC_COMPARISONS:
-        if kind != "number":
+        if kind not in ("number", "date"):
             raise ReportQueryError(f"{flt.op!r} needs a number field ({name!r} is {kind})")
-        number = _number(name, flt.value)
+        # ISO days compare correctly as text.
+        bound = str(flt.value) if kind == "date" else _number(name, flt.value)
         compare = {
-            "gt": lambda a: a > number,
-            "gte": lambda a: a >= number,
-            "lt": lambda a: a < number,
-            "lte": lambda a: a <= number,
+            "gt": lambda a: a > bound,
+            "gte": lambda a: a >= bound,
+            "lt": lambda a: a < bound,
+            "lte": lambda a: a <= bound,
         }[flt.op]
         return lambda row: row.get(name) is not None and compare(row[name])
     if flt.op == "in":
@@ -235,7 +238,7 @@ def _metric(metric: Metric, types: dict[str, FieldType], dataset: DatasetInfo) -
         if kind != "number":
             raise ReportQueryError(f"{metric.op!r} needs a number field ({field!r} is {kind})")
         return _Output(key=key, kind="number", aggregate=_numeric(metric.op, values))
-    if kind not in ("number", "string"):
+    if kind not in ("number", "string", "date"):
         raise ReportQueryError(f"{metric.op!r} needs a number or text field ({field!r} is {kind})")
     pick = min if metric.op == "min" else max
     return _Output(

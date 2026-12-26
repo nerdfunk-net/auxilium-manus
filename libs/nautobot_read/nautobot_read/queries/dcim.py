@@ -500,14 +500,21 @@ _IDENTITY_SELECTION = (
 
 
 async def list_device_identities(
-    ctx: QueryContext, *, max_items: int, names: list[str] | None = None
+    ctx: QueryContext,
+    *,
+    max_items: int,
+    names: list[str] | None = None,
+    custom_fields: bool = False,
 ) -> list[dict[str, Any]]:
     """Every device (or those with one of ``names``) with its identifying attributes, as Nautobot
     returns them, plus ``location_path``. Raises ``TooManyRowsError`` above ``max_items``: never a
-    cut list."""
+    cut list. ``custom_fields`` adds the stored values as ``_custom_field_data``."""
     directory = await directory_or_none(ctx)
     filters = {} if names is None else {"name": names}
-    rows = await ctx.client.list_all("devices", _IDENTITY_SELECTION, filters, max_items=max_items)
+    selection = _IDENTITY_SELECTION
+    if custom_fields:
+        selection = f"{selection} _custom_field_data"
+    rows = await ctx.client.list_all("devices", selection, filters, max_items=max_items)
     result = []
     for row in rows:
         location = row.get("location") or {}

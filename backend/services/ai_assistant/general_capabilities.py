@@ -101,6 +101,7 @@ from services.ai_assistant.tools.config_backup_tools import (
     CONFIG_READER_KEY,
     build_config_backup_tools,
 )
+from services.ai_assistant.tools.dataset_terms import build_dataset_glossary_tools
 from services.ai_assistant.tools.dataset_tools import DATASET_READER_KEY, build_dataset_tools
 from services.ai_assistant.tools.device_name_tools import build_device_name_tools
 from services.ai_assistant.tools.device_tools import (
@@ -407,12 +408,12 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "datasets",
         label="dataset",
-        permissions=(("git.files", "read"), ("sources.nautobot", "read")),
+        permissions=(("sources.nautobot", "read"),),
         check=_nautobot_configured,
         argument="dataset_reader",
         factory=DbDatasetReader,
         produces_handles=True,
-        tools=lambda _offer: build_dataset_tools(),
+        tools=lambda _offer: (*build_dataset_tools(), *build_dataset_glossary_tools()),
         extras=_extra(DATASET_READER_KEY, "dataset_reader"),
         blocks=_blocks(DATASETS_PROMPT),
     ),

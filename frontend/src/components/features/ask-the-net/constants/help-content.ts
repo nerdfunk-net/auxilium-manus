@@ -922,6 +922,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         ],
       },
       {
+        name: "get_glossary",
+        description:
+          "Looks up a local word for a group of devices that an administrator taught the assistant.",
+        questions: [
+          'What does "core" mean?',
+          "How many core devices are past end of support?",
+        ],
+      },
+      {
         name: "list_query_datasets",
         description: "Lists the datasets that questions can be asked about.",
         questions: ["What data can you query?"],
@@ -939,6 +948,8 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "When was the last backup of LAB.local.zz?",
           "Which devices had no backup for 7 days?",
           "How many devices per location have no backup?",
+          "Which devices are past end of support?",
+          "Which devices belong to the network lab?",
         ],
       },
     ],

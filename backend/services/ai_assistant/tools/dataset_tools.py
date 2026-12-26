@@ -14,17 +14,31 @@ from models.reports import Filter, Metric, OrderBy, ReportQuery
 from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.dataset_reader import DatasetReader
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
-from services.ai_assistant.tools.output import json_output, no_access
+from services.ai_assistant.tools.dataset_terms import term_device_ids
+from services.ai_assistant.tools.output import json_output
 from services.ai_assistant.tools.result_publish import publish_table
 from services.datasets.config_backups import CONFIG_BACKUPS
-from services.datasets.definition import DatasetDef
-from services.datasets.query import DatasetError, resolve, run
+from services.datasets.definition import DatasetDef, FieldDef
+from services.datasets.devices import CUSTOM_PREFIX, DEVICES
+from services.datasets.query import (
+    DatasetError,
+    ResolvedQuery,
+    check_base,
+    check_named,
+    resolve,
+    run,
+)
 
 DATASET_READER_KEY = "dataset_reader"
-DATASETS: tuple[DatasetDef, ...] = (CONFIG_BACKUPS,)
+DATASETS: tuple[DatasetDef, ...] = (CONFIG_BACKUPS, DEVICES)
 _BY_NAME = {d.name: d for d in DATASETS}
-_DATA_CLASSES = {"inventory": DataClass.INVENTORY, "content": DataClass.CONTENT}
-DatasetName = Literal["config_backups"]
+_DATA_CLASSES = {
+    "inventory": DataClass.INVENTORY,
+    "addresses": DataClass.ADDRESSES,
+    "custom_fields": DataClass.CUSTOM_FIELDS,
+    "content": DataClass.CONTENT,
+}
+DatasetName = Literal["config_backups", "devices"]
 
 
 class ListQueryDatasetsInput(BaseModel):
@@ -43,13 +57,16 @@ class QueryDatasetInput(BaseModel):
     dataset: DatasetName
     select: list[str] = Field(
         default_factory=list,
-        max_length=20,
+        max_length=50,
         description="Columns to return; empty = every field you may read. Not with metrics.",
     )
     filters: list[Filter] = Field(
         default_factory=list,
         max_length=20,
-        description="All must match (AND). For OR on one field use op 'in'.",
+        description=(
+            "All must match (AND). For OR on one field use op 'in'. A date field takes "
+            "YYYY-MM-DD or 'today'."
+        ),
     )
     group_by: list[str] = Field(default_factory=list, max_length=3)
     metrics: list[Metric] = Field(
@@ -59,6 +76,15 @@ class QueryDatasetInput(BaseModel):
     )
     order_by: list[OrderBy] = Field(default_factory=list, max_length=5)
     limit: int = Field(default=200, ge=1, le=5000)
+    term: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description=(
+            "A local word for a group of devices from the glossary (get_glossary). The server "
+            "restricts the rows to those devices; do not translate the word into filters."
+        ),
+    )
 
 
 def _reader(ctx: ToolContext) -> DatasetReader:
@@ -85,34 +111,85 @@ async def _list_query_datasets(ctx: ToolContext, _args: ListQueryDatasetsInput) 
     return json_output(ctx, {"datasets": rows})
 
 
+def _may_read_custom(ctx: ToolContext) -> bool:
+    return ctx.sharing.allows(DataClass.CUSTOM_FIELDS)
+
+
+def _wants_custom(query: ReportQuery) -> bool:
+    """Whether a query can touch ``cf_`` fields: it names one, or asks for every field."""
+    if not query.select and not query.metrics:
+        return True
+    names = [
+        *query.select,
+        *query.group_by,
+        *(f.field for f in query.filters),
+        *(m.field or "" for m in query.metrics),
+    ]
+    return any(name.startswith(CUSTOM_PREFIX) for name in names)
+
+
+async def _definition(ctx: ToolContext, name: str, *, custom: bool) -> DatasetDef:
+    """The dataset; its custom fields are read only when ``custom`` and the user shares them."""
+    if name != DEVICES.name or not custom or not _may_read_custom(ctx):
+        return _BY_NAME[name]
+    dataset = await _reader(ctx).definition(name)
+    if source_id := _reader(ctx).source_id:
+        ctx.audit_refs.add(f"nautobot:{source_id}")
+    return dataset
+
+
 async def _describe_query_dataset(ctx: ToolContext, args: DescribeQueryDatasetInput) -> ToolOutput:
     holds = await _held(ctx)
-    dataset = _BY_NAME[args.dataset]
-    if not dataset.base_permissions <= holds:
-        return no_access("You cannot query this dataset (missing permission).")
-    fields = [
-        {
-            "name": f.name,
-            "type": f.type,
-            "meaning": f.meaning,
-            "needs_permission": f.permission,
-            "needs_switch": f.sharing,
-            "you_may_read": (not f.permission or f.permission in holds)
-            and f.sharing in _shared(ctx),
-        }
-        for f in dataset.fields
-    ]
-    return json_output(
-        ctx, {"dataset": dataset.name, "description": dataset.description, "fields": fields}
-    )
+    try:
+        check_base(_BY_NAME[args.dataset], holds=holds, shares=_shared(ctx))
+        await _reader(ctx).charge()
+        dataset = await _definition(ctx, args.dataset, custom=True)
+    except DatasetError as exc:
+        return ToolOutput(str(exc), is_error=True)
+    result = {
+        "dataset": dataset.name,
+        "description": dataset.description,
+        "fields": [_field_row(f, holds, _shared(ctx)) for f in dataset.fields],
+    }
+    if args.dataset == DEVICES.name and not _may_read_custom(ctx):
+        result["note"] = (
+            "Its custom field entries are not listed: they need the custom field switch."
+        )
+    return json_output(ctx, result)
+
+
+def _field_row(entry: FieldDef, holds: frozenset[str], shares: frozenset[str]) -> dict[str, object]:
+    return {
+        "name": entry.name,
+        "type": entry.type,
+        "meaning": entry.meaning,
+        "needs_permission": entry.permission,
+        "needs_switch": entry.sharing,
+        "you_may_read": (not entry.permission or entry.permission in holds)
+        and entry.sharing in shares,
+    }
+
+
+async def _resolve(ctx: ToolContext, args: QueryDatasetInput) -> tuple[DatasetDef, ResolvedQuery]:
+    """Gates first, then the budget, then whatever the field list needs."""
+    static = _BY_NAME[args.dataset]
+    query = ReportQuery(source="datasets", **args.model_dump(exclude={"term"}))
+    holds, shares = await _held(ctx), _shared(ctx)
+    check_base(static, holds=holds, shares=shares)
+    check_named(static, query, holds=holds, shares=shares)
+    if not _may_read_custom(ctx) and args.dataset == DEVICES.name:
+        if _wants_custom(query) and (query.select or query.metrics):
+            raise DatasetError("A cf_ field needs the custom_fields data switch.")
+    await _reader(ctx).charge()
+    dataset = await _definition(ctx, args.dataset, custom=_wants_custom(query))
+    return dataset, resolve(dataset, query, holds=holds, shares=shares)
 
 
 async def _query_dataset(ctx: ToolContext, args: QueryDatasetInput) -> ToolOutput:
-    dataset = _BY_NAME[args.dataset]
-    query = ReportQuery(source="datasets", **args.model_dump())
     try:
-        resolved = resolve(dataset, query, holds=await _held(ctx), shares=_shared(ctx))
-        loaded = await _reader(ctx).load(dataset.name, resolved.fields, _named_devices(args))
+        dataset, resolved = await _resolve(ctx, args)
+        names, ids = await _restriction(ctx, args)
+        loaded = await _reader(ctx).load(dataset.name, resolved.fields, names, ids)
         result = run(dataset, resolved, loaded.rows)
     except DatasetError as exc:
         return ToolOutput(str(exc), is_error=True)
@@ -120,6 +197,10 @@ async def _query_dataset(ctx: ToolContext, args: QueryDatasetInput) -> ToolOutpu
     ctx.audit_refs.update(_device_refs(args, loaded.device_ids))
     columns = [c.key for c in result.columns]
     notes = list(loaded.notes)
+    if args.term:
+        notes.append(f"Only the devices of the glossary term '{args.term}' ({len(ids or ())}).")
+    if args.dataset == DEVICES.name and not args.select and not _may_read_custom(ctx):
+        notes.append("Custom fields are left out: they need the custom field switch.")
     if resolved.omitted:
         omitted = "; ".join(f"{name} needs {need}" for name, need in resolved.omitted.items())
         notes.append(f"Left out: {omitted}.")
@@ -133,6 +214,18 @@ async def _query_dataset(ctx: ToolContext, args: QueryDatasetInput) -> ToolOutpu
         note=" ".join(notes) or None,
         extra={"dataset": dataset.name},
     )
+
+
+async def _restriction(
+    ctx: ToolContext, args: QueryDatasetInput
+) -> tuple[set[str] | None, set[str] | None]:
+    """Which device names to load and which ids to keep (``None`` = no restriction)."""
+    names = _named_devices(args)
+    if args.term is None:
+        return names, None
+    selected = await term_device_ids(ctx, await _reader(ctx).inventory(), args.term)
+    term_names = set(selected.values())
+    return (term_names if names is None else names & term_names), set(selected)
 
 
 def _named_devices(args: QueryDatasetInput) -> set[str] | None:
@@ -149,9 +242,10 @@ def _named_devices(args: QueryDatasetInput) -> set[str] | None:
 
 
 def _device_refs(args: QueryDatasetInput, device_ids: object) -> set[str]:
-    """``config:<device id>`` when the query is about one named device."""
+    """``config:<device id>`` (or ``device:``) when the query is about one named device."""
+    kind = "config" if args.dataset == CONFIG_BACKUPS.name else "device"
     return {
-        f"config:{device_ids[f.value]}"  # type: ignore[index]
+        f"{kind}:{device_ids[f.value]}"  # type: ignore[index]
         for f in args.filters
         if f.field == "device_name" and f.op == "eq" and f.value in device_ids  # type: ignore[operator]
     }
@@ -170,7 +264,8 @@ def build_dataset_tools() -> tuple[Tool, ...]:
         Tool(
             "describe_query_dataset",
             "The fields of one dataset with their type, meaning and what each needs. Read it "
-            "before query_dataset. Needs no switch; field definitions only.",
+            "before query_dataset. Needs the inventory data switch; custom fields also need the "
+            "custom field switch.",
             DescribeQueryDatasetInput,
             _describe_query_dataset,
         ),
@@ -178,8 +273,10 @@ def build_dataset_tools() -> tuple[Tool, ...]:
             "query_dataset",
             "Filter, sort, count and group the rows of a dataset, for example config_backups: "
             "when a backup was last checked and when the configuration last changed, which devices "
-            "have no backup, how many per location. It reads current data only. Needs the "
-            "inventory data switch; backup fields also need the content switch.",
+            "have no backup. Or devices: by custom field, end of support date, tenant or status. "
+            "It reads current data only. Needs the inventory data switch; backup fields also "
+            "need the content switch, custom fields the custom field switch, serials and "
+            "addresses the addresses switch.",
             QueryDatasetInput,
             _query_dataset,
         ),

@@ -282,3 +282,45 @@ What the questions add to the design:
 - A query for named devices (`device_name` eq / in) loads only those, so the row cap does not stop it.
 - Unknown `has_backup` rows are asked for apart (`is_null`); `git log` is always reaped; marker reads fetch
   only the times of the asked devices.
+
+### 66.16 Phase 2 as built: the dataset `devices` (2026-12-26)
+
+Phase 2 changed from §66.11: custom fields were the largest gap of §66.13, so Nautobot devices came before
+`device_data` and `runs`, which move to phase 3.
+
+- **One row per inventory device:** `device_name`, `location`, `role`, `status`, `platform`, `device_type`,
+  `tenant`, `serial`, `primary_ip4`, and `cf_<key>` for every custom field Nautobot defines for devices. The
+  fields are built from the definitions on each call, so a new custom field needs no code.
+- **Gates:** `sources.nautobot:read` and the inventory switch for the dataset; the custom field switch for
+  `cf_*` (also for their label, description and choices); the addresses switch for `serial` and `primary_ip4`.
+  A query without `cf_*` reads neither definitions nor values.
+- **Dates:** `FieldType` has `date`; `gt`, `gte`, `lt`, `lte`, `eq` compare ISO days. A filter may say
+  `today`, which the server replaces (UTC). Custom field types `datetime` and others are text.
+- **Words to fields** (question 10): the model matches label, description and choices from
+  `describe_query_dataset`. There is no glossary entry kind for it yet.
+- **Code:** `services/datasets/devices.py`, `queries/custom_fields.py` in `libs/nautobot_read`.
+- **Open:** not run live. The custom field REST shapes (`type`, choices) follow Nautobot 2 and are unverified
+  against a real instance.
+
+### 66.17 Glossary words and location trees (2026-12-26)
+
+- **Glossary:** `query_dataset` takes `term`, an inventory entry of the glossary. The server evaluates the
+  stored filter like the inventory builder (negation and groups included) and restricts both datasets to those
+  devices. The user's switches for the fields of the filter apply, and a definition that names a value Nautobot
+  no longer has is refused. `get_glossary` says what a word selects. Step aliases are not used here, and there
+  is no entry kind for field synonyms.
+- **Locations:** `location` is a path. `eq`, `in` and `ne` match a location and everything below it, ignoring
+  case, as the inventory builder includes child locations. Before this fix `location eq CityA` missed every
+  device whose path was not exactly that name.
+- Not run live.
+
+### 66.18 Second review fixes (2026-12-26)
+
+- `describe_query_dataset` needs the dataset's permissions and switches, spends the dataset budget and records
+  the source. Without the custom field switch it reads and lists no custom field.
+- `query_dataset` refuses named fields before anything is read, spends its budget before the first read, and
+  reads custom field definitions only when the query can use them, once per chat request.
+- Custom field definitions and choices are read page by page (at most 20 pages of 500).
+- A location filter takes `>` or `→`; only `YYYY-MM-DD` or `today` are dates; numbers and booleans stored as
+  text are read, and a value that does not fit its type is reported.
+- `get_glossary` checks an entry against Nautobot like the query does.

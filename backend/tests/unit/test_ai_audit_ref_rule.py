@@ -50,7 +50,6 @@ _UNSAVED = (
 )
 EXEMPT: dict[str, str] = {
     "dataset_tools.py:_list_query_datasets": "a catalogue: dataset names, no data is read",
-    "dataset_tools.py:_describe_query_dataset": "a catalogue: field definitions only",
     "client_data_tools.py:_find_client": _OWN_TABLES,
     "client_data_tools.py:_list_clients": _OWN_TABLES,
     "client_data_tools.py:_get_history": _OWN_TABLES,

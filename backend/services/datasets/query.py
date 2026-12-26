@@ -7,14 +7,20 @@ reveals a value as much as a column does. One refused field refuses the whole qu
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Any
 
-from models.reports import DEVICE_NAME_FIELD, QueryResult, ReportQuery
+from nautobot_read.vocabularies import PATH_SEPARATOR, fold_path
+
+from models.reports import DEVICE_NAME_FIELD, Filter, QueryResult, ReportQuery
 from services.datasets.definition import DatasetDef, FieldDef
 from services.reports.errors import ReportQueryError
 from services.reports.sources import row_evaluator
+
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 class DatasetError(Exception):
@@ -42,9 +48,11 @@ def resolve(
     *,
     holds: Collection[str],
     shares: Collection[str],
+    today: date | None = None,
 ) -> ResolvedQuery:
-    """The query with its field list decided, or a ``DatasetError``. Reads no data."""
-    _need(dataset.base_permissions, holds, dataset.base_sharing, shares, dataset.name)
+    """The query with its field list and dates decided, or a ``DatasetError``. Reads no data."""
+    check_base(dataset, holds=holds, shares=shares)
+    query = _with_dates(dataset, query, today or datetime.now(UTC).date())
     omitted: dict[str, str] = {}
     if not query.select and not query.metrics:
         readable = []
@@ -80,10 +88,33 @@ def resolve(
 def run(
     dataset: DatasetDef, resolved: ResolvedQuery, rows: Sequence[dict[str, Any]]
 ) -> QueryResult:
+    in_tree, others = [], []
+    for condition in resolved.query.filters:
+        entry = dataset.field(condition.field)
+        tree = entry is not None and entry.hierarchy and condition.op in ("eq", "ne", "in")
+        (in_tree if tree else others).append(condition)
+    rows = [row for row in rows if all(_in_tree(row.get(c.field), c) for c in in_tree)]
+    query = resolved.query.model_copy(update={"filters": others})
     try:
-        return row_evaluator.evaluate(resolved.query, dataset.info(), rows)
+        return row_evaluator.evaluate(query, dataset.info(), rows)
     except ReportQueryError as exc:
         raise DatasetError(str(exc)) from exc
+
+
+def _in_tree(path: str | None, condition: Filter) -> bool:
+    """Whether ``path`` is one of the named locations or lies below one (``ne``: it does not).
+
+    A name matches any level of the path, a ``A → B`` value matches that path and below; case is
+    ignored.
+    """
+    values = condition.value if condition.op == "in" else [condition.value]
+    place = (path or "").casefold()
+    levels = place.split(PATH_SEPARATOR)
+    hit = any(
+        wanted in levels or place == wanted or place.startswith(wanted + PATH_SEPARATOR)
+        for wanted in (fold_path(str(value)) for value in values)
+    )
+    return hit != (condition.op == "ne")
 
 
 def _missing(entry: FieldDef, holds: Collection[str], shares: Collection[str]) -> str | None:
@@ -94,22 +125,31 @@ def _missing(entry: FieldDef, holds: Collection[str], shares: Collection[str]) -
     return None
 
 
-def _need(
-    permissions: frozenset[str],
-    holds: Collection[str],
-    sharing: Collection[str],
-    shares: Collection[str],
-    name: str,
-) -> None:
-    for permission in sorted(permissions):
+def check_base(dataset: DatasetDef, *, holds: Collection[str], shares: Collection[str]) -> None:
+    """The dataset's base permissions and switches, checked before anything of it is read."""
+    for permission in sorted(dataset.base_permissions):
         if permission not in holds:
-            raise FieldRefusedError(f"The dataset '{name}' needs the permission {permission}.")
-    for switch in sorted(sharing):
+            raise FieldRefusedError(
+                f"The dataset '{dataset.name}' needs the permission {permission}."
+            )
+    for switch in sorted(dataset.base_sharing):
         if switch not in shares:
-            raise FieldRefusedError(f"The dataset '{name}' needs the {switch} data switch.")
+            raise FieldRefusedError(f"The dataset '{dataset.name}' needs the {switch} data switch.")
 
 
-def _used_fields(dataset: DatasetDef, query: ReportQuery) -> list[FieldDef]:
+def check_named(
+    dataset: DatasetDef, query: ReportQuery, *, holds: Collection[str], shares: Collection[str]
+) -> None:
+    """Refuses the fields a query names that ``dataset`` already knows and the user may not read;
+    for a dataset whose further fields must be fetched first. Reads no data."""
+    for name in _named(query):
+        entry = dataset.field(name)
+        if entry and (missing := _missing(entry, holds, shares)):
+            raise FieldRefusedError(f"The field '{entry.name}' needs {missing}.")
+
+
+def _named(query: ReportQuery) -> list[str]:
+    """Every field name a query mentions; an order key that is a metric's is not a field."""
     metric_keys = {m.alias or (f"{m.op}_{m.field}" if m.field else m.op) for m in query.metrics}
     names = [
         *query.select,
@@ -120,6 +160,37 @@ def _used_fields(dataset: DatasetDef, query: ReportQuery) -> list[FieldDef]:
     ]
     if any(m.op == "count_devices" for m in query.metrics):
         names.append(DEVICE_NAME_FIELD)
+    return names
+
+
+def _with_dates(dataset: DatasetDef, query: ReportQuery, today: date) -> ReportQuery:
+    """Filters on date fields with "today" replaced by the server's date and every other value
+    checked to be an ISO day, so the model never supplies the current date."""
+
+    def day(value: object) -> str:
+        if value == "today":
+            return today.isoformat()
+        refused = DatasetError(f"{value!r} is no date; use YYYY-MM-DD or 'today'")
+        if not _ISO_DAY.fullmatch(str(value)):  # fromisoformat also takes week and compact forms
+            raise refused
+        try:
+            return date.fromisoformat(str(value)).isoformat()
+        except ValueError:
+            raise refused from None
+
+    filters = []
+    for condition in query.filters:
+        entry = dataset.field(condition.field)
+        if entry and entry.type == "date" and condition.op not in ("is_null", "not_null"):
+            value = condition.value
+            value = [day(v) for v in value] if condition.op == "in" else day(value)
+            condition = condition.model_copy(update={"value": value})
+        filters.append(condition)
+    return query.model_copy(update={"filters": filters})
+
+
+def _used_fields(dataset: DatasetDef, query: ReportQuery) -> list[FieldDef]:
+    names = _named(query)
     used: dict[str, FieldDef] = {}
     for name in names:
         entry = dataset.field(name)

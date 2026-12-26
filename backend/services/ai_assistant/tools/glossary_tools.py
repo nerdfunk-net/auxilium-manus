@@ -64,7 +64,7 @@ def _one_line(filter_: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _unshared_class(ctx: ToolContext, filter_: FilterInput) -> DataClass | None:
+def unshared_class(ctx: ToolContext, filter_: FilterInput) -> DataClass | None:
     for condition in conditions_of(filter_):
         data_class = field_data_class(condition.field)
         if not ctx.sharing.allows(data_class):
@@ -91,7 +91,7 @@ async def _entry_view(
         filter_ = FilterInput.model_validate(entry["payload"])
     except ValidationError:
         return False, {"term": entry["term"], "stale": True, "problems": ["invalid filter"]}
-    blocked = _unshared_class(ctx, filter_)
+    blocked = unshared_class(ctx, filter_)
     if blocked is not None:
         return True, {"term": entry["term"], **not_shared_marker(blocked)}
     fields = value_list_fields(filter_)

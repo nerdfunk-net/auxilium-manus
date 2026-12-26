@@ -30,7 +30,14 @@ CONFIG_BACKUPS = DatasetDef(
     max_rows=MAX_ROWS,
     fields=(
         FieldDef("device_name", "string", "Inventory name of the device.", "inventory"),
-        FieldDef("location", "string", "Location of the device in the inventory.", "inventory"),
+        FieldDef(
+            "location",
+            "string",
+            "Location of the device, as a path. eq / in also match "
+            "every location below the named one.",
+            "inventory",
+            hierarchy=True,
+        ),
         FieldDef("platform", "string", "Platform of the device in the inventory.", "inventory"),
         FieldDef("kind", "string", "'running' or 'startup'.", "content"),
         FieldDef("repository", "string", "Git repository that holds the backup.", "content"),

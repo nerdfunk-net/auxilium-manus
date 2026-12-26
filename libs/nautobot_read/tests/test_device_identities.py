@@ -23,3 +23,14 @@ async def test_names_narrow_the_listing_in_nautobot(ctx, nautobot):
     await list_device_identities(ctx, max_items=10, names=["device-1"])
 
     assert nautobot.all_calls[-1]["filters"] == {"name": ["device-1"]}
+
+
+async def test_custom_field_values_are_read_only_when_asked(ctx, nautobot):
+    nautobot.list_rows["devices"] = [DEVICE_ROW]
+
+    await list_device_identities(ctx, max_items=10)
+    await list_device_identities(ctx, max_items=10, custom_fields=True)
+
+    without, with_them = (call["selection"] for call in nautobot.all_calls[-2:])
+    assert "_custom_field_data" not in without
+    assert "_custom_field_data" in with_them

@@ -45,7 +45,7 @@ class LocationDirectory:
         self.records = records
         self.names: tuple[str, ...] = tuple(dict.fromkeys(r.name for r in records))
         self._by_id = {r.id.lower(): r for r in records}
-        self._by_path = {_fold_path(r.path): r for r in records}
+        self._by_path = {fold_path(r.path): r for r in records}
         self._by_name: dict[str, list[LocationRecord]] = {}
         for record in records:
             self._by_name.setdefault(record.name.casefold(), []).append(record)
@@ -74,7 +74,7 @@ class LocationDirectory:
         if UUID_PATTERN.match(text) and text.lower() in self._by_id:
             return self._by_id[text.lower()]
         if _PATH_SPLIT.search(text):
-            record = self._by_path.get(_fold_path(text))
+            record = self._by_path.get(fold_path(text))
             if record is not None:
                 return record
         else:
@@ -105,7 +105,7 @@ def _ancestry(row: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> list[str
     return list(reversed(names))
 
 
-def _fold_path(path: str) -> str:
+def fold_path(path: str) -> str:
     return PATH_SEPARATOR.join(part.casefold() for part in _PATH_SPLIT.split(path.strip()))
 
 

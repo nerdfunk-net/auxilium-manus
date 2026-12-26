@@ -8,7 +8,7 @@ from typing import Literal
 from models.reports import DEVICE_NAME_FIELD, DatasetInfo, FieldInfo, FieldType
 
 # The user's data switches a field can need; the assistant maps them to its own data classes.
-Sharing = Literal["inventory", "content"]
+Sharing = Literal["inventory", "addresses", "custom_fields", "content"]
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,8 @@ class FieldDef:
     sharing: Sharing
     # On top of the dataset's base permissions, as ``resource:action``.
     permission: str | None = None
+    # The value is a path "Parent → Child": eq / in / ne match a location and all below it.
+    hierarchy: bool = False
 
 
 @dataclass(frozen=True)

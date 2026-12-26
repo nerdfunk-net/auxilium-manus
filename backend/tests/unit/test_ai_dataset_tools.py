@@ -21,6 +21,7 @@ from services.ai_assistant.redaction import Redactor
 from services.ai_assistant.results.access import PERMISSION_CHECK_KEY, RESULT_STORE_KEY
 from services.ai_assistant.results.store import ResultStore
 from services.ai_assistant.tools.base import Toolbox, ToolContext
+from services.ai_assistant.tools.dataset_terms import build_dataset_glossary_tools
 from services.ai_assistant.tools.dataset_tools import DATASET_READER_KEY, build_dataset_tools
 from services.datasets.query import DatasetError
 
@@ -68,10 +69,17 @@ class Harness:
     ) -> None:
         self.name_filters: list[list[str] | None] = []
 
+        self.custom_values: list[bool] = []
+
         async def identities(
-            _ctx: object, *, max_items: int, names: list[str] | None = None
+            _ctx: object,
+            *,
+            max_items: int,
+            names: list[str] | None = None,
+            custom_fields: bool = False,
         ) -> list[dict[str, Any]]:
             self.name_filters.append(names)
+            self.custom_values.append(custom_fields)
             return [d for d in devices if names is None or d["name"] in names]
 
         monkeypatch.setattr(dataset_reader, "list_device_identities", identities)
@@ -117,7 +125,7 @@ class Harness:
         )
 
     def call(self, name: str, **arguments: Any):
-        box = Toolbox(build_dataset_tools(), self.ctx)
+        box = Toolbox((*build_dataset_tools(), *build_dataset_glossary_tools()), self.ctx)
         return asyncio.run(box.execute(ToolCall(id="1", name=name, input=arguments)))
 
 
@@ -251,7 +259,7 @@ def test_the_catalogue_follows_the_permissions(root: Path, monkeypatch: pytest.M
         "fields"
     ]
 
-    assert [d["dataset"] for d in listed] == ["config_backups"]
+    assert [d["dataset"] for d in listed] == ["config_backups", "devices"]
     assert {f["name"] for f in described if not f["you_may_read"]} == {
         "last_checked",
         "checked_age_days",
@@ -412,3 +420,286 @@ def test_no_text_calls_the_last_change_the_last_backup() -> None:
     assert "last backed up" not in description
     assert "query_dataset" in config and "last change" in config
     assert "`has_backup` is_null" in status
+
+
+# -- the devices dataset --------------------------------------------------------------------------
+
+EOS = {"key": "eos", "label": "End of Support", "type": "date", "description": "", "choices": []}
+
+
+def _custom_harness(root: Path, monkeypatch: pytest.MonkeyPatch, **over: Any) -> Harness:
+    async def definitions(_ctx: object) -> list[dict[str, Any]]:
+        definitions_read.append(True)
+        return [EOS]
+
+    definitions_read: list[bool] = []
+    monkeypatch.setattr(dataset_reader, "list_device_custom_fields", definitions)
+    over.setdefault("sharing", SharingPolicy(inventory=True, custom_fields=True, content=False))
+    device = _row("r1") | {"_custom_field_data": {"eos": "2000-01-01"}}
+    harness = Harness(root, monkeypatch, [device], **over)
+    harness.definitions_read = definitions_read
+    return harness
+
+
+def test_devices_past_end_of_support(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = _custom_harness(root, monkeypatch, holds=frozenset({"sources.nautobot:read"}))
+
+    out = harness.call(
+        "query_dataset",
+        dataset="devices",
+        filters=[{"field": "cf_eos", "op": "lt", "value": "today"}],
+        select=["device_name", "cf_eos"],
+    )
+
+    assert not out.is_error, out.content
+    assert json.loads(out.content)["rows"] == [{"device_name": "r1", "cf_eos": "2000-01-01"}]
+    assert (harness.checkouts, harness.custom_values) == (0, [True])
+    assert harness.ctx.audit_refs == {"nautobot:nautobot"}
+
+
+@pytest.mark.parametrize(
+    ("holds", "sharing"),
+    [
+        (frozenset(), None),
+        (ALL, SharingPolicy(inventory=False, custom_fields=True)),
+    ],
+)
+def test_without_the_base_rights_not_even_the_definitions_are_read(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    holds: frozenset[str],
+    sharing: SharingPolicy | None,
+) -> None:
+    over: dict[str, Any] = {"holds": holds}
+    if sharing:
+        over["sharing"] = sharing
+    harness = _custom_harness(root, monkeypatch, **over)
+
+    out = harness.call("query_dataset", dataset="devices", select=["device_name"])
+
+    assert out.is_error
+    assert (harness.definitions_read, harness.nautobot.calls) == ([], 0)
+
+
+def test_definitions_are_not_read_without_the_custom_field_switch(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = _custom_harness(root, monkeypatch, sharing=SharingPolicy(inventory=True))
+
+    out = harness.call("describe_query_dataset", dataset="devices")
+
+    body = json.loads(out.content)
+    assert "cf_" not in json.dumps(body["fields"])
+    assert "custom field" in body["note"]
+    assert harness.definitions_read == []
+
+
+# -- glossary terms --------------------------------------------------------------------------------
+
+NOT_LAB = {
+    "logic": "AND",
+    "conditions": [{"field": "all_devices", "operator": "equals", "value": "true"}],
+    "groups": [
+        {
+            "logic": "AND",
+            "negate": True,
+            "conditions": [{"field": "location", "operator": "equals", "value": "CityB"}],
+        }
+    ],
+}
+
+
+class _Inventory:
+    """The glossary and the filter evaluation of ``DbInventoryReader``."""
+
+    def __init__(self, filter_: dict[str, Any] = NOT_LAB, ids: tuple[str, ...] = ("id-r1",)):
+        self.filter = filter_
+        self.ids = ids
+        self.evaluated = 0
+
+    async def lookup(self, term: str) -> list[dict[str, Any]]:
+        if term != "not-lab":
+            return []
+        return [{"term": "not-lab", "aliases": [], "payload": self.filter}]
+
+    async def suggest(self, _term: str) -> list[str]:
+        return ["not-lab"]
+
+    async def field_values(self, _field: str) -> list[dict[str, str]]:
+        return [{"value": "CityB", "label": "CityB"}]
+
+    async def preview_operations(self, _operations: list[Any]) -> list[dict[str, Any]]:
+        self.evaluated += 1
+        return [{"id": i, "name": i.removeprefix("id-")} for i in self.ids]
+
+
+def _term_harness(
+    root: Path, monkeypatch: pytest.MonkeyPatch, inventory: _Inventory, **over: Any
+) -> Harness:
+    harness = Harness(root, monkeypatch, [_row("r1"), _row("r2")], **over)
+
+    async def no_custom_fields(_ctx: object) -> list[dict[str, Any]]:
+        return []
+
+    monkeypatch.setattr(dataset_reader, "list_device_custom_fields", no_custom_fields)
+
+    async def reader() -> _Inventory:
+        return inventory
+
+    harness.reader.inventory = reader  # type: ignore[method-assign]
+    return harness
+
+
+def _with_term(harness: Harness, term: str = "not-lab"):
+    return harness.call("query_dataset", dataset="devices", term=term, select=["device_name"])
+
+
+def test_a_glossary_term_restricts_the_rows(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = _term_harness(root, monkeypatch, _Inventory())
+
+    body = json.loads(_with_term(harness).content)
+
+    assert body["rows"] == [{"device_name": "r1"}]
+    assert "not-lab" in body["note"]
+    assert harness.name_filters == [["r1"]]
+
+
+def test_an_unknown_term_offers_the_close_ones(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = _term_harness(root, monkeypatch, _Inventory())
+
+    out = _with_term(harness, "notlab")
+
+    assert out.is_error and "not-lab" in out.content
+    assert harness.name_filters == []
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        {"field": "cf_net", "operator": "equals", "value": "lab"},
+        {"field": "ip_address", "operator": "equals", "value": "10.0.0.1"},
+    ],
+)
+def test_a_term_over_unshared_data_is_not_evaluated(
+    root: Path, monkeypatch: pytest.MonkeyPatch, condition: dict[str, str]
+) -> None:
+    inventory = _Inventory({"logic": "AND", "conditions": [condition], "groups": []})
+    harness = _term_harness(root, monkeypatch, inventory, sharing=SharingPolicy(inventory=True))
+
+    out = _with_term(harness)
+
+    assert out.is_error
+    assert (inventory.evaluated, harness.name_filters) == (0, [])
+
+
+def test_a_term_that_selects_nothing_reads_no_device(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = _term_harness(root, monkeypatch, _Inventory(ids=()))
+
+    body = json.loads(_with_term(harness).content)
+
+    assert body["rows"] == []
+    assert harness.name_filters == []
+
+
+def test_get_glossary_says_what_a_term_selects(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = _term_harness(root, monkeypatch, _Inventory())
+
+    found = json.loads(harness.call("get_glossary", term="not-lab").content)
+    missing = json.loads(harness.call("get_glossary", term="nolab").content)
+
+    assert "CityB" in found["entries"][0]["selects"]
+    assert missing["did_you_mean"] == ["not-lab"]
+
+
+# -- second review ----------------------------------------------------------------------
+
+
+def test_describe_needs_the_inventory_switch(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = _custom_harness(root, monkeypatch, sharing=SharingPolicy(custom_fields=True))
+
+    out = harness.call("describe_query_dataset", dataset="devices")
+
+    assert out.is_error and "inventory" in out.content
+    assert (harness.definitions_read, harness.nautobot.calls, harness.rate_checks) == ([], 0, 0)
+
+
+def test_describe_records_the_source_and_spends_the_budget(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = _custom_harness(root, monkeypatch)
+
+    harness.call("describe_query_dataset", dataset="devices")
+
+    assert harness.ctx.audit_refs == {"nautobot:nautobot"}
+    assert harness.rate_checks == 1
+
+
+@pytest.mark.parametrize(
+    ("select", "sharing", "needle"),
+    [
+        (["cf_eos"], SharingPolicy(inventory=True), "custom_fields"),
+        (["serial"], SharingPolicy(inventory=True, custom_fields=True), "addresses"),
+    ],
+)
+def test_a_refused_field_of_devices_reads_nothing(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    select: list[str],
+    sharing: SharingPolicy,
+    needle: str,
+) -> None:
+    harness = _custom_harness(root, monkeypatch, sharing=sharing)
+
+    out = harness.call("query_dataset", dataset="devices", select=select)
+
+    assert out.is_error and needle in out.content
+    assert (harness.definitions_read, harness.nautobot.calls, harness.rate_checks) == ([], 0, 0)
+
+
+def test_standard_fields_need_no_definitions(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = _custom_harness(root, monkeypatch)
+
+    out = harness.call("query_dataset", dataset="devices", select=["device_name"])
+
+    assert not out.is_error, out.content
+    assert (harness.definitions_read, harness.rate_checks) == ([], 1)
+
+
+def test_the_definitions_are_read_once_per_chat(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = _custom_harness(root, monkeypatch)
+
+    harness.call("query_dataset", dataset="devices", select=["cf_eos"])
+    harness.call("query_dataset", dataset="devices", select=["cf_eos"])
+
+    assert harness.definitions_read == [True]
+
+
+def test_get_glossary_marks_a_stale_entry(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Renamed(_Inventory):
+        async def field_values(self, _field: str) -> list[dict[str, str]]:
+            return [{"value": "CityC", "label": "CityC"}]
+
+    harness = _term_harness(root, monkeypatch, Renamed())
+
+    entry = json.loads(harness.call("get_glossary", term="not-lab").content)["entries"][0]
+
+    assert entry["stale"] is True and "selects" not in entry
+
+
+def test_a_custom_value_that_cannot_be_read_is_said_so(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = _custom_harness(root, monkeypatch)
+
+    async def numbers(_ctx: object) -> list[dict[str, Any]]:
+        return [EOS | {"key": "eos", "type": "integer"}]
+
+    monkeypatch.setattr(dataset_reader, "list_device_custom_fields", numbers)
+
+    out = harness.call("query_dataset", dataset="devices", select=["cf_eos"])
+
+    assert "cf_eos" in json.loads(out.content)["note"]

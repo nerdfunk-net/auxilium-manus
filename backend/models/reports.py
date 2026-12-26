@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-FieldType = Literal["string", "number", "boolean", "mixed", "unknown"]
+FieldType = Literal["string", "number", "boolean", "date", "mixed", "unknown"]
 ColumnType = Literal["string", "number", "boolean", "datetime", "mixed"]
 FilterOp = Literal["eq", "ne", "in", "contains", "gt", "gte", "lt", "lte", "is_null", "not_null"]
 MetricOp = Literal[

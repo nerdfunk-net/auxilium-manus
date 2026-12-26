@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from nautobot_read.client import NautobotError, TooManyRowsError
+from nautobot_read.queries.custom_fields import list_device_custom_fields
 from nautobot_read.queries.dcim import list_device_identities
 
 import service_factory
@@ -26,6 +27,8 @@ from services.ai_assistant.config_backup import (
 )
 from services.ai_assistant.controller_reader import BudgetExceededError
 from services.ai_assistant.device_access import ResolvedDevice, management_host
+from services.ai_assistant.inventory_contract import InventoryReader
+from services.ai_assistant.inventory_reader import DbInventoryReader
 from services.ai_assistant.nautobot_query_reader import (
     DbNautobotQueryReader,
     NautobotAccessError,
@@ -41,6 +44,13 @@ from services.datasets.config_backups import (
     InventoryDevice,
     build_rows,
     scan_files,
+)
+from services.datasets.definition import DatasetDef
+from services.datasets.devices import (
+    DEVICES,
+    build_device_rows,
+    devices_dataset,
+    unreadable_fields,
 )
 from services.datasets.query import DatasetError
 from services.git.repository_service import GitRepositoryService
@@ -69,12 +79,35 @@ class DatasetReader(Protocol):
         """Which of ``required`` (``resource:action``) the user holds now."""
         ...
 
+    # The Nautobot source read last, for the audit line.
+    source_id: str | None
+
+    async def charge(self) -> None:
+        """Spend one slot of ``ai-dataset-query``; ``DatasetError`` when there is none. Call
+        before the first read of a tool call."""
+        ...
+
+    async def inventory(self) -> InventoryReader:
+        """The glossary and filter evaluation of the Nautobot source the datasets read."""
+        ...
+
+    async def definition(self, dataset: str) -> DatasetDef:
+        """The dataset with all its fields; for ``devices`` this reads Nautobot's custom field
+        definitions, once per reader. Call only after the base rights and the custom field
+        switch are checked."""
+        ...
+
     async def load(
-        self, dataset: str, fields: Collection[str], names: Collection[str] | None = None
+        self,
+        dataset: str,
+        fields: Collection[str],
+        names: Collection[str] | None = None,
+        ids: Collection[str] | None = None,
     ) -> LoadedRows:
         """The rows of ``dataset``; ``fields`` says what the query reads and ``names``, when the
         query is about named devices, which of them (``None`` = all). Raises ``DatasetError``.
-        The caller has already checked permissions and switches."""
+        ``ids`` keeps only those devices. The caller has already checked permissions and
+        switches."""
         ...
 
 
@@ -102,6 +135,8 @@ class DbDatasetReader:
         self._load_markers = load_markers or self._db_markers
         self._holds = holds or self._db_holds
         self._check_rate = check_rate or self._rate_limit
+        self.source_id: str | None = None
+        self._custom: list[dict[str, Any]] | None = None
 
     def _db_holds(self, required: Collection[str]) -> frozenset[str]:
         with SessionLocal() as db:
@@ -135,12 +170,62 @@ class DbDatasetReader:
     async def held_permissions(self, required: Collection[str]) -> frozenset[str]:
         return await asyncio.to_thread(self._holds, required)
 
-    async def load(
-        self, dataset: str, fields: Collection[str], names: Collection[str] | None = None
-    ) -> LoadedRows:
-        if dataset != CONFIG_BACKUPS.name:
-            raise DatasetError(f"Unknown dataset '{dataset}'")
+    async def charge(self) -> None:
         await asyncio.to_thread(self._check_rate)
+
+    async def inventory(self) -> InventoryReader:
+        await self._context()
+        # No username: only the glossary and filter evaluation are used, not saved inventories.
+        return DbInventoryReader(self._user_id, "", self.source_id or "")
+
+    async def definition(self, dataset: str) -> DatasetDef:
+        if dataset == CONFIG_BACKUPS.name:
+            return CONFIG_BACKUPS
+        if dataset != DEVICES.name:
+            raise DatasetError(f"Unknown dataset '{dataset}'")
+        return devices_dataset(await self._custom_fields(await self._context()))
+
+    async def _custom_fields(self, ctx: Any) -> list[dict[str, Any]]:
+        if self._custom is None:
+            self._custom = await _definitions(ctx)
+        return self._custom
+
+    async def load(
+        self,
+        dataset: str,
+        fields: Collection[str],
+        names: Collection[str] | None = None,
+        ids: Collection[str] | None = None,
+    ) -> LoadedRows:
+        if dataset not in (CONFIG_BACKUPS.name, DEVICES.name):
+            raise DatasetError(f"Unknown dataset '{dataset}'")
+        if dataset == DEVICES.name:
+            return await self._load_devices(fields, names, ids)
+        return await self._load_config_backups(fields, names, ids)
+
+    async def _load_devices(
+        self,
+        fields: Collection[str],
+        names: Collection[str] | None,
+        ids: Collection[str] | None,
+    ) -> LoadedRows:
+        wants_custom = any(f.startswith("cf_") for f in fields)
+        ctx = await self._context()
+        custom = await self._custom_fields(ctx) if wants_custom else []
+        found = _only(await _listing(ctx, names, custom_fields=wants_custom), ids)
+        rows = build_device_rows(found, custom)
+        notes = tuple(
+            f"Some values of {name} do not fit its type and count as empty."
+            for name in unreadable_fields(found, custom)
+        )
+        return _loaded_devices(rows, found, self.source_id, notes)
+
+    async def _load_config_backups(
+        self,
+        fields: Collection[str],
+        names: Collection[str] | None,
+        ids: Collection[str] | None,
+    ) -> LoadedRows:
         repositories = [
             r
             for r in await asyncio.to_thread(self._load_repositories)
@@ -148,7 +233,7 @@ class DbDatasetReader:
         ]
         if not repositories:
             raise DatasetError("No git repository has a config path configured")
-        source_id, devices, contexts = await self._devices(names)
+        source_id, devices, contexts = await self._devices(names, ids)
         _check_size(devices, repositories)
         rows: list[dict[str, Any]] = []
         notes: list[str] = []
@@ -181,26 +266,23 @@ class DbDatasetReader:
         )
         return rows, notes
 
-    async def _devices(
-        self, names: Collection[str] | None
-    ) -> tuple[str | None, list[InventoryDevice], dict[str, Any]]:
-        if names is not None and not names:  # Nautobot reads an empty filter as "every device"
-            return None, [], {}
+    async def _context(self) -> Any:
         try:
             ctx = await self._nautobot.context()
-            found = await list_device_identities(
-                ctx,
-                max_items=CONFIG_BACKUPS.max_rows,
-                names=None if names is None else sorted(names),
-            )
         except NautobotAccessError as exc:
             raise DatasetError("Nautobot cannot be read (permission or source)") from exc
         except BudgetExceededError as exc:
             raise DatasetError("Too many Nautobot reads; try again shortly") from exc
-        except TooManyRowsError as exc:
-            raise DatasetError("The inventory has too many devices for this dataset") from exc
-        except NautobotError as exc:
-            raise DatasetError("Nautobot could not be read") from exc
+        self.source_id = getattr(ctx, "source_id", None)
+        return ctx
+
+    async def _devices(
+        self, names: Collection[str] | None, ids: Collection[str] | None
+    ) -> tuple[str | None, list[InventoryDevice], dict[str, Any]]:
+        if names is not None and not names:
+            return None, [], {}
+        ctx = await self._context()
+        found = _only(await _listing(ctx, names), ids)
         source_id = getattr(ctx, "source_id", None)
         devices, contexts = [], {}
         for row in found:
@@ -273,6 +355,51 @@ class DbDatasetReader:
                 "is left empty because the marker is stored by name."
             )
         return markers, notes
+
+
+async def _definitions(ctx: Any) -> list[dict[str, Any]]:
+    try:
+        return await list_device_custom_fields(ctx)
+    except NautobotError as exc:
+        raise DatasetError("The custom field definitions could not be read") from exc
+
+
+async def _listing(
+    ctx: Any, names: Collection[str] | None, *, custom_fields: bool = False
+) -> list[dict[str, Any]]:
+    """The inventory devices (all, or those named) as Nautobot returns them."""
+    if names is not None and not names:  # Nautobot reads an empty filter as "every device"
+        return []
+    try:
+        return await list_device_identities(
+            ctx,
+            max_items=CONFIG_BACKUPS.max_rows,
+            names=None if names is None else sorted(names),
+            custom_fields=custom_fields,
+        )
+    except TooManyRowsError as exc:
+        raise DatasetError("The inventory has too many devices for this dataset") from exc
+    except NautobotError as exc:
+        raise DatasetError("Nautobot could not be read") from exc
+
+
+def _only(found: list[dict[str, Any]], ids: Collection[str] | None) -> list[dict[str, Any]]:
+    return found if ids is None else [row for row in found if row["id"] in ids]
+
+
+def _loaded_devices(
+    rows: list[dict[str, Any]],
+    found: Sequence[Mapping[str, Any]],
+    source_id: str | None,
+    notes: tuple[str, ...],
+) -> LoadedRows:
+    count = Counter(d.get("name") for d in found)
+    return LoadedRows(
+        rows=rows,
+        notes=notes,
+        refs=frozenset({f"nautobot:{source_id}"} if source_id else ()),
+        device_ids={d["name"]: d["id"] for d in found if count[d.get("name")] == 1},
+    )
 
 
 def _backup_paths(

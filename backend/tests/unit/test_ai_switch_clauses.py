@@ -60,7 +60,6 @@ EXEMPT: dict[str, str] = {
     "propose_workflow_run": _RELEASED,
     "list_report_sources": _CATALOGUE,
     "list_query_datasets": _CATALOGUE,
-    "describe_query_dataset": _CATALOGUE,
     "list_report_datasets": _CATALOGUE,
     "list_report_templates": _CATALOGUE,
     "propose_report": "checks the queries against the catalogue, reads no rows",
