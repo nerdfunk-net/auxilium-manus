@@ -101,6 +101,10 @@ backed-up config of a `device_configs` repository and lists the devices; the mod
   `{device.name}` cannot be searched (fixed error). Hidden directories (`.git`) are never entered.
 * **Input.** `query` (1..200), `mode` `text` (substring, default) or `regex` (per line), `case_sensitive`
   (default off), `kind` (default running), `repository?`, `limit` (default 50, max 200 files). No path from the model.
+* **Selected devices (2026-12-27).** `location`, `role`, `term` or `match='absent'` make the search start from the
+  inventory and answer every selected device as `match`, `no_match` or `unknown`; it then also needs
+  `sources.nautobot:read` and the inventory switch, and `limit` is the number of devices with quoted lines. Details:
+  `GENERIC_QUERY.md` §66.20. The bullets on the device, the answer and the gating below describe the search without them.
 * **Regex** runs only in the killable child (`core/regex_isolated.py`, new op `search_lines` in
   `core/regex_worker.py`: first matching lines per file, 0.25 s per file, 1.5 s per job), in jobs of at most 100
   files / 2 MB. Text mode runs in a thread, with the same chunks.

@@ -10,15 +10,20 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 
 - **`device_data`, not built.** Second part of phase 3: one row per inventory device and storage key with
   `stored`, `updated` and simple values (content switch); a query must name the key.
-- **Live checks, `runs`** (§66.19). Not run live: "why has LAB.local.zz no backup?" with a real model, the
-  recognition of the workflows "Get Backups" and "Get Backup of single Device", a device a run did not contain,
-  a fan-out run, and the read time with 20 runs of large outputs. The maintainer's test with a failing single
-  device backup worked (2026-12-26). If reading is slow, strip the outputs in SQL (PostgreSQL JSON functions).
+- **Live checks, `runs`** (§66.19). The maintainer confirmed it works (2026-12-26); which questions were covered was
+  not recorded. Not reported: a fan-out run, and the read time with 20 runs of large outputs. If reading is slow,
+  strip the outputs in SQL (PostgreSQL JSON functions).
 - **Live checks, phase 2.** Phase 2 was confirmed working by the maintainer; which of these were covered was not
   recorded: custom field REST shapes (type, choices, paging), `_custom_field_data` values, the glossary word
   `not-lab`, a location with child locations.
 - **Live checks, phase 1.** That a device whose backup failed never gets the marker `backup_checked` (the canvas
   is wired so, not verified in a run); a check with the smallest supported model.
+- **Live check, config search over devices** (§66.20). The maintainer confirmed "which devices do not have the
+  user noc" (2026-12-27). Not reported: a location filter, a glossary word, a device without a backup (must be
+  `unknown`).
+- **Case-insensitive checkouts, older readers.** The search over devices decides sharing by the file itself
+  (§66.20). `get_config_backup` / `get_config_section` and the dataset `config_backups` still go by the path: on
+  such a volume, a device `R1` without a backup of its own would get the file of `r1`.
 - **Limits.** No OR between filters and no joins between datasets; `datetime` comparisons do not exist (dates
   only); `group_by location` does not roll child locations up; no glossary entry kind for field synonyms
   ("Netz" -> `net`).

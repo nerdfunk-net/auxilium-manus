@@ -28,7 +28,7 @@ from core.config import settings
 from services.ai_assistant.aci_reader import DbAciReader
 from services.ai_assistant.catalyst_center_reader import DbCatalystCenterReader
 from services.ai_assistant.client_data_reader import DbClientDataReader
-from services.ai_assistant.config_backup import DbConfigBackupReader
+from services.ai_assistant.config_device_scan import DbDeviceSearchReader
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.dataset_reader import DbDatasetReader
 from services.ai_assistant.device_access import DbDeviceResolver
@@ -357,7 +357,9 @@ CAPABILITIES: tuple[Capability, ...] = (
         permissions=(("git.files", "read"),),
         needs_content=True,
         argument="config_reader",
-        factory=lambda user_id: DbConfigBackupReader(user_id, DbDeviceResolver(user_id)),
+        factory=lambda user_id: DbDeviceSearchReader(
+            user_id, DbDeviceResolver(user_id), scope=DbDatasetReader(user_id)
+        ),
         produces_handles=True,
         tools=lambda _offer: build_config_backup_tools(),
         extras=_extra(CONFIG_READER_KEY, "config_reader"),

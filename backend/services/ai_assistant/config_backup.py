@@ -17,7 +17,7 @@ import os
 import re
 import stat
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +28,12 @@ from core.database import SessionLocal
 from core.regex_isolated import run_regex
 from dependencies import nautobot_credentials_from_source_id
 from models.workflow_context import DeviceContext
-from services.ai_assistant.device_access import DeviceAccessError, DeviceResolver, ResolvedDevice
+from services.ai_assistant.device_access import (
+    DeviceAccessError,
+    DeviceResolver,
+    ResolvedDevice,
+    management_host,
+)
 from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.git import safe_read
@@ -175,6 +180,27 @@ def build_device_context(device: ResolvedDevice, nautobot_bag: dict[str, Any]) -
         source_id=device.source_id,
         attribute_bags={"nautobot": dict(nautobot_bag)},
     )
+
+
+def contexts_of(
+    source_id: str | None, found: Sequence[Mapping[str, Any]]
+) -> dict[str, DeviceContext]:
+    """By device id, the context a path template is rendered in; ``found`` are inventory rows
+    as ``list_device_identities`` returns them."""
+    contexts = {}
+    for row in found:
+        platform = row.get("platform") or {}
+        resolved = ResolvedDevice(
+            source_id=source_id or "",
+            device_id=row["id"],
+            name=row.get("name") or "",
+            host=management_host((row.get("primary_ip4") or {}).get("address")),
+            platform=platform.get("name"),
+            network_driver=platform.get("network_driver"),
+        )
+        bag = {k: v for k, v in row.items() if k != "location_path"}
+        contexts[resolved.device_id] = build_device_context(resolved, bag)
+    return contexts
 
 
 def render_path(template: str, context: DeviceContext) -> str:

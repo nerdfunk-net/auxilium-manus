@@ -236,7 +236,7 @@ Offered with: `git.files:read` + content switch.
 | `get_config_backup` | Read a device's backed-up running or startup configuration from git (no SSH, instant). | Needs the content switch. |
 | `get_config_section` | Read parts of a backed-up device configuration (git backup, no SSH): a topic such as routing, ospf or bgp, the sections that start with a line like 'router ospf 100', or sections whose first line matches a regex. | Needs the content switch. |
 | `offer_config_download` | Show the user a download button for a backed-up configuration that get_config_backup already fetched (pass its handle). | Needs the content switch. |
-| `search_config_backups` | Find which devices have a text or regular expression in their backed-up running or startup configuration (git backup, no SSH). | Needs the content switch. |
+| `search_config_backups` | Find which devices have a text or regular expression in their backed-up running or startup configuration (git backup, no SSH). | Needs the content switch, and location, role, term and match='absent' also the inventory switch. |
 
 #### Ask the Net: `nautobot`
 

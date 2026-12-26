@@ -634,6 +634,8 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         description:
           "Finds which devices contain a text or regular expression in their backed-up configuration.",
         questions: [
+          "Which devices do not have the user noc configured?",
+          "Which devices in CityA have no NTP server 192.168.178.1?",
           "Which devices have snmp-server community public configured?",
           "Which devices have no ntp server line in their running config?",
         ],

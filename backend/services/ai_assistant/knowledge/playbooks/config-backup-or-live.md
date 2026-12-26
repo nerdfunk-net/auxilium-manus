@@ -45,6 +45,8 @@ needs no click; a live command shows the device now. This playbook only reads an
    `search_config_backups` once (text mode; the kind defaults to running). List the devices with the
    matching line, say it searched the backup and not the live devices, and report `partial` or
    `truncated` results. Do not call `get_config_backup` for each device.
+   For devices that do NOT have it, add match `absent`; for a location, a role or a local word pass
+   `location`, `role` or `term`. Report the `unknown` devices apart, with their reasons.
 
 ## Decision points
 - Backup older than the user expects: say so and offer the live command; do not decide for them.

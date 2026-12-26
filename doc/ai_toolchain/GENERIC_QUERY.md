@@ -2,9 +2,10 @@
 
 Answering questions that nobody implemented as a tool.
 
-**Status (2026-12-26): phases 1 and 2 are built, committed on `feature/dataset-query` and confirmed working
-by the maintainer. Of phase 3 the dataset `runs` is built (§66.19, not committed, not run live); `device_data`
-is not built.** §66.1-§66.12 are the original
+**Status (2026-12-27): phases 1 and 2 are built, committed on `feature/dataset-query` and confirmed working by
+the maintainer. Of phase 3 the dataset `runs` is built (§66.19), committed and confirmed working; `device_data`
+is not built. The config search over selected devices (§66.20) is built, not committed; "which devices do not
+have X" was confirmed working.** §66.1-§66.12 are the original
 design, §66.14 onwards what was built (newest last; where they differ, the later section counts). Open items:
 `doc/OPEN_AI_TODOS.md`.
 
@@ -357,3 +358,23 @@ Phase 2 changed from §66.11: custom fields were the largest gap of §66.13, so 
 - **Code:** `services/datasets/runs.py`, `services/ai_assistant/dataset_loading/` (one loader per dataset,
   split out of `dataset_reader.py`), `RunRepository.list_ranked_runs`, the playbook
   `backup-status-of-devices`.
+
+### 66.20 Config search over selected devices (2026-12-27)
+
+Configuration text stays with `search_config_backups`; it is not a dataset. The search got four optional
+parameters: `location` (and below), `role`, `term` (glossary) and `match` (`present` or `absent`).
+
+- **Without them** nothing changes: the files of the repository are searched and Nautobot is not read.
+- **With any of them** the inventory is the starting point: every selected device is answered exactly once
+  as `match`, `no_match` (its file was read completely) or `unknown` (`no_backup`, `path_unbuildable`,
+  `shared_backup_file`, `not_readable`, `time_limit`). An unknown device is never "does not have it".
+- **One file, several devices:** decided by the file itself (device and inode) over the paths of the whole
+  inventory, so two names that differ in case on a case-insensitive checkout are `shared_backup_file`.
+- **Missing lines are said:** a match without a quoted line carries `lines_missing` (`limit`, `time_limit`,
+  `not_quotable`), with counts and a note; `limit` here is the number of devices with quoted lines.
+- **Gates:** as before, plus `sources.nautobot:read` and the inventory switch, before anything is read. The
+  stored table records both permissions and both data classes.
+- **Code:** `services/ai_assistant/config_device_scan.py` (subclass of the backup reader),
+  `tools/config_device_search.py`; path contexts and the location rule are shared with the datasets.
+- **Limits:** still line by line (no search inside a configuration block); it answers about the backup, not
+  the live device. Confirmed working by the maintainer.

@@ -12,13 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from services.ai_assistant.config_backup import (
-    ConfigBackupError,
-    build_device_context,
-    render_path,
-)
+from services.ai_assistant.config_backup import ConfigBackupError, contexts_of, render_path
 from services.ai_assistant.dataset_loading.common import LoadedRows, list_inventory, only_ids
-from services.ai_assistant.device_access import ResolvedDevice, management_host
 from services.datasets.config_backups import (
     CONFIG_BACKUPS,
     FILE_FIELDS,
@@ -104,23 +99,16 @@ async def _devices(
     ctx = await sources.context()
     found = only_ids(await list_inventory(ctx, names), ids)
     source_id = getattr(ctx, "source_id", None)
-    devices, contexts = [], {}
-    for row in found:
-        platform = row.get("platform") or {}
-        device = InventoryDevice(
-            row["id"], row.get("name") or "", row["location_path"], platform.get("name")
+    devices = [
+        InventoryDevice(
+            row["id"],
+            row.get("name") or "",
+            row["location_path"],
+            (row.get("platform") or {}).get("name"),
         )
-        devices.append(device)
-        resolved = ResolvedDevice(
-            source_id=source_id or "",
-            device_id=device.device_id,
-            name=device.name,
-            host=management_host((row.get("primary_ip4") or {}).get("address")),
-            platform=device.platform,
-            network_driver=platform.get("network_driver"),
-        )
-        bag = {k: v for k, v in row.items() if k != "location_path"}
-        contexts[device.device_id] = build_device_context(resolved, bag)
+        for row in found
+    ]
+    contexts = contexts_of(source_id, found)
     return source_id, devices, contexts
 
 

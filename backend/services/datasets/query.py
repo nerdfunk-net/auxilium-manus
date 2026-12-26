@@ -97,7 +97,7 @@ def row_filter(dataset: DatasetDef, resolved: ResolvedQuery) -> Callable[[dict[s
         flat = row_evaluator.matcher(others, dataset.info())
     except ReportQueryError as exc:
         raise DatasetError(str(exc)) from exc
-    return lambda row: all(_in_tree(row.get(c.field), c) for c in in_tree) and flat(row)
+    return lambda row: all(in_location(row.get(c.field), c) for c in in_tree) and flat(row)
 
 
 def run(
@@ -111,7 +111,7 @@ def run(
         raise DatasetError(str(exc)) from exc
 
 
-def _in_tree(path: str | None, condition: Filter) -> bool:
+def in_location(path: str | None, condition: Filter) -> bool:
     """Whether ``path`` is one of the named locations or lies below one (``ne``: it does not).
 
     A name matches any level of the path, a ``A → B`` value matches that path and below; case is

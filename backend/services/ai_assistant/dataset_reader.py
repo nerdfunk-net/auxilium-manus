@@ -15,7 +15,7 @@ from core.config import settings
 from core.database import SessionLocal
 from repositories.device_data_records_repository import DeviceDataRecordRepository
 from services.ai_assistant.controller_reader import BudgetExceededError
-from services.ai_assistant.dataset_loading.common import LoadedRows
+from services.ai_assistant.dataset_loading.common import LoadedRows, list_inventory
 from services.ai_assistant.dataset_loading.config_backups import (
     BackupSources,
     Checkout,
@@ -150,6 +150,10 @@ class DbDatasetReader:
         await self._context()
         # No username: only the glossary and filter evaluation are used, not saved inventories.
         return DbInventoryReader(self._user_id, "", self.source_id or "")
+
+    async def devices(self) -> list[dict[str, Any]]:
+        """Every inventory device as Nautobot returns it; ``DatasetError`` when it cannot be."""
+        return await list_inventory(await self._context(), None)
 
     async def definition(self, dataset: str) -> DatasetDef:
         if dataset == CONFIG_BACKUPS.name:

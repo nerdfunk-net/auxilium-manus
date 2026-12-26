@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
 
@@ -20,7 +21,6 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
-    field_validator,
     model_validator,
 )
 
@@ -50,6 +50,12 @@ from services.ai_assistant.results.store import (
     ResultStoreUnavailableError,
 )
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
+from services.ai_assistant.tools.config_device_search import search_selected_devices
+from services.ai_assistant.tools.config_search_input import (
+    SEARCH_DESCRIPTION,
+    RepositoryName,
+    SearchConfigBackupsInput,
+)
 from services.ai_assistant.tools.inputs import DeviceName
 from services.ai_assistant.tools.output import gate
 from services.ai_assistant.tools.result_publish import publish_text
@@ -68,10 +74,6 @@ _STORE_TEXT_BUDGET_BYTES = MAX_STORED_BYTES - 16_384
 # Redaction budget for the stored copy (a config can be large); separate from the request's own.
 STORED_REDACT_CHARS = 2_100_000
 
-RepositoryName = Annotated[
-    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._ -]{1,255}$")
-]
-
 
 class ListConfigBackupsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -88,38 +90,6 @@ class GetConfigBackupInput(BaseModel):
         default=None,
         description="Repository name from list_config_backups; only needed when several match",
     )
-
-
-class SearchConfigBackupsInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    query: str = Field(
-        min_length=1,
-        max_length=200,
-        description="Text to look for (e.g. 'logging host 1.2.3.4'), or a regular expression "
-        "when mode is 'regex'",
-    )
-    mode: Literal["text", "regex"] = Field(
-        default="text",
-        description="'text' is a plain substring match (use it for words and IP addresses); "
-        "'regex' is a Python regular expression applied per line (escape dots)",
-    )
-    case_sensitive: bool = Field(default=False)
-    kind: Literal["running", "startup"] = Field(
-        default="running", description="Which backed-up configuration to search"
-    )
-    repository: RepositoryName | None = Field(
-        default=None,
-        description="Repository name from list_config_backups; only needed when several match",
-    )
-    limit: int = Field(default=50, ge=1, le=200, description="Most files to list")
-
-    @field_validator("query")
-    @classmethod
-    def _not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("query must contain more than spaces")
-        return value
 
 
 class GetConfigSectionInput(BaseModel):
@@ -690,14 +660,18 @@ def _fit(answer: dict[str, object]) -> dict[str, object]:
     return candidate
 
 
+def _file_redactor(ctx: ToolContext) -> Callable[[str], str]:
+    # A fork per file: the redaction budget is per text, not for the whole search.
+    return lambda text: ctx.redactor.fork(max_chars=STORED_REDACT_CHARS).redact(text)
+
+
 async def _search_config_backups(ctx: ToolContext, args: SearchConfigBackupsInput) -> ToolOutput:
     if (blocked := gate(ctx, DataClass.CONTENT)) is not None:
         return blocked
 
-    def redact(text: str) -> str:
-        # A fork per file: the redaction budget is per text, not for the whole search.
-        return ctx.redactor.fork(max_chars=STORED_REDACT_CHARS).redact(text)
-
+    redact = _file_redactor(ctx)
+    if args.location or args.role or args.term or args.match == "absent":
+        return await search_selected_devices(ctx, args, redact)
     try:
         result = await _reader(ctx).search(
             args.query,
@@ -754,10 +728,7 @@ def build_config_backup_tools() -> list[Tool]:
         ),
         Tool(
             "search_config_backups",
-            "Find which devices have a text or regular expression in their backed-up running or "
-            "startup configuration (git backup, no SSH). Use it for 'which devices have X "
-            "configured'; never loop get_config_backup over devices. Returns device names with "
-            "the first matching lines; says when the result is partial. Needs the content switch.",
+            SEARCH_DESCRIPTION,
             SearchConfigBackupsInput,
             _search_config_backups,
         ),
