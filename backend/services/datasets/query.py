@@ -8,7 +8,7 @@ reveals a value as much as a column does. One refused field refuses the whole qu
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -85,18 +85,28 @@ def resolve(
     )
 
 
-def run(
-    dataset: DatasetDef, resolved: ResolvedQuery, rows: Sequence[dict[str, Any]]
-) -> QueryResult:
+def row_filter(dataset: DatasetDef, resolved: ResolvedQuery) -> Callable[[dict[str, Any]], bool]:
+    """Whether a row passes the query's filters. A loader whose rows multiply uses it to keep
+    only matching ones; ``run`` applies the same test."""
     in_tree, others = [], []
     for condition in resolved.query.filters:
         entry = dataset.field(condition.field)
         tree = entry is not None and entry.hierarchy and condition.op in ("eq", "ne", "in")
         (in_tree if tree else others).append(condition)
-    rows = [row for row in rows if all(_in_tree(row.get(c.field), c) for c in in_tree)]
-    query = resolved.query.model_copy(update={"filters": others})
     try:
-        return row_evaluator.evaluate(query, dataset.info(), rows)
+        flat = row_evaluator.matcher(others, dataset.info())
+    except ReportQueryError as exc:
+        raise DatasetError(str(exc)) from exc
+    return lambda row: all(_in_tree(row.get(c.field), c) for c in in_tree) and flat(row)
+
+
+def run(
+    dataset: DatasetDef, resolved: ResolvedQuery, rows: Sequence[dict[str, Any]]
+) -> QueryResult:
+    keep = row_filter(dataset, resolved)
+    query = resolved.query.model_copy(update={"filters": []})
+    try:
+        return row_evaluator.evaluate(query, dataset.info(), [r for r in rows if keep(r)])
     except ReportQueryError as exc:
         raise DatasetError(str(exc)) from exc
 

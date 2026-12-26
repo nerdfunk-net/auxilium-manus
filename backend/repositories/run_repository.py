@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import logging
 import uuid as uuid_mod
-from collections.abc import Collection, Mapping
-from datetime import UTC, datetime
+from collections.abc import Collection, Iterator, Mapping
+from datetime import UTC, date, datetime, time
 from typing import Any, cast
 
 from sqlalchemy import CursorResult, delete, exists, func, or_, select, update
@@ -161,6 +161,84 @@ class RunRepository:
             (row.WorkflowRun, row.triggered_by_username, row.workflow_name)
             for row in self.db.execute(stmt)
         ]
+
+    def list_ranked_runs(
+        self,
+        user_id: int,
+        workflow_ids: Collection[int],
+        *,
+        run_ids: Collection[int] | None = None,
+        statuses: Collection[str] | None = None,
+        triggers: Collection[str] | None = None,
+        ranks: Collection[int] | None = None,
+        max_rank: int | None = None,
+        started_from: date | None = None,
+        started_to: date | None = None,
+        limit: int,
+    ) -> list[tuple[WorkflowRun, int]]:
+        """Runs of those ``workflow_ids`` the user may see, each with its rank among all runs of
+        its workflow (1 = newest). The newest run of every workflow comes first, then the second
+        newest and so on, so a busy workflow cannot push the others past ``limit``. The filters
+        narrow the runs without changing the ranks."""
+        wanted = (workflow_ids, run_ids, statuses, triggers, ranks)
+        if any(values is not None and not values for values in wanted):
+            return []
+        rank = (
+            func.row_number()
+            .over(
+                partition_by=WorkflowRun.workflow_id,
+                order_by=(WorkflowRun.created_at.desc(), WorkflowRun.id.desc()),
+            )
+            .label("rank")
+        )
+        ranked = (
+            select(WorkflowRun.id.label("run_id"), rank)
+            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+            .where(
+                WorkflowRun.workflow_id.in_(tuple(workflow_ids)),
+                or_(Workflow.visibility == "public", Workflow.creator_id == user_id),
+            )
+            .subquery()
+        )
+        stmt = select(WorkflowRun, ranked.c.rank).join(ranked, ranked.c.run_id == WorkflowRun.id)
+        for column, values in (
+            (WorkflowRun.id, run_ids),
+            (WorkflowRun.status, statuses),
+            (WorkflowRun.trigger_type, triggers),
+            (ranked.c.rank, ranks),
+        ):
+            if values is not None:
+                stmt = stmt.where(column.in_(tuple(values)))
+        if max_rank is not None:
+            stmt = stmt.where(ranked.c.rank <= max_rank)
+        started = func.coalesce(WorkflowRun.started_at, WorkflowRun.created_at)
+        if started_from is not None:
+            stmt = stmt.where(started >= datetime.combine(started_from, time.min, UTC))
+        if started_to is not None:
+            stmt = stmt.where(started <= datetime.combine(started_to, time.max, UTC))
+        stmt = stmt.order_by(
+            ranked.c.rank, WorkflowRun.created_at.desc(), WorkflowRun.id.desc()
+        ).limit(limit)
+        return [(row.WorkflowRun, row.rank) for row in self.db.execute(stmt)]
+
+    def iter_step_result_rows(self, run_ids: Collection[int]) -> Iterator[Any]:
+        """The step results of those runs, one query, fetched row by row: an output can be
+        megabytes, so only one is held at a time. Plain rows, not kept by the session."""
+        stmt = (
+            select(
+                WorkflowStepResult.run_id,
+                WorkflowStepResult.step_node_id,
+                WorkflowStepResult.step_type,
+                WorkflowStepResult.step_name,
+                WorkflowStepResult.status,
+                WorkflowStepResult.failure,
+                WorkflowStepResult.error_message,
+                WorkflowStepResult.output,
+            )
+            .where(WorkflowStepResult.run_id.in_(tuple(run_ids)))
+            .order_by(WorkflowStepResult.run_id, WorkflowStepResult.id)
+        )
+        yield from self.db.execute(stmt.execution_options(yield_per=1))
 
     def list_run_times_since(
         self, user_id: int, *, since: datetime, until: datetime

@@ -15,6 +15,7 @@ from git import Actor, Repo
 
 from services.ai_assistant import dataset_reader
 from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.dataset_loading import common as dataset_common
 from services.ai_assistant.dataset_reader import DbDatasetReader
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
@@ -82,7 +83,7 @@ class Harness:
             self.custom_values.append(custom_fields)
             return [d for d in devices if names is None or d["name"] in names]
 
-        monkeypatch.setattr(dataset_reader, "list_device_identities", identities)
+        monkeypatch.setattr(dataset_common, "list_device_identities", identities)
         self.nautobot = _Nautobot()
         self.marker_reads: list[str] = []
         self.checkouts = 0

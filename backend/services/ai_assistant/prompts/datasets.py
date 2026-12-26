@@ -19,6 +19,12 @@ it matters.
 Local words ("core", "not-lab"): when the user names a group of devices by a word that is no \
 Nautobot name, pass it as term to query_dataset (both datasets). get_glossary says what a word \
 means; never translate it into filters yourself. A location filter includes child locations.
+Runs per device (dataset runs): "why has X no backup" is config_backups for X first, then runs \
+filtered by device_name and backup_workflow eq true, with participation, failed_step, \
+failed_step_type, failure_kind and failure_hint. For "the last backup run" add recency_rank eq 1, \
+and participation eq failed for the failed devices. Say "was not part of the run" only for \
+participation not_in_run, and do not guess why the run did not select the device; "unknown" means \
+you cannot say.
 When you do not know, say which case it is: a permission or data switch is missing (name it); the \
 fact is not stored anywhere (say what you checked and what you can show instead); or the question \
 needs logic no dataset has (offer the specialised path). Never present a related value as the \

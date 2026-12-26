@@ -2,7 +2,7 @@
 name: backup-status-of-devices
 title: When were devices last backed up
 when: "when was the last backup of X; which devices have no backup; no backup for N days; backups per location; why is there no backup"
-tools: [describe_query_dataset, query_dataset, list_runs, get_run, get_step_result]
+tools: [describe_query_dataset, query_dataset, get_run, get_step_result]
 scope: read-only
 ---
 # Backup status of devices
@@ -22,8 +22,14 @@ The question is about whether or when devices were backed up, not about what the
 4. No backup file at all: filter `has_backup` eq false, and ask a second time with `has_backup` is_null. The second
    group is "unknown", not "has a backup": report it apart, with the note that says why. Count per location with
    `group_by` and `count_devices`.
-5. Why a device has none: `list_runs` for failed runs of the backup workflow, then `get_run` and
-   `get_step_result`. Say also when the device was not part of the run at all.
+5. Why a device has none: after step 2, `query_dataset` on `runs` with `device_name` eq and
+   `backup_workflow` eq true; select the run number, `workflow`, `started`, `recency_rank`, `participation`,
+   `failed_step`, `failed_step_type`, `failure_kind`, `failure_hint`, `stored_backup_marker`. Judge by the
+   newest runs first. For "the last backup run" add `recency_rank` eq 1, and for the devices that failed in
+   it `participation` eq failed, without naming a device. Name the failed step with its name and step id. For more detail on one run use
+   `get_run` or `get_step_result`.
+6. `not_in_run`: say that the run did not contain the device; do not guess why. `unknown`: say that the run
+   does not tell. No rows: no stored backup run you may see, which does not mean there never was one.
 
 ## Stop conditions
 - The question is answered with the rows: stop.

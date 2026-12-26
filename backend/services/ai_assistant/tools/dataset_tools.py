@@ -26,11 +26,13 @@ from services.datasets.query import (
     check_base,
     check_named,
     resolve,
+    row_filter,
     run,
 )
+from services.datasets.runs import RUNS, run_scope
 
 DATASET_READER_KEY = "dataset_reader"
-DATASETS: tuple[DatasetDef, ...] = (CONFIG_BACKUPS, DEVICES)
+DATASETS: tuple[DatasetDef, ...] = (CONFIG_BACKUPS, DEVICES, RUNS)
 _BY_NAME = {d.name: d for d in DATASETS}
 _DATA_CLASSES = {
     "inventory": DataClass.INVENTORY,
@@ -38,7 +40,7 @@ _DATA_CLASSES = {
     "custom_fields": DataClass.CUSTOM_FIELDS,
     "content": DataClass.CONTENT,
 }
-DatasetName = Literal["config_backups", "devices"]
+DatasetName = Literal["config_backups", "devices", "runs"]
 
 
 class ListQueryDatasetsInput(BaseModel):
@@ -189,7 +191,11 @@ async def _query_dataset(ctx: ToolContext, args: QueryDatasetInput) -> ToolOutpu
     try:
         dataset, resolved = await _resolve(ctx, args)
         names, ids = await _restriction(ctx, args)
-        loaded = await _reader(ctx).load(dataset.name, resolved.fields, names, ids)
+        scope, keep = None, None
+        if dataset.name == RUNS.name:  # rows are runs x devices: cap only what matches
+            scope = run_scope(resolved.query.filters)
+            keep = row_filter(dataset, resolved)
+        loaded = await _reader(ctx).load(dataset.name, resolved.fields, names, ids, scope, keep)
         result = run(dataset, resolved, loaded.rows)
     except DatasetError as exc:
         return ToolOutput(str(exc), is_error=True)
@@ -274,9 +280,10 @@ def build_dataset_tools() -> tuple[Tool, ...]:
             "Filter, sort, count and group the rows of a dataset, for example config_backups: "
             "when a backup was last checked and when the configuration last changed, which devices "
             "have no backup. Or devices: by custom field, end of support date, tenant or status. "
-            "It reads current data only. Needs the inventory data switch; backup fields also "
-            "need the content switch, custom fields the custom field switch, serials and "
-            "addresses the addresses switch.",
+            "Or runs: per workflow run and device whether it failed, at which step and why, or "
+            "was not in the run. Needs the inventory data switch; backup fields and failure "
+            "codes and messages also need the content switch, custom fields the custom field "
+            "switch, serials and addresses the addresses switch.",
             QueryDatasetInput,
             _query_dataset,
         ),

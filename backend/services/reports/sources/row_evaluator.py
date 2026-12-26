@@ -63,6 +63,13 @@ def validate(query: ReportQuery, dataset: DatasetInfo) -> None:
     _plan(query, dataset)
 
 
+def matcher(filters: Sequence[Filter], dataset: DatasetInfo) -> Callable[[Row], bool]:
+    """Whether one row passes every filter, as ``evaluate`` decides it."""
+    types: dict[str, FieldType] = {f.name: f.type for f in dataset.fields}
+    tests = [_predicate(flt, types, dataset) for flt in filters]
+    return lambda row: all(test(row) for test in tests)
+
+
 def evaluate(query: ReportQuery, dataset: DatasetInfo, rows: Sequence[Row]) -> QueryResult:
     """Run *query* over *rows*; fetches nothing, so it is deterministic and cheap to test."""
     plan = _plan(query, dataset)

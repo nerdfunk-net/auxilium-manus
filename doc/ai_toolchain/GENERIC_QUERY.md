@@ -2,8 +2,11 @@
 
 Answering questions that nobody implemented as a tool.
 
-**Status (2026-12-26): phase 1 is built, unit-tested and confirmed working by the maintainer in their system.** Sections
-§66.1-§66.12 are the design; §66.14 says what was built. Datasets and limits of later phases are proposals.
+**Status (2026-12-26): phases 1 and 2 are built, committed on `feature/dataset-query` and confirmed working
+by the maintainer. Of phase 3 the dataset `runs` is built (§66.19, not committed, not run live); `device_data`
+is not built.** §66.1-§66.12 are the original
+design, §66.14 onwards what was built (newest last; where they differ, the later section counts). Open items:
+`doc/OPEN_AI_TODOS.md`.
 
 ## 66. Generic dataset query (design, 2026-12-26)
 
@@ -324,3 +327,33 @@ Phase 2 changed from §66.11: custom fields were the largest gap of §66.13, so 
 - A location filter takes `>` or `→`; only `YYYY-MM-DD` or `today` are dates; numbers and booleans stored as
   text are read, and a value that does not fit its type is reported.
 - `get_glossary` checks an entry against Nautobot like the query does.
+
+### 66.19 Phase 3, first part: the dataset `runs` (2026-12-26)
+
+- **One row per run and inventory device**, also for devices the run did not contain. `participation` is `ok`,
+  `failed`, `not_in_run` or `unknown`.
+- **Facts from the stored step results** (`workflow_runs.device_ids` is usually empty). The cause is the
+  device's first error; a step that failed as a whole applies to the devices that entered it over the edges of
+  the canvas. `not_in_run` is said only for a finished run whose entry steps succeeded.
+- **Window:** at most 20 runs of the visible workflows that match the run filters (`workflow`, `workflow_id`,
+  `run_id`, `backup_workflow`, `recency_rank`, the run status, `trigger`, `started`), the newest run of every
+  workflow first, so a busy workflow cannot push the others out. `recency_rank` counts all runs of a workflow.
+- **Row cap:** 5000 rows that pass the filters (runs x devices before filtering would refuse ordinary
+  questions on an inventory above 250 devices).
+- **Backup workflows** are recognised by a `store-in-db` ("Store in DB") step whose `storage_key` equals the
+  `backup_marker_key` of an active `device_configs` repository (compared as written, placeholders included).
+  `backup_workflow` is the field added to the design: without it the window would fill with other workflows.
+  Without any marker key both marker fields are empty, and a filter on them is refused.
+- **Gates:** `workflow_runs:read`, `sources.nautobot:read`, inventory switch; marker fields `git.files:read`;
+  `failure_message` and `failure_code` the content switch (the code can come from an external agent, so it is
+  treated like text, unlike the design).
+- **Devices** are matched by id (for a Nautobot device, or when the names are equal: other sources use
+  another id space), otherwise by a name unique on both sides. Devices of a run that are not in the
+  inventory are only counted.
+- **Limits:** canvas and step configuration are those of today, not of the time of the run (a run without a
+  result of today's marker step has an empty `stored_backup_marker`); the step outputs are fetched one at a
+  time but still transferred whole; runs older than the
+  run retention are gone; only the persisted step results are read.
+- **Code:** `services/datasets/runs.py`, `services/ai_assistant/dataset_loading/` (one loader per dataset,
+  split out of `dataset_reader.py`), `RunRepository.list_ranked_runs`, the playbook
+  `backup-status-of-devices`.

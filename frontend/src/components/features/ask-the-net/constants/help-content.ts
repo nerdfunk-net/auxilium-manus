@@ -943,13 +943,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       {
         name: "query_dataset",
         description:
-          "Filters, counts and groups a dataset, for example the configuration backups of all devices.",
+          "Filters, counts and groups a dataset: configuration backups, devices, or what workflow runs did per device. Run questions need permission to read workflow runs.",
         questions: [
           "When was the last backup of LAB.local.zz?",
           "Which devices had no backup for 7 days?",
           "How many devices per location have no backup?",
           "Which devices are past end of support?",
           "Which devices belong to the network lab?",
+          "Why does LAB.local.zz have no backup?",
+          "Which devices failed in the last backup run?",
         ],
       },
     ],
