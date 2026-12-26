@@ -1,18 +1,18 @@
-fastapi==0.165.2
-hatchet-sdk==2.1.1
+fastapi==0.168.4
+hatchet-sdk==2.2.0
 httpx==0.29.0
 aiosmtplib==5.1.3  # send-mail step (SMTP: none / STARTTLS / implicit TLS)
-reportlab==5.1.3  # report PDF export (pure Python, no system libraries)
-markdown-it-py==4.3.0  # report Markdown -> PDF / email HTML
+reportlab==5.2.0  # report PDF export (pure Python, no system libraries)
+markdown-it-py==4.4.0  # report Markdown -> PDF / email HTML
 certifi==2026.11.20  # explicit: core/ssl_config.py loads this bundle alongside the OS trust store
 pydantic==2.14.4
 pwdlib[argon2]==0.4.2
 PyJWT==2.15.1
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.10
 python-dotenv==1.2.4
-python-multipart==0.0.34
-PyYAML==6.0.4
-redis==8.2.0
+python-multipart==0.0.37
+PyYAML==6.0.5
+redis==8.2.1
 SQLAlchemy==2.1.10
 cryptography==51.0.1
 netmiko==4.8.0
@@ -21,10 +21,10 @@ textfsm==2.1.2  # transitive (netmiko, ntc_templates); pinned for reproducible i
 network-secret==0.4.1  # Cisco type 7/8/9 for encrypt/decrypt-attribute (core/cisco_secret.py)
 icmplib==3.0.4
 jinja2==3.1.6
-uvicorn[standard]==0.56.0
+uvicorn[standard]==0.58.0
 gitpython==3.2.1  # 3.1.60 fixes PYSEC-2026-3982/3984 + GHSA-whh4-5q6c-9v3x (pip-audit); 3.1.58/59 fixed PYSEC-2026-3783..3788
 cisco-config-parser==3.0.0
 croniter==7.0.0
 python-dateutil==2.9.0.post0  # update-attribute timestamp mode (also pulled in by pandas, croniter, hatchet-sdk)
 pybatfish==2026.9.17.3748
-anthropic==2.17.0 # in-app AI assistant, Anthropic provider adapter (services/ai_assistant/providers)
+anthropic==2.25.0 # in-app AI assistant, Anthropic provider adapter (services/ai_assistant/providers)
