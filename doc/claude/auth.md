@@ -271,10 +271,10 @@ and the Reports-page assistant applies the same data-switch rule to Nautobot row
 **Ask the Net datasets** (`list_query_datasets`, `describe_query_dataset`, `query_dataset`, `doc/AI_TOOL_CHAIN.md` §66).
 Offered with `sources.nautobot:read` (a configured source); each dataset has its own base permissions, checked on every call:
 `config_backups` needs `git.files:read` and `sources.nautobot:read`, `devices` only `sources.nautobot:read`, `runs` needs `workflow_runs:read` and `sources.nautobot:read`
-and follows run visibility (public workflows and the user's own); its `backup_workflow` / `stored_backup_marker` also need `git.files:read`, `failure_code` / `failure_message`
+and follows run visibility (public workflows and the user's own); `prefixes` and `ip_addresses` need `sources.nautobot:read` and the addresses switch instead of the inventory switch; its `backup_workflow` / `stored_backup_marker` also need `git.files:read`, `failure_code` / `failure_message`
 the content switch. In `devices` the
-custom fields (`cf_*`, with their label, description and choices) need the custom field switch and serial / address the
-addresses switch; nothing of Nautobot is read before the base rights and switches pass, for `describe_query_dataset` too. The
+custom fields (`cf_*`, `device_type_cf_*`, `location_cf_*`, with their label, description and choices) need the custom field switch, serial / asset tag / address the
+addresses switch (device `comments` are never read); nothing of Nautobot is read before the base rights and switches pass, for `describe_query_dataset` too. The
 custom field definitions are read only with the custom field switch and only when a query can use them.
 A glossary word (`term`, `get_glossary`) is evaluated by the server like a builder filter, only if the user shares every
 data class the filter touches. The fields `last_checked` / `checked_age_days` also need `device_data:read` (the seeded

@@ -1,22 +1,23 @@
 """The dataset ``devices``: one row per inventory device, with every custom field Nautobot
-defines for devices (GENERIC_QUERY.md §66.16). The fields are built from the definitions, so a
-new custom field needs no code."""
+defines for devices, device types and locations (GENERIC_QUERY.md §66.16, §66.22). The fields are
+built from the definitions, so a new custom field needs no code."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from models.reports import FieldType
-from services.datasets.definition import DatasetDef, FieldDef
+from services.datasets.definition import ITEMS_SUFFIX, DatasetDef, FieldDef
+from services.datasets.device_custom_fields import (
+    CustomFields,
+    Locations,
+    custom_field_defs,
+    custom_values,
+    integer,
+)
 
-CUSTOM_PREFIX = "cf_"
 MAX_ROWS = 5000
-MAX_CHOICES_SHOWN = 30
 NAUTOBOT_READ = "sources.nautobot:read"
-
-_TYPES: dict[str, FieldType] = {"date": "date", "integer": "number", "boolean": "boolean"}
 
 _STANDARD = (
     FieldDef("device_name", "string", "Inventory name of the device.", "inventory"),
@@ -35,15 +36,44 @@ _STANDARD = (
     FieldDef("tenant", "string", "Tenant the device belongs to.", "inventory"),
     FieldDef("serial", "string", "Serial number.", "addresses"),
     FieldDef("primary_ip4", "string", "Primary IPv4 address with its mask.", "addresses"),
+    FieldDef(
+        "rack",
+        "string",
+        "Name of the rack the device is mounted in. Rack names can repeat between locations, "
+        "so read or group it together with location.",
+        "inventory",
+    ),
+    FieldDef(
+        "position",
+        "number",
+        "Rack unit the device is mounted at (its lowest unit). Empty if it is in no unit.",
+        "inventory",
+    ),
+    FieldDef("face", "string", "Side of the rack: front or rear.", "inventory"),
+    FieldDef("manufacturer", "string", "Manufacturer of the device type.", "inventory"),
+    FieldDef(
+        "tags",
+        "string",
+        "All tags of the device; filter with eq or in, which match one whole tag name.",
+        "inventory",
+        multi=True,
+    ),
+    FieldDef("asset_tag", "string", "Asset tag.", "addresses"),
+    FieldDef("primary_ip6", "string", "Primary IPv6 address with its mask.", "addresses"),
 )
+# Device ``comments`` are left out on purpose: free text that is never shared with the model.
+# Read from Nautobot only when a query uses one of them (asset_tag is always listed).
+DETAIL_FIELDS = frozenset({"rack", "position", "face", "manufacturer", "tags", "primary_ip6"})
 
 # What is known without reading Nautobot: enough to check the base rights and to list it.
 DEVICES = DatasetDef(
     name="devices",
     label="Inventory devices",
     description=(
-        "One row per inventory device: location, role, status, tenant and every custom field "
-        "(for example an end of support date). Documented values, not live state."
+        "One row per inventory device: location, rack and position, role, status, tenant, device "
+        "type, manufacturer, tags and every custom field (for example an end of support date). "
+        "Custom fields of the device, its device type and its location are separate columns. "
+        "Documented values, not live state."
     ),
     base_permissions=frozenset({NAUTOBOT_READ}),
     base_sharing=frozenset({"inventory"}),
@@ -52,7 +82,13 @@ DEVICES = DatasetDef(
 )
 
 
-def devices_dataset(custom_fields: Sequence[Mapping[str, Any]]) -> DatasetDef:
+def devices_dataset(
+    custom_fields: Sequence[Mapping[str, Any]],
+    *,
+    device_type: Sequence[Mapping[str, Any]] = (),
+    location: Sequence[Mapping[str, Any]] = (),
+) -> DatasetDef:
+    custom = CustomFields(custom_fields, device_type, location)
     return DatasetDef(
         name=DEVICES.name,
         label=DEVICES.label,
@@ -60,31 +96,24 @@ def devices_dataset(custom_fields: Sequence[Mapping[str, Any]]) -> DatasetDef:
         base_permissions=DEVICES.base_permissions,
         base_sharing=DEVICES.base_sharing,
         max_rows=MAX_ROWS,
-        fields=(*_STANDARD, *(_custom(entry) for entry in custom_fields)),
-    )
-
-
-def _custom(entry: Mapping[str, Any]) -> FieldDef:
-    parts = [f'Custom field "{entry["label"]}".']
-    if entry.get("description"):
-        parts.append(str(entry["description"]))
-    if choices := list(entry.get("choices") or [])[:MAX_CHOICES_SHOWN]:
-        parts.append(f"Values: {', '.join(choices)}.")
-    return FieldDef(
-        f"{CUSTOM_PREFIX}{entry['key']}",
-        _TYPES.get(str(entry.get("type")), "string"),
-        " ".join(parts),
-        "custom_fields",
+        fields=(*_STANDARD, *custom_field_defs(custom)),
     )
 
 
 def build_device_rows(
-    devices: Sequence[Mapping[str, Any]], custom_fields: Sequence[Mapping[str, Any]]
+    devices: Sequence[Mapping[str, Any]],
+    custom_fields: Sequence[Mapping[str, Any]],
+    *,
+    device_type: Sequence[Mapping[str, Any]] = (),
+    location: Sequence[Mapping[str, Any]] = (),
+    locations: Locations | None = None,
 ) -> list[dict[str, Any]]:
-    """``devices`` are Nautobot rows with ``location_path`` and ``_custom_field_data``."""
+    """``devices`` are Nautobot rows with ``location_path`` and ``_custom_field_data``;
+    ``locations`` are all locations by id, for the values of location custom fields."""
+    custom = CustomFields(custom_fields, device_type, location)
     rows = []
     for device in devices:
-        values = device.get("_custom_field_data") or {}
+        tags = sorted(t["name"] for t in device.get("tags") or [])
         row = {
             "device_name": device.get("name"),
             "location": device.get("location_path") or None,
@@ -95,54 +124,18 @@ def build_device_rows(
             "tenant": _named(device.get("tenant")),
             "serial": device.get("serial") or None,
             "primary_ip4": (device.get("primary_ip4") or {}).get("address"),
+            "rack": _named(device.get("rack")),
+            "position": integer(device.get("position")),
+            "face": str(device.get("face") or "").lower() or None,
+            "manufacturer": _named((device.get("device_type") or {}).get("manufacturer")),
+            "tags": ", ".join(tags) or None,
+            f"tags{ITEMS_SUFFIX}": tags,
+            "asset_tag": device.get("asset_tag") or None,
+            "primary_ip6": (device.get("primary_ip6") or {}).get("address"),
         }
-        custom = {
-            f"{CUSTOM_PREFIX}{f['key']}": _value(str(f.get("type")), values.get(f["key"]))
-            for f in custom_fields
-        }
-        rows.append(row | custom)
+        rows.append(row | custom_values(device, custom, locations or {}))
     return rows
 
 
 def _named(value: Any) -> str | None:
     return (value or {}).get("name")
-
-
-def _value(kind: str, value: Any) -> Any:
-    """One stored value in the shape its field type needs; anything empty or unreadable is
-    ``None``."""
-    if value is None or value == "" or value == []:
-        return None
-    if kind == "integer":
-        return _integer(value)
-    if kind == "boolean":
-        if isinstance(value, str):
-            return {"true": True, "false": False}.get(value.strip().casefold())
-        return value if isinstance(value, bool) else None
-    if kind != "json" and isinstance(value, list):
-        return ", ".join(str(item) for item in value)
-    return json.dumps(value) if isinstance(value, (dict, list)) else str(value)
-
-
-def _integer(value: Any) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    text = str(value).strip()
-    return int(text) if text.lstrip("-").isdigit() else None
-
-
-def unreadable_fields(
-    devices: Sequence[Mapping[str, Any]], custom_fields: Sequence[Mapping[str, Any]]
-) -> list[str]:
-    """The ``cf_`` names with a stored value that does not fit the field's type."""
-    found = []
-    for field in custom_fields:
-        kind, key = str(field.get("type")), field["key"]
-        for device in devices:
-            stored = (device.get("_custom_field_data") or {}).get(key)
-            if stored not in (None, "", []) and _value(kind, stored) is None:
-                found.append(f"{CUSTOM_PREFIX}{key}")
-                break
-    return found

@@ -16,6 +16,7 @@ from git import Actor, Repo
 from services.ai_assistant import dataset_reader
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.dataset_loading import common as dataset_common
+from services.ai_assistant.dataset_loading import devices as dataset_devices_loader
 from services.ai_assistant.dataset_reader import DbDatasetReader
 from services.ai_assistant.providers.base import ToolCall
 from services.ai_assistant.redaction import Redactor
@@ -71,6 +72,8 @@ class Harness:
         self.name_filters: list[list[str] | None] = []
 
         self.custom_values: list[bool] = []
+        self.detail_values: list[bool] = []
+        self.type_values: list[bool] = []
 
         async def identities(
             _ctx: object,
@@ -78,9 +81,13 @@ class Harness:
             max_items: int,
             names: list[str] | None = None,
             custom_fields: bool = False,
+            details: bool = False,
+            device_type_custom_fields: bool = False,
         ) -> list[dict[str, Any]]:
             self.name_filters.append(names)
             self.custom_values.append(custom_fields)
+            self.detail_values.append(details)
+            self.type_values.append(device_type_custom_fields)
             return [d for d in devices if names is None or d["name"] in names]
 
         monkeypatch.setattr(dataset_common, "list_device_identities", identities)
@@ -260,7 +267,12 @@ def test_the_catalogue_follows_the_permissions(root: Path, monkeypatch: pytest.M
         "fields"
     ]
 
-    assert [d["dataset"] for d in listed] == ["config_backups", "devices"]
+    assert [d["dataset"] for d in listed] == [
+        "config_backups",
+        "devices",
+        "prefixes",
+        "ip_addresses",
+    ]
     assert {f["name"] for f in described if not f["you_may_read"]} == {
         "last_checked",
         "checked_age_days",
@@ -429,12 +441,12 @@ EOS = {"key": "eos", "label": "End of Support", "type": "date", "description": "
 
 
 def _custom_harness(root: Path, monkeypatch: pytest.MonkeyPatch, **over: Any) -> Harness:
-    async def definitions(_ctx: object) -> list[dict[str, Any]]:
+    async def definitions(_ctx: object, _content_type: str) -> list[dict[str, Any]]:
         definitions_read.append(True)
         return [EOS]
 
     definitions_read: list[bool] = []
-    monkeypatch.setattr(dataset_reader, "list_device_custom_fields", definitions)
+    monkeypatch.setattr(dataset_reader, "list_custom_fields", definitions)
     over.setdefault("sharing", SharingPolicy(inventory=True, custom_fields=True, content=False))
     device = _row("r1") | {"_custom_field_data": {"eos": "2000-01-01"}}
     harness = Harness(root, monkeypatch, [device], **over)
@@ -539,10 +551,10 @@ def _term_harness(
 ) -> Harness:
     harness = Harness(root, monkeypatch, [_row("r1"), _row("r2")], **over)
 
-    async def no_custom_fields(_ctx: object) -> list[dict[str, Any]]:
+    async def no_custom_fields(_ctx: object, _content_type: str) -> list[dict[str, Any]]:
         return []
 
-    monkeypatch.setattr(dataset_reader, "list_device_custom_fields", no_custom_fields)
+    monkeypatch.setattr(dataset_reader, "list_custom_fields", no_custom_fields)
 
     async def reader() -> _Inventory:
         return inventory
@@ -676,7 +688,7 @@ def test_the_definitions_are_read_once_per_chat(
     harness.call("query_dataset", dataset="devices", select=["cf_eos"])
     harness.call("query_dataset", dataset="devices", select=["cf_eos"])
 
-    assert harness.definitions_read == [True]
+    assert harness.definitions_read == [True] * 3  # device, device type, location
 
 
 def test_get_glossary_marks_a_stale_entry(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -696,11 +708,78 @@ def test_a_custom_value_that_cannot_be_read_is_said_so(
 ) -> None:
     harness = _custom_harness(root, monkeypatch)
 
-    async def numbers(_ctx: object) -> list[dict[str, Any]]:
+    async def numbers(_ctx: object, _content_type: str) -> list[dict[str, Any]]:
         return [EOS | {"key": "eos", "type": "integer"}]
 
-    monkeypatch.setattr(dataset_reader, "list_device_custom_fields", numbers)
+    monkeypatch.setattr(dataset_reader, "list_custom_fields", numbers)
 
     out = harness.call("query_dataset", dataset="devices", select=["cf_eos"])
 
     assert "cf_eos" in json.loads(out.content)["note"]
+
+
+@pytest.mark.parametrize(("column", "expected"), [("rack", True), ("location", False)])
+def test_further_attributes_are_loaded_only_when_the_query_uses_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, column: str, expected: bool
+) -> None:
+    harness = Harness(tmp_path, monkeypatch, [{"id": "d1", "name": "r1"}])
+
+    out = harness.call("query_dataset", dataset="devices", select=["device_name", column])
+
+    assert not out.is_error
+    assert harness.detail_values == [expected]
+
+
+def _typed_harness(root: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
+    async def definitions(_ctx: object, content_type: str) -> list[dict[str, Any]]:
+        return [EOS]
+
+    async def locations(_ctx: object) -> dict[str, dict[str, Any]]:
+        location_reads.append(True)
+        return {"l1": {"name": "CityA", "parent": None, "_custom_field_data": {"eos": None}}}
+
+    location_reads: list[bool] = []
+    monkeypatch.setattr(dataset_reader, "list_custom_fields", definitions)
+    monkeypatch.setattr(dataset_devices_loader, "list_location_custom_values", locations)
+    device = _row("r1") | {
+        "location": {"id": "l1"},
+        "device_type": {"model": "m", "_custom_field_data": {"eos": "2027-01-01"}},
+    }
+    sharing = SharingPolicy(inventory=True, custom_fields=True)
+    harness = Harness(root, monkeypatch, [device], sharing=sharing)
+    harness.location_reads = location_reads
+    return harness
+
+
+def test_a_device_type_value_is_read_and_the_other_places_are_named(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = _typed_harness(root, monkeypatch)
+
+    out = harness.call(
+        "query_dataset", dataset="devices", select=["device_name", "device_type_cf_eos"]
+    )
+
+    assert not out.is_error, out.content
+    body = json.loads(out.content)
+    assert body["rows"] == [{"device_name": "r1", "device_type_cf_eos": "2027-01-01"}]
+    assert "cf_eos, location_cf_eos" in body["note"]
+    assert (harness.type_values, harness.location_reads) == ([True], [])
+
+
+def test_a_location_value_comes_with_the_location_it_is_from(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = _typed_harness(root, monkeypatch)
+
+    out = harness.call(
+        "query_dataset", dataset="devices", select=["device_name", "location_cf_eos"]
+    )
+
+    assert not out.is_error, out.content
+    assert set(json.loads(out.content)["rows"][0]) == {
+        "device_name",
+        "location_cf_eos",
+        "location_cf_eos__from",
+    }
+    assert (harness.type_values, harness.location_reads) == ([False], [True])

@@ -25,7 +25,12 @@ class LoadedRows:
 
 
 async def list_inventory(
-    ctx: Any, names: Collection[str] | None, *, custom_fields: bool = False
+    ctx: Any,
+    names: Collection[str] | None,
+    *,
+    custom_fields: bool = False,
+    details: bool = False,
+    device_type_custom_fields: bool = False,
 ) -> list[dict[str, Any]]:
     """The inventory devices (all, or those named) as Nautobot returns them."""
     if names is not None and not names:  # Nautobot reads an empty filter as "every device"
@@ -36,6 +41,8 @@ async def list_inventory(
             max_items=CONFIG_BACKUPS.max_rows,
             names=None if names is None else sorted(names),
             custom_fields=custom_fields,
+            details=details,
+            device_type_custom_fields=device_type_custom_fields,
         )
     except TooManyRowsError as exc:
         raise DatasetError("The inventory has too many devices for this dataset") from exc

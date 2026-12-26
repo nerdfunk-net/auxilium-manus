@@ -7,6 +7,7 @@ reveals a value as much as a column does. One refused field refuses the whole qu
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ from typing import Any
 from nautobot_read.vocabularies import PATH_SEPARATOR, fold_path
 
 from models.reports import DEVICE_NAME_FIELD, Filter, QueryResult, ReportQuery
-from services.datasets.definition import DatasetDef, FieldDef
+from services.datasets.definition import ITEMS_SUFFIX, DatasetDef, FieldDef
 from services.reports.errors import ReportQueryError
 from services.reports.sources import row_evaluator
 
@@ -88,16 +89,41 @@ def resolve(
 def row_filter(dataset: DatasetDef, resolved: ResolvedQuery) -> Callable[[dict[str, Any]], bool]:
     """Whether a row passes the query's filters. A loader whose rows multiply uses it to keep
     only matching ones; ``run`` applies the same test."""
-    in_tree, others = [], []
+    in_tree, in_list, in_net, others = [], [], [], []
     for condition in resolved.query.filters:
         entry = dataset.field(condition.field)
-        tree = entry is not None and entry.hierarchy and condition.op in ("eq", "ne", "in")
-        (in_tree if tree else others).append(condition)
+        if entry is not None and entry.multi and condition.op == "contains":
+            raise DatasetError(
+                f"{condition.field} holds several entries; filter with eq or in, which match "
+                "one whole entry."
+            )
+        matches_entry = condition.op in ("eq", "ne", "in")
+        if entry is not None and matches_entry and entry.hierarchy:
+            in_tree.append(condition)
+        elif entry is not None and matches_entry and entry.network:
+            in_net.append(condition)
+        elif entry is not None and matches_entry and (entry.multi or entry.aliases):
+            in_list.append(condition)
+        else:
+            others.append(condition)
     try:
         flat = row_evaluator.matcher(others, dataset.info())
     except ReportQueryError as exc:
         raise DatasetError(str(exc)) from exc
-    return lambda row: all(in_location(row.get(c.field), c) for c in in_tree) and flat(row)
+    return lambda row: (
+        all(in_location(row.get(c.field), c) for c in in_tree)
+        and all(has_entry(row.get(c.field + ITEMS_SUFFIX), c) for c in in_list)
+        and all(in_network(row.get(c.field + ITEMS_SUFFIX), c) for c in in_net)
+        and flat(row)
+    )
+
+
+def has_entry(items: Sequence[str] | None, condition: Filter) -> bool:
+    """Whether one of ``items`` is one of the named entries (``ne``: none is); case is ignored."""
+    values = condition.value if condition.op == "in" else [condition.value]
+    wanted = {str(value).casefold() for value in values}
+    hit = any(item.casefold() in wanted for item in items or ())
+    return hit != (condition.op == "ne")
 
 
 def run(
@@ -109,6 +135,15 @@ def run(
         return row_evaluator.evaluate(query, dataset.info(), [r for r in rows if keep(r)])
     except ReportQueryError as exc:
         raise DatasetError(str(exc)) from exc
+
+
+def in_network(addresses: Sequence[str] | None, condition: Filter) -> bool:
+    """Whether one of ``addresses`` lies inside one of the named networks (``ne``: none does),
+    as Nautobot's ``prefix`` filter on IP addresses counts it."""
+    values = condition.value if condition.op == "in" else [condition.value]
+    networks = [ipaddress.ip_network(str(value), strict=False) for value in values]
+    hit = any(ipaddress.ip_address(a) in net for a in addresses or () for net in networks)
+    return hit != (condition.op == "ne")
 
 
 def in_location(path: str | None, condition: Filter) -> bool:

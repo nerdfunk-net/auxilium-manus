@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from nautobot_read.client import NautobotError
-from nautobot_read.queries.custom_fields import list_device_custom_fields
+from nautobot_read.queries.custom_fields import list_custom_fields
 
 import service_factory
 from core.config import settings
@@ -22,6 +22,7 @@ from services.ai_assistant.dataset_loading.config_backups import (
     load_config_backups,
 )
 from services.ai_assistant.dataset_loading.devices import load_devices
+from services.ai_assistant.dataset_loading.ipam import load_ipam
 from services.ai_assistant.dataset_loading.runs import RunSources, load_runs
 from services.ai_assistant.inventory_contract import InventoryReader
 from services.ai_assistant.inventory_reader import DbInventoryReader
@@ -34,7 +35,9 @@ from services.auth.login_rate_limiter import RateLimitExceededError
 from services.auth.rbac_service import RBACService
 from services.datasets.config_backups import CONFIG_BACKUPS
 from services.datasets.definition import DatasetDef
+from services.datasets.device_custom_fields import CustomFields, is_custom
 from services.datasets.devices import DEVICES, devices_dataset
+from services.datasets.ipam import CONTENT_TYPES, IPAM_DATASETS, ipam_dataset
 from services.datasets.query import DatasetError
 from services.datasets.run_history import load_run_history
 from services.datasets.runs import RUNS, RunScope, RunSeen
@@ -75,11 +78,13 @@ class DatasetReader(Protocol):
         ids: Collection[str] | None = None,
         scope: RunScope | None = None,
         keep: Callable[[dict[str, Any]], bool] | None = None,
+        narrow: Mapping[str, list[str]] | None = None,
     ) -> LoadedRows:
         """The rows of ``dataset``; ``fields`` says what the query reads and ``names``, when the
         query is about named devices, which of them (``None`` = all). Raises ``DatasetError``.
         ``ids`` keeps only those devices; ``scope`` narrows the runs of ``runs`` and ``keep``
-        its rows. The caller has already checked permissions and switches."""
+        its rows; ``narrow`` are Nautobot filters of the IPAM datasets. The caller has already
+        checked permissions and switches."""
         ...
 
 
@@ -109,7 +114,8 @@ class DbDatasetReader:
         )
         self._check_rate = check_rate or self._rate_limit
         self.source_id: str | None = None
-        self._custom: list[dict[str, Any]] | None = None
+        self._custom: CustomFields | None = None
+        self._object_custom: dict[str, list[dict[str, Any]]] = {}
 
     def _db_holds(self, required: Collection[str]) -> frozenset[str]:
         with SessionLocal() as db:
@@ -160,14 +166,29 @@ class DbDatasetReader:
             return CONFIG_BACKUPS
         if dataset == RUNS.name:
             return RUNS
+        if dataset in IPAM_DATASETS:
+            definitions = await self._object_fields(await self._context(), dataset)
+            return ipam_dataset(dataset, definitions)
         if dataset != DEVICES.name:
             raise DatasetError(f"Unknown dataset '{dataset}'")
-        return devices_dataset(await self._custom_fields(await self._context()))
+        custom = await self._custom_fields(await self._context())
+        return devices_dataset(
+            custom.device, device_type=custom.device_type, location=custom.location
+        )
 
-    async def _custom_fields(self, ctx: Any) -> list[dict[str, Any]]:
+    async def _custom_fields(self, ctx: Any) -> CustomFields:
         if self._custom is None:
             self._custom = await _definitions(ctx)
         return self._custom
+
+    async def _object_fields(self, ctx: Any, dataset: str) -> list[dict[str, Any]]:
+        if dataset not in self._object_custom:
+            try:
+                found = await list_custom_fields(ctx, CONTENT_TYPES[dataset])
+            except NautobotError as exc:
+                raise DatasetError("The custom field definitions could not be read") from exc
+            self._object_custom[dataset] = found
+        return self._object_custom[dataset]
 
     async def load(
         self,
@@ -177,7 +198,16 @@ class DbDatasetReader:
         ids: Collection[str] | None = None,
         scope: RunScope | None = None,
         keep: Callable[[dict[str, Any]], bool] | None = None,
+        narrow: Mapping[str, list[str]] | None = None,
     ) -> LoadedRows:
+        if dataset in IPAM_DATASETS:
+            ctx = await self._context()
+            definitions: list[dict[str, Any]] = []
+            if any(is_custom(f) for f in fields):
+                definitions = await self._object_fields(ctx, dataset)
+            return await load_ipam(
+                ctx, self.source_id, dataset, definitions, fields=fields, narrow=narrow or {}
+            )
         if dataset == RUNS.name:
             history = RunSources(self._context, self._load_repositories, self._load_history)
             return await load_runs(history, fields, scope or RunScope(), names, ids, keep)
@@ -188,12 +218,11 @@ class DbDatasetReader:
             return await load_config_backups(sources, fields, names, ids)
         if dataset != DEVICES.name:
             raise DatasetError(f"Unknown dataset '{dataset}'")
-        wants_custom = any(f.startswith("cf_") for f in fields)
         ctx = await self._context()
-        custom = await self._custom_fields(ctx) if wants_custom else []
-        return await load_devices(
-            ctx, self.source_id, custom, wants_custom=wants_custom, names=names, ids=ids
-        )
+        custom = CustomFields()
+        if any(is_custom(f) for f in fields):
+            custom = await self._custom_fields(ctx)
+        return await load_devices(ctx, self.source_id, custom, fields=fields, names=names, ids=ids)
 
     async def _context(self) -> Any:
         try:
@@ -206,9 +235,13 @@ class DbDatasetReader:
         return ctx
 
 
-async def _definitions(ctx: Any) -> list[dict[str, Any]]:
+async def _definitions(ctx: Any) -> CustomFields:
     try:
-        return await list_device_custom_fields(ctx)
+        return CustomFields(
+            device=await list_custom_fields(ctx, "dcim.device"),
+            device_type=await list_custom_fields(ctx, "dcim.devicetype"),
+            location=await list_custom_fields(ctx, "dcim.location"),
+        )
     except NautobotError as exc:
         raise DatasetError("The custom field definitions could not be read") from exc
 

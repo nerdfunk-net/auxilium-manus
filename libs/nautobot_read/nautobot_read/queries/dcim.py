@@ -497,6 +497,11 @@ _IDENTITY_SELECTION = (
     "id name serial asset_tag primary_ip4 { address } location { id name } role { name } "
     "platform { name network_driver } device_type { model } status { name } tenant { name }"
 )
+# Merged with the selection above; only asked for when a caller needs one of these.
+_IDENTITY_DETAILS = (
+    "rack { name } position face tags { name } primary_ip6 { address } "
+    "device_type { manufacturer { name } }"
+)
 
 
 async def list_device_identities(
@@ -505,15 +510,22 @@ async def list_device_identities(
     max_items: int,
     names: list[str] | None = None,
     custom_fields: bool = False,
+    details: bool = False,
+    device_type_custom_fields: bool = False,
 ) -> list[dict[str, Any]]:
     """Every device (or those with one of ``names``) with its identifying attributes, as Nautobot
     returns them, plus ``location_path``. Raises ``TooManyRowsError`` above ``max_items``: never a
-    cut list. ``custom_fields`` adds the stored values as ``_custom_field_data``."""
+    cut list. ``custom_fields`` adds the stored values as ``_custom_field_data``, ``details``
+    the rack placement, manufacturer, tags and IPv6 address."""
     directory = await directory_or_none(ctx)
     filters = {} if names is None else {"name": names}
     selection = _IDENTITY_SELECTION
+    if details:
+        selection = f"{selection} {_IDENTITY_DETAILS}"
     if custom_fields:
         selection = f"{selection} _custom_field_data"
+    if device_type_custom_fields:
+        selection = f"{selection} device_type {{ _custom_field_data }}"
     rows = await ctx.client.list_all("devices", selection, filters, max_items=max_items)
     result = []
     for row in rows:

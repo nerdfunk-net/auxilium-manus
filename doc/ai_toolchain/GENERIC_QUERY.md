@@ -2,12 +2,12 @@
 
 Answering questions that nobody implemented as a tool.
 
-**Status (2026-12-27): phases 1 and 2 are built, committed on `feature/dataset-query` and confirmed working by
-the maintainer. Of phase 3 the dataset `runs` is built (§66.19), committed and confirmed working; `device_data`
-is not built. The config search over selected devices (§66.20) is built, not committed; "which devices do not
-have X" was confirmed working.** §66.1-§66.12 are the original
-design, §66.14 onwards what was built (newest last; where they differ, the later section counts). Open items:
-`doc/OPEN_AI_TODOS.md`.
+**Status (2026-12-26):** phases 1 and 2, the dataset `runs` (§66.19) and the config search over selected devices
+(§66.20) are committed; the maintainer confirmed them working. Built and **not committed**: further device
+attributes (§66.21), custom fields of device types and locations (§66.22, confirmed working), the review fixes
+(§66.23, not re-checked live) and the datasets `prefixes` and `ip_addresses` (§66.24, not run live).
+`device_data` is not built. §66.1-§66.12 are the original design, §66.14 onwards what was built (newest last;
+where they differ, the later section counts). Open items: `doc/OPEN_AI_TODOS.md`.
 
 ## 66. Generic dataset query (design, 2026-12-26)
 
@@ -378,3 +378,59 @@ parameters: `location` (and below), `role`, `term` (glossary) and `match` (`pres
   `tools/config_device_search.py`; path contexts and the location rule are shared with the datasets.
 - **Limits:** still line by line (no search inside a configuration block); it answers about the backup, not
   the live device. Confirmed working by the maintainer.
+
+### 66.21 Further standard attributes of `devices` (2026-12-26)
+
+- **New fields:** `rack`, `position` (rack unit, a number), `face`, `manufacturer`, `tags` (one comma separated
+  text; filtering see §66.23), `asset_tag`, `primary_ip6`.
+- **Switches:** inventory; `asset_tag` and `primary_ip6` need addresses.
+- **Chosen by hand, not taken from the Nautobot schema:** every field needs a data class and a meaning, and a
+  row is one device, so lists such as interfaces or cables stay with their tools.
+- **Loading:** the listing asks for them only when a query uses one (the `details` flag of the device listing in `libs/nautobot_read`).
+- Not run live; the GraphQL shapes of `position`, `face` and `tags` are unverified against a real instance.
+
+### 66.22 Custom fields of device types and locations (2026-12-26)
+
+- **Columns:** `cf_<key>` (device), `device_type_cf_<key>`, `location_cf_<key>` and
+  `location_cf_<key>__from`. A Nautobot custom field has one key and may be assigned to several
+  object types.
+- **Nothing is merged** (maintainer decision): which value counts is how the data is maintained, so
+  the answer shows every value with its object. The prompt asks for all of them unless the user
+  names the object; a field's meaning names its other columns, and the result note says when a query
+  left one out. The model's behaviour is a prompt rule, not checked with a real model.
+- **Location values are inherited** from the nearest location above that has one; `__from` names it
+  and is added to a selection by the server.
+- **Lists:** filters cannot say OR, so "past end of support" is one query per column, shown apart.
+- **Loading:** three definition lists (once per chat request); device type values and the location
+  tree only when a query uses them. The custom field switch gates all of them.
+- IP addresses and prefixes are not covered; they would be datasets of their own.
+- **Live:** the maintainer reported that the feature works (2026-12-26). Which questions, objects
+  and model were not recorded.
+
+### 66.23 Review fixes (2026-12-26)
+
+Where this differs from §66.21 and §66.22, this counts.
+
+- **`comments` is gone.** Device comments are never shared with the model, as everywhere else in Ask the Net.
+- **Lists match whole entries:** `tags` and multi-select custom fields take `eq` / `in` / `ne` on one
+  entry, ignoring case; `contains` is refused (it found `laboratory` for `lab`).
+- A number that cannot be read (`--5`) is empty with a note instead of failing the query; `12.0` is 12.
+- The custom field listing accepts only the three content types; `__from` is the location path.
+
+### 66.24 The datasets `prefixes` and `ip_addresses` (2026-12-26)
+
+- **One row per object** of the Nautobot IPAM, with every custom field of `ipam.prefix` /
+  `ipam.ipaddress` as `cf_<key>`. The key column and `namespace` are added to every selection.
+- **Gates:** `sources.nautobot:read` and the addresses switch; `cf_*` the custom field switch,
+  `description` content, `locations` of a prefix inventory.
+- **Narrowing:** `eq` / `in` on `prefix`, `address` (IP addresses) and `namespace` are also sent to
+  Nautobot; network values are checked first. Above 5000 rows the query is refused.
+- **Matching:** an address matches with or without its mask. The column `prefix` of an address shows
+  its direct parent; a filter on it (`eq` / `in` / `ne`) means "inside this prefix", child prefixes
+  included, like `list_ip_addresses` (review fix: it first matched the direct parent only and dropped
+  the addresses of child prefixes). Glossary terms and `count_devices` do not apply.
+- The evaluator needed no change (§66.6 expected a row key): datasets always name their columns.
+- **Dates:** only a custom field of type Date can be compared; times of day cannot.
+- Not run live: `_custom_field_data` on prefixes and addresses, their `content_types`, and Nautobot's
+  `prefix` filter on addresses (expected to return those of child prefixes too).
+

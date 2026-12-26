@@ -1,4 +1,4 @@
-"""The custom field definitions of devices (REST: GraphQL has no definition list)."""
+"""The custom field definitions of one object type (REST: GraphQL has no definition list)."""
 
 from __future__ import annotations
 
@@ -11,12 +11,19 @@ _LIMIT = 500
 _MAX_PAGES = 20
 _UNEXPECTED = "Nautobot sent an unexpected custom field list."
 _WITH_CHOICES = frozenset({"select", "multi-select"})
+# The argument goes into the URL, so only these are accepted.
+_CONTENT_TYPES = frozenset(
+    {"dcim.device", "dcim.devicetype", "dcim.location", "ipam.prefix", "ipam.ipaddress"}
+)
 
 
-async def list_device_custom_fields(ctx: QueryContext) -> list[dict[str, Any]]:
-    """``key``, ``label``, ``description``, ``type`` and ``choices`` of every device custom field,
-    by key. Never partial: a list longer than the page cap raises ``NautobotError``."""
-    rows = await _results(ctx, "extras/custom-fields/?content_types=dcim.device")
+async def list_custom_fields(ctx: QueryContext, content_type: str) -> list[dict[str, Any]]:
+    """``key``, ``label``, ``description``, ``type`` and ``choices`` of every custom field of
+    ``content_type`` (for example ``dcim.device``), by key. Never partial: a list longer than the
+    page cap raises ``NautobotError``."""
+    if content_type not in _CONTENT_TYPES:
+        raise ValueError(f"Unsupported content type {content_type!r}")
+    rows = await _results(ctx, f"extras/custom-fields/?content_types={content_type}")
     fields = [_field(row) for row in rows]
     choices: dict[str, list[str]] = {}
     if any(f["type"] in _WITH_CHOICES for f in fields):

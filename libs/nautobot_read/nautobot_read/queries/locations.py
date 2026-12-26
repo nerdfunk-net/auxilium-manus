@@ -8,6 +8,8 @@ to a direct lookup by exact name (or id) and to the plain name as the label.
 
 from __future__ import annotations
 
+from typing import Any
+
 from nautobot_read.client import TooManyRowsError
 from nautobot_read.context import QueryContext
 from nautobot_read.networks import InvalidInputError
@@ -65,3 +67,12 @@ async def resolve_location(
             f"'{text}' matches {total} locations: {listing}. Retry with the id."
         )
     return page.items[0]["id"], page.items[0]["name"]
+
+
+async def list_location_custom_values(ctx: QueryContext) -> dict[str, dict[str, Any]]:
+    """Every location by id with its ``name``, ``parent`` and ``_custom_field_data``, so that a
+    value can be looked up from a location upwards. Raises ``TooManyRowsError`` when the tree is
+    too large to load."""
+    rows = await ctx.client.list_all("locations", "id name parent { id } _custom_field_data")
+    return {row["id"]: row for row in rows}
+

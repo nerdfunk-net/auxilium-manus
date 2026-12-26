@@ -90,4 +90,4 @@ Original status line and purpose, as written when the file was a log of one desi
 | 63 | Reader contracts and import direction (2026-12-01) | `ai_toolchain/platform.md` |
 | 64 | Live client lookup: `find_catalyst_center_client` (2026-12-07) | `ai_toolchain/controllers.md` |
 | 65 | Scheduled workflows and reports: `list_workflow_schedules`, `list_report_schedules` (2026-12-25) | `ai_toolchain/runs-and-workflows.md` |
-| 66 | Generic dataset query: datasets instead of one tool per question (phase 1 tested by the maintainer, phase 2 `devices` tested by the maintainer, phase 3 `runs` tested by the maintainer, `device_data` open; config search over selected devices §66.20; 2026-12-27) | `ai_toolchain/GENERIC_QUERY.md` |
+| 66 | Generic dataset query: datasets instead of one tool per question (phase 1 tested by the maintainer, phase 2 `devices` tested by the maintainer, phase 3 `runs` tested by the maintainer, `device_data` open; config search over selected devices §66.20; custom fields of device types and locations §66.22; `prefixes` and `ip_addresses` §66.24, not run live; 2026-12-26) | `ai_toolchain/GENERIC_QUERY.md` |

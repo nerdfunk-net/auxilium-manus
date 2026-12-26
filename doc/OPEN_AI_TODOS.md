@@ -8,6 +8,12 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 
 ## Generic dataset query (Ask the Net, `doc/ai_toolchain/GENERIC_QUERY.md` §66)
 
+- **Live checks, `prefixes` / `ip_addresses`** (§66.24), nothing run yet: custom field definitions for
+  `ipam.prefix` / `ipam.ipaddress`, `_custom_field_data` on both, the narrowing filters, and that Nautobot's
+  `prefix` filter on addresses returns those of child prefixes (the dataset counts them as inside).
+- **Live checks, device attributes** (§66.21, §66.23): the GraphQL shapes of `position`, `face` and `tags`; a tag
+  question after the change to whole-entry matching. With a real model: that it names every value of a custom
+  field key that is on several objects (§66.22 is a prompt rule).
 - **`device_data`, not built.** Second part of phase 3: one row per inventory device and storage key with
   `stored`, `updated` and simple values (content switch); a query must name the key.
 - **Live checks, `runs`** (§66.19). The maintainer confirmed it works (2026-12-26); which questions were covered was

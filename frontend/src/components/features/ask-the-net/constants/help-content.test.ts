@@ -278,3 +278,43 @@ describe("Ask the Net help: client data, DNS and the config download (AT10-06)",
     expect(tool?.description).toMatch(/sends nothing/);
   });
 });
+
+describe("Ask the Net help: datasets", () => {
+  const section = HELP_SECTIONS.find((entry) => entry.id === "datasets");
+  const names = section?.tools.map((tool) => tool.name) ?? [];
+
+  it("has its own section, not hidden among the schedules", () => {
+    const schedules = HELP_SECTIONS.find((entry) => entry.id === "schedules");
+
+    expect(names).toEqual([
+      "list_query_datasets",
+      "describe_query_dataset",
+      "query_dataset (devices and custom fields)",
+      "query_dataset (configuration backups)",
+      "query_dataset (workflow runs per device)",
+      "query_dataset (IP prefixes and IP addresses)",
+      "get_glossary",
+    ]);
+    expect(schedules?.tools.map((tool) => tool.name)).toEqual([
+      "list_workflow_schedules",
+      "list_report_schedules",
+    ]);
+  });
+
+  it("explains custom fields and the two backup dates", () => {
+    expect(byName("devices and custom fields")?.description).toMatch(
+      /custom field/,
+    );
+    expect(byName("(configuration backups)")?.description).toMatch(
+      /two different dates/,
+    );
+    expect(section?.requirement).toMatch(/custom fields opt-in/);
+  });
+
+  it("says the config search can be narrowed and knows what it cannot tell", () => {
+    const search = byName("search_config_backups");
+
+    expect(search?.description).toMatch(/location/);
+    expect(search?.description).toMatch(/unknown/);
+  });
+});

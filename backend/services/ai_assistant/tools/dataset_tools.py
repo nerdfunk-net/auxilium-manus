@@ -19,7 +19,14 @@ from services.ai_assistant.tools.output import json_output
 from services.ai_assistant.tools.result_publish import publish_table
 from services.datasets.config_backups import CONFIG_BACKUPS
 from services.datasets.definition import DatasetDef, FieldDef
-from services.datasets.devices import CUSTOM_PREFIX, DEVICES
+from services.datasets.device_custom_fields import (
+    LOCATION_PREFIX,
+    SOURCE_SUFFIX,
+    is_custom,
+    variants,
+)
+from services.datasets.devices import DEVICES
+from services.datasets.ipam import IP_ADDRESSES, IPAM_DATASETS, PREFIXES, prepare
 from services.datasets.query import (
     DatasetError,
     ResolvedQuery,
@@ -32,7 +39,9 @@ from services.datasets.query import (
 from services.datasets.runs import RUNS, run_scope
 
 DATASET_READER_KEY = "dataset_reader"
-DATASETS: tuple[DatasetDef, ...] = (CONFIG_BACKUPS, DEVICES, RUNS)
+DATASETS: tuple[DatasetDef, ...] = (CONFIG_BACKUPS, DEVICES, RUNS, PREFIXES, IP_ADDRESSES)
+# Datasets with cf_ fields, which are built from Nautobot's definitions.
+_CUSTOM_DATASETS = frozenset({DEVICES.name, *IPAM_DATASETS})
 _BY_NAME = {d.name: d for d in DATASETS}
 _DATA_CLASSES = {
     "inventory": DataClass.INVENTORY,
@@ -40,7 +49,7 @@ _DATA_CLASSES = {
     "custom_fields": DataClass.CUSTOM_FIELDS,
     "content": DataClass.CONTENT,
 }
-DatasetName = Literal["config_backups", "devices", "runs"]
+DatasetName = Literal["config_backups", "devices", "runs", "prefixes", "ip_addresses"]
 
 
 class ListQueryDatasetsInput(BaseModel):
@@ -127,12 +136,12 @@ def _wants_custom(query: ReportQuery) -> bool:
         *(f.field for f in query.filters),
         *(m.field or "" for m in query.metrics),
     ]
-    return any(name.startswith(CUSTOM_PREFIX) for name in names)
+    return any(is_custom(name) for name in names)
 
 
 async def _definition(ctx: ToolContext, name: str, *, custom: bool) -> DatasetDef:
     """The dataset; its custom fields are read only when ``custom`` and the user shares them."""
-    if name != DEVICES.name or not custom or not _may_read_custom(ctx):
+    if name not in _CUSTOM_DATASETS or not custom or not _may_read_custom(ctx):
         return _BY_NAME[name]
     dataset = await _reader(ctx).definition(name)
     if source_id := _reader(ctx).source_id:
@@ -153,7 +162,7 @@ async def _describe_query_dataset(ctx: ToolContext, args: DescribeQueryDatasetIn
         "description": dataset.description,
         "fields": [_field_row(f, holds, _shared(ctx)) for f in dataset.fields],
     }
-    if args.dataset == DEVICES.name and not _may_read_custom(ctx):
+    if args.dataset in _CUSTOM_DATASETS and not _may_read_custom(ctx):
         result["note"] = (
             "Its custom field entries are not listed: they need the custom field switch."
         )
@@ -172,40 +181,73 @@ def _field_row(entry: FieldDef, holds: frozenset[str], shares: frozenset[str]) -
     }
 
 
-async def _resolve(ctx: ToolContext, args: QueryDatasetInput) -> tuple[DatasetDef, ResolvedQuery]:
-    """Gates first, then the budget, then whatever the field list needs."""
+async def _resolve(
+    ctx: ToolContext, args: QueryDatasetInput
+) -> tuple[DatasetDef, ResolvedQuery, dict[str, list[str]]]:
+    """Gates first, then the budget, then whatever the field list needs. The last value are the
+    filters Nautobot applies (IPAM datasets)."""
     static = _BY_NAME[args.dataset]
     query = ReportQuery(source="datasets", **args.model_dump(exclude={"term"}))
     holds, shares = await _held(ctx), _shared(ctx)
     check_base(static, holds=holds, shares=shares)
     check_named(static, query, holds=holds, shares=shares)
-    if not _may_read_custom(ctx) and args.dataset == DEVICES.name:
+    if not _may_read_custom(ctx) and args.dataset in _CUSTOM_DATASETS:
         if _wants_custom(query) and (query.select or query.metrics):
-            raise DatasetError("A cf_ field needs the custom_fields data switch.")
+            raise DatasetError("A custom field needs the custom_fields data switch.")
+    narrow: dict[str, list[str]] = {}
+    if args.dataset in IPAM_DATASETS:
+        if args.term:
+            raise DatasetError("A glossary term names devices; it does not apply here.")
+        query, narrow = prepare(args.dataset, query)
     await _reader(ctx).charge()
     dataset = await _definition(ctx, args.dataset, custom=_wants_custom(query))
-    return dataset, resolve(dataset, query, holds=holds, shares=shares)
+    return dataset, resolve(dataset, _with_sources(query), holds=holds, shares=shares), narrow
+
+
+def _with_sources(query: ReportQuery) -> ReportQuery:
+    """A selected location value always comes with the location it is from."""
+    missing = [
+        name + SOURCE_SUFFIX
+        for name in query.select
+        if name.startswith(LOCATION_PREFIX)
+        and not name.endswith(SOURCE_SUFFIX)
+        and name + SOURCE_SUFFIX not in query.select
+    ]
+    return query.model_copy(update={"select": [*query.select, *missing]}) if missing else query
+
+
+def _variant_notes(dataset: DatasetDef, resolved: ResolvedQuery) -> list[str]:
+    """Says when a custom field key the query reads also exists on another object."""
+    known = {f.name for f in dataset.fields}
+    notes = []
+    for name in sorted(resolved.fields):
+        others = [o for o in variants(name, known) if o not in resolved.fields]
+        if others:
+            notes.append(f"The key of {name} is also in {', '.join(others)}, not read here.")
+    return notes
 
 
 async def _query_dataset(ctx: ToolContext, args: QueryDatasetInput) -> ToolOutput:
     try:
-        dataset, resolved = await _resolve(ctx, args)
+        dataset, resolved, narrow = await _resolve(ctx, args)
         names, ids = await _restriction(ctx, args)
         scope, keep = None, None
         if dataset.name == RUNS.name:  # rows are runs x devices: cap only what matches
             scope = run_scope(resolved.query.filters)
             keep = row_filter(dataset, resolved)
-        loaded = await _reader(ctx).load(dataset.name, resolved.fields, names, ids, scope, keep)
+        loaded = await _reader(ctx).load(
+            dataset.name, resolved.fields, names, ids, scope, keep, narrow
+        )
         result = run(dataset, resolved, loaded.rows)
     except DatasetError as exc:
         return ToolOutput(str(exc), is_error=True)
     ctx.audit_refs.update(loaded.refs)
     ctx.audit_refs.update(_device_refs(args, loaded.device_ids))
     columns = [c.key for c in result.columns]
-    notes = list(loaded.notes)
+    notes = [*loaded.notes, *_variant_notes(dataset, resolved)]
     if args.term:
         notes.append(f"Only the devices of the glossary term '{args.term}' ({len(ids or ())}).")
-    if args.dataset == DEVICES.name and not args.select and not _may_read_custom(ctx):
+    if args.dataset in _CUSTOM_DATASETS and not args.select and not _may_read_custom(ctx):
         notes.append("Custom fields are left out: they need the custom field switch.")
     if resolved.omitted:
         omitted = "; ".join(f"{name} needs {need}" for name, need in resolved.omitted.items())
@@ -270,8 +312,8 @@ def build_dataset_tools() -> tuple[Tool, ...]:
         Tool(
             "describe_query_dataset",
             "The fields of one dataset with their type, meaning and what each needs. Read it "
-            "before query_dataset. Needs the inventory data switch; custom fields also need the "
-            "custom field switch.",
+            "before query_dataset. Needs the inventory data switch (prefixes and ip_addresses: the "
+            "addresses switch); custom fields also need the custom field switch.",
             DescribeQueryDatasetInput,
             _describe_query_dataset,
         ),
@@ -279,11 +321,14 @@ def build_dataset_tools() -> tuple[Tool, ...]:
             "query_dataset",
             "Filter, sort, count and group the rows of a dataset, for example config_backups: "
             "when a backup was last checked and when the configuration last changed, which devices "
-            "have no backup. Or devices: by custom field, end of support date, tenant or status. "
+            "have no backup. Or devices: by custom field, end of support date, tenant, status, "
+            "device type, manufacturer, rack or tag. "
             "Or runs: per workflow run and device whether it failed, at which step and why, or "
-            "was not in the run. Needs the inventory data switch; backup fields and failure "
-            "codes and messages also need the content switch, custom fields the custom field "
-            "switch, serials and addresses the addresses switch.",
+            "was not in the run. Or prefixes and ip_addresses: by their custom fields (for "
+            "example the last scan), namespace, status or tag. Needs the inventory data switch, "
+            "or for prefixes and ip_addresses the addresses switch; backup fields and failure "
+            "codes and messages also need the content switch, custom fields "
+            "the custom field switch, serials, asset tags and addresses the addresses switch.",
             QueryDatasetInput,
             _query_dataset,
         ),

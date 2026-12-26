@@ -22,6 +22,17 @@ class FieldDef:
     permission: str | None = None
     # The value is a path "Parent → Child": eq / in / ne match a location and all below it.
     hierarchy: bool = False
+    # The value is several entries shown as one text: eq / in / ne match a whole entry. A row
+    # keeps the entries under ``<name>__items``.
+    multi: bool = False
+    # eq / in / ne match any of the other spellings under ``<name>__items``; contains still
+    # searches the value.
+    aliases: bool = False
+    # eq / in / ne ask whether an address under ``<name>__items`` lies inside a named network.
+    network: bool = False
+
+
+ITEMS_SUFFIX = "__items"
 
 
 @dataclass(frozen=True)

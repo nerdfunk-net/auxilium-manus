@@ -598,6 +598,85 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     ],
   },
   {
+    id: "datasets",
+    title: "Questions across many devices (datasets)",
+    summary:
+      "Answers “which”, “how many” and “since when” questions that have no tool of their own. The assistant picks a dataset (devices, configuration backups, workflow runs per device, IP prefixes or IP addresses), then filters, counts and groups it. Ask in your own words: you do not need to know field names. It reads what is documented and stored; nothing is run on a device.",
+    requirement:
+      "Needs the permission to read Nautobot sources and the inventory opt-in (prefixes and IP addresses: the addresses opt-in). Custom fields also need the custom fields opt-in; serial numbers, asset tags and IP addresses the addresses opt-in. Device comments are never read.",
+    tools: [
+      {
+        name: "list_query_datasets",
+        description: "Lists the datasets that questions can be asked about.",
+        questions: ["What data can you query?"],
+      },
+      {
+        name: "describe_query_dataset",
+        description:
+          "Shows the fields of one dataset and what each of them means, including the custom fields your Nautobot defines.",
+        questions: [
+          "Which fields do you know about a device?",
+          "What do you know about configuration backups?",
+        ],
+      },
+      {
+        name: "query_dataset (devices and custom fields)",
+        description:
+          "Filters, counts and groups the devices of Nautobot: location, rack and position, role, status, tenant, device type, manufacturer, platform, tags and every custom field defined for devices, device types and locations. If the same field is kept on more than one of them, you get every value with where it comes from, and you decide which one counts; name the object (“of the device”) to see only that one. A location without a value takes it from the nearest location above it, and the answer says which. A new custom field can be asked about right away; the assistant matches your words to its label, description and values, so a meaningful label and description in Nautobot help.",
+        questions: [
+          "Which devices are past end of support?",
+          "When does the support of LAB.local.zz end?",
+          "What is the end of support custom field of the device type of LAB.local.zz?",
+          "Which devices belong to the network lab?",
+          "In which rack and at which position is LAB.local.zz?",
+          "Which devices are mounted in rack R1?",
+          "How many devices of device type networkA do I have?",
+          "How many devices per manufacturer do I have?",
+        ],
+      },
+      {
+        name: "query_dataset (configuration backups)",
+        description:
+          "Says per device whether a backup exists, when the backup last ran and when the configuration last changed; these are two different dates. The time of the last run is only known if the backup workflow stores a marker that is set on the repository (Settings, Git Repositories). Needs the permission to read git files and the content opt-in; the last run also needs the permission to read device data. To search what is in the configurations, see Config backups.",
+        questions: [
+          "When was the last backup of LAB.local.zz?",
+          "When did the configuration of LAB.local.zz last change?",
+          "Which devices have no backup?",
+          "Which devices had no backup for 7 days?",
+          "How many devices per location have no backup?",
+        ],
+      },
+      {
+        name: "query_dataset (workflow runs per device)",
+        description:
+          "Says per run and device whether it failed, at which step and why, or that the device was not part of the run. It looks at the most recent runs of the workflows you can see. Needs the permission to read workflow runs.",
+        questions: [
+          "Why does LAB.local.zz have no backup?",
+          "Which devices failed in the last backup run?",
+        ],
+      },
+      {
+        name: "query_dataset (IP prefixes and IP addresses)",
+        description:
+          "Filters and counts the prefixes and IP addresses of Nautobot by namespace, status, role, tags and every custom field defined for them, for example the date of the last scan. A date can only be compared if the custom field is of type Date. Needs the addresses opt-in. On a large network, name a prefix, address or namespace: more than 5000 rows are refused.",
+        questions: [
+          "When was the prefix 192.168.178.0/24 last scanned?",
+          "Which prefixes have not been scanned since 2026-12-01?",
+          "Which IP addresses in 192.168.178.0/24 have no last scan date?",
+        ],
+      },
+      {
+        name: "get_glossary",
+        description:
+          "Looks up a local word for a group of devices that an administrator taught the assistant. Such a word can be used in dataset questions.",
+        questions: [
+          'What does "core" mean?',
+          "How many core devices are past end of support?",
+        ],
+      },
+    ],
+  },
+  {
     id: "config-backups",
     title: "Config backups (git)",
     summary:
@@ -617,7 +696,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "Reads the running or startup configuration of one device.",
         questions: [
           "Show the running config of r1 from the backup.",
-          "When was the config of r1 last backed up?",
+          "When did the backed-up config of r1 last change?",
         ],
       },
       {
@@ -632,12 +711,14 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       {
         name: "search_config_backups",
         description:
-          "Finds which devices contain a text or regular expression in their backed-up configuration.",
+          "Finds which devices contain a text or regular expression in their backed-up configuration, or which do not. It can be narrowed to a location (with its child locations), a role or a local word from the glossary; this also needs the permission to read Nautobot sources and the inventory opt-in. A device without a readable backup is reported as unknown, not as not having the line. The search is line by line in the backup, not on the live device.",
         questions: [
           "Which devices do not have the user noc configured?",
           "Which devices in CityA have no NTP server 192.168.178.1?",
           "Which devices have snmp-server community public configured?",
           "Which devices have no ntp server line in their running config?",
+          "On which devices is the user noc configured?",
+          "Which core devices have no logging host configured?",
         ],
       },
       {
@@ -921,39 +1002,6 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         questions: [
           "Show me the scheduled reports.",
           "Did a scheduled report fail?",
-        ],
-      },
-      {
-        name: "get_glossary",
-        description:
-          "Looks up a local word for a group of devices that an administrator taught the assistant.",
-        questions: [
-          'What does "core" mean?',
-          "How many core devices are past end of support?",
-        ],
-      },
-      {
-        name: "list_query_datasets",
-        description: "Lists the datasets that questions can be asked about.",
-        questions: ["What data can you query?"],
-      },
-      {
-        name: "describe_query_dataset",
-        description: "Shows the fields of one dataset and what each of them means.",
-        questions: ["What do you know about configuration backups?"],
-      },
-      {
-        name: "query_dataset",
-        description:
-          "Filters, counts and groups a dataset: configuration backups, devices, or what workflow runs did per device. Run questions need permission to read workflow runs.",
-        questions: [
-          "When was the last backup of LAB.local.zz?",
-          "Which devices had no backup for 7 days?",
-          "How many devices per location have no backup?",
-          "Which devices are past end of support?",
-          "Which devices belong to the network lab?",
-          "Why does LAB.local.zz have no backup?",
-          "Which devices failed in the last backup run?",
         ],
       },
     ],

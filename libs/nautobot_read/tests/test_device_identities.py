@@ -34,3 +34,26 @@ async def test_custom_field_values_are_read_only_when_asked(ctx, nautobot):
     without, with_them = (call["selection"] for call in nautobot.all_calls[-2:])
     assert "_custom_field_data" not in without
     assert "_custom_field_data" in with_them
+
+
+async def test_further_attributes_are_read_only_when_asked(ctx, nautobot):
+    nautobot.list_rows["devices"] = [DEVICE_ROW]
+
+    await list_device_identities(ctx, max_items=10)
+    await list_device_identities(ctx, max_items=10, details=True)
+
+    without, with_them = (call["selection"] for call in nautobot.all_calls[-2:])
+    for part in ("rack { name }", "position", "manufacturer"):
+        assert part not in without
+        assert part in with_them
+
+
+async def test_device_type_custom_values_are_read_only_when_asked(ctx, nautobot):
+    nautobot.list_rows["devices"] = [DEVICE_ROW]
+
+    await list_device_identities(ctx, max_items=10)
+    await list_device_identities(ctx, max_items=10, device_type_custom_fields=True)
+
+    without, with_them = (call["selection"] for call in nautobot.all_calls[-2:])
+    assert "device_type { _custom_field_data }" not in without
+    assert "device_type { _custom_field_data }" in with_them
