@@ -30,6 +30,7 @@ from services.ai_assistant.catalyst_center_reader import DbCatalystCenterReader
 from services.ai_assistant.client_data_reader import DbClientDataReader
 from services.ai_assistant.config_backup import DbConfigBackupReader
 from services.ai_assistant.data_sharing import SharingPolicy
+from services.ai_assistant.dataset_reader import DbDatasetReader
 from services.ai_assistant.device_access import DbDeviceResolver
 from services.ai_assistant.dns_resolver import SystemDnsResolver
 from services.ai_assistant.file_compare_reader import DbFileCompareReader
@@ -42,6 +43,7 @@ from services.ai_assistant.prompts import (
     CLIENT_DATA_PROMPT,
     CONFIG_BACKUP_LIVE_PROMPT,
     CONFIG_BACKUP_PROMPT,
+    DATASETS_PROMPT,
     DEVICE_COMMANDS_PROMPT,
     DEVICE_NAMES_PROMPT,
     DNS_PROMPT,
@@ -99,6 +101,7 @@ from services.ai_assistant.tools.config_backup_tools import (
     CONFIG_READER_KEY,
     build_config_backup_tools,
 )
+from services.ai_assistant.tools.dataset_tools import DATASET_READER_KEY, build_dataset_tools
 from services.ai_assistant.tools.device_name_tools import build_device_name_tools
 from services.ai_assistant.tools.device_tools import (
     DEVICE_RESOLVER_KEY,
@@ -399,6 +402,19 @@ CAPABILITIES: tuple[Capability, ...] = (
         tools=lambda _offer: build_file_compare_tools(),
         extras=_extra(FILE_COMPARE_READER_KEY, "file_compare_reader"),
         blocks=_blocks(FILE_COMPARE_PROMPT),
+    ),
+    # Described datasets answered by a declarative query (§66). The tools gate every field.
+    Capability(
+        "datasets",
+        label="dataset",
+        permissions=(("git.files", "read"), ("sources.nautobot", "read")),
+        check=_nautobot_configured,
+        argument="dataset_reader",
+        factory=DbDatasetReader,
+        produces_handles=True,
+        tools=lambda _offer: build_dataset_tools(),
+        extras=_extra(DATASET_READER_KEY, "dataset_reader"),
+        blocks=_blocks(DATASETS_PROMPT),
     ),
     # The controllers and client data are offered with the permission alone, so a missing source
     # is reported to the user by the tool instead of the tools silently vanishing.

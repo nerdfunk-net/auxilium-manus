@@ -21,6 +21,7 @@ from models.workflow_context import (
 from services.ai_assistant.redaction import Redactor
 from services.artifacts import ArtifactService
 from services.workflow_context.node_result import set_node_result
+from services.workflow_context.placeholder_template import render_placeholder_template
 from workflow_steps.common.content_resolver import (
     AMBIGUOUS_CONTENT_FAILURE,
     ambiguous_content_message,
@@ -30,7 +31,6 @@ from workflow_steps.common.content_resolver import (
 from workflow_steps.common.device_outcomes import fail_device_with_error, outcomes_from_buckets
 from workflow_steps.common.failure_records import INVALID_INPUT, MISSING_DATA, REGEX_STOPPED
 from workflow_steps.common.partial_outcomes import device_error_from_exception
-from workflow_steps.common.placeholder_template import render_placeholder_template
 from workflow_steps.common.regex_search import RegexAnswer, RegexQuestion, search_many
 from workflow_steps.common.step_flags import parse_bool_flag
 from workflow_steps.route_on_content.config import get_config

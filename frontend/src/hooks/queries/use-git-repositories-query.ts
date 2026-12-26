@@ -22,6 +22,7 @@ export interface GitRepositoryRecord {
   description?: string | null;
   config_path_running?: string | null;
   config_path_startup?: string | null;
+  backup_marker_key?: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;

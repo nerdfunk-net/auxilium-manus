@@ -37,6 +37,8 @@ class GitRepository(Base):
     # read-config style path template (doc/plans/AI_CONFIG_FROM_GIT.md). Used by Ask the Net.
     config_path_running: Mapped[str | None] = mapped_column(String(500))
     config_path_startup: Mapped[str | None] = mapped_column(String(500))
+    # device_configs only: the Store in DB key the backup workflow writes after a backup.
+    backup_marker_key: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_sync: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sync_status: Mapped[str | None] = mapped_column(String(255))

@@ -23,10 +23,10 @@ from models.workflow_context import (
 )
 from services.artifacts import ArtifactService
 from services.device_data.device_data_service import DeviceDataService
+from services.workflow_context.placeholder_template import render_placeholder_template
 from workflow_steps.common.attribute_write import set_device_attribute
 from workflow_steps.common.device_outcomes import build_outcomes
 from workflow_steps.common.device_runner import Fail, run_per_device
-from workflow_steps.common.placeholder_template import render_placeholder_template
 from workflow_steps.common.run_logging import log_run_id
 from workflow_steps.common.step_flags import require_text
 

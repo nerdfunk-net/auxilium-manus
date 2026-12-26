@@ -761,7 +761,7 @@ Probe tab takes a sample of the rendered text (`literal` on `POST /workflow-step
 
 ### Placeholders in step text and `reveal_secrets`
 
-`{path}` placeholders are found by one bracket-aware scanner (`workflow_steps/common/placeholder_scan.py`): a path may
+`{path}` placeholders are found by one bracket-aware scanner (`services/workflow_context/placeholder_scan.py`): a path may
 hold list selectors, and a selector may itself hold a placeholder (`{nautobot.interfaces[name={custom.port}].description}`).
 `update-attribute` expands every span it finds; the message steps (`render_placeholder_template`: `log-message`,
 `notify`, `notify-on-error`, `get-from-db`, `route-on-content` ...) expand only spans that look like a path (outside
@@ -2893,7 +2893,6 @@ The table is organised by **what the step needs**. Every module has a docstring 
 | build a `DeviceContext` from a source or a typed list | `common/device_builders.py`, `common/device_list.py` | `device_context_from_*`, `normalize_device_entries`, `parse_device_list_text` |
 | write, merge or default device attributes | `common/attribute_write.py`, `common/attribute_merge.py`, `common/attribute_defaults.py` | `set_device_attribute`, `merge_into_device_attribute`, `merge_nautobot_defaults` |
 | resolve a `{path}` / `{path \| default('x')}` expression | `common/attribute_expression.py` | `resolve_attribute_expression` |
-| find or substitute `{path}` placeholders in step text | `common/placeholder_scan.py`, `common/placeholder_template.py` | `next_placeholder`, `render_placeholder_template` |
 | render run-level message placeholders (notifications) | `common/run_message_template.py` | `apply_run_placeholders`, `build_run_summary`, `render_for_device` |
 | get the Netmiko device type of a device | `common/device_type.py` | `connection_device_type` |
 | get a device's primary IPv4 (ISE) | `common/primary_ip.py` | `effective_primary_ip4` |

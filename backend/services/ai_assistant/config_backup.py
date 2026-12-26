@@ -39,6 +39,7 @@ from services.workflow_context.device_template import (
     TemplateRenderOptions,
     TemplateResolutionError,
     render_device_template,
+    unresolved_placeholders,
 )
 
 logger = logging.getLogger(__name__)
@@ -177,7 +178,15 @@ def build_device_context(device: ResolvedDevice, nautobot_bag: dict[str, Any]) -
 
 
 def render_path(template: str, context: DeviceContext) -> str:
-    """The relative path for this device; errors name the placeholder, never a value."""
+    """The relative path for this device; errors name the placeholder, never a value.
+
+    A placeholder without a value is an error even where a workflow step would render it empty:
+    ``{device.primary_ip4}.cfg`` must not become the file ``cfg``.
+    """
+    if empty := unresolved_placeholders(template, context):
+        raise ConfigBackupError(
+            f"The config path template needs {{{empty[0]}}}, but it is empty for this device"
+        )
     try:
         return render_device_template(
             template, context, options=TemplateRenderOptions(strict=True, run_id=None)

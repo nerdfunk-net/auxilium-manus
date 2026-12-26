@@ -129,6 +129,7 @@ class Settings:
     ai_learn_replay_per_10_minutes: int
     ai_catalyst_read_per_minute: int
     ai_aci_read_per_minute: int
+    ai_dataset_query_per_minute: int
     process_role: str
     ai_assistant_enabled: bool
     ai_device_commands_enabled: bool
@@ -262,6 +263,7 @@ class Settings:
         self.ai_learn_replay_per_10_minutes = self._get_int("AI_LEARN_REPLAY_PER_10_MINUTES", 4)
         self.ai_catalyst_read_per_minute = self._get_int("AI_CATALYST_READ_PER_MINUTE", 20)
         self.ai_aci_read_per_minute = self._get_int("AI_ACI_READ_PER_MINUTE", 20)
+        self.ai_dataset_query_per_minute = self._get_int("AI_DATASET_QUERY_PER_MINUTE", 30)
         # Operator switches for the AI assistant (S5-09): off, no provider and no data by default.
         # A user's own settings can only narrow what is set here.
         # ``web`` (API + frontend, the default) or ``worker`` (Hatchet workers): a worker is not
@@ -466,6 +468,7 @@ class Settings:
             ("AI_PARSE_PER_MINUTE", self.ai_parse_per_minute),
             ("AI_CATALYST_READ_PER_MINUTE", self.ai_catalyst_read_per_minute),
             ("AI_ACI_READ_PER_MINUTE", self.ai_aci_read_per_minute),
+            ("AI_DATASET_QUERY_PER_MINUTE", self.ai_dataset_query_per_minute),
         ):
             if size < 1:
                 raise RuntimeError(f"{name} must be at least 1")

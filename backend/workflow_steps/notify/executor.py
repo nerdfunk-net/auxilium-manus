@@ -9,8 +9,8 @@ from core.models.runs import WorkflowRun
 from models.workflow_context import StepOutcome, WorkflowContext
 from services.artifacts import ArtifactService
 from services.workflow_context.attribute_path import DEBUG_LOGS_METADATA_SUFFIX
+from services.workflow_context.placeholder_template import render_placeholder_template
 from workflow_steps.common.notification_context import resolve_run_workflow, write_notifications
-from workflow_steps.common.placeholder_template import render_placeholder_template
 from workflow_steps.common.step_flags import require_text
 from workflow_steps.notify.config import get_config
 

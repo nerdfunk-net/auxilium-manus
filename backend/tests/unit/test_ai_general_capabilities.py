@@ -77,7 +77,7 @@ def test_the_source_check_runs_only_after_the_permissions_and_can_refuse(
     assert granted == {"config_backups", "dns"}  # DNS needs only its operator switch
 
     granted, checked = _grants(monkeypatch, nautobot_configured=False)
-    assert checked == ["nautobot", "nautobot"]
+    assert checked == ["nautobot", "nautobot", "nautobot"]
     assert {"nautobot", "file_compare"}.isdisjoint(granted)
 
 
@@ -177,4 +177,5 @@ def test_the_result_tools_come_with_a_store_and_a_handle_producer() -> None:
         "batfish",
         "device_commands",
         "config_backups",
+        "datasets",
     }

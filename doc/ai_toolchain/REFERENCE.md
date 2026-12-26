@@ -155,7 +155,7 @@ The rest of the rules for a budget (what a call costs, what is not metered) are
 
 <!-- BEGIN GENERATED: tool-catalogue (scripts/gen_ai_tool_catalogue.py) -->
 
-136 tools; a tool offered on two surfaces is listed under each.
+139 tools; a tool offered on two surfaces is listed under each.
 
 #### Ask the Net: `batfish`
 
@@ -271,6 +271,16 @@ Offered with: `git.files:read` + `sources.nautobot:read` + result store.
 |---|---|---|
 | `list_file_repositories` | Git repositories the user can compare files from (category csv_imports or csv_exports): name, branch, category and last sync. | - |
 | `compare_file_with_nautobot` | Compare a column of a CSV file in a git repository with a Nautobot device field (serial, name, primary_ip4, location, software_version) and find what is on only one side (file values no device has, device values that are not in the file) and what is on both sides (the matching rows, with their device). | - |
+
+#### Ask the Net: `datasets`
+
+Offered with: `git.files:read` + `sources.nautobot:read`.
+
+| Tool | What | Needs |
+|---|---|---|
+| `list_query_datasets` | The datasets query_dataset can answer questions over. | Needs no switch; names and descriptions only. |
+| `describe_query_dataset` | The fields of one dataset with their type, meaning and what each needs. | Needs no switch; field definitions only. |
+| `query_dataset` | Filter, sort, count and group the rows of a dataset, for example config_backups: when a backup was last checked and when the configuration last changed, which devices have no backup, how many per location. | Needs the inventory data switch; backup fields also need the content switch. |
 
 #### Ask the Net: `catalyst_center`
 

@@ -256,7 +256,7 @@ def _host_of(primary_ip4: str | None) -> str:
         raise DeviceNoAddressError from exc
 
 
-def _host_or_empty(primary_ip4: str | None) -> str:
+def management_host(primary_ip4: str | None) -> str:
     """The management host, or ``""`` when the inventory has none (a read that never connects)."""
     try:
         return _host_of(primary_ip4)
@@ -291,7 +291,7 @@ def select_device(
         source_id=source_id,
         device_id=device.id,
         name=device.name or name,
-        host=(_host_of if require_address else _host_or_empty)(device.primary_ip4),
+        host=(_host_of if require_address else management_host)(device.primary_ip4),
         platform=device.platform,
         network_driver=device.platform_network_driver,
     )

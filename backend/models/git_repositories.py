@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field, field_validator
 
-from services.git.config_path_template import validate_config_path_template
+from services.git.config_path_template import validate_config_path_template, validate_marker_key
 from services.git.refs import validate_branch_name
 
 WEBHOOK_SECRET_MIN_LENGTH = 16
@@ -59,6 +59,12 @@ class GitRepositoryRequest(BaseModel):
     config_path_startup: str | None = Field(
         None, description="device_configs only: path template of the startup-config backup"
     )
+    backup_marker_key: str | None = Field(
+        None,
+        max_length=255,
+        description="device_configs only: the storage key under which the backup workflow "
+        "stores its marker (Store in DB) after a backup, for example backup_checked",
+    )
 
     @field_validator("branch")
     @classmethod
@@ -69,6 +75,11 @@ class GitRepositoryRequest(BaseModel):
     @classmethod
     def _config_path(cls, value: str | None) -> str | None:
         return validate_config_path_template(value)
+
+    @field_validator("backup_marker_key")
+    @classmethod
+    def _marker_key(cls, value: str | None) -> str | None:
+        return None if value is None else validate_marker_key(value)
 
     is_active: bool = Field(default=True, description="Repository is active")
     webhook_secret: str | None = Field(
@@ -81,6 +92,7 @@ class GitRepositoryRequest(BaseModel):
     @classmethod
     def _webhook_secret_min_length(cls, value: str | None) -> str | None:
         return validate_webhook_secret(value)
+
     webhook_auto_deploy: bool = Field(
         default=False,
         description="When true a verified webhook dispatches the deploy run immediately; "
@@ -103,6 +115,7 @@ class GitRepositoryResponse(BaseModel):
     description: str | None = None
     config_path_running: str | None = None
     config_path_startup: str | None = None
+    backup_marker_key: str | None = None
     is_active: bool
     created_at: str
     updated_at: str
@@ -132,6 +145,8 @@ class GitRepositoryUpdateRequest(BaseModel):
     # An empty string clears a template; omitting the field keeps it.
     config_path_running: str | None = None
     config_path_startup: str | None = None
+    # An empty string clears the key; omitting the field keeps it.
+    backup_marker_key: str | None = Field(None, max_length=255)
     is_active: bool | None = None
     # An empty string clears the stored secret; omitting the field keeps it.
     webhook_secret: str | None = None
@@ -153,6 +168,11 @@ class GitRepositoryUpdateRequest(BaseModel):
             return None
         # "" is kept so the router (which drops None) can pass "clear this" to the service.
         return validate_config_path_template(value) or ""
+
+    @field_validator("backup_marker_key")
+    @classmethod
+    def _marker_key(cls, value: str | None) -> str | None:
+        return None if value is None else validate_marker_key(value)
 
     webhook_auto_deploy: bool | None = None
 

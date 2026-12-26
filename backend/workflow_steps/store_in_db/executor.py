@@ -25,6 +25,7 @@ from models.workflow_context import (
 from services.artifacts import ArtifactService
 from services.device_data.device_data_service import DeviceDataService
 from services.workflow_context.attribute_path import resolve_device_value
+from services.workflow_context.placeholder_template import render_placeholder_template
 from services.workflow_context.secret_fields import (
     contains_sealed_secret,
     is_sealed_secret,
@@ -40,7 +41,6 @@ from workflow_steps.common.duplicate_keys import (
     DUPLICATE_KEY_FAILURE,
     find_duplicate_keys,
 )
-from workflow_steps.common.placeholder_template import render_placeholder_template
 from workflow_steps.common.run_logging import log_run_id
 from workflow_steps.common.step_flags import parse_bool_flag, require_text
 

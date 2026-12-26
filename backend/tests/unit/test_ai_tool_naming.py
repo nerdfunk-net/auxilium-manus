@@ -45,7 +45,7 @@ READ_VERBS = frozenset(
         "analyze",
         "describe",  # a definition
         "preview",  # try without proposing
-        "query",  # read a stored handle
+        "query",  # read a stored handle, or a dataset
         "fetch",
         "resolve",  # resolve a saved inventory
         "parse",  # turn stored output into rows

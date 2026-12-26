@@ -147,6 +147,13 @@ def _validate_strict_resolution(
     )
 
 
+def unresolved_placeholders(template: str, device: DeviceContext) -> list[str]:
+    """The placeholders of ``template`` that have no value for ``device``, sorted."""
+    context = build_template_context(device)
+    keys = set(_PLACEHOLDER_RE.findall(template))
+    return sorted(key for key in keys if not _resolve_placeholder(context, key))
+
+
 def render_device_template(
     template: str,
     device: DeviceContext,

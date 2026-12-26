@@ -2,7 +2,7 @@
 name: config-backup-or-live
 title: Get a device configuration from the git backup or from the device
 when: "get, show or read the running or startup config of a device; 'config of X'; what is configured on X"
-tools: [list_config_backups, get_config_backup, get_config_section, offer_config_download, search_config_backups, propose_device_command, fetch_slice]
+tools: [list_config_backups, get_config_backup, get_config_section, offer_config_download, search_config_backups, propose_device_command, fetch_slice, query_dataset]
 scope: read-only
 ---
 # Get a device configuration: backup first, live on request
@@ -22,8 +22,9 @@ needs no click; a live command shows the device now. This playbook only reads an
 1. Backup requested (the default): call `list_config_backups`. If a repository offers the kind you
    need, call `get_config_backup` with the device and the kind. If several repositories offer it, ask
    the user which one and pass it as `repository`.
-2. Report the age: the answer carries `committed_at` and `age`. Say when the backup was committed and
-   that the live device may differ.
+2. Report the age: the answer carries `committed_at` and `age`. They are the last change of the file, not the
+   last backup run: say so, and that the live device may differ. A "when was it backed up" question is for
+   `query_dataset` on `config_backups` (playbook `backup-status-of-devices`), not for this playbook.
    - Download requested: call `offer_config_download` with the handle. Do not paste the config.
    - Show requested and `large` is false: read the rest with `fetch_slice` using the handle if needed.
    - Only a part requested ("routing config", "OSPF section", "access-lists", "vty lines", "authentication part", "interfaces", "section that begins with 'router ospf 100'"):
@@ -54,7 +55,7 @@ needs no click; a live command shows the device now. This playbook only reads an
 
 ## Report
 1. The configuration (or the part the user asked about) and which repository it came from.
-2. How old the backup is, or that the live command is waiting for their confirmation.
+2. How long ago the configuration last changed, or that the live command is waiting for their confirmation.
 3. What was not checked: differences between the backup and the device.
 
 ## Limits

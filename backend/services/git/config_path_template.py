@@ -60,3 +60,25 @@ def validate_config_path_template(value: str | None) -> str | None:
             "otherwise every device would read the same file"
         )
     return text
+
+
+_MARKER_NAMESPACES = frozenset({"device", "nautobot"})
+
+
+def validate_marker_key(value: str) -> str:
+    """The stripped storage key of a repository's backup marker ("" for none); ``ValueError``
+    for one that ``Store in DB`` could never have written. It is a key, not a path."""
+    text = value.strip()
+    if any(ord(char) < 32 for char in text):
+        raise ValueError("backup marker key must not contain control characters")
+    for match in _PLACEHOLDER.finditer(text):
+        key = match.group(1)
+        namespace = key.split(".", 1)[0]
+        if not _PLACEHOLDER_KEY.match(key) or "." not in key or namespace not in _MARKER_NAMESPACES:
+            raise ValueError(
+                "backup marker key placeholders must be {device.*} or {nautobot.*} attributes"
+            )
+    rest = _PLACEHOLDER.sub("", text)
+    if "{" in rest or "}" in rest:
+        raise ValueError("backup marker key has an unbalanced brace")
+    return text

@@ -1,0 +1,284 @@
+# AI tool chain: Generic dataset query
+
+Answering questions that nobody implemented as a tool.
+
+**Status (2026-12-26): phase 1 is built, unit-tested and confirmed working by the maintainer in their system.** Sections
+§66.1-§66.12 are the design; §66.14 says what was built. Datasets and limits of later phases are proposals.
+
+## 66. Generic dataset query (design, 2026-12-26)
+
+### 66.1 Problem
+
+Ask the Net has one tool per kind of question. "When was LAB.local.zz last backed up?", "Which devices have
+not been backed up for a week?" and "How many devices per location have no backup?" are three questions about
+the same data. Writing a tool for each does not scale.
+
+The example also shows a second problem. `get_config_backup` answers with `committed_at`, the newest commit
+that **changed** the file. A backup that ran yesterday and found no change creates no commit. "Last changed"
+and "last checked" are different facts, and the model can only tell them apart if the data says so.
+
+### 66.2 Idea
+
+Describe the data once, as **datasets**. The model picks a dataset and writes a declarative query. The server
+checks it, runs it and returns a table. New questions about existing data then need no new code.
+
+### 66.3 What stays with other tools
+
+Anything with logic of its own keeps its tool: traceroute and reachability, comparisons (BGP learns, files
+against Nautobot), live device commands, ACI flow checks, every proposal. The query layer only answers
+"when, which, how many, how often" over data that already exists. It never writes and never reaches a device.
+
+Ask the Net already has one declarative query, `preview_report_query` with `list_report_sources` and
+`list_report_datasets`. The split is by data, and no data is offered by both:
+
+- **Report preview:** Nautobot attributes and stored report data (behind `reports:read`).
+- **Dataset query:** facts that no report source holds, starting with backups. `config_backups` carries
+  `device_name`, `location` and `platform` only as context for its own rows.
+
+The tool descriptions and the prompt must say this, or the two catalogues compete.
+
+### 66.4 Dataset definition
+
+A dataset is a definition in code, independent of the assistant (`services/datasets/`).
+
+| Part | Content |
+|---|---|
+| name, label, description | What one row is ("one row per inventory device and configuration kind") |
+| fields | name, type, **meaning**, permission, data class |
+| permission | needed to see the dataset at all |
+| loader | builds the rows as the calling user, with a row cap |
+
+The **meaning** is written for the model, for example for `last_changed`: "newest commit that changed the
+backup file; not the time of the last backup run". A field without a permission or a data class is refused
+(fail closed).
+
+### 66.5 Tools
+
+Three reads. They follow the naming rules of `REFERENCE.md` §1.
+
+```
+list_query_datasets()                 names, labels, descriptions the user may query
+describe_query_dataset(dataset)       fields with type, meaning and what each needs
+query_dataset(dataset, filters, select, group_by, metrics, order_by, limit)
+```
+
+The names avoid the Reports page tools `list_datasets` and `describe_dataset`. No guard would catch that
+collision (the same-name test compares only the two sets of report tools), so it is a rule to keep by hand.
+The descriptions must also set the new query apart from `query_result`, which reads a stored handle; the
+comment on the verb `query` in `test_ai_tool_naming.py` needs the same update.
+
+Example:
+
+```
+query_dataset(
+  dataset="config_backups",
+  filters=[{"field": "device_name", "op": "eq", "value": "LAB.local.zz"}],
+  select=["kind", "last_changed", "last_checked"])
+```
+
+The model sends no SQL and no code. Field names and operators come from the definition; the server builds
+every read.
+
+### 66.6 Reuse of the report engine
+
+Reused internally: the `ReportQuery` model, `row_evaluator.py` (filter, select, group, count, sort over rows
+in memory; its `gt` / `lt` work on numbers only) and the shape of `ReportSource` (describe, validate, run). Not reused: the Reports page, snapshots,
+templates and the permission `reports:read`. A question creates no report.
+
+Gaps found by reading the code:
+
+| Gap | Consequence | Proposal |
+|---|---|---|
+| `FieldType` has no `datetime`; `gt` / `lt` need a number | "older than 7 days" cannot be a filter on a timestamp | add `datetime` with ISO 8601 comparison; until then offer `age_days` fields |
+| `FieldInfo` has no meaning, permission or data class | gating and explanation are impossible | a dataset definition of its own that yields `DatasetInfo` for the evaluator |
+| every row is keyed by `device_name` | datasets such as runs have no device | make the key a property of the dataset (needed in phase 2) |
+| filters are combined with AND only; no joins | "A or B" needs `in` or two queries; joins are not possible | a dataset is already the joined view; add OR only if real questions need it |
+| an empty `select` returns every field | gating must cover fields the model did not name | resolve the field list first, then check it |
+
+### 66.7 Gates
+
+**Base permissions** are what a dataset needs to build its rows at all. A dataset is listed, and the three
+tools are offered (`general_capabilities.py`), when the user holds all base permissions of at least one
+dataset. Further permissions belong to single fields.
+
+Every query passes these, in this order. Nothing is cached from the start of the chat.
+
+1. The base permissions of the dataset.
+2. The permission and the data switch of **each field** used in `select`, `filters`, `group_by`, `metrics`
+   or `order_by`. A filter or a count reveals a value as much as a column does.
+3. A per-user read budget, its own bucket (proposal: `ai-dataset-query`, 30 per minute, operator setting).
+4. The row cap of the loader. Too many rows is an error, never a silently cut list. The `limit` of a query
+   is different: it cuts the answer and says `truncated`.
+
+If a **named** field is refused, the whole query is refused with a fixed sentence that names the missing
+permission or switch. An **empty** `select` names nothing: it returns the fields the user may read and lists
+the omitted ones with what they need. Results above the preview size go behind a result handle that records
+the data classes and permissions used, so `query_result` and `fetch_slice` check them again. Text values are
+redacted before they reach the model.
+
+**Audit refs** (`REFERENCE.md` §3, guard G20): added after the permission and budget checks, ids only.
+`nautobot:<source_id>` for the inventory read, `config-search:<repository>` for a read over many devices,
+`config:<device_id>` when the query is filtered to one device.
+
+### 66.8 First dataset: `config_backups`
+
+One row per **inventory device** and configuration kind, also for devices without a backup file. Without
+those rows "which devices have no backup" cannot be answered.
+
+Base permissions: `git.files:read` and `sources.nautobot:read` (the rows come from the inventory).
+
+| Field | Source | Further permission | Data switch |
+|---|---|---|---|
+| `device_name`, `location`, `platform` | Nautobot | - | inventory |
+| `kind`, `repository` | repository row | - | content |
+| `has_backup` | files matching the path template | - | content |
+| `last_changed`, `age_days` | git history of the file | - | content |
+| `last_checked`, `checked_age_days` | `device_data_records.updated_at` under the marker key | `device_data:read` | content |
+
+This is stricter than today's config-backup tools, which need `git.files:read` and the content switch only:
+a dataset row is identified by an inventory device, so it also needs the Nautobot permission and the
+inventory switch. The specialised backup tools stay as they are.
+
+Rules:
+
+- **What `last_checked` proves:** that the `Store in DB` step stored the marker for this device. It means
+  "backup succeeded" only if the workflow places that step so that only successfully backed-up devices reach
+  it. The field is described as "last checked", never as "last successful backup", unless the workflow has
+  been verified.
+- `last_checked` is empty when no marker exists. The answer then says that only the last change is known. It
+  never presents `last_changed` as the time of the last backup.
+- The marker key is chosen by the workflow author, so it has to be configured, not guessed. It may contain
+  placeholders, as `marker_storage_key` of `get-age-of-backup` does. Where it is configured is open (§66.12).
+- **Cost:** read the git history once per repository (one walk that collects the newest commit per path), not
+  once per file as `last_commit_of` does. The checkout is taken the same way as by the config-backup reader
+  (repository lease, strict pull) and held for the read only. Phase 1 has no cache; a second look at the same
+  answer uses its result handle. The query spends its own budget, not `ai-config-backup` (20 per minute).
+- A file that matches several devices, or a device name that is not unique, is reported as such, not merged.
+
+### 66.9 When the assistant does not know
+
+"I don't know" is one of four different answers, and the model says which one applies.
+
+| Case | What the model does |
+|---|---|
+| A tool or dataset can answer | Specialised tool first when the question needs logic, otherwise query. Answer with the meaning of the field. |
+| The data exists, the user may not see it | Name the missing permission or data switch. No guess, no partial row around a refused filter. |
+| The data is in no source | Say what was checked and that the fact is not stored; offer the nearest fact and name the difference. |
+| The question needs logic no dataset has | Say so and offer the specialised path if there is one (playbook, live command proposal, comparison). |
+
+Prompt rule, in this order:
+
+1. Use a specialised tool if one answers the question.
+2. Otherwise list the datasets; if one covers the question, describe it and query it. An empty list means
+   this user has no dataset: say so.
+3. A refused field or dataset: name what is missing.
+4. Rows are there but the asked fact is empty (`last_checked` without a marker): say that only the related
+   fact is known.
+5. Nothing covers it: say what was checked and what can be shown instead.
+6. Never present a related value as the asked fact.
+
+This does not make the assistant answer every question. After phase 1 the query layer covers backup facts
+only; other new questions still end in one of the last two cases.
+
+A later log of unanswered questions would show which dataset to build next. It is not part of phase 1,
+because it stores user text and needs its own decision on retention and visibility.
+
+### 66.10 Keeping reports possible
+
+- Definitions and loaders live outside `services/ai_assistant`.
+- They are **not** registered in `services/reports/sources/registry.py`, so nothing appears on the Reports page.
+- A later adapter can expose a dataset as a `ReportSource`. It would additionally need: a rule for who may read
+  a stored snapshot that contains permission-gated fields (snapshots outlive a permission check), field
+  permissions in the report builder and in schedules, and `datetime` support in the report UI.
+
+### 66.11 Phases
+
+1. Query layer and the dataset `config_backups`, Ask the Net only. The four cases of §66.9 in the prompt. A
+   playbook for dataset questions, and `config-backup-or-live` plus `CONFIG_BACKUP_PROMPT` updated so that
+   "when" questions use the dataset and `committed_at` is described as the last change.
+2. Datasets `device_data` and `runs`.
+3. Only a check: would an existing reader be better as a dataset? Nothing moves by default. Any dataset stays
+   declarative; there is no raw GraphQL.
+
+**Limit:** there are no joins. After phase 2, "devices without a backup whose last run failed" still needs two
+queries that the model combines itself, or a dataset built for it.
+
+Every phase: tests first; a test for every gate that fails when the gate is removed; a check with a real model,
+the smallest one the app must support (`LOG.md` §1a: filling filters, groups and metrics is harder than
+calling `get_config_backup`); the generated catalogue (`backend/scripts/gen_ai_tool_catalogue.py`), the Ask
+the Net help and `doc/claude/auth.md` updated.
+
+### 66.12 Open points
+
+| # | Question | Assumption if unanswered | Needed before |
+|---|---|---|---|
+| 1 | 5 to 20 real questions, including ones that fail today | the three in §66.1 | phase 1 code |
+| 2 | "Last backup": last successful run, last change, or both? | both | phase 1 code |
+| 3 | Which workflow makes the backups; does it have `Store in DB`, with which key? | no marker, `last_checked` empty | phase 1 code |
+| 4 | Where is the marker key configured: on the git repository or as an operator setting? | a field on the repository | phase 1 code |
+| 5 | Number of devices and backup repositories | below the report cap of 5000 rows | phase 1 code |
+| 6 | Which data matters after backups? | stored device data, then runs | phase 2 |
+| 7 | New permission, or the existing ones per source (§66.7)? | the existing ones | phase 1 code |
+| 8 | Store unanswered questions; how long; visible to whom? | no log | the log |
+
+### 66.13 Example questions (from the maintainer, 2026-12-26)
+
+Checked against the tool descriptions and code; none was run against Ask the Net. "Effort" means the model has
+to combine several calls.
+
+| # | Question (German original) | English | Today | Needs |
+|---|---|---|---|---|
+| 1 | Wann war das letzte Backup von LAB.local.zz? | When was the last backup of LAB.local.zz? | partly: `get_config_backup` gives the last **change** | `config_backups` |
+| 2 | Welche Geräte hatten seit 7 Tagen kein Backup? | Which devices had no backup for 7 days? | impractical: one call per device, last change only | `config_backups` |
+| 3 | Warum hat das Gerät LAB.local.zz kein Backup? | Why does LAB.local.zz have no backup? | with effort: `list_runs`, `get_run`, `get_step_result`; runs cannot be filtered by device | runs per device |
+| 4 | Auf welchen Geräten ist der User "noc" konfiguriert? | Which devices have the user "noc" configured? | yes: `search_config_backups` | nothing |
+| 5 | Auf welchen Geräten ist der NTP-Server 192.168.178.1 konfiguriert? | Which devices use NTP server 192.168.178.1? | yes: `search_config_backups` | nothing |
+| 6 | Welche BGP AS werden in der Lokation CityA derzeit genutzt? | Which BGP AS numbers are used in CityA? | with effort: `list_devices` plus `search_config_backups`; from the backup, not live | a playbook |
+| 7 | Welche Geräte haben in "End of Support" ein Datum nach dem 01.01.2026? | Which devices have an "End of Support" date after 2026-01-01? | no: no custom fields | device dataset |
+| 8 | Welche Geräte sind derzeit "End of Support"? | Which devices are past end of support today? | no: no custom fields | device dataset |
+| 9 | Wie viele Netzwerkgeräte sind aktiv und gehören zu Tenant-1? | How many network devices are active and belong to Tenant-1? | yes: `list_devices` (status, tenant); "network device" may need a role | nothing |
+| 10 | Welche Geräte gehören zum Netz "lab"? | Which devices belong to the network "lab"? | no: custom field `net` | device dataset and term mapping |
+| 11 | Wie viele Geräte sind in CityA? | How many devices are in CityA? | yes: `list_devices` | nothing |
+
+What the questions add to the design:
+
+- **Custom fields are the largest gap** (7, 8, 10). Neither the Ask the Net Nautobot tools nor the Nautobot
+  report source reads them. A device dataset takes its custom fields from the Nautobot definitions (key, label,
+  type, description), under the existing custom-field data switch.
+- **Words to fields** (10): "Netz" must lead to the custom field `net`. Label and description from Nautobot help;
+  where they do not, a glossary entry is needed. The model must ask when two fields fit.
+- **Dates** (7, 8): custom field values need the `datetime` type of §66.6, and a filter must be able to say
+  "today" so that the server, not the model, supplies the date.
+- **Runs per device** (3): the `runs` dataset needs one row per run and device with the failure reason, and it
+  must also show that a device was not part of the backup run at all.
+- **Configuration content** (4, 5, 6) stays with the config search. It is not a dataset.
+
+### 66.14 Phase 1 as built (2026-12-26)
+
+- **Code:** `services/datasets/` (definition, query gates, one-walk git history, `config_backups`),
+  `services/ai_assistant/dataset_reader.py`, `tools/dataset_tools.py`, `prompts/datasets.py`, the capability
+  `datasets`, the playbook `backup-status-of-devices`, a device listing in `libs/nautobot_read`.
+- **Marker key (open point 4):** the column `git_repositories.backup_marker_key`, set in Settings -> Git
+  Repositories. It may contain placeholders.
+- **The maintainer's workflows** "Get Backups" and "Get Backup of single Device" store `backup_checked` after a
+  successful `Git Push`, so for them `last_checked` is the last successful backup as the canvas is wired. Not
+  verified in a run that a failed device never reaches the step.
+- **Answers to open points 1, 2, 7:** the questions of §66.13; both dates; the existing permissions.
+- **Difference from the design:** filters cannot say OR, so "no backup for N days" is two queries
+  (`checked_age_days` greater than N, and `last_checked` is empty). There is no `datetime` type yet;
+  `age_days` and `checked_age_days` stand in.
+- **Live:** the maintainer tested it and reported that it works (2026-12-26). Which questions and which model
+  were not recorded.
+- **Open:** a check with the smallest supported model; a run that shows a failed device never gets the marker;
+  phases 2 and 3.
+
+### 66.15 Review fixes (2026-12-26)
+
+- Path templates see the address, serial and asset tag. A placeholder without a value makes `has_backup`
+  unknown, with a note; this also applies to `get_config_backup`, which rendered `{device.primary_ip4}.cfg`
+  of a device without an address as `cfg`.
+- The marker key is rendered as `Store in DB` renders it (the renderer moved to `services/workflow_context/`)
+  and is validated when saved.
+- A query for named devices (`device_name` eq / in) loads only those, so the row cap does not stop it.
+- Unknown `has_backup` rows are asked for apart (`is_null`); `git log` is always reaped; marker reads fetch
+  only the times of the asked devices.

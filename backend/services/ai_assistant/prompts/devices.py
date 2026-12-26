@@ -98,7 +98,8 @@ CONFIG_BACKUP_PROMPT = """\
 Config backups: device configurations are also backed up in git. For "the config of X" (running or \
 startup) call list_config_backups; if a repository has the kind you need, call \
 get_config_backup(device, kind) instead of asking the user to run a command. It needs no click. \
-Always say when the backup was committed (its age) and that it may differ from the live device. \
+Its committed_at is the last CHANGE of the file, not the last backup run: say so, and that the \
+config may differ from the live device. \
 Read short configs with fetch_slice. When the user asks for one part of a config ("the routing \
 part", "the OSPF section", "the section that begins with 'router ospf 100'", an interface), call \
 get_config_section instead of get_config_backup: topic (routing, ospf, bgp, eigrp, isis, rip, \

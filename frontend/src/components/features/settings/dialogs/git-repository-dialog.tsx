@@ -48,6 +48,7 @@ const repositorySchema = z.object({
   description: z.string().max(1000).optional(),
   configPathRunning: z.string().max(500).optional(),
   configPathStartup: z.string().max(500).optional(),
+  backupMarkerKey: z.string().max(255).optional(),
   webhookSecret: z.string().optional(),
   webhookAutoDeploy: z.boolean(),
 });
@@ -65,6 +66,7 @@ const EMPTY_DEFAULTS: RepositoryFormValues = {
   description: "",
   configPathRunning: "",
   configPathStartup: "",
+  backupMarkerKey: "",
   webhookSecret: "",
   webhookAutoDeploy: false,
 };
@@ -117,6 +119,7 @@ export function GitRepositoryDialog({
       description: repository?.description ?? "",
       configPathRunning: repository?.config_path_running ?? "",
       configPathStartup: repository?.config_path_startup ?? "",
+      backupMarkerKey: repository?.backup_marker_key ?? "",
       webhookSecret: "",
       webhookAutoDeploy: repository?.webhook_auto_deploy ?? false,
     });
@@ -150,6 +153,10 @@ export function GitRepositoryDialog({
         config_path_startup:
           values.category === "device_configs"
             ? (values.configPathStartup?.trim() ?? "")
+            : "",
+        backup_marker_key:
+          values.category === "device_configs"
+            ? (values.backupMarkerKey?.trim() ?? "")
             : "",
         webhook_auto_deploy: values.webhookAutoDeploy,
         // On edit, an empty field means "keep the stored secret" — only send it
@@ -397,6 +404,23 @@ export function GitRepositoryDialog({
                     placeholder="{nautobot.location.name}/{device.name}.startup.cfg"
                     {...register("configPathStartup")}
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="git-repo-backup-marker-key">
+                    Backup marker key (optional)
+                  </Label>
+                  <Input
+                    id="git-repo-backup-marker-key"
+                    className="font-mono text-xs"
+                    placeholder="backup_checked"
+                    {...register("backupMarkerKey")}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Storage key the backup workflow writes with Store in DB. Ask
+                    the Net reads from it when a device was last checked; this is
+                    the last successful backup only if the workflow stores it
+                    after the backup succeeded.
+                  </p>
                 </div>
               </div>
             ) : null}

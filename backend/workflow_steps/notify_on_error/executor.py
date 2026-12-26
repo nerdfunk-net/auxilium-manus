@@ -19,11 +19,11 @@ from models.workflow_context import StepOutcome, WorkflowContext
 from services.artifacts import ArtifactService
 from services.mattermost.common.exceptions import MattermostAPIError
 from services.workflow_context.attribute_path import DEBUG_LOGS_METADATA_SUFFIX
+from services.workflow_context.placeholder_template import render_placeholder_template
 from workflow_steps.common.failure_records import TRANSPORT_FAILED
 from workflow_steps.common.mattermost_source import resolve_mattermost_credentials
 from workflow_steps.common.notification_context import resolve_run_workflow, write_notifications
 from workflow_steps.common.notification_target import parse_mattermost_target
-from workflow_steps.common.placeholder_template import render_placeholder_template
 from workflow_steps.common.run_session import require_session
 from workflow_steps.common.step_flags import parse_bool_flag, parse_int_flag, require_text
 from workflow_steps.notify_on_error.config import get_config

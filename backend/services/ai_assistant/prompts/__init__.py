@@ -6,6 +6,7 @@ One module per topic. Import from this package: the prompt guards read what it e
 
 from __future__ import annotations
 
+from services.ai_assistant.prompts.datasets import DATASETS_PROMPT
 from services.ai_assistant.prompts.devices import (
     CONFIG_BACKUP_LIVE_PROMPT,
     CONFIG_BACKUP_PROMPT,
@@ -60,6 +61,7 @@ __all__ = [
     "ACI_PROMPT",
     "BASE_SYSTEM_PROMPT",
     "BATFISH_PROMPT",
+    "DATASETS_PROMPT",
     "REPORT_SCHEDULES_PROMPT",
     "WORKFLOW_SCHEDULES_PROMPT",
     "CATALYST_PROMPT",

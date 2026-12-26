@@ -491,3 +491,26 @@ async def _device_by_name(ctx: QueryContext, device: str) -> dict[str, Any]:
         f"start of a full name such as '{device}.example.com'). Use list_devices with "
         "name_contains to search."
     )
+
+
+_IDENTITY_SELECTION = (
+    "id name serial asset_tag primary_ip4 { address } location { id name } role { name } "
+    "platform { name network_driver } device_type { model } status { name } tenant { name }"
+)
+
+
+async def list_device_identities(
+    ctx: QueryContext, *, max_items: int, names: list[str] | None = None
+) -> list[dict[str, Any]]:
+    """Every device (or those with one of ``names``) with its identifying attributes, as Nautobot
+    returns them, plus ``location_path``. Raises ``TooManyRowsError`` above ``max_items``: never a
+    cut list."""
+    directory = await directory_or_none(ctx)
+    filters = {} if names is None else {"name": names}
+    rows = await ctx.client.list_all("devices", _IDENTITY_SELECTION, filters, max_items=max_items)
+    result = []
+    for row in rows:
+        location = row.get("location") or {}
+        label = path_or_name(directory, location.get("id", ""), location.get("name"))
+        result.append({**row, "location_path": label})
+    return result

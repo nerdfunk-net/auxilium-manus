@@ -19,6 +19,9 @@ events), `change_requests`, `workflow_schedules`, `workflow_background_tier`,
 **`git_repositories`** has a partial unique index (`uq_git_repos_active_templates`): at most one active repository of
 category `templates` (the user's TextFSM and TTP templates).
 
+**`git_repositories.backup_marker_key`** (nullable, `device_configs` only) is the `Store in DB` storage key the backup
+workflow writes after a backup; Ask the Net reads the time of the last backup from it (`doc/ai_toolchain/GENERIC_QUERY.md`).
+
 **`git_repositories.config_path_running` / `config_path_startup`** (nullable, `device_configs` only) are
 placeholder path templates for a device's config backup (`services/git/config_path_template.py`).
 

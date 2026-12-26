@@ -24,6 +24,7 @@ export interface GitRepositoryUpsertPayload {
   // device_configs only; an empty string clears the stored template.
   config_path_running?: string | null;
   config_path_startup?: string | null;
+  backup_marker_key?: string | null;
   is_active?: boolean;
   // Inbound git-webhook config (CI/CD pipeline). An empty string clears the
   // stored secret; omitting the field keeps it.

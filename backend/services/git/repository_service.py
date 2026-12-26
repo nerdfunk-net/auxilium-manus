@@ -37,7 +37,9 @@ def _check_config_paths(category: Any, data: dict[str, Any]) -> None:
     """Config path templates belong to ``device_configs`` repositories only."""
     value = getattr(category, "value", category)
     if value != "device_configs" and (
-        data.get("config_path_running") or data.get("config_path_startup")
+        data.get("config_path_running")
+        or data.get("config_path_startup")
+        or data.get("backup_marker_key")
     ):
         raise ValueError("config path templates are only allowed for device_configs repositories")
 
@@ -97,6 +99,7 @@ class GitRepositoryService:
                 description=repo_data.get("description"),
                 config_path_running=repo_data.get("config_path_running"),
                 config_path_startup=repo_data.get("config_path_startup"),
+                backup_marker_key=repo_data.get("backup_marker_key") or None,
                 is_active=repo_data.get("is_active", True),
                 webhook_secret_encrypted=(
                     self._encryption.encrypt(webhook_secret) if webhook_secret else None
@@ -157,6 +160,7 @@ class GitRepositoryService:
                 "description",
                 "config_path_running",
                 "config_path_startup",
+                "backup_marker_key",
                 "is_active",
                 "webhook_auto_deploy",
             ]
@@ -227,7 +231,7 @@ class GitRepositoryService:
         ``device_configs`` clears both templates in the same update; an explicit non-empty
         template there is refused. ``""`` clears one template on a ``device_configs`` repository.
         """
-        keys = ("config_path_running", "config_path_startup")
+        keys = ("config_path_running", "config_path_startup", "backup_marker_key")
         if "category" not in update_kwargs and not any(k in update_kwargs for k in keys):
             return
         stored = self.get_repository(repo_id) or {}
@@ -327,6 +331,7 @@ class GitRepositoryService:
             "description": repo.description,
             "config_path_running": repo.config_path_running,
             "config_path_startup": repo.config_path_startup,
+            "backup_marker_key": repo.backup_marker_key,
             "is_active": repo.is_active,
             "last_sync": repo.last_sync.isoformat() if repo.last_sync else None,
             "sync_status": repo.sync_status,

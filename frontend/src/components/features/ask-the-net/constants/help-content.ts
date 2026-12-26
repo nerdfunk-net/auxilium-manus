@@ -921,6 +921,26 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "Did a scheduled report fail?",
         ],
       },
+      {
+        name: "list_query_datasets",
+        description: "Lists the datasets that questions can be asked about.",
+        questions: ["What data can you query?"],
+      },
+      {
+        name: "describe_query_dataset",
+        description: "Shows the fields of one dataset and what each of them means.",
+        questions: ["What do you know about configuration backups?"],
+      },
+      {
+        name: "query_dataset",
+        description:
+          "Filters, counts and groups a dataset, for example the configuration backups of all devices.",
+        questions: [
+          "When was the last backup of LAB.local.zz?",
+          "Which devices had no backup for 7 days?",
+          "How many devices per location have no backup?",
+        ],
+      },
     ],
   },
   {

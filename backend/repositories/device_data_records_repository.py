@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -106,6 +106,16 @@ class DeviceDataRecordRepository:
         """(device_name, data, updated_at) under one key, newest first, at most ``limit``."""
         stmt = self._rows_by_key(storage_key).limit(limit)
         return [(row[0], row[1], row[2]) for row in self.db.execute(stmt)]
+
+    def updated_at_by_key(
+        self, storage_key: str, device_names: Sequence[str]
+    ) -> list[tuple[str, datetime]]:
+        """(device_name, updated_at) of the named devices under one key; the data is not read."""
+        stmt = select(DeviceDataRecord.device_name, DeviceDataRecord.updated_at).where(
+            DeviceDataRecord.storage_key == storage_key,
+            DeviceDataRecord.device_name.in_(device_names),
+        )
+        return [(row[0], row[1]) for row in self.db.execute(stmt)]
 
     def iter_by_key(self, storage_key: str, *, limit: int) -> Iterator[tuple[str, Any, datetime]]:
         """Like ``list_by_key`` but fetched in batches, so a large key is never held as a list."""

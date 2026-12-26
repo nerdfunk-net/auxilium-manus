@@ -35,12 +35,12 @@ from services.workflow_context.device_template import (
     TemplateResolutionError,
     render_device_template,
 )
+from services.workflow_context.placeholder_template import render_placeholder_template
 from workflow_steps.common.attribute_write import RESERVED_BAG_NAMES, set_device_attribute
 from workflow_steps.common.device_outcomes import build_outcomes
 from workflow_steps.common.device_runner import Fail, run_per_device
 from workflow_steps.common.file_source_root import resolve_git_root
 from workflow_steps.common.git_repository_loader import parse_repository_id
-from workflow_steps.common.placeholder_template import render_placeholder_template
 from workflow_steps.common.run_logging import log_run_id
 from workflow_steps.common.step_flags import parse_bool_flag
 from workflow_steps.get_age_of_backup.config import get_config

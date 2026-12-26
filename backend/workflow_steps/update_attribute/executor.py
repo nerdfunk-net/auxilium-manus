@@ -20,6 +20,7 @@ from services.workflow_context.attribute_path import (
     resolve_device_attribute,
 )
 from services.workflow_context.attribute_regex import RegexFlagsConfig, apply_regex_transform
+from services.workflow_context.placeholder_scan import next_placeholder
 from services.workflow_context.secret_fields import (
     REDACTED_PLACEHOLDER,
     path_is_known_secret,
@@ -32,7 +33,6 @@ from workflow_steps.common.partial_outcomes import (
     device_error_from_exception,
     mark_device_failed,
 )
-from workflow_steps.common.placeholder_scan import next_placeholder
 from workflow_steps.common.step_flags import parse_bool_flag
 from workflow_steps.update_attribute.config import get_default_attribute
 

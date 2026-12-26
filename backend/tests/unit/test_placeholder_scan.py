@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from models.workflow_context import DeviceContext, DeviceError
-from workflow_steps.common.placeholder_scan import is_path_shaped, next_placeholder
-from workflow_steps.common.placeholder_template import render_placeholder_template
+from services.workflow_context.placeholder_scan import is_path_shaped, next_placeholder
+from services.workflow_context.placeholder_template import render_placeholder_template
 
 
 def _span(template: str, start: int = 0) -> str | None:
