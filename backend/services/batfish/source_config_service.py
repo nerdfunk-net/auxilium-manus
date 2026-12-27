@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.safe_urls import UnsafeURLError, validate_outbound_http_url
+from services.batfish.baseline_service import BatfishBaselineService
 from services.batfish.common.exceptions import BatfishValidationError
 from services.batfish.credentials import BatfishConnection
 from services.settings.source_config_base import (
@@ -62,6 +63,12 @@ class BatfishSourceConfigService(SourceConfigStore):
     description_label = "Batfish source"
     not_found_error = BatfishSourceNotFoundError
     conflict_error = BatfishSourceConflictError
+
+    def delete_source(self, source_id: str) -> None:
+        """Also drops the source's baselines: a new source with this id must not inherit them."""
+        self._get_setting_or_raise(source_id)
+        BatfishBaselineService(self._db).clear_source(source_id)
+        super().delete_source(source_id)
 
     def create_source(self, *, source_id: str, host: str, port: int = 9996) -> dict[str, Any]:
         key = self._new_setting_key(source_id)

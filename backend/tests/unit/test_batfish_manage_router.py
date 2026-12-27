@@ -16,13 +16,19 @@ import service_factory
 from core.auth import get_current_user, verify_token
 from core.database import get_db
 from core.models.users import User
-from dependencies import get_batfish_preview_service, get_batfish_source_config_service
+from dependencies import (
+    get_batfish_baseline_service,
+    get_batfish_preview_service,
+    get_batfish_source_config_service,
+)
 from routers.sources.batfish import (
     batfish_source_discovery_router,
     batfish_source_manage_router,
 )
 from services.auth.rbac_service import RBACService
+from services.batfish.baseline_service import BaselineMark
 from services.batfish.common.exceptions import BatfishAPIError
+from services.batfish.source_config_service import BatfishSourceNotFoundError
 
 BASE = "/api/sources/batfish/lab"
 
@@ -63,6 +69,11 @@ def _setup(
     monkeypatch.setattr(service_factory, "get_batfish_app_service", lambda: batfish)
     app.dependency_overrides[get_batfish_source_config_service] = lambda: config
     app.dependency_overrides[get_batfish_preview_service] = lambda: preview
+    baselines = MagicMock()
+    baselines.get.return_value = None
+    baselines.by_network.return_value = {}
+    app.dependency_overrides[get_batfish_baseline_service] = lambda: baselines
+    batfish.baselines = baselines  # reachable by the baseline tests
     app.dependency_overrides[verify_token] = lambda: token_payload()
     app.dependency_overrides[get_current_user] = _user
     app.dependency_overrides[get_db] = _db
@@ -74,8 +85,20 @@ def test_summary_counts_snapshots(monkeypatch: pytest.MonkeyPatch) -> None:
     response = client.get(f"{BASE}/networks-summary")
     assert response.status_code == 200
     assert response.json()["networks"] == [
-        {"name": "net-a", "snapshot_count": 2, "unavailable": False, "latest_snapshot_at": None},
-        {"name": "net-b", "snapshot_count": 2, "unavailable": False, "latest_snapshot_at": None},
+        {
+            "name": "net-a",
+            "snapshot_count": 2,
+            "unavailable": False,
+            "latest_snapshot_at": None,
+            "baseline_snapshot": None, "baseline_missing": False,
+        },
+        {
+            "name": "net-b",
+            "snapshot_count": 2,
+            "unavailable": False,
+            "latest_snapshot_at": None,
+            "baseline_snapshot": None, "baseline_missing": False,
+        },
     ]
 
 
@@ -97,6 +120,7 @@ def test_summary_reports_newest_snapshot_date(monkeypatch: pytest.MonkeyPatch) -
             "snapshot_count": 3,
             "unavailable": False,
             "latest_snapshot_at": "2026-11-01T10:00:00Z",
+            "baseline_snapshot": None, "baseline_missing": False,
         }
     ]
 
@@ -122,6 +146,7 @@ def test_summary_survives_null_metadata_and_one_failing_network(
         "snapshot_count": 1,
         "unavailable": False,
         "latest_snapshot_at": None,
+        "baseline_snapshot": None, "baseline_missing": False,
     }
 
 
@@ -291,3 +316,67 @@ def test_devices_unknown_snapshot_is_400(monkeypatch: pytest.MonkeyPatch) -> Non
     preview.run_snapshot_devices = AsyncMock()
     assert client.get(f"{BASE}/networks/net-a/snapshots/ghost/devices").status_code == 400
     preview.run_snapshot_devices.assert_not_called()
+
+
+def test_set_baseline_requires_an_existing_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, batfish, _ = _setup(monkeypatch)
+    response = client.put(f"{BASE}/networks/net-a/baseline", json={"snapshot": "s1"})
+    assert response.status_code == 204
+    batfish.baselines.set.assert_called_once_with(
+        "lab", "net-a", "s1", user_id=1, snapshot_created_at=None
+    )
+
+    batfish.baselines.set.reset_mock()
+    response = client.put(f"{BASE}/networks/net-a/baseline", json={"snapshot": "nope"})
+    assert response.status_code >= 400
+    batfish.baselines.set.assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["put", "delete"])
+def test_baseline_changes_need_write(monkeypatch: pytest.MonkeyPatch, method: str) -> None:
+    client, batfish, _ = _setup(monkeypatch, allowed={"sources.batfish:query"})
+    kwargs = {"json": {"snapshot": "s1"}} if method == "put" else {}
+    response = getattr(client, method)(f"{BASE}/networks/net-a/baseline", **kwargs)
+    assert response.status_code == 403
+    batfish.baselines.set.assert_not_called()
+    batfish.baselines.clear.assert_not_called()
+
+
+@pytest.mark.parametrize(("marked", "cleared"), [("s1", True), ("s2", False)])
+def test_deleting_the_baseline_snapshot_clears_the_mark(
+    monkeypatch: pytest.MonkeyPatch, marked: str, cleared: bool
+) -> None:
+    client, batfish, _ = _setup(monkeypatch)
+    batfish.baselines.get.return_value = BaselineMark(marked)
+    client.post(f"{BASE}/networks/net-a/snapshots/delete", json={"snapshots": ["s1"]})
+    assert batfish.baselines.clear.called is cleared
+
+
+def test_deleting_a_network_clears_its_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, batfish, _ = _setup(monkeypatch)
+    assert client.delete(f"{BASE}/networks/net-a").status_code == 204
+    batfish.baselines.clear.assert_called_once_with("lab", "net-a")
+
+
+def test_summary_flags_a_baseline_whose_snapshot_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, batfish, _ = _setup(monkeypatch)
+    batfish.baselines.by_network.return_value = {
+        "net-a": BaselineMark("gone"),
+        "net-b": BaselineMark("s1"),
+    }
+    nets = {n["name"]: n for n in client.get(f"{BASE}/networks-summary").json()["networks"]}
+    assert nets["net-a"]["baseline_snapshot"] == "gone"
+    assert nets["net-a"]["baseline_missing"] is True
+    assert nets["net-b"]["baseline_missing"] is False
+
+
+def test_clearing_on_an_unknown_source_without_a_mark_is_404(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, batfish, _ = _setup(monkeypatch)
+    config = client.app.dependency_overrides[get_batfish_source_config_service]()
+    config.resolve_connection.side_effect = BatfishSourceNotFoundError("lab")
+    assert client.delete(f"{BASE}/networks/net-a/baseline").status_code == 404
+    batfish.baselines.clear.assert_not_called()
+    batfish.baselines.get.return_value = BaselineMark("s1")  # an orphan can still be removed
+    assert client.delete(f"{BASE}/networks/net-a/baseline").status_code == 204

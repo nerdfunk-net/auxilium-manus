@@ -1,0 +1,541 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-27T18:04:13.978Z",
+  "name": "Compare Batfish Snapshots",
+  "description": "Compare Batfish Snapshots",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Compare Batfish Snapshots\n\n## Purpose\nThis workflow collects the running configs of the devices in the lab inventory, builds a fresh Batfish snapshot of the network (network `manus-production`), and compares it with the network's baseline. Batfish compares its model of the network, not the config text. For each device whose snapshot differs, it posts a Mattermost message and stores `true` in the database. Otherwise it stores `false`. Use it to detect routing, interface, or other behavioral drift against a known-good baseline. It is read-only toward the devices.\n\nSteps in order:\n1. Get from Nautobot (get-nautobot-devices) selects the devices from the inventory and fans out per device (chunk size 1, max concurrency 10, no approval).\n2. Get Nautobot Attributes (get-nautobot-attributes) adds Nautobot data to each device.\n3. Get Configs (get-device-configs) reads the running config over SSH.\n4. Fan In (fan-in) joins the branches again.\n5. Init Batfish Snapshot (batfish-init-snapshot) builds a snapshot from the collected running configs in network `manus-production` and keeps the 5 most recent snapshots.\n6. Compare Batfish Snapshots (batfish-compare-snapshots) compares the new snapshot with the baseline (`reference: baseline`) for the checks routes and interfaces. Results go to the attribute bag `batfish_diff`.\n7. Route on Attribute (route-on-attribute) sends devices with `batfish_diff.changed` = true to the `diff` outcome. Other devices are unmatched.\n8. Notify Mattermost (notify-mattermost) posts to team `manus`, channel `manus`, on the diff path.\n9. Store in DB (store-in-db) stores the value of `batfish_diff.changed` on the diff path.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (SSH credential, used by Get Configs)\n* inventory: 'alle test lab devices' (filter inventory)\n* git repository: none\n* nautobot: source 'nautobot'\n* batfish: source 'batfish'. A baseline for network `manus-production` must exist (set under Settings → Sources → Batfish → Manage). Without it the compare has nothing to compare against.\n* mattermost: source 'mattermost', team 'manus', channel 'manus'\n\n## Gotchas\n* Fan-out starts at Get from Nautobot (one branch per device). Fan In ends it, before Init Batfish Snapshot. Init Batfish Snapshot must not run inside the fanned-out branch.\n* Init Batfish Snapshot fails if any selected device has no running config (allow_partial_snapshot is off). The compare then does not run.\n* Every run creates a new snapshot in network `manus-production`. Only the 5 most recent are kept, and older ones are deleted after a successful init. The baseline is not touched by the run.\n* The compare step has no explicit Batfish source or network set. It uses the snapshot created by the upstream Init Batfish Snapshot step in the same run.\n* Store in DB writes one record per device (`batfish_diff.changed`) to the database. Records are shared across workflows by device name.\n* Nothing on the devices is changed. The workflow only reads configs over SSH and writes to Batfish, the database, and Mattermost.\n* Open question: the output_key of Compare Batfish Snapshots and the storage_key of Store in DB are set to a sealed secret rather than a plain name. Route on Attribute and the Mattermost message read `batfish_diff.*`, so check that these fields hold the intended names before relying on the routing and the stored data.\n\n## Example\nFor a device named `LAB-SW1` whose routing table differs from the baseline:\n* Init Batfish Snapshot builds snapshot `manus-production` from the 1 device config collected in this run.\n* Compare Batfish Snapshots sets `batfish_diff.changed = true` for `LAB-SW1`, with a summary of the differing routes.\n* Route on Attribute sends `LAB-SW1` to the diff path. Mattermost gets a message naming the device and the summary, and the database stores `true` for `LAB-SW1`.\n\nIf `LAB-SW1` matches the baseline, `changed` is `false`. The device takes the no-diff path and nothing is posted to Mattermost.\n",
+  "canvas_nodes": [
+    {
+      "id": "batfish-init-snapshot-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 734.3991268454446,
+        "y": 251.0552538454911
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "batfish-init-snapshot",
+        "stepUuid": "75cc88e5-6654-4cc6-921a-54aaec6cb290",
+        "title": "Init Batfish Snapshot",
+        "overview": "Build a Batfish snapshot from this run's device configs.",
+        "description": "Assembles the current run's device running-configs into a fresh Batfish snapshot and records its location for downstream Batfish query steps (Routing Table, Path Check, ACL Check). Not fan-out-safe -- like store-artifact/git steps, this must run after a Fan In in a fanned-out workflow, never inside the fanned-out branch (see doc/BATFISH_INTEGRATION.md \"Snapshot lifecycle\").\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "batfish_source_id": "batfish",
+          "network_name": "manus-production"
+        },
+        "outcomeHandleSide": "bottom",
+        "incomeHandleSide": "top"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-device-configs-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 341.0920963596817,
+        "y": 82.6837788139207
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-device-configs",
+        "stepUuid": "8a447e02-a6a1-4b5b-a0e9-74eb6c0395bd",
+        "title": "Get Configs",
+        "overview": "Get device configuration in the chosen format.",
+        "description": "Get device configuration in the specified format.",
+        "artifactType": "configuration_retrieval",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "running_config",
+          "startup_config"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "config_format": "running"
+        },
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "right"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-devices-3",
+      "type": "workflowNode",
+      "position": {
+        "x": -48.82032115013358,
+        "y": -110.82307034669633
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "2bfcebd5-66a4-4ffb-a113-3700b8e0956c",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 341.0920963596817,
+        "y": -110.82307034669633
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "95fe3f42-f879-4d0f-8c57-ef544a3f9510",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "fan-in-5",
+      "type": "workflowNode",
+      "position": {
+        "x": 734.3991268454446,
+        "y": 82.6837788139207
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "fan-in",
+        "stepUuid": "4799b6b8-2f81-42eb-b383-bcf9600f753f",
+        "title": "Fan In",
+        "overview": "Rejoin fan-out branches into one execution path.",
+        "description": "Rejoin a fanned-out workflow into a single path. Per-device steps run in parallel child workflows up to this node; steps placed after it run once over all devices. Place git / store-artifact steps after Fan In for safe, single-commit exports.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "outcomeHandleSide": "bottom"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "batfish-compare-snapshots-6",
+      "type": "workflowNode",
+      "position": {
+        "x": 734.3991268454446,
+        "y": 420.05742862418765
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "batfish-compare-snapshots",
+        "stepUuid": "d2bc621f-87a7-46a2-a950-27abeb122f06",
+        "title": "Compare Batfish Snapshots",
+        "overview": "Compare a Batfish snapshot with the previous one or the baseline.",
+        "description": "Compares the snapshot of an upstream Init Batfish Snapshot step (or a directly targeted network) with the snapshot created before it, or with the network's baseline (set under Settings, Sources, Batfish, Manage). Routes to diff or no_diff. On diff the devices are the changed nodes, each with a short summary in parsed.<this node's id>.changes. The changed rows are stored as a result artifact. Batfish compares its model of the network, not the configuration text.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "diff"
+          },
+          {
+            "name": "no_diff"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "reference": "baseline",
+          "checks": [
+            "routes",
+            "interfaces"
+          ],
+          "output_key": "batfish_diff",
+          "batfish_source_id": "",
+          "network": "",
+          "snapshot": ""
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "route-on-attribute-7",
+      "type": "workflowNode",
+      "position": {
+        "x": 734.3991268454446,
+        "y": 596.6780336786242
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-on-attribute",
+        "stepUuid": "c6f87df6-7754-4229-949d-2d0928463790",
+        "title": "Route on Attribute",
+        "overview": "Branch workflow paths by attribute value.",
+        "description": "Split devices onto different paths by matching an attribute value.",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "diff"
+          },
+          {
+            "name": "unmatched"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "right",
+        "pluginConfig": {
+          "attribute_path": "batfish_diff.changed",
+          "routes": [
+            {
+              "outcome": "diff",
+              "values": [
+                "true"
+              ]
+            }
+          ],
+          "default_outcome": "unmatched",
+          "case_sensitive": false
+        },
+        "disabled": false
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "notify-mattermost-8",
+      "type": "workflowNode",
+      "position": {
+        "x": 1141.3957510162525,
+        "y": 510.27192030665503
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "notify-mattermost",
+        "stepUuid": "b20c0da7-3c35-49fb-a3a3-6b711259ebbe",
+        "title": "Notify Mattermost",
+        "overview": "Post a message to a Mattermost channel.",
+        "description": "Posts one message to a Mattermost channel via a configured Mattermost source, team, and channel. Supports {path.to.value} placeholders resolved against the first device in context (e.g. {device.name}, {nautobot.location.name}), plus {devices} (comma-joined device names) and {device_count} for summarizing a multi-device run. Typically wired to an upstream step's success or failure outcome handle to report a workflow's outcome. Fan-out note: place after Fan In (or at the end of a non-fanned workflow) for one summary message per run; inside fan-out children it posts once per child branch. A message longer than 15 000 characters is cut and ends with the number of characters left out.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "mattermost_source_id": "mattermost",
+          "team_name": "manus",
+          "channel_name": "manus",
+          "message": "Batfish Snapshot of {device.name} differs. Summary: {batfish_diff.summary}"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "store-in-db-9",
+      "type": "workflowNode",
+      "position": {
+        "x": 1137.1462700307457,
+        "y": 667.8145087214733
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "store-in-db",
+        "stepUuid": "6afde66b-4398-42e8-86c4-6f9cd8bb6323",
+        "title": "Store in DB",
+        "overview": "Persist device data to the application database for later retrieval.",
+        "description": "Store all device data, attribute bags, a single attribute, or a rendered template in the application database under a storage key, keyed by device name (table device_data_records). Read it back with the Get from DB step. Concurrency-safe: rows are keyed by (device_name, storage_key), so fan-out children and independent sibling branches never collide; a concurrent writer to the same device+key is resolved via a safe upsert, no Fan In node required. Every store moves the record's last-stored time (updated_at), also when the value is unchanged; the Get Age of Backup step reads it as a \"backup checked\" marker.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "pluginConfig": {
+          "storage_key": "batfish_diff",
+          "description": "true if the snapshot of the batfish network differs compared to the baseline; false if the snapshots are equal",
+          "content_source": "single_attribute",
+          "attribute_path": "batfish_diff.changed",
+          "allow_secret_storage": false,
+          "source_step_node_id": "",
+          "parsed_output_key": ""
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-3success-get-nautobot-attributes-4input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-3",
+      "target": "get-nautobot-attributes-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-4success-get-device-configs-4input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-4",
+      "target": "get-device-configs-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-device-configs-4success-fan-in-5input",
+      "type": "waypoint",
+      "source": "get-device-configs-4",
+      "target": "fan-in-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__fan-in-5success-batfish-init-snapshot-3input",
+      "type": "waypoint",
+      "source": "fan-in-5",
+      "target": "batfish-init-snapshot-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__batfish-init-snapshot-3success-batfish-compare-snapshots-6input",
+      "type": "waypoint",
+      "source": "batfish-init-snapshot-3",
+      "target": "batfish-compare-snapshots-6",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__batfish-compare-snapshots-6diff-route-on-attribute-7input",
+      "type": "waypoint",
+      "source": "batfish-compare-snapshots-6",
+      "target": "route-on-attribute-7",
+      "sourceHandle": "diff",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__route-on-attribute-7diff-notify-mattermost-8input",
+      "type": "waypoint",
+      "source": "route-on-attribute-7",
+      "target": "notify-mattermost-8",
+      "sourceHandle": "diff",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__route-on-attribute-7diff-store-in-db-9input",
+      "type": "waypoint",
+      "source": "route-on-attribute-7",
+      "target": "store-in-db-9",
+      "sourceHandle": "diff",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [
+    {
+      "name": "cisco - noc",
+      "visibility": "global",
+      "owner_username": null
+    }
+  ],
+  "templates": [],
+  "git_repositories": [],
+  "reports": []
+}

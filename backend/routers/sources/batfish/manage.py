@@ -22,19 +22,26 @@ from core.auth import get_current_user, require_permission
 from core.models.users import User
 from core.rate_limit import rate_limited
 from core.safe_http_errors import client_error_message, raise_internal_server_error
-from dependencies import get_batfish_preview_service, get_batfish_source_config_service
+from dependencies import (
+    get_batfish_baseline_service,
+    get_batfish_preview_service,
+    get_batfish_source_config_service,
+)
 from models.batfish import (
     MAX_PREVIEW_ROWS,
     BatfishDeleteSnapshotsRequest,
     BatfishDeleteSnapshotsResponse,
+    BatfishSetBaselineRequest,
     BatfishSnapshotDevice,
     BatfishSnapshotDevicesResponse,
     ensure_safe_batfish_name,
 )
+from services.batfish.baseline_service import BatfishBaselineService
 from services.batfish.client import PREVIEW_ROW_LIMIT
 from services.batfish.common.exceptions import BatfishAPIError, BatfishValidationError
 from services.batfish.preview_service import BatfishPreviewService
 from services.batfish.query_helpers import assert_batfish_network_exists, assert_snapshot_exists
+from services.batfish.snapshot_diff import creation_times
 from services.batfish.source_config_service import (
     BatfishSourceConfigService,
     BatfishSourceNotFoundError,
@@ -85,6 +92,7 @@ async def delete_batfish_network(
     network: str,
     user: User = Depends(get_current_user),
     config: BatfishSourceConfigService = Depends(get_batfish_source_config_service),
+    baselines: BatfishBaselineService = Depends(get_batfish_baseline_service),
 ) -> Response:
     with _mapped_errors("Failed to delete Batfish network"):
         ensure_safe_batfish_name(network)
@@ -92,6 +100,7 @@ async def delete_batfish_network(
         batfish = service_factory.get_batfish_app_service()
         await assert_batfish_network_exists(batfish, connection, network)
         await batfish.delete_network(connection, network=network)
+        baselines.clear(source_id, network)
         logger.info("User %s deleted Batfish network %r on source %r", user.id, network, source_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -107,6 +116,7 @@ async def delete_batfish_snapshots(
     request: BatfishDeleteSnapshotsRequest,
     user: User = Depends(get_current_user),
     config: BatfishSourceConfigService = Depends(get_batfish_source_config_service),
+    baselines: BatfishBaselineService = Depends(get_batfish_baseline_service),
 ) -> BatfishDeleteSnapshotsResponse:
     deleted: list[str] = []
     failed: list[str] = []
@@ -134,6 +144,9 @@ async def delete_batfish_snapshots(
             except BatfishAPIError:
                 logger.warning("Could not delete Batfish snapshot %r of %r", name, network)
                 failed.append(name)
+        mark = baselines.get(source_id, network)
+        if mark is not None and mark.snapshot in deleted:
+            baselines.clear(source_id, network)
         logger.info(
             "User %s deleted %d Batfish snapshot(s) of network %r on source %r (%d failed)",
             user.id,
@@ -143,6 +156,74 @@ async def delete_batfish_snapshots(
             len(failed),
         )
     return BatfishDeleteSnapshotsResponse(deleted=deleted, failed=failed)
+
+
+@router.put(
+    "/{source_id}/networks/{network}/baseline",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_permission("sources.batfish", "write"))],
+)
+async def set_batfish_baseline(
+    source_id: str,
+    network: str,
+    request: BatfishSetBaselineRequest,
+    user: User = Depends(get_current_user),
+    config: BatfishSourceConfigService = Depends(get_batfish_source_config_service),
+    baselines: BatfishBaselineService = Depends(get_batfish_baseline_service),
+) -> Response:
+    with _mapped_errors("Failed to set Batfish baseline"):
+        ensure_safe_batfish_name(network)
+        connection = config.resolve_connection(source_id)
+        batfish = service_factory.get_batfish_app_service()
+        await assert_batfish_network_exists(batfish, connection, network)
+        entries = await batfish.list_snapshots_with_metadata(connection, batfish_network=network)
+        created = creation_times(entries)
+        if request.snapshot not in created:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Snapshot not found in this network"
+            )
+        baselines.set(
+            source_id,
+            network,
+            request.snapshot,
+            user_id=user.id,
+            snapshot_created_at=created[request.snapshot] or None,
+        )
+        logger.info(
+            "User %s set Batfish baseline of network %r on source %r to %r",
+            user.id,
+            network,
+            source_id,
+            request.snapshot,
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/{source_id}/networks/{network}/baseline",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_permission("sources.batfish", "write"))],
+)
+async def clear_batfish_baseline(
+    source_id: str,
+    network: str,
+    user: User = Depends(get_current_user),
+    config: BatfishSourceConfigService = Depends(get_batfish_source_config_service),
+    baselines: BatfishBaselineService = Depends(get_batfish_baseline_service),
+) -> Response:
+    # No coordinator call: a baseline must be removable while the coordinator is down or wiped.
+    with _mapped_errors("Failed to clear Batfish baseline"):
+        ensure_safe_batfish_name(network)
+        if baselines.get(source_id, network) is None:
+            config.resolve_connection(source_id)  # 404 for a source that does not exist
+        baselines.clear(source_id, network)
+        logger.info(
+            "User %s cleared the Batfish baseline of network %r on source %r",
+            user.id,
+            network,
+            source_id,
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

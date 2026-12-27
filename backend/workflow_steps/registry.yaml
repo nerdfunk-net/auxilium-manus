@@ -1566,6 +1566,61 @@ plugins:
           data_type: string
           required: false
 
+  - id: batfish-compare-snapshots
+    name: Compare Batfish Snapshots
+    overview: Compare a Batfish snapshot with the previous one or the baseline.
+    description: >
+      Compares the snapshot of an upstream Init Batfish Snapshot step (or a
+      directly targeted network) with the snapshot created before it, or with
+      the network's baseline (set under Settings, Sources, Batfish, Manage).
+      Routes to diff or no_diff. Every device gets an attribute bag named by
+      output_key with changed, summary, snapshot and reference; a changed node
+      the run has no device for is added. The changed rows are stored as a
+      result artifact. Batfish compares its model of the
+      network, not the configuration text.
+    artifact_type: control_flow
+    palette_category: batfish
+    directory: batfish_compare_snapshots
+    enabled: true
+    required_permissions:
+      - sources.batfish:query
+    requires: [identity]
+    produces: [attributes]
+    outcomes:
+      - name: diff
+      - name: no_diff
+    metadata:
+      configuration_input:
+        - name: reference
+          description: "What to compare with: previous (default) or baseline."
+          data_type: string
+          required: false
+          default: previous
+        - name: checks
+          description: "Any of routes, bgp, ospf, interfaces, acl, reachability."
+          data_type: array
+          required: false
+          default: [routes, bgp, ospf, interfaces, acl, reachability]
+        - name: output_key
+          description: Name of the device attribute bag, and of the run metadata entry ({node_id}.<output_key>).
+          data_type: string
+          required: false
+          default: batfish_diff
+        - name: batfish_source_id
+          description: >
+            Configured Batfish source to query directly, bypassing this run's
+            metadata. Must be set together with "network".
+          data_type: string
+          required: false
+        - name: network
+          description: Batfish network to query directly when batfish_source_id is also set.
+          data_type: string
+          required: false
+        - name: snapshot
+          description: Snapshot to compare within "network". Blank uses the newest one.
+          data_type: string
+          required: false
+
   - id: batfish-routing-table
     name: Batfish Routing Table
     overview: Look up routing table entries via Batfish's routes question.

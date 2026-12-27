@@ -148,6 +148,7 @@ def store_batfish_snapshot(
     connection: BatfishConnection,
     network: str,
     snapshot: str,
+    source_id: str = "",
 ) -> WorkflowContext:
     metadata = dict(context.metadata)
     metadata[_METADATA_KEY] = {
@@ -155,5 +156,6 @@ def store_batfish_snapshot(
         "port": connection.port,
         "network": network,
         "snapshot": snapshot,
+        "source_id": source_id,
     }
     return context.model_copy(update={"metadata": metadata})

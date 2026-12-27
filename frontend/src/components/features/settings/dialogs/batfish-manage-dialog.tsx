@@ -3,6 +3,7 @@
 import { Eye, Layers, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -48,13 +49,19 @@ function SnapshotPicker({
   sourceId,
   network,
   canDelete,
+  baseline,
+  isSettingBaseline,
   onBack,
   onRemove,
+  onSetBaseline,
 }: {
   sourceId: string;
   network: string;
   canDelete: boolean;
+  baseline: string | null;
+  isSettingBaseline: boolean;
   onBack: () => void;
+  onSetBaseline: (snapshot: string | null) => void;
   onRemove: (snapshots: string[]) => void;
 }) {
   const query = useBatfishSnapshotsQuery(sourceId, network);
@@ -99,22 +106,51 @@ function SnapshotPicker({
                 <label htmlFor={id} className="break-all text-xs">
                   {snapshotLabel(snap.name, snap.created_at)}
                 </label>
+                {snap.name === baseline ? (
+                  <Badge variant="secondary" className="ml-auto">
+                    Baseline
+                  </Badge>
+                ) : null}
               </li>
             );
           })}
         </ul>
       )}
-      <Button
-        type="button"
-        variant="destructive"
-        size="sm"
-        className="h-8 gap-1.5 rounded-lg text-xs"
-        disabled={!canDelete || checked.size === 0}
-        onClick={() => onRemove([...checked])}
-      >
-        <Trash2 className="h-3.5 w-3.5" aria-hidden />
-        Remove{checked.size ? ` (${checked.size})` : ""}
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          className="h-8 gap-1.5 rounded-lg text-xs"
+          disabled={!canDelete || checked.size === 0}
+          onClick={() => onRemove([...checked])}
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+          Remove{checked.size ? ` (${checked.size})` : ""}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 rounded-lg text-xs"
+          disabled={!canDelete || isSettingBaseline || checked.size !== 1}
+          onClick={() => onSetBaseline([...checked][0] ?? null)}
+        >
+          Set as baseline
+        </Button>
+        {baseline ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 rounded-lg text-xs"
+            disabled={!canDelete || isSettingBaseline}
+            onClick={() => onSetBaseline(null)}
+          >
+            Clear baseline
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -127,7 +163,7 @@ export function BatfishManageDialog({
   const canDelete = hasPermission(user, "sources.batfish", "write");
   const open = sourceId !== null;
   const summaries = useBatfishNetworkSummariesQuery(sourceId ?? "", open);
-  const { deleteNetwork, deleteSnapshots } = useBatfishSourcesMutations();
+  const { deleteNetwork, deleteSnapshots, setBaseline } = useBatfishSourcesMutations();
 
   const [pickerNetwork, setPickerNetwork] = useState<string | null>(null);
   const [viewNetwork, setViewNetwork] = useState<string | null>(null);
@@ -190,6 +226,12 @@ export function BatfishManageDialog({
     }
   };
   const networks = summaries.data?.networks ?? [];
+  const baselineOf = (network: string) =>
+    networks.find((net) => net.name === network)?.baseline_snapshot ?? null;
+  const removesBaseline =
+    pending?.kind === "snapshots"
+      ? pending.snapshots.includes(baselineOf(pending.network) ?? "")
+      : (pending?.networks.some((name) => baselineOf(name) !== null) ?? false);
   // Drop selections of networks that no longer exist (e.g. just removed).
   const selected = networks
     .filter((net) => selectedNetworks.has(net.name))
@@ -226,6 +268,13 @@ export function BatfishManageDialog({
                 sourceId={sourceId}
                 network={pickerNetwork}
                 canDelete={canDelete}
+                baseline={baselineOf(pickerNetwork)}
+                isSettingBaseline={setBaseline.isPending}
+                onSetBaseline={(snapshot) => {
+                  if (sourceId) {
+                    setBaseline.mutate({ sourceId, network: pickerNetwork, snapshot });
+                  }
+                }}
                 onBack={() => setPickerNetwork(null)}
                 onRemove={(snapshots) =>
                   setPending({
@@ -264,6 +313,7 @@ export function BatfishManageDialog({
                         <TableHead>Network</TableHead>
                         <TableHead>Newest snapshot</TableHead>
                         <TableHead className="w-28">Snapshots</TableHead>
+                        <TableHead>Baseline</TableHead>
                         <TableHead>Action</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -292,6 +342,12 @@ export function BatfishManageDialog({
                             <TableCell className="text-xs">
                               {net.unavailable ? "?" : net.snapshot_count}
                             </TableCell>
+                            <TableCell className="break-all text-xs">
+                              {net.baseline_snapshot ?? "—"}
+                              {net.baseline_missing ? (
+                                <span className="ml-1 text-destructive">(missing)</span>
+                              ) : null}
+                            </TableCell>
                             <TableCell>
                               <div className="flex gap-1">
                                 <Button
@@ -319,13 +375,13 @@ export function BatfishManageDialog({
                                   variant="outline"
                                   size="icon"
                                   className="size-8 shrink-0"
-                                  title="Remove Snapshots"
-                                  aria-label={`Remove snapshots of ${net.name}`}
-                                  disabled={!canDelete || isDeleting}
+                                  title="Snapshots: set baseline or remove"
+                                  aria-label={`Snapshots of ${net.name}`}
+                                  disabled={isDeleting}
                                   onClick={() => setPickerNetwork(net.name)}
                                 >
                                   <Layers
-                                    className="size-3.5 text-destructive"
+                                    className="size-3.5"
                                     aria-hidden
                                   />
                                 </Button>
@@ -347,7 +403,7 @@ export function BatfishManageDialog({
                       ) : (
                         <TableRow>
                           <TableCell
-                            colSpan={5}
+                            colSpan={6}
                             className="text-xs text-muted-foreground"
                           >
                             No networks on this coordinator.
@@ -421,6 +477,11 @@ export function BatfishManageDialog({
                   : null}
             </DialogDescription>
           </DialogHeader>
+          {removesBaseline ? (
+            <p role="alert" className="px-1 pb-3 text-xs text-destructive">
+              This removes a baseline. Comparisons against it fail until a new one is set.
+            </p>
+          ) : null}
           <DialogFooter className="border-t bg-card px-4 py-3">
             <Button
               type="button"

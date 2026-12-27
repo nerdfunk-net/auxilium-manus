@@ -3082,3 +3082,11 @@ conditional_permissions:         # data, evaluated on the saved configuration
     second step needs logic that today lives in one step, move it to `common/` (with a row in that
     table) instead of copying it. Then run the [structure guards](#structure-guards); a failing
     guard means a known duplicate pattern came back.
+
+## Comparing Batfish snapshots
+
+`batfish-compare-snapshots` compares a snapshot with the previous one or the network's baseline and
+takes `diff` or `no_diff`. A typical nightly workflow: Init Batfish Snapshot, then Compare Batfish
+Snapshots, then a notification on `diff`. Details: `doc/BATFISH_INTEGRATION.md` "Compare Batfish
+Snapshots".
+

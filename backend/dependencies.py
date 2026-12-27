@@ -11,6 +11,7 @@ from models.sources_nautobot import NautobotSourceRef
 from services.aci.source_config_service import AciSourceConfigService
 from services.agents.source_config_service import AgentSourceConfigService
 from services.auth.login_rate_limiter import LoginRateLimiter
+from services.batfish.baseline_service import BatfishBaselineService
 from services.batfish.preview_service import BatfishPreviewService
 from services.batfish.source_config_service import BatfishSourceConfigService
 from services.catalyst_center.source_config_service import CatalystCenterSourceConfigService
@@ -75,6 +76,12 @@ def get_batfish_preview_service(
     db: Session = Depends(get_db),
 ) -> BatfishPreviewService:
     return service_factory.build_batfish_preview_service(db)
+
+
+def get_batfish_baseline_service(
+    db: Session = Depends(get_db),
+) -> BatfishBaselineService:
+    return BatfishBaselineService(db)
 
 
 def get_mattermost_source_config_service(

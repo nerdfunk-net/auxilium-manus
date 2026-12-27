@@ -31,6 +31,9 @@ from workflow_steps.assign_nautobot_contact.executor import execute as assign_na
 from workflow_steps.backup_aci_config.executor import execute as backup_aci_config
 from workflow_steps.batfish_acl_check.executor import execute as batfish_acl_check
 from workflow_steps.batfish_bgp_facts.executor import execute as batfish_bgp_facts
+from workflow_steps.batfish_compare_snapshots.executor import (
+    execute as batfish_compare_snapshots,
+)
 from workflow_steps.batfish_extract_facts.executor import execute as batfish_extract_facts
 from workflow_steps.batfish_init_snapshot.executor import execute as batfish_init_snapshot
 from workflow_steps.batfish_interface_properties.executor import (
@@ -201,6 +204,7 @@ STEP_REGISTRY: dict[str, StepExecutor] = {
     "get-pyats-snapshot": get_pyats_snapshot,
     "get-batfish-devices": get_batfish_devices,
     "batfish-init-snapshot": batfish_init_snapshot,
+    "batfish-compare-snapshots": batfish_compare_snapshots,
     "batfish-routing-table": batfish_routing_table,
     "batfish-node-properties": batfish_node_properties,
     "batfish-interface-properties": batfish_interface_properties,

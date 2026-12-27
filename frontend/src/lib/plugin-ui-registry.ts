@@ -53,6 +53,7 @@ const PLUGIN_UI_LOADERS: Record<string, PluginUILoader> = {
   "batfish-interface-properties": () => import("@/components/features/workflow-steps/batfish-interface-properties").then((m) => m.BatfishInterfacePropertiesPlugin),
   "batfish-ospf-facts": () => import("@/components/features/workflow-steps/batfish-ospf-facts").then((m) => m.BatfishOspfFactsPlugin),
   "batfish-bgp-facts": () => import("@/components/features/workflow-steps/batfish-bgp-facts").then((m) => m.BatfishBgpFactsPlugin),
+  "batfish-compare-snapshots": () => import("@/components/features/workflow-steps/batfish-compare-snapshots").then((m) => m.BatfishCompareSnapshotsPlugin),
   "batfish-path-check": () => import("@/components/features/workflow-steps/batfish-path-check").then((m) => m.BatfishPathCheckPlugin),
   "batfish-acl-check": () => import("@/components/features/workflow-steps/batfish-acl-check").then((m) => m.BatfishAclCheckPlugin),
   "batfish-validate-facts": () => import("@/components/features/workflow-steps/batfish-validate-facts").then((m) => m.BatfishValidateFactsPlugin),

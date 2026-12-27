@@ -209,6 +209,41 @@ export function useBatfishSourcesMutations() {
     },
   });
 
+  const setBaseline = useMutation({
+    mutationFn: ({
+      sourceId,
+      network,
+      snapshot,
+    }: {
+      sourceId: string;
+      network: string;
+      /** null removes the baseline. */
+      snapshot: string | null;
+    }) => {
+      const url = `sources/batfish/${encodeURIComponent(sourceId)}/networks/${encodeURIComponent(network)}/baseline`;
+      return snapshot === null
+        ? apiCall<void>(url, { method: "DELETE" })
+        : apiCall<void>(url, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ snapshot }),
+          });
+    },
+    onSuccess: (_data, { network, snapshot }) => {
+      invalidate();
+      toast({
+        title: snapshot === null ? "Baseline removed" : "Baseline set",
+        description:
+          snapshot === null
+            ? `Network "${network}" has no baseline now.`
+            : `Network "${network}" is compared against "${snapshot}".`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   return useMemo(
     () => ({
       createSource,
@@ -217,6 +252,7 @@ export function useBatfishSourcesMutations() {
       testConnection,
       deleteNetwork,
       deleteSnapshots,
+      setBaseline,
     }),
     [
       createSource,
@@ -225,6 +261,7 @@ export function useBatfishSourcesMutations() {
       testConnection,
       deleteNetwork,
       deleteSnapshots,
+      setBaseline,
     ],
   );
 }

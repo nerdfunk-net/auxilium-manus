@@ -57,6 +57,7 @@ import {
   Settings2,
   ShieldAlert,
   ShieldCheck,
+  GitCompare,
   Signpost,
   Server,
   Shapes,
@@ -112,6 +113,7 @@ export const CATEGORY_STEP_ORDER: Record<string, string[]> = {
     "batfish-routing-table",
     "batfish-acl-check",
     "batfish-path-check",
+    "batfish-compare-snapshots",
   ],
 };
 
@@ -277,6 +279,7 @@ const nodeIconsByKind: Record<string, LucideIcon> = {
   "batfish-init-snapshot": PackagePlus,
   "batfish-routing-table": Route,
   "batfish-path-check": Signpost,
+  "batfish-compare-snapshots": GitCompare,
   "batfish-acl-check": ShieldAlert,
   // Same reason as the pyats/batfish entries above: palette_category:
   // secrets means the artifact_type icon fallback doesn't apply.

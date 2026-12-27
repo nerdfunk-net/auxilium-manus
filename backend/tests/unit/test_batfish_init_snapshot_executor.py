@@ -285,6 +285,19 @@ class BatfishInitSnapshotExecutorTests(unittest.IsolatedAsyncioTestCase):
         deleted = [c.kwargs["snapshot_name"] for c in batfish.delete_snapshot.await_args_list]
         self.assertEqual(deleted, ["run-0-n", "run-1-n"])
 
+    async def test_sweep_never_deletes_the_baseline(self) -> None:
+        entries = [
+            {"name": name, "metadata": {"creationTimestamp": f"2026-09-12T1{i}:00:00Z"}}
+            for i, name in enumerate(["run-1", "run-2", "run-3"])
+        ]
+        with patch(
+            "workflow_steps.batfish_init_snapshot.executor.BatfishBaselineService"
+        ) as baselines:
+            baselines.return_value.protected_snapshots.return_value = {"run-1"}
+            batfish = await self._execute_with_entries(entries, active=set(), node_id="n")
+        deleted = [c.kwargs["snapshot_name"] for c in batfish.delete_snapshot.call_args_list]
+        self.assertEqual(deleted, ["run-2"])
+
     async def test_sweep_never_deletes_snapshot_of_active_run(self) -> None:
         entries = [
             {"name": "run-7-n", "metadata": {"creationTimestamp": "2026-09-12T10:00:00.000Z"}},

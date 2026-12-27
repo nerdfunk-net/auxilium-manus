@@ -294,6 +294,10 @@ export interface BatfishNetworkSummary {
   unavailable: boolean;
   /** Creation time of the newest snapshot (ISO UTC), null when there is none. */
   latest_snapshot_at: string | null;
+  /** Snapshot marked as the network's baseline, null when there is none. */
+  baseline_snapshot?: string | null;
+  /** The marked snapshot is gone, or another one took its name. */
+  baseline_missing?: boolean;
 }
 
 export interface BatfishNetworkSummariesResponse {

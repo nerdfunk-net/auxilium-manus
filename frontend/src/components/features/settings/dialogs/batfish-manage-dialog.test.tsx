@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
   permissions: [] as string[],
   deleteNetwork: vi.fn(),
   deleteSnapshots: vi.fn(),
+  setBaseline: vi.fn(),
+  settingBaseline: false,
+  baselineMissing: false,
 }));
 
 vi.mock("@/lib/auth-store", () => ({
@@ -30,6 +33,8 @@ vi.mock("@/hooks/queries/use-batfish-network-summaries-query", () => ({
           snapshot_count: 2,
           unavailable: false,
           latest_snapshot_at: "2026-11-01T10:00:00Z",
+          baseline_snapshot: "snap-old",
+          baseline_missing: h.baselineMissing,
         },
         {
           name: "net-b",
@@ -68,6 +73,7 @@ vi.mock("@/hooks/queries/use-batfish-sources-mutations", () => ({
   useBatfishSourcesMutations: () => ({
     deleteNetwork: { mutateAsync: h.deleteNetwork, isPending: false },
     deleteSnapshots: { mutate: h.deleteSnapshots, isPending: false },
+    setBaseline: { mutate: h.setBaseline, isPending: h.settingBaseline },
   }),
 }));
 
@@ -83,6 +89,64 @@ describe("BatfishManageDialog", () => {
     h.deleteNetwork.mockReset();
     h.deleteNetwork.mockResolvedValue(undefined);
     h.deleteSnapshots.mockReset();
+    h.setBaseline.mockReset();
+    h.settingBaseline = false;
+    h.baselineMissing = false;
+  });
+
+  const openSnapshots = () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Snapshots of net-a" }));
+  };
+
+  it("shows the baseline of each network in the table", () => {
+    setup();
+    const row = screen.getByText("net-a").closest("tr")!;
+    expect(within(row).getByText("snap-old")).toBeTruthy();
+  });
+
+  it("marks the baseline and sets another snapshot as baseline", () => {
+    openSnapshots();
+    const marked = screen.getByText("Baseline").closest("li")!;
+    expect(within(marked).getByText(/snap-old/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/snap-new/));
+    fireEvent.click(screen.getByRole("button", { name: "Set as baseline" }));
+    expect(h.setBaseline).toHaveBeenCalledWith(
+      expect.objectContaining({ network: "net-a", snapshot: "snap-new" }),
+    );
+  });
+
+  it("flags a baseline whose snapshot is gone", () => {
+    h.baselineMissing = true;
+    setup();
+    expect(screen.getByText("(missing)")).toBeTruthy();
+  });
+
+  it("disables the baseline buttons while one is being saved", () => {
+    h.settingBaseline = true;
+    openSnapshots();
+    fireEvent.click(screen.getByLabelText(/snap-new/));
+    for (const name of ["Set as baseline", "Clear baseline"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
+  it("clears the baseline", () => {
+    openSnapshots();
+    fireEvent.click(screen.getByRole("button", { name: "Clear baseline" }));
+    expect(h.setBaseline).toHaveBeenCalledWith(
+      expect.objectContaining({ network: "net-a", snapshot: null }),
+    );
+  });
+
+  it.each([
+    ["snap-old", true],
+    ["snap-new", false],
+  ])("warns before removing %s only when it is the baseline", (name, warns) => {
+    openSnapshots();
+    fireEvent.click(screen.getByLabelText(new RegExp(name)));
+    fireEvent.click(screen.getByRole("button", { name: "Remove (1)" }));
+    expect(screen.queryByText(/This removes a baseline/) !== null).toBe(warns);
   });
 
   it("lists networks with snapshot counts", () => {
@@ -99,7 +163,7 @@ describe("BatfishManageDialog", () => {
       within(rowA).getByText(new Date("2026-11-01T10:00:00Z").toLocaleString()),
     ).toBeTruthy();
     const rowB = screen.getByText("net-b").closest("tr")!;
-    expect(within(rowB).getByText("—")).toBeTruthy();
+    expect(within(rowB).getAllByText("—")).toHaveLength(2); // no date, no baseline
   });
 
   it("removes a network only after confirmation", async () => {
@@ -167,7 +231,7 @@ describe("BatfishManageDialog", () => {
     setup();
     const row = screen.getByText("net-a").closest("tr")!;
     fireEvent.click(
-      within(row).getByRole("button", { name: /Remove snapshots of net-a/ }),
+      within(row).getByRole("button", { name: /Snapshots of net-a/ }),
     );
     expect(screen.getByText("snap-new (unknown date)")).toBeTruthy();
 
@@ -200,13 +264,12 @@ describe("BatfishManageDialog", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
-    expect(
-      (
-        within(row).getByRole("button", {
-          name: /Remove snapshots of net-a/,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    // The list still opens (it shows the baseline), with every change disabled.
+    fireEvent.click(within(row).getByRole("button", { name: /Snapshots of net-a/ }));
+    fireEvent.click(screen.getByLabelText(/snap-new/));
+    for (const name of ["Remove (1)", "Set as baseline", "Clear baseline"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
   });
 
   it("shows the devices of the newest snapshot in the network view", () => {

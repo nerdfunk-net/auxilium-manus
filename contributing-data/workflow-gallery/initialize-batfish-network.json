@@ -1,18 +1,18 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:30.440Z",
+  "exported_at": "2026-12-27T17:35:44.739Z",
   "name": "Initialize Batfish Network",
   "description": "Initialize Batfish Network",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": null,
+  "notes": "# Initialize Batfish Network\n\n## Purpose\nThis workflow reads the running configs of the devices in the saved inventory \"alle test lab devices\" and builds a fresh Batfish snapshot named `manus-production` from them. Downstream Batfish query steps (Routing Table, Path Check, ACL Check) use that snapshot. Run it to refresh the network model before running those checks.\n\nEnd to end, in the order the steps run:\n1. `Get from Nautobot (get-nautobot-devices)` resolves the saved inventory and fans out one child run per device (chunk size 1, up to 10 in parallel).\n2. `Get Nautobot Attributes (get-nautobot-attributes)` fetches the core Nautobot fields for each device. No optional groups are requested, so the interfaces, custom fields and contacts are not collected.\n3. `Get Configs (get-device-configs)` reads the running config from each device over SSH.\n4. `Fan In (fan-in)` rejoins the per-device branches into one path.\n5. `Init Batfish Snapshot (batfish-init-snapshot)` assembles the collected configs into the snapshot and records its location for later steps.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (SSH credential)\n* inventory: 'alle test lab devices' (saved inventory, filter type)\n* nautobot: the `nautobot` source\n* batfish: the `batfish` source\n\n## Gotchas\n* The snapshot step is not concurrency-safe. It must stay after the Fan In. Do not place it inside the fanned-out branch or on a parallel sibling branch.\n* By default the snapshot fails if any selected device has no running config. A snapshot from fewer devices than selected would not describe the whole network. `allow_partial_snapshot` is off.\n* After a successful init, older snapshots of this network are deleted. Only the 5 most recent are kept (`retain_snapshots` default). Set it to 0 to keep all of them.\n* The network name is fixed to `manus-production`, so every run refreshes the same production network. Nothing is written to devices. The only deletion is of older Batfish snapshots, as described above.\n* The Get Nautobot Attributes output is not used by the snapshot step. Remove that step only if it is not needed for other reasons.\n\n## Example\nFor an inventory of three lab devices, all with running configs, one run:\n* reads three running configs over SSH, one child run per device\n* builds one snapshot `manus-production` from those three configs\n* keeps the five newest snapshots of `manus-production` and deletes any older ones\n\nIf one device has no running config, the run fails at the snapshot step and no new snapshot is created.\n",
   "canvas_nodes": [
     {
       "id": "batfish-init-snapshot-3",
       "type": "workflowNode",
       "position": {
-        "x": 728.9634370827805,
-        "y": 282.7517543158423
+        "x": 733.742706941568,
+        "y": 251.0552538454911
       },
       "zIndex": 1,
       "data": {
@@ -198,7 +198,7 @@
       "id": "fan-in-5",
       "type": "workflowNode",
       "position": {
-        "x": 728.9634370827805,
+        "x": 733.742706941568,
         "y": 82.6837788139207
       },
       "zIndex": 1,
@@ -289,5 +289,7 @@
       "owner_username": null
     }
   ],
-  "templates": []
+  "templates": [],
+  "git_repositories": [],
+  "reports": []
 }

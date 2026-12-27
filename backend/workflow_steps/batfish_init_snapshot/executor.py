@@ -41,11 +41,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 import service_factory
 from core.models.runs import WorkflowRun
 from models.workflow_context import StepOutcome, WorkflowContext
 from repositories.run_repository import RunRepository
 from services.artifacts import ArtifactService
+from services.batfish.baseline_service import BatfishBaselineService
 from services.batfish.common.exceptions import BatfishAPIError
 from services.git.source_files import (
     collect_git_source_files,
@@ -128,17 +131,26 @@ async def _sweep_old_snapshots(
     network: str,
     retain: int,
     active_run_ids: frozenset[int] = frozenset(),
+    db: Any,
 ) -> None:
     """Best-effort retention: delete every snapshot beyond the most recent `retain`.
 
     A snapshot of a run that is still pending/running/paused is never deleted, so a concurrent
-    run on a shared network keeps the snapshot it is querying.
+    run on a shared network keeps the snapshot it is querying. A network's baseline is never
+    deleted either; when the baselines cannot be read, nothing is deleted.
 
     Never fails the step -- a retention failure is logged and swallowed.
     Sorts by metadata.creationTimestamp, NOT by name (snapshot names like
     "run-42" are not chronologically sortable by string comparison).
     """
     if retain <= 0:
+        return
+    try:
+        # A savepoint: a failed read must not poison the run's own transaction.
+        with db.begin_nested():
+            protected = BatfishBaselineService(db).protected_snapshots(network)
+    except SQLAlchemyError as exc:
+        logger.warning("%s: retention sweep skipped, could not read baselines: %s", _STEP_ID, exc)
         return
     try:
         entries = await batfish.list_snapshots_with_metadata(connection, batfish_network=network)
@@ -152,7 +164,7 @@ async def _sweep_old_snapshots(
     stale = entries_sorted[:-retain] if len(entries_sorted) > retain else []
     for entry in stale:
         name = entry.get("name")
-        if not name:
+        if not name or name in protected:
             continue
         owner = _SNAPSHOT_RUN_RE.match(str(name))
         if owner is not None and int(owner.group(1)) in active_run_ids:
@@ -306,9 +318,7 @@ async def execute(
         param_key="network_name_param",
         literal_key="network_name",
         run_inputs=run.run_inputs,
-    ) or (
-        f"manus-workflow-{context.workflow_id}"
-    )
+    ) or (f"manus-workflow-{context.workflow_id}")
     # B5: a custom network_name may be a deliberately shared network, but it must not
     # collide with *another workflow's* default network (overwrite=True + retention
     # sweep would destroy that workflow's snapshots).
@@ -359,10 +369,15 @@ async def execute(
         network=network,
         retain=retain,
         active_run_ids=frozenset(RunRepository(db).list_active_run_ids()),
+        db=db,
     )
 
     new_context = store_batfish_snapshot(
-        context, connection=connection, network=network, snapshot=snapshot_name
+        context,
+        connection=connection,
+        network=network,
+        snapshot=snapshot_name,
+        source_id=str(merged_config.get("batfish_source_id") or ""),
     )
 
     logger.info(

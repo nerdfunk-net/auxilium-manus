@@ -256,6 +256,10 @@ class BatfishNetworkSummary(BaseModel):
     unavailable: bool = False
     # Creation time of the newest snapshot (ISO UTC); None when there is none or no timestamp.
     latest_snapshot_at: str | None = None
+    # The snapshot marked as the network's baseline; None when there is none.
+    baseline_snapshot: str | None = None
+    # The marked snapshot is gone, or another one took its name.
+    baseline_missing: bool = False
 
 
 class BatfishNetworkSummariesResponse(BaseModel):
@@ -275,6 +279,18 @@ class BatfishDeleteSnapshotsRequest(BaseModel):
         for name in names:
             ensure_safe_batfish_name(name)
         return names
+
+
+class BatfishSetBaselineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    snapshot: str = Field(..., min_length=1, max_length=255)
+
+    @field_validator("snapshot")
+    @classmethod
+    def _safe_name(cls, name: str) -> str:
+        ensure_safe_batfish_name(name)
+        return name
 
 
 class BatfishDeleteSnapshotsResponse(BaseModel):

@@ -2,6 +2,7 @@ from core.models.ai_conversations import AiConversation
 from core.models.ai_glossary import AiGlossaryName, AiGlossaryTerm
 from core.models.background_tier import WorkflowBackgroundTier
 from core.models.base import Base
+from core.models.batfish_baselines import BatfishBaseline
 from core.models.change_requests import ChangeRequest
 from core.models.client_data import (
     ClientDataCollection,
@@ -40,6 +41,7 @@ from core.models.workflow_changes import WorkflowChange
 from core.models.workflows import Workflow
 
 __all__ = [
+    "BatfishBaseline",
     "Base",
     "ChangeRequest",
     "ClientDataCollection",

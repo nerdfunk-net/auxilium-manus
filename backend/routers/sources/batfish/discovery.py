@@ -32,7 +32,7 @@ from core.auth import get_current_user, require_any_permission
 from core.models.users import User
 from core.rate_limit import rate_limited
 from core.safe_http_errors import raise_internal_server_error
-from dependencies import get_batfish_source_config_service
+from dependencies import get_batfish_baseline_service, get_batfish_source_config_service
 from models.batfish import (
     BatfishNetworksResponse,
     BatfishNetworkSummariesResponse,
@@ -40,6 +40,7 @@ from models.batfish import (
     BatfishSnapshotInfo,
     BatfishSnapshotsResponse,
 )
+from services.batfish.baseline_service import BaselineMark, BatfishBaselineService
 from services.batfish.client import BatfishService
 from services.batfish.common.exceptions import BatfishAPIError
 from services.batfish.credentials import BatfishConnection
@@ -90,7 +91,10 @@ async def list_batfish_networks(
 
 
 async def _summarize_network(
-    batfish: BatfishService, connection: BatfishConnection, name: str
+    batfish: BatfishService,
+    connection: BatfishConnection,
+    name: str,
+    mark: BaselineMark | None,
 ) -> BatfishNetworkSummary:
     """One table row. A network whose snapshots cannot be listed is flagged ``unavailable``
     instead of failing the whole table."""
@@ -98,7 +102,9 @@ async def _summarize_network(
         entries = await batfish.list_snapshots_with_metadata(connection, batfish_network=name)
     except BatfishAPIError:
         logger.warning("Could not list the snapshots of Batfish network %r", name)
-        return BatfishNetworkSummary(name=name, unavailable=True)
+        return BatfishNetworkSummary(
+            name=name, unavailable=True, baseline_snapshot=mark.snapshot if mark else None
+        )
     # Count the rows the snapshot picker shows (named ones); ISO UTC timestamps sort lexically.
     named = [entry for entry in entries if entry.get("name")]
     stamps = [str((entry.get("metadata") or {}).get("creationTimestamp") or "") for entry in named]
@@ -106,6 +112,8 @@ async def _summarize_network(
         name=name,
         snapshot_count=len(named),
         latest_snapshot_at=max(stamps, default="") or None,
+        baseline_snapshot=mark.snapshot if mark else None,
+        baseline_missing=mark is not None and mark.state(entries) != "ok",
     )
 
 
@@ -119,6 +127,7 @@ async def summarize_batfish_networks(
     source_id: str,
     _: User = Depends(get_current_user),
     config: BatfishSourceConfigService = Depends(get_batfish_source_config_service),
+    baselines: BatfishBaselineService = Depends(get_batfish_baseline_service),
 ) -> BatfishNetworkSummariesResponse:
     """Every network with its snapshot count (Manage dialog). Only networks that
     ``list_networks`` returned are asked for snapshots, so nothing is created."""
@@ -130,7 +139,10 @@ async def summarize_batfish_networks(
     batfish = service_factory.get_batfish_app_service()
     try:
         names = sorted(await batfish.list_networks(connection))
-        summaries = [await _summarize_network(batfish, connection, name) for name in names]
+        marked = baselines.by_network(source_id)
+        summaries = [
+            await _summarize_network(batfish, connection, name, marked.get(name)) for name in names
+        ]
     except BatfishAPIError as exc:
         raise_internal_server_error(
             logger,

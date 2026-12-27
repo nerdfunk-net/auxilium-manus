@@ -34,6 +34,7 @@ gating" below).
   - [Batfish BGP Facts](#batfish-bgp-facts-batfish-bgp-facts-get-bgp-facts)
   - [Batfish ACL Check](#batfish-acl-check-batfish-acl-check)
   - [Batfish Path Check](#batfish-path-check-batfish-path-check)
+  - [Compare Batfish Snapshots](#compare-batfish-snapshots-batfish-compare-snapshots)
 - [Frontend: category gating](#frontend-category-gating)
 - [Viewing results: the run detail UI](#viewing-results-the-run-detail-ui)
 - [Template Editor integration: ad-hoc preview queries](#template-editor-integration-ad-hoc-preview-queries)
@@ -1629,6 +1630,53 @@ metadata-summary approach as Routing Table above.
 **Direct network targeting.** Same optional `batfish_source_id`/`network`/
 `snapshot` config fields as Routing Table — see "Bypassing metadata:
 querying a network directly" above.
+
+### Compare Batfish Snapshots (`batfish-compare-snapshots`)
+
+Answers "what changed in the network" by asking Batfish its questions in differential mode
+(`answer(snapshot=..., reference_snapshot=...)`). Logic: `services/batfish/snapshot_diff.py`.
+
+**Verified against a live coordinator (2026-12-27):** identical snapshots give no rows;
+`Snapshot_*` columns describe the newer snapshot, `Reference_*` the one compared against; the
+presence column is `Entry_Presence` for `routes` and `KeyPresence` elsewhere, with the values
+`Only in Snapshot` / `Only in Reference` / `In both`. `compareFilters` reports nothing for an ACL
+that was removed, so the `acl` check also asks `namedStructures` for `IP_Access_List`.
+
+| Check | Questions |
+|---|---|
+| `routes` | `routes` (main RIB) |
+| `bgp` | `bgpSessionStatus`, `bgpPeerConfiguration` |
+| `ospf` | `ospfProcessConfiguration`, `ospfInterfaceConfiguration`, `ospfSessionCompatibility` |
+| `interfaces` | `interfaceProperties` (a changed description counts) |
+| `acl` | `compareFilters`, `namedStructures` |
+| `reachability` | `differentialReachability` (example flows, not a full list) |
+
+- **Reference:** `previous` is the snapshot of the same network created last before the compared one
+  (by creation time). `baseline` is the marked snapshot. Without either the step **fails**; so the
+  first run of a new network fails with `previous`.
+- **Missing and added devices** are found with `nodeProperties`, listed apart, and their rows are
+  left out of the checks. A missing device alone gives `diff`.
+- **Outcomes:** `diff` / `no_diff`, for the whole run.
+- **Per device:** `attribute_bags.<output_key>` (default `batfish_diff`) on both outcomes:
+  `changed`, `summary` (for example `routes: 2, acl: 1`, `no changes`, `device missing`),
+  `snapshot`, `reference`. Devices are matched to Batfish nodes by hostname or name, with or without
+  domain; a device Batfish does not know has `changed: null` (`not in snapshot`). A changed node
+  without a run device is added, so a git config source still has something to notify about. Two
+  compare steps need different `output_key`s, else the second overwrites the first.
+- **Result:** artifact with the changed rows per check and question; the metadata entry has
+  `counts`, `total_changes`, `missing_devices`, `added_devices`.
+- Batfish compares its model, not the configuration text.
+
+**Baseline.** One per Batfish source and network (table `batfish_baselines`), set and removed in the
+Manage dialog (the network's *Snapshots* button; `PUT` / `DELETE
+/sources/batfish/{source_id}/networks/{network}/baseline`, `sources.batfish:write`). The mark stores
+the snapshot's creation time, so a later snapshot that reuses the name is not taken for it: the
+table shows `(missing)` and the step fails. The retention sweep of `batfish-init-snapshot` never
+deletes the marked name, for a network of that name on any source; if the baselines cannot be read
+it deletes nothing. Deleting the snapshot, its network or the Batfish source removes the mark.
+
+**Per-device attribution.** A session row (OSPF, BGP) marks both peers. A device name without a
+domain also matches a node with one, unless two nodes share that short name.
 
 ## Frontend: category gating
 

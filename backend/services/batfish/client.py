@@ -262,6 +262,26 @@ class BatfishService:
             reference_snapshot=reference_snapshot,
         )
 
+    async def differential(
+        self,
+        connection: BatfishConnection,
+        *,
+        batfish_network: str,
+        snapshot: str,
+        reference_snapshot: str,
+        question: str,
+        params: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """Any table question in differential mode: only what differs from the reference."""
+        return await self._answer(
+            connection,
+            batfish_network,
+            snapshot,
+            question,
+            params,
+            reference_snapshot=reference_snapshot,
+        )
+
     async def test_filters(
         self, connection: BatfishConnection, *, batfish_network: str, snapshot: str, **params: Any
     ) -> list[dict[str, Any]]:
