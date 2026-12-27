@@ -7,12 +7,17 @@ import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from services.ai_assistant.config_backup import ConfigBackupError, contexts_of, render_path
+from services.ai_assistant.dataset_loading.backup_failures import (
+    NOTE_PERMISSIONS,
+    History,
+    last_run_failures,
+)
 from services.ai_assistant.dataset_loading.common import LoadedRows, list_inventory, only_ids
 from services.datasets.config_backups import (
     CONFIG_BACKUPS,
@@ -41,6 +46,8 @@ class BackupSources:
     checkout: Checkout
     load_repositories: Callable[[], list[dict[str, Any]]]
     load_markers: Callable[[str, Sequence[str]], dict[str, datetime]]
+    # ``None`` when the user may not be told about failed backup runs.
+    load_history: History | None = None
 
 
 async def load_config_backups(
@@ -48,7 +55,10 @@ async def load_config_backups(
     fields: Collection[str],
     names: Collection[str] | None,
     ids: Collection[str] | None,
+    keep: Callable[[dict[str, Any]], bool] | None = None,
 ) -> LoadedRows:
+    """``keep`` is the query's filter; the failure note covers only devices with a row it
+    accepts. The rows returned are not cut."""
     repositories = [
         r
         for r in await asyncio.to_thread(sources.load_repositories)
@@ -60,12 +70,59 @@ async def load_config_backups(
     _check_size(devices, repositories)
     rows: list[dict[str, Any]] = []
     notes: list[str] = []
+    wanted: set[str] = set()
     now = datetime.now(UTC)
     for repository in repositories:
         more_rows, more_notes = await _rows_of(sources, repository, devices, contexts, fields, now)
         rows.extend(more_rows)
         notes.extend(more_notes)
-    return _loaded(rows, notes, devices, repositories, source_id)
+        wanted |= _kept_ids(more_rows, devices, keep)
+    loaded = _loaded(rows, notes, devices, repositories, source_id)
+    # Only a query about the state of a backup is told. Those fields need the content switch,
+    # which the caller has therefore checked.
+    if not (FILE_FIELDS | MARKER_FIELDS) & set(fields):
+        return loaded
+    return await _with_failures(sources, loaded, repositories, devices, wanted)
+
+
+def _kept_ids(
+    rows: Sequence[dict[str, Any]],
+    devices: Sequence[InventoryDevice],
+    keep: Callable[[dict[str, Any]], bool] | None,
+) -> set[str]:
+    """The devices with a row ``keep`` accepts; ``rows`` are those of one repository, in the
+    order of ``devices``, as many for each."""
+    if not rows:
+        return set()
+    each = len(rows) // len(devices)
+    return {
+        devices[index // each].device_id
+        for index, row in enumerate(rows)
+        if keep is None or keep(row)
+    }
+
+
+async def _with_failures(
+    sources: BackupSources,
+    loaded: LoadedRows,
+    repositories: Sequence[Mapping[str, Any]],
+    devices: Sequence[InventoryDevice],
+    wanted: Collection[str],
+) -> LoadedRows:
+    if sources.load_history is None:
+        return loaded
+    keys = frozenset(
+        key for r in repositories if (key := (r.get("backup_marker_key") or "").strip())
+    )
+    found = await last_run_failures(sources.load_history, keys, devices, wanted)
+    if found.note is None:
+        return loaded
+    return replace(
+        loaded,
+        notes=(found.note, *loaded.notes),
+        refs=loaded.refs | found.refs,
+        permissions=NOTE_PERMISSIONS,
+    )
 
 
 async def _rows_of(

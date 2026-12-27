@@ -8,9 +8,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from git import Repo
 
 from services.ai_assistant.data_sharing import SharingPolicy
 from services.ai_assistant.dataset_loading import common as dataset_common
+from services.ai_assistant.tools import dataset_tools
+from services.ai_assistant.tools.base import ToolOutput
 from services.datasets import runs
 from tests.unit.test_ai_dataset_tools import ALL, REPOSITORY, Harness, _row
 
@@ -218,3 +221,256 @@ def test_a_filtered_question_over_a_large_inventory_is_answered(
 
     assert len(rows) == 2
     assert unfiltered.is_error and "rows match" in unfiltered.content
+
+
+# -- config_backups says when the last backup run failed -----------------------------------------
+
+
+def _backup_run(
+    run_id: int,
+    *,
+    failed: bool,
+    stored: bool = False,
+    status: str = "success",
+    workflow_id: int = 1,
+    day: int = 27,
+) -> runs.RunSeen:
+    error = ERROR if failed else None
+    device = {"name": "r1", "status": "failed" if failed else "ok", "errors": [error][:failed]}
+    outcome = "failure" if failed else "success"
+    steps = [
+        runs.step_seen(
+            node_id="cmd",
+            step_type="get-device-configs",
+            name="Get Configs",
+            status="partial" if failed else "success",
+            failure=None,
+            error_message=None,
+            output={"outcomes": {outcome: {"devices": {"id-r1": device}}}},
+        )
+    ]
+    if stored:
+        steps.append(
+            runs.step_seen(
+                node_id="store",
+                step_type="store-in-db",
+                name="Store in DB",
+                status="success",
+                failure=None,
+                error_message=None,
+                output={"outcomes": {"success": {"devices": {"id-r1": {"name": "r1"}}}}},
+            )
+        )
+    return runs.RunSeen(
+        run_id=run_id,
+        workflow_id=workflow_id,
+        workflow="Get Backups",
+        trigger="manual",
+        status=status,
+        started=datetime(2026, 12, day, 12, 37, tzinfo=UTC),
+        rank=1,
+        error_category=None,
+        steps=tuple(steps),
+        edges=(),
+        marker_nodes=frozenset({"store"}),
+    )
+
+
+def _other_run(n: int, *, workflow_id: int, day: int) -> runs.RunSeen:
+    """A run that does not contain any inventory device."""
+    return runs.RunSeen(
+        run_id=1000 + n,
+        workflow_id=workflow_id,
+        workflow="Other",
+        trigger="manual",
+        status="success",
+        started=datetime(2026, 12, day, 12, 0, tzinfo=UTC),
+        rank=n + 1,
+        error_category=None,
+        steps=(),
+        edges=(),
+        marker_nodes=frozenset({"store"}),
+    )
+
+
+def _ask_backups(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, history: list[runs.RunSeen], **over: Any
+) -> tuple[RunsHarness, str]:
+    harness = RunsHarness(tmp_path, monkeypatch, **over)
+
+    def load(scope: runs.RunScope, keys: Any) -> list[runs.RunSeen]:
+        harness.scopes.append((scope, keys))
+        return history
+
+    harness.reader._load_history = load
+    out = harness.call(
+        "query_dataset", dataset="config_backups", select=["device_name", "last_checked"]
+    )
+    assert not out.is_error, out.content
+    return harness, json.loads(out.content).get("note", "")
+
+
+def test_a_failed_last_backup_run_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    history = [_backup_run(804, failed=True), _backup_run(700, failed=False, stored=True)]
+
+    harness, note = _ask_backups(tmp_path, monkeypatch, history)
+
+    assert "r1" in note and "run 804" in note and "Get Configs" in note
+    assert "auth_failed" in note and "hunter2" not in note and "r2" not in note
+    assert harness.scopes == [(runs.RunScope(backup_workflow=True), frozenset({"backup_checked"}))]
+    assert "run:804" in harness.ctx.audit_refs
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        [_backup_run(805, failed=False, stored=True), _backup_run(804, failed=True)],
+        # the backup was stored, a later step failed
+        [_backup_run(804, failed=True, stored=True)],
+    ],
+)
+def test_a_backup_that_worked_is_not_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, history: list[runs.RunSeen]
+) -> None:
+    _, note = _ask_backups(tmp_path, monkeypatch, history)
+
+    assert "failed" not in note
+
+
+def test_runs_are_not_read_without_the_run_permission(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness, note = _ask_backups(tmp_path, monkeypatch, [_backup_run(804, failed=True)], holds=ALL)
+
+    assert harness.scopes == [] and "804" not in note
+
+
+def test_a_run_history_that_cannot_be_read_does_not_stop_the_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = RunsHarness(tmp_path, monkeypatch)
+
+    def broken(scope: runs.RunScope, keys: Any) -> list[runs.RunSeen]:
+        raise RuntimeError("database gone")
+
+    harness.reader._load_history = broken
+
+    out = harness.call(
+        "query_dataset", dataset="config_backups", select=["device_name", "last_checked"]
+    )
+
+    assert not out.is_error
+    assert "could not be checked" in json.loads(out.content)["note"]
+
+
+@pytest.mark.parametrize(
+    ("holds", "sharing", "arguments"),
+    [
+        (HOLDS - {"device_data:read"}, None, {"select": ["device_name", "has_backup"]}),
+        (HOLDS - {"device_data:read"}, None, {}),
+        (HOLDS, SharingPolicy(inventory=True, content=False), {"select": ["device_name"]}),
+        (HOLDS, SharingPolicy(inventory=True, content=False), {}),
+        # nothing about the state of a backup is asked
+        (HOLDS, None, {"select": ["device_name"]}),
+    ],
+)
+def test_no_failure_note_without_the_rights_of_last_checked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    holds: frozenset[str],
+    sharing: SharingPolicy | None,
+    arguments: dict[str, Any],
+) -> None:
+    Repo.init(tmp_path)
+    harness = RunsHarness(tmp_path, monkeypatch, holds=holds, sharing=sharing)
+
+    out = harness.call("query_dataset", dataset="config_backups", **arguments)
+
+    assert not out.is_error, out.content
+    assert harness.scopes == [] and "FAILED" not in out.content
+
+
+def test_the_note_covers_only_the_devices_of_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = RunsHarness(tmp_path, monkeypatch)
+    harness.reader._load_history = lambda scope, keys: [_backup_run(804, failed=True)]
+
+    out = harness.call(
+        "query_dataset",
+        dataset="config_backups",
+        select=["device_name", "last_checked"],
+        filters=[{"field": "device_name", "op": "ne", "value": "r1"}],
+    )
+
+    assert not out.is_error, out.content
+    assert "FAILED" not in out.content and "run:804" not in harness.ctx.audit_refs
+
+
+@pytest.mark.parametrize("status", ["running", "pending", "paused", "cancelled"])
+def test_an_unfinished_run_is_not_the_last_backup_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    history = [
+        _backup_run(900, failed=True, status=status),
+        _backup_run(700, failed=False, stored=True, day=20),
+    ]
+
+    _, note = _ask_backups(tmp_path, monkeypatch, history)
+
+    assert "900" not in note and "FAILED" not in note
+    assert ("still open" in note) is (status != "cancelled")
+
+
+def test_a_full_window_does_not_claim_the_last_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Workflow 2 was read back to day 20 only, so it may hold a newer backup of r1 than day 10.
+    history = [_other_run(n, workflow_id=2, day=20) for n in range(runs.RUN_WINDOW - 1)]
+    history.append(_backup_run(804, failed=True, day=10))
+
+    _, note = _ask_backups(tmp_path, monkeypatch, history)
+
+    assert "FAILED" not in note and "804" not in note
+    assert f"{runs.RUN_WINDOW} newest" in note
+
+
+def test_a_full_window_still_names_a_failure_newer_than_everything_unread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    history = [_backup_run(804, failed=True)]
+    history += [_other_run(n, workflow_id=1, day=20) for n in range(runs.RUN_WINDOW - 1)]
+
+    _, note = _ask_backups(tmp_path, monkeypatch, history)
+
+    assert "run 804" in note
+
+
+@pytest.mark.parametrize(
+    ("history", "recorded"),
+    [
+        ([_backup_run(804, failed=True)], True),
+        ([_backup_run(805, failed=False, stored=True)], False),
+    ],
+)
+def test_a_stored_result_records_what_the_note_was_read_under(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    history: list[runs.RunSeen],
+    recorded: bool,
+) -> None:
+    published: dict[str, Any] = {}
+
+    async def publish(_ctx: object, _rows: object, **kwargs: Any) -> ToolOutput:
+        published.update(kwargs)
+        return ToolOutput("{}")
+
+    monkeypatch.setattr(dataset_tools, "publish_table", publish)
+    Repo.init(tmp_path)
+    harness = RunsHarness(tmp_path, monkeypatch)
+    harness.reader._load_history = lambda scope, keys: history
+
+    harness.call("query_dataset", dataset="config_backups", select=["has_backup"])
+
+    needed = {"workflow_runs:read", "device_data:read"}
+    assert needed <= published["permissions"] if recorded else not needed & published["permissions"]

@@ -2,12 +2,13 @@
 
 Answering questions that nobody implemented as a tool.
 
-**Status (2026-12-26):** phases 1 and 2, the dataset `runs` (§66.19) and the config search over selected devices
-(§66.20) are committed; the maintainer confirmed them working. Built and **not committed**: further device
-attributes (§66.21), custom fields of device types and locations (§66.22, confirmed working), the review fixes
-(§66.23, not re-checked live) and the datasets `prefixes` and `ip_addresses` (§66.24, not run live).
-`device_data` is not built. §66.1-§66.12 are the original design, §66.14 onwards what was built (newest last;
-where they differ, the later section counts). Open items: `doc/OPEN_AI_TODOS.md`.
+**Status (2026-12-27):** phases 1 and 2, the dataset `runs` (§66.19), the config search over selected devices
+(§66.20), further device attributes (§66.21), custom fields of device types and locations (§66.22), the review
+fixes (§66.23) and the datasets `prefixes` and `ip_addresses` (§66.24) are committed. The maintainer confirmed
+§66.19, §66.20, §66.22 and §66.24 working; a failed backup gets no marker (run 804). The note about a failed
+backup run (§66.25) is built, **not committed**; the maintainer confirmed it before the review fixes (2026-12-27). `device_data` is not built.
+§66.1-§66.12 are the original design, §66.14 onwards what was built (newest last; where they differ, the later
+section counts). Open items: `doc/OPEN_AI_TODOS.md`.
 
 ## 66. Generic dataset query (design, 2026-12-26)
 
@@ -265,16 +266,16 @@ What the questions add to the design:
 - **Marker key (open point 4):** the column `git_repositories.backup_marker_key`, set in Settings -> Git
   Repositories. It may contain placeholders.
 - **The maintainer's workflows** "Get Backups" and "Get Backup of single Device" store `backup_checked` after a
-  successful `Git Push`, so for them `last_checked` is the last successful backup as the canvas is wired. Not
-  verified in a run that a failed device never reaches the step.
+  successful `Git Push`, so for them `last_checked` is the last successful backup. Verified in run 804
+  (2026-12-27): LAB.local.zz failed in `Get Configs` and its marker kept the time of an earlier run, while the
+  markers of the two other devices were updated (with no configuration change, so nothing was committed).
 - **Answers to open points 1, 2, 7:** the questions of §66.13; both dates; the existing permissions.
 - **Difference from the design:** filters cannot say OR, so "no backup for N days" is two queries
   (`checked_age_days` greater than N, and `last_checked` is empty). There is no `datetime` type yet;
   `age_days` and `checked_age_days` stand in.
 - **Live:** the maintainer tested it and reported that it works (2026-12-26). Which questions and which model
   were not recorded.
-- **Open:** a check with the smallest supported model; a run that shows a failed device never gets the marker;
-  phases 2 and 3.
+- **Open:** a check with the smallest supported model (other providers than Anthropic are tested later).
 
 ### 66.15 Review fixes (2026-12-26)
 
@@ -431,6 +432,26 @@ Where this differs from §66.21 and §66.22, this counts.
   the addresses of child prefixes). Glossary terms and `count_devices` do not apply.
 - The evaluator needed no change (§66.6 expected a row key): datasets always name their columns.
 - **Dates:** only a custom field of type Date can be compared; times of day cannot.
-- Not run live: `_custom_field_data` on prefixes and addresses, their `content_types`, and Nautobot's
-  `prefix` filter on addresses (expected to return those of child prefixes too).
+- **Live:** the maintainer reported that both datasets work (2026-12-27). Which questions were covered, in
+  particular a prefix with child prefixes, was not recorded.
+
+### 66.25 A failed backup run is said (2026-12-27)
+
+A list of backup dates showed LAB.local.zz as "yesterday" and did not say that the run of that day had failed.
+
+- **Server note** on a `config_backups` query that reads a backup state field (`has_backup`, `last_changed`,
+  `age_days`, `last_checked`, `checked_age_days`): the devices whose newest **finished** run of a backup
+  workflow (§66.19) failed before the marker was stored, with run, workflow, day, step and failure kind; no
+  error text or code. Only devices with a row the query's filters accept. A run that did not contain the
+  device, or is not `success` / `failed`, is skipped; an open one (`pending`, `running`, `paused`) is mentioned.
+- **Gates:** `workflow_runs:read`, and what `last_checked` needs: `device_data:read` and the content switch.
+  The stored result records both permissions. The seeded `viewer` role therefore gets no note.
+- **Window:** 20 runs (§66.19). When it is full, a failure is named only if no unread run can be newer; for the
+  other devices the note says how many could not be told. Runs that cannot be read add a note and do not stop
+  the answer.
+- **Both kinds:** prompt and playbook rule, when the user names none, show running and startup.
+- Checked read-only against the stored runs: it names LAB.local.zz with run 804 (`auth_failed`). Not run with a
+  real model.
+- **Review fixes (2026-12-27):** the gates, the filter scope, the full window and unfinished runs above; the
+  history is evaluated once per run instead of once per run and device.
 

@@ -234,6 +234,7 @@ async def _query_dataset(ctx: ToolContext, args: QueryDatasetInput) -> ToolOutpu
         scope, keep = None, None
         if dataset.name == RUNS.name:  # rows are runs x devices: cap only what matches
             scope = run_scope(resolved.query.filters)
+        if dataset.name in (RUNS.name, CONFIG_BACKUPS.name):
             keep = row_filter(dataset, resolved)
         loaded = await _reader(ctx).load(
             dataset.name, resolved.fields, names, ids, scope, keep, narrow
@@ -257,7 +258,7 @@ async def _query_dataset(ctx: ToolContext, args: QueryDatasetInput) -> ToolOutpu
         [dict(zip(columns, row, strict=True)) for row in result.rows],
         kind="dataset",
         data_class=[_DATA_CLASSES[s] for s in resolved.sharing],
-        permissions=resolved.permissions,
+        permissions=resolved.permissions | loaded.permissions,
         source_truncated=result.truncated,
         note=" ".join(notes) or None,
         extra={"dataset": dataset.name},

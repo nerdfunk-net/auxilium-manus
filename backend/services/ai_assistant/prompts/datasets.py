@@ -8,7 +8,9 @@ list_query_datasets, then describe_query_dataset, then query_dataset. Use a spec
 when one answers the question.
 Backups: "last backup" means last_checked (the backup run) and last_changed (the configuration \
 changed); give both and name the difference. If last_checked is empty, say that only the last \
-change is known; never present last_changed as the time of the last backup. "No backup for N days" \
+change is known; never present last_changed as the time of the last backup. If the user names no \
+kind (running, startup), do not filter on kind: show both per device. If a note says the last \
+backup run failed for a device, say that first. "No backup for N days" \
 is two queries: checked_age_days greater than N, and last_checked is_null.
 Devices and custom fields: dataset devices holds the Nautobot custom fields of the device (cf_), \
 of its device type (device_type_cf_) and of its location (location_cf_). Call \

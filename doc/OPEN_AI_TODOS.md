@@ -8,9 +8,12 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 
 ## Generic dataset query (Ask the Net, `doc/ai_toolchain/GENERIC_QUERY.md` §66)
 
-- **Live checks, `prefixes` / `ip_addresses`** (§66.24), nothing run yet: custom field definitions for
-  `ipam.prefix` / `ipam.ipaddress`, `_custom_field_data` on both, the narrowing filters, and that Nautobot's
-  `prefix` filter on addresses returns those of child prefixes (the dataset counts them as inside).
+- **Live check, failed backup run** (§66.25). Confirmed by the maintainer (2026-12-27), then changed by review
+  fixes and not tried again: "List the dates of the last backups" as a user with `device_data:read` and the
+  content switch must still name a failed last run first. With many runs, check whether the "cannot be told"
+  note (full 20-run window) appears more often than is useful.
+- **Live check, `ip_addresses` by prefix** (§66.24). The maintainer confirmed both IPAM datasets working
+  (2026-12-27). Not recorded: a prefix with child prefixes (their addresses must be in the answer).
 - **Live checks, device attributes** (§66.21, §66.23): the GraphQL shapes of `position`, `face` and `tags`; a tag
   question after the change to whole-entry matching. With a real model: that it names every value of a custom
   field key that is on several objects (§66.22 is a prompt rule).
@@ -22,8 +25,8 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 - **Live checks, phase 2.** Phase 2 was confirmed working by the maintainer; which of these were covered was not
   recorded: custom field REST shapes (type, choices, paging), `_custom_field_data` values, the glossary word
   `not-lab`, a location with child locations.
-- **Live checks, phase 1.** That a device whose backup failed never gets the marker `backup_checked` (the canvas
-  is wired so, not verified in a run); a check with the smallest supported model.
+- **Models.** Only Anthropic can be tested at present; the other providers are tested later. A check with the
+  smallest supported model is not recorded.
 - **Live check, config search over devices** (§66.20). The maintainer confirmed "which devices do not have the
   user noc" (2026-12-27). Not reported: a location filter, a glossary word, a device without a backup (must be
   `unknown`).

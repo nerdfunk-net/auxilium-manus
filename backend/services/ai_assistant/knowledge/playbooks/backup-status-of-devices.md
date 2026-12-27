@@ -17,6 +17,8 @@ The question is about whether or when devices were backed up, not about what the
 ## Steps
 1. Call `describe_query_dataset` for `config_backups`, then `query_dataset`.
 2. One device: filter `device_name` eq; select `kind`, `last_checked`, `checked_age_days`, `last_changed`, `has_backup`.
+   Do not filter `kind` unless the user names one; show running and startup per device. If the result notes that
+   the last backup run failed for a device, say that first.
 3. No backup for N days: query `checked_age_days` gt N, and a second time `last_checked` is_null. Report both
    groups apart: "older than N days" and "never recorded".
 4. No backup file at all: filter `has_backup` eq false, and ask a second time with `has_backup` is_null. The second

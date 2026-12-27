@@ -15,6 +15,7 @@ from core.config import settings
 from core.database import SessionLocal
 from repositories.device_data_records_repository import DeviceDataRecordRepository
 from services.ai_assistant.controller_reader import BudgetExceededError
+from services.ai_assistant.dataset_loading.backup_failures import NOTE_PERMISSIONS
 from services.ai_assistant.dataset_loading.common import LoadedRows, list_inventory
 from services.ai_assistant.dataset_loading.config_backups import (
     BackupSources,
@@ -82,9 +83,10 @@ class DatasetReader(Protocol):
     ) -> LoadedRows:
         """The rows of ``dataset``; ``fields`` says what the query reads and ``names``, when the
         query is about named devices, which of them (``None`` = all). Raises ``DatasetError``.
-        ``ids`` keeps only those devices; ``scope`` narrows the runs of ``runs`` and ``keep``
-        its rows; ``narrow`` are Nautobot filters of the IPAM datasets. The caller has already
-        checked permissions and switches."""
+        ``ids`` keeps only those devices; ``scope`` narrows the runs of ``runs``; ``keep`` is
+        the query's filter (it cuts the rows of ``runs`` and the failure note of
+        ``config_backups``); ``narrow`` are Nautobot filters of the IPAM datasets. The caller has
+        already checked permissions and switches."""
         ...
 
 
@@ -212,10 +214,15 @@ class DbDatasetReader:
             history = RunSources(self._context, self._load_repositories, self._load_history)
             return await load_runs(history, fields, scope or RunScope(), names, ids, keep)
         if dataset == CONFIG_BACKUPS.name:
+            may_be_told = NOTE_PERMISSIONS <= await self.held_permissions(NOTE_PERMISSIONS)
             sources = BackupSources(
-                self._context, self._checkout, self._load_repositories, self._load_markers
+                self._context,
+                self._checkout,
+                self._load_repositories,
+                self._load_markers,
+                self._load_history if may_be_told else None,
             )
-            return await load_config_backups(sources, fields, names, ids)
+            return await load_config_backups(sources, fields, names, ids, keep)
         if dataset != DEVICES.name:
             raise DatasetError(f"Unknown dataset '{dataset}'")
         ctx = await self._context()

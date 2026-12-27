@@ -22,6 +22,8 @@ class LoadedRows:
     refs: frozenset[str]
     # Inventory id by device name, only for names that are unique.
     device_ids: Mapping[str, str]
+    # Permissions the notes were read under, on top of the query's own.
+    permissions: frozenset[str] = frozenset()
 
 
 async def list_inventory(

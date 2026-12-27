@@ -23,7 +23,7 @@ MAX_ROWS = 5000
 # Runs read per query, after the run filters: the newest of every workflow first.
 RUN_WINDOW = 20
 _SECONDS_PER_DAY = 86400
-_DONE = frozenset({"success", "failed"})
+DONE_STATUSES = frozenset({"success", "failed"})
 _OPEN_STEPS = frozenset({"pending", "running"})
 MARKER_FIELDS = frozenset({"backup_workflow", "stored_backup_marker"})
 
@@ -413,7 +413,7 @@ def _selection_known(run: RunSeen) -> bool:
     targets = {target for _, _, target in run.edges}
     entries = [s for s in run.steps if s.node_id not in targets]
     return (
-        run.status in _DONE
+        run.status in DONE_STATUSES
         and bool(entries)
         and all(s.status in ("success", "partial") for s in entries)
         and any(s.outcomes is not None for s in run.steps)
@@ -528,4 +528,4 @@ def _marker(
         stored = (step.outcomes or {}).get("success", {}).get(key)
         if stored is not None and not any(e.node_id == step.node_id for e in stored.errors):
             return True
-    return False if run.status in _DONE else None
+    return False if run.status in DONE_STATUSES else None
