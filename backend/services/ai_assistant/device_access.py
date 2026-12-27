@@ -162,6 +162,8 @@ class ResolvedDevice:
     host: str
     platform: str | None
     network_driver: str | None
+    # The Nautobot device type model, for the port panel's layout.
+    device_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -294,6 +296,7 @@ def select_device(
         host=(_host_of if require_address else management_host)(device.primary_ip4),
         platform=device.platform,
         network_driver=device.platform_network_driver,
+        device_type=device.device_type,
     )
 
 
@@ -317,6 +320,7 @@ def select_device_by_ip(
         host=_host_of(device.primary_ip4),
         platform=device.platform,
         network_driver=device.platform_network_driver,
+        device_type=device.device_type,
     )
 
 

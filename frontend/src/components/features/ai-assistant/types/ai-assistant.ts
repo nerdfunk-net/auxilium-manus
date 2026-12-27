@@ -473,6 +473,19 @@ export interface ReportRunProposal {
   state: ProposalState;
 }
 
+/**
+ * The front panel of a device. The card carries counts only; the drawing is stored on the server
+ * and the card fetches it by `handle`.
+ */
+export interface PortPanelProposal {
+  kind: "port_panel";
+  summary: string;
+  handle: string;
+  device: string;
+  counts: Record<"up" | "down" | "disabled", number>;
+  state: ProposalState;
+}
+
 export type AssistantProposal =
   | TemplateProposal
   | WorkflowProposal
@@ -484,6 +497,7 @@ export type AssistantProposal =
   | DeviceCommandProposal
   | ConfigDownloadProposal
   | CompareResultProposal
+  | PortPanelProposal
   | WorkflowRunProposal
   | ReportRunProposal;
 

@@ -44,6 +44,7 @@ class StoredProposal(BaseModel):
         "device_command",
         "config_download",
         "compare_result",
+        "port_panel",
         "workflow_run",
         "report_run",
         "workflow_notes",

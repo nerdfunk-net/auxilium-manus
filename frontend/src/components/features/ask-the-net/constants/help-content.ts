@@ -69,6 +69,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         ],
       },
       {
+        name: "render_port_panel",
+        description:
+          "Draws the front panel of a switch or router with each port coloured by state: up, down or disabled. It first proposes show interfaces, which you confirm with your SSH login. A device model with a template is drawn like the real device; any other one is drawn as a generic 8, 16, 32 or 64 port switch. Click a port for its status and description. It is a reading of that moment, not a live view.",
+        questions: [
+          "Show me the ports of LAB.local.zz.",
+          "Which ports of r1 are up?",
+        ],
+      },
+      {
         name: "overview-of-a-device (playbook)",
         description:
           "Sums up one device from Nautobot (what is documented) and Batfish (what the configuration says, with the snapshot age): role, location, interfaces, routes, management servers. Nothing is run on the device.",

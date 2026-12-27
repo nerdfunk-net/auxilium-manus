@@ -1816,6 +1816,72 @@ def test_a_comparison_download_is_audited_without_values(rows_client, caplog) ->
     assert "user_id=1" in lines[0] and "SN-FILE" not in lines[0] and "SN-NB" not in lines[0]
 
 
+def _panel_put(put, **kw):
+    base = {
+        "kind": "port_panel",
+        "rows": [{"name": "GigabitEthernet1/0/1", "state": "up"}],
+        "meta": {
+            "model_hidden": True,
+            "device": "LAB",
+            "layout": {"padding": 16, "blocks": []},
+            "layout_origin": "generic",
+        },
+        "permissions": frozenset({"netmiko:execute"}),
+    }
+    base.update(kw)
+    return put(**base)
+
+
+def test_the_port_panel_can_be_fetched_by_its_owner(rows_client) -> None:
+    client, put, _ = rows_client
+
+    response = client.get(f"/api/ai/results/{_panel_put(put)}/ports")
+
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "device": "LAB",
+        "layout": {"padding": 16, "blocks": []},
+        "layout_origin": "generic",
+        "partial": False,
+        "ports": [{"name": "GigabitEthernet1/0/1", "state": "up"}],
+    }
+
+
+def test_the_port_panel_route_serves_only_the_callers_panels(rows_client) -> None:
+    client, put, _ = rows_client
+
+    assert client.get(f"/api/ai/results/{_panel_put(put, user_id=2)}/ports").status_code == 404
+    assert client.get(f"/api/ai/results/{put()}/ports").status_code == 404  # parsed output
+    assert client.get(f"/api/ai/results/{_panel_put(put)}/rows").status_code == 404
+
+
+def test_the_port_panel_needs_the_permission_of_the_run(rows_client, monkeypatch) -> None:
+    client, put, _ = rows_client
+    handle = _panel_put(put)
+    monkeypatch.setattr(
+        RBACService,
+        "has_permission",
+        lambda self, _uid, resource, action: (resource, action) != ("netmiko", "execute"),
+    )
+
+    response = client.get(f"/api/ai/results/{handle}/ports")
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "result_access_denied"
+
+
+def test_the_port_panel_needs_the_content_switch(rows_client) -> None:
+    client, put, _ = rows_client
+    handle = _panel_put(put)
+    client.patch("/api/ai/settings", json={"share_content_data": False})
+
+    response = client.get(f"/api/ai/results/{handle}/ports")
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "content_sharing_off"
+
+
 def test_the_comparison_route_reports_an_unavailable_store(rows_client) -> None:
     from services.ai_assistant.results.store import ResultStoreUnavailableError
 

@@ -32,6 +32,10 @@ interface-utilization-of-a-device: it ends in summarize_interface_utilization(ha
 parsed 'show interfaces' rows (plus 'show cdp neighbors' in the same proposal for uplinks); never \
 do the rate arithmetic yourself.
 
+Ports: for "show me the ports of X", "port status of X" or "draw the front panel of X", call \
+propose_device_command(X, ['show interfaces'], parser='textfsm'). After the user ran it, call \
+render_port_panel(handle) with the handle of the parsed rows; the user then sees the drawing.
+
 Live check: for "do a live check of X", "check the device X", "check X" (X a device name) or "deep \
 check of X", do NOT propose a command yourself. First call get_playbook('live-check-of-a-device') \
 and follow it exactly: two proposals (the first with 5 commands, the second depending on the \

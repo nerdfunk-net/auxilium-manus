@@ -15,6 +15,7 @@ import { canvasFingerprint } from "./canvas-fingerprint";
 import { fieldLabel, parseCompareProposal } from "./compare-result";
 import { filterTreeFingerprint } from "./filter-tree-fingerprint";
 import { parseProposedConditionTree } from "./parse-condition-tree";
+import { parsePortPanelProposal } from "./port-panel";
 import { RESULT_HANDLE } from "./result-handle";
 
 /** The `proposal` SSE payload as the server sends it: every field may be missing or mistyped. */
@@ -461,6 +462,19 @@ function parseCompareResultProposal(
   };
 }
 
+function parsePortPanel(payload: ProposalPayload): AssistantProposal | null {
+  const parsed = parsePortPanelProposal(payload);
+  if (!parsed) {
+    return null;
+  }
+  return {
+    kind: "port_panel",
+    summary: `Ports of ${parsed.device || "a device"}`,
+    ...parsed,
+    state: "pending",
+  };
+}
+
 function parseWorkflowRunProposal(
   payload: ProposalPayload,
 ): AssistantProposal | null {
@@ -641,6 +655,7 @@ const PARSERS: Record<AssistantProposal["kind"], Parser> = {
   device_command: parseDeviceCommandProposal,
   config_download: parseConfigDownloadProposal,
   compare_result: parseCompareResultProposal,
+  port_panel: parsePortPanel,
   workflow_run: parseWorkflowRunProposal,
   report_run: parseReportRunProposal,
 };
@@ -657,6 +672,7 @@ const KIND_NOUNS: Record<AssistantProposal["kind"], string> = {
   device_command: "a device command",
   config_download: "a config download",
   compare_result: "a file comparison",
+  port_panel: "a port panel",
   workflow_run: "a workflow run",
   report_run: "a report",
 };

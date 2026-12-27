@@ -953,3 +953,33 @@ Same shape as §54: `show interfaces` through TextFSM (§43), the server does th
 * **Open:** a live run (the BW string of the IOS-XR and NX-OS templates and the unit of the NX-OS rate columns were read from the template regexes, not from a device); a real model
   following the playbook; direction (uplink vs downlink) from the neighbour's role, for example Nautobot; Port-channel members (a neighbour sits on the Port-channel name only);
   a shorter average than five minutes needs `load-interval` on the device; a rate over time needs two runs.
+
+## 67. Port panel: `render_port_panel` (2026-12-27)
+
+"Show me the ports of LAB.local.zz" draws the front panel of a device with each port coloured by
+state. Unit-tested; not yet verified against a device or a real model.
+
+**Flow.** The model proposes `show interfaces` with parser `textfsm` (§29, §43; the user's click
+runs it), then calls `render_port_panel(handle)` on the parsed rows. `show interfaces` is used, not
+`show interfaces status`, because routers have it too and it is what the other interface tools read.
+
+**States.** `disabled` when the port is shut down ("administratively down", on EOS "disabled"),
+`up` when link and line protocol are up, else `down` (err-disabled is `down`; the detail line says
+why). The line protocol is `protocol_status`, or `admin_state` in the XR and NX-OS templates (in the
+Junos template that column is "Enabled"/"Disabled" and is ignored). **Platforms:** IOS, NX-OS, XR,
+EOS and Junos names are recognised, tested against the ntc templates only. Known limit: the ntc
+Junos template fails on a port that is "Administratively down", so such a device gets a parse error
+(a custom TextFSM template can replace it). Only physical ports are drawn;
+names are canonical (`services/network/interface_names.py`). `unknown` is a port of a model
+template that the output does not name.
+
+**Layouts** (`services/ai_assistant/switch_panel/`). `layouts/<model>.yaml` is matched by the
+Nautobot device type, only for the very device the output came from. Without a match the ports go,
+in the order of their names, on the smallest generic switch of `layouts/generic/` (8, 16, 32 or 64
+ports; more switches below above 64). Ports a model file does not place go on a generic switch below
+it. To add a model, add one YAML file.
+
+**Card.** The model gets counts and the names of the down and disabled ports. The panel is stored
+behind a `model_hidden` handle and read with `GET /ai/results/{handle}/ports`, which checks the
+content switch and the permissions of the run again. There is no polling: a new reading is a new
+confirmed run.

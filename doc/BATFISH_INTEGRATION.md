@@ -254,6 +254,10 @@ backend/workflow_steps/common/batfish_context.py   # resolve_batfish_snapshot_re
                                                      # + resolve_batfish_snapshot_ref (explicit source/network bypass)
                                                      # + devices_from_nodes (Node column -> DeviceContext dedup, shared by Get from Batfish)
 backend/workflow_steps/get_batfish_devices/{__init__.py,executor.py,config.py}       # "Get from Batfish" -- three-way: placeholder / metadata-driven / direct-target device listing
+backend/workflow_steps/batfish_compare_snapshots/{__init__.py,executor.py,config.py,device_bags.py}
+backend/services/batfish/snapshot_diff.py                # the differential questions of each check, row attribution
+backend/services/batfish/baseline_service.py             # baseline mark; with repositories/batfish_baseline_repository.py and core/models/batfish_baselines.py
+frontend/src/components/features/workflow-steps/batfish-compare-snapshots/{index.tsx,help-panel.tsx}
 backend/workflow_steps/batfish_init_snapshot/{__init__.py,executor.py,config.py}
 backend/services/git/source_files.py   # config_source: git -- glob-based file collection
 backend/workflow_steps/batfish_routing_table/{__init__.py,executor.py,config.py}

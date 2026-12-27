@@ -1,0 +1,21 @@
+# Geometry only. Port i of a block: column = i // rows, row = i % rows (odd on top, even below).
+model: C9300-24T
+padding: 16
+blocks:
+  - prefix: GigabitEthernet1/0/
+    first: 1
+    count: 24
+    rows: 2
+    size: 22
+    gap: 6
+    x: 16
+    y: 16
+  # uplink module
+  - prefix: TenGigabitEthernet1/1/
+    first: 1
+    count: 4
+    rows: 1
+    size: 28
+    gap: 8
+    x: 380
+    y: 19

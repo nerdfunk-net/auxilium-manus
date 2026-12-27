@@ -1,0 +1,27 @@
+# A generic 64-port switch: used when no file matches the device model.
+padding: 16
+blocks:
+  - count: 16
+    rows: 2
+    size: 22
+    gap: 6
+    x: 16
+    y: 16
+  - count: 16
+    rows: 2
+    size: 22
+    gap: 6
+    x: 250
+    y: 16
+  - count: 16
+    rows: 2
+    size: 22
+    gap: 6
+    x: 16
+    y: 96
+  - count: 16
+    rows: 2
+    size: 22
+    gap: 6
+    x: 250
+    y: 96

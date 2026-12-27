@@ -15,6 +15,7 @@ from models.ai_assistant import (
     CompareResultResponse,
     ConfigTextResponse,
     ParsedRowsResponse,
+    PortPanelResponse,
 )
 from routers.ai_assistant.api import router
 from routers.ai_assistant.deps import (
@@ -36,6 +37,7 @@ from services.ai_assistant.results.store import (
 from services.ai_assistant.settings_service import AiSettingsService
 from services.ai_assistant.tools.config_backup_tools import HANDLE_KIND as CONFIG_BACKUP_KIND
 from services.ai_assistant.tools.file_compare_tools import COMPARE_KIND
+from services.ai_assistant.tools.port_panel_tools import PANEL_KIND
 from services.auth.rbac_service import RBACService
 
 _RESULT_ROWS_BUDGET = rate_limited("ai-result-rows", attempts=30, window_seconds=60)
@@ -248,4 +250,38 @@ async def get_compare_result(
         partial=stored.partial,
         kept=kept if isinstance(kept, dict) else None,
         rows=stored.rows,
+    )
+
+
+@router.get(
+    "/results/{handle}/ports",
+    response_model=PortPanelResponse,
+    dependencies=[OPERATOR, USE, ASSISTANT_ENABLED, Depends(_RESULT_ROWS_BUDGET)],
+)
+async def get_port_panel(
+    handle: str,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    store: ResultStore = Depends(get_result_store),
+    service: AiSettingsService = Depends(get_ai_settings_service),
+    db: Session = Depends(get_db),
+) -> PortPanelResponse:
+    """The port panel of a device, for the card (doc/AI_TOOL_CHAIN.md §67).
+
+    Only the caller's own ``port_panel`` handles resolve. It is device output, so the content
+    opt-in and the permissions of the run are checked again.
+    """
+    stored = await _own_content_result(handle, current_user, store, service)
+    if stored is None or stored.kind != PANEL_KIND or stored.rows is None:
+        raise _result_not_found()
+    await _require_recorded_permissions(stored, current_user, db)
+    response.headers["Cache-Control"] = "no-store"
+    meta = stored.meta or {}
+    layout = meta.get("layout")
+    return PortPanelResponse(
+        device=str(meta.get("device", "")),
+        layout=layout if isinstance(layout, dict) else {"blocks": []},
+        layout_origin=str(meta.get("layout_origin", "")),
+        partial=stored.partial,
+        ports=stored.rows,
     )

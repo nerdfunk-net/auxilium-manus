@@ -1,0 +1,9 @@
+# A generic 8-port switch: used when no file matches the device model.
+padding: 16
+blocks:
+  - count: 8
+    rows: 2
+    size: 22
+    gap: 6
+    x: 16
+    y: 16

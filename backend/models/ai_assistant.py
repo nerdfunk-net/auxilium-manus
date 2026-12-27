@@ -369,6 +369,16 @@ class CompareResultResponse(BaseModel):
     rows: list[dict[str, Any]]
 
 
+class PortPanelResponse(BaseModel):
+    """The front panel of a device, for the card (doc/AI_TOOL_CHAIN.md §67)."""
+
+    device: str
+    layout: dict[str, Any]
+    layout_origin: str
+    partial: bool
+    ports: list[dict[str, str]]
+
+
 class AiProxySettingsUpdate(BaseModel):
     """Full replacement of the global AI proxy settings (admin only)."""
 

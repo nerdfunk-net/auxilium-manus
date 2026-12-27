@@ -28,6 +28,6 @@ EDITOR_KINDS = frozenset(
         "inventory",
     }
 )
-DISPLAY_KINDS = frozenset({"config_download", "compare_result"})
+DISPLAY_KINDS = frozenset({"config_download", "compare_result", "port_panel"})
 
 PROPOSAL_KINDS = TOKEN_KINDS | EDITOR_KINDS | DISPLAY_KINDS

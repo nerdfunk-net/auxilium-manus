@@ -14,6 +14,7 @@ import type {
   WorkflowRunResult,
 } from "../types/ai-assistant";
 import { CompareResultCard } from "./compare-result-card";
+import { PortPanelCard } from "./port-panel-card";
 import { ConfigDownloadCard } from "./config-download-card";
 import { DeviceCommandProposalCard } from "./device-command-proposal-card";
 import { InventoryProposalCard } from "./inventory-proposal-card";
@@ -117,6 +118,8 @@ export function ProposalCard({
       );
     case "config_download":
       return <ConfigDownloadCard proposal={proposal} />;
+    case "port_panel":
+      return <PortPanelCard proposal={proposal} />;
     case "compare_result":
       return <CompareResultCard proposal={proposal} />;
     case "workflow_run":

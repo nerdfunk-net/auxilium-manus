@@ -33,7 +33,7 @@ PERMISSION_CHECK_KEY = "permission_check"
 HANDLE_FIELD = Field(
     min_length=1,
     max_length=64,
-    description="Handle of a stored result, for example 'res_8f3a1c0d2b4e'",
+    description="Stored result handle, e.g. 'res_8f3a1c0d2b4e'",
 )
 _EXPIRED = (
     "Unknown or expired handle. Stored results expire after a few hours and belong to one user; "

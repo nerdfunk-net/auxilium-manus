@@ -155,7 +155,7 @@ The rest of the rules for a budget (what a call costs, what is not metered) are
 
 <!-- BEGIN GENERATED: tool-catalogue (scripts/gen_ai_tool_catalogue.py) -->
 
-139 tools; a tool offered on two surfaces is listed under each.
+140 tools; a tool offered on two surfaces is listed under each.
 
 #### Ask the Net: `batfish`
 
@@ -208,6 +208,7 @@ Offered with: result store + with `device_commands`.
 | `parse_command_output` | Parse the stored output of a device command (the handle of a confirmed propose_device_command run) into structured rows with TextFSM or Genie. | Needs the content switch. |
 | `summarize_interface_errors` | Which interfaces of a device have errors or drops, from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'). | Needs the content switch. |
 | `summarize_interface_utilization` | How busy the interfaces of a device are, from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'): the traffic rate in and out, the capacity and the utilization in percent, busiest first. | Needs the content switch. |
+| `render_port_panel` | Draw the front panel of a switch or router with every physical port coloured by state (up, down, disabled), from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'). | Needs the content switch. |
 
 #### Ask the Net: `neighbor_sources`
 

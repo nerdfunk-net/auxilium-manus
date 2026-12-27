@@ -127,6 +127,7 @@ from services.ai_assistant.tools.neighbor_tools import (
 )
 from services.ai_assistant.tools.output_parse_tools import build_output_parse_tools
 from services.ai_assistant.tools.playbook_tools import build_playbook_tools, playbook_tool_names
+from services.ai_assistant.tools.port_panel_tools import build_port_panel_tools
 from services.ai_assistant.tools.probe_tools import build_probe_tools
 from services.ai_assistant.tools.released_workflow_tools import (
     RELEASED_WORKFLOWS_KEY,
@@ -251,7 +252,7 @@ def _device_tools(_offer: Offer) -> Sequence[Tool]:
 
 def _device_result_tools(_offer: Offer) -> Sequence[Tool]:
     # Pure reads of stored device output: the discovery result, parsing (§43), interface errors
-    # (§54) and utilization (§56).
+    # (§54), utilization (§56) and the port panel (§67).
     discovery = [
         tool
         for tool in build_neighbor_live_tools(with_results=True)
@@ -262,6 +263,7 @@ def _device_result_tools(_offer: Offer) -> Sequence[Tool]:
         *build_output_parse_tools(),
         *build_interface_error_tools(),
         *build_interface_utilization_tools(),
+        *build_port_panel_tools(),
     )
 
 
