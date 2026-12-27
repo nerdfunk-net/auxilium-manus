@@ -24,6 +24,8 @@ class LoadedRows:
     device_ids: Mapping[str, str]
     # Permissions the notes were read under, on top of the query's own.
     permissions: frozenset[str] = frozenset()
+    # Data classes the values hold beyond what their fields say.
+    data_classes: frozenset[str] = frozenset()
 
 
 async def list_inventory(

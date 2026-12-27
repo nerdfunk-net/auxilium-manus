@@ -292,6 +292,7 @@ describe("Ask the Net help: datasets", () => {
       "query_dataset (devices and custom fields)",
       "query_dataset (configuration backups)",
       "query_dataset (workflow runs per device)",
+      "query_dataset (stored device data)",
       "query_dataset (IP prefixes and IP addresses)",
       "get_glossary",
     ]);

@@ -17,8 +17,12 @@ Other open items: `doc/OPEN_TODOS.md` (platform, infrastructure, frontend) and `
 - **Live checks, device attributes** (§66.21, §66.23): the GraphQL shapes of `position`, `face` and `tags`; a tag
   question after the change to whole-entry matching. With a real model: that it names every value of a custom
   field key that is on several objects (§66.22 is a prompt rule).
-- **`device_data`, not built.** Second part of phase 3: one row per inventory device and storage key with
-  `stored`, `updated` and simple values (content switch); a query must name the key.
+- **Live check, `device_data`** (§66.26). Unit-tested only. Set a description on a Store in DB step, run it, then
+  ask for a value, a filter, the missing devices and the age. Check that the model picks the key by the
+  description. The description field in the step panel is not browser-checked.
+- **Same-name devices and glossary terms, `config_backups`** (found in the `device_data` review, not fixed).
+  `last_checked` is read by device name and ambiguity is counted after the term's id cut, so a device whose twin the
+  term leaves out can get the twin's marker. `device_data` counts over the whole inventory.
 - **Live checks, `runs`** (§66.19). The maintainer confirmed it works (2026-12-26); which questions were covered was
   not recorded. Not reported: a fan-out run, and the read time with 20 runs of large outputs. If reading is slow,
   strip the outputs in SQL (PostgreSQL JSON functions).

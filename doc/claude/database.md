@@ -14,6 +14,9 @@ events), `change_requests`, `workflow_schedules`, `workflow_background_tier`,
 
 **RBAC tables (5):** `roles`, `permissions`, `role_permissions`, `user_roles`, `user_permissions`
 
+**`device_data_records`** (one value per `(device_name, storage_key)`) has `description` (nullable, from the
+Store in DB step) and `secret_free` (nullable bool; only a `true` value is ever shared with a model); `doc/ai_toolchain/GENERIC_QUERY.md` §66.26.
+
 **`job_statistics.statistic_name`** (String(100) NOT NULL, default `""`, indexed) is the optional name a `collect-statistics` node gives its measurement; the dashboard Job Statistics card picks a (workflow, statistic) pair by it (`doc/DASHBOARD.md`).
 
 **`git_repositories`** has a partial unique index (`uq_git_repos_active_templates`): at most one active repository of

@@ -852,6 +852,14 @@ itself). The column therefore means "last stored", not "last changed" (changed 2
 that reads the date sees the last run of the Store in DB step: the marker of `get-age-of-backup` and the dashboard's Stored Data card (its "newest first" order and
 dates). A workflow that needs "when did the value last change" has to store the change time as part of the value.
 
+### Store in DB: description and secrets
+
+The optional `description` (at most 500 characters, saved as one line; placeholders are not rendered) is saved on every record
+(`device_data_records.description`) and tells Ask the Net what a storage key means (dataset `device_data`,
+`doc/ai_toolchain/GENERIC_QUERY.md` §66.26). `secret_free` is true only when the step checked the stored data
+(secret paths and names, `config_context`, the device's own secrets, secret storage switched on); Ask the Net shares a
+value only then.
+
 ### Names as keys
 
 Steps that store something under the device **name** (`store-in-db`, `store-for-report`, `collect-client-data`, the secret

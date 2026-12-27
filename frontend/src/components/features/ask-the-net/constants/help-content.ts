@@ -601,9 +601,9 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     id: "datasets",
     title: "Questions across many devices (datasets)",
     summary:
-      "Answers “which”, “how many” and “since when” questions that have no tool of their own. The assistant picks a dataset (devices, configuration backups, workflow runs per device, IP prefixes or IP addresses), then filters, counts and groups it. Ask in your own words: you do not need to know field names. It reads what is documented and stored; nothing is run on a device.",
+      "Answers “which”, “how many” and “since when” questions that have no tool of their own. The assistant picks a dataset (devices, configuration backups, workflow runs per device, stored device data, IP prefixes or IP addresses), then filters, counts and groups it. Ask in your own words: you do not need to know field names. It reads what is documented and stored; nothing is run on a device.",
     requirement:
-      "Needs the permission to read Nautobot sources and the inventory opt-in (prefixes and IP addresses: the addresses opt-in). Custom fields also need the custom fields opt-in; serial numbers, asset tags and IP addresses the addresses opt-in. Device comments are never read.",
+      "Needs the permission to read Nautobot sources and the inventory opt-in (prefixes and IP addresses: the addresses opt-in). Custom fields also need the custom fields opt-in; serial numbers, asset tags and IP addresses the addresses opt-in. Stored device data also needs the permission to read device data and the content opt-in. Device comments are never read.",
     tools: [
       {
         name: "list_query_datasets",
@@ -653,6 +653,17 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         questions: [
           "Why does LAB.local.zz have no backup?",
           "Which devices failed in the last backup run?",
+        ],
+      },
+      {
+        name: "query_dataset (stored device data)",
+        description:
+          "Answers questions about the values your workflows save with the Store in DB step: what is stored for a device, which devices have a certain value or none, how old it is, and counts. Give the step a description, because the assistant uses it to choose the right storage key. Only short single values are shown: documents, lists, long text and secrets are not, and only the last value is kept. Needs the permission to read device data and the content opt-in.",
+        questions: [
+          "What is stored under checkmk for LAB.local.zz?",
+          "Which devices have nothing stored under checkmk?",
+          "Which checkmk values are older than 7 days?",
+          "How many devices per location have which checkmk value?",
         ],
       },
       {

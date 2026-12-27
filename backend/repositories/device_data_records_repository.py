@@ -15,23 +15,34 @@ class DeviceDataRecordRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def upsert(self, *, device_name: str, storage_key: str, data: Any) -> DeviceDataRecord:
+    def upsert(
+        self,
+        *,
+        device_name: str,
+        storage_key: str,
+        data: Any,
+        description: str | None = None,
+        secret_free: bool | None = None,
+    ) -> DeviceDataRecord:
+        values = {"data": data, "description": description, "secret_free": secret_free}
         try:
-            return self._upsert(device_name=device_name, storage_key=storage_key, data=data)
+            return self._upsert(device_name, storage_key, values)
         except Exception:
             # Any failure leaves the session needing a rollback; the caller keeps using it.
             self.db.rollback()
             raise
 
-    def _upsert(self, *, device_name: str, storage_key: str, data: Any) -> DeviceDataRecord:
+    def _upsert(
+        self, device_name: str, storage_key: str, values: dict[str, Any]
+    ) -> DeviceDataRecord:
         existing = self._get(device_name, storage_key)
         if existing is not None:
-            self._overwrite(existing, data)
+            self._overwrite(existing, values)
             self.db.commit()
             self.db.refresh(existing)
             return existing
 
-        record = DeviceDataRecord(device_name=device_name, storage_key=storage_key, data=data)
+        record = DeviceDataRecord(device_name=device_name, storage_key=storage_key, **values)
         self.db.add(record)
         try:
             self.db.commit()
@@ -43,7 +54,7 @@ class DeviceDataRecordRepository:
             existing = self._get(device_name, storage_key)
             if existing is None:
                 raise
-            self._overwrite(existing, data)
+            self._overwrite(existing, values)
             self.db.commit()
             self.db.refresh(existing)
             return existing
@@ -51,11 +62,13 @@ class DeviceDataRecordRepository:
         return record
 
     @staticmethod
-    def _overwrite(record: DeviceDataRecord, data: Any) -> None:
+    def _overwrite(record: DeviceDataRecord, values: dict[str, Any]) -> None:
         """Replace the data and always move ``updated_at``: an equal JSON value sends no UPDATE
         on its own, so a re-stored identical value would otherwise keep its old date (the
         get-age-of-backup marker relies on ``updated_at`` meaning "last stored")."""
-        record.data = data
+        record.data = values["data"]
+        record.description = values["description"]
+        record.secret_free = values["secret_free"]
         record.updated_at = func.now()
 
     def get(self, *, device_name: str, storage_key: str) -> DeviceDataRecord | None:
@@ -116,6 +129,42 @@ class DeviceDataRecordRepository:
             DeviceDataRecord.device_name.in_(device_names),
         )
         return [(row[0], row[1]) for row in self.db.execute(stmt)]
+
+    def records_by_key(
+        self, storage_key: str, device_names: Sequence[str]
+    ) -> Sequence[DeviceDataRecord]:
+        stmt = select(DeviceDataRecord).where(
+            DeviceDataRecord.storage_key == storage_key,
+            DeviceDataRecord.device_name.in_(device_names),
+        )
+        return self.db.scalars(stmt).all()
+
+    def key_summaries(self, *, limit: int) -> list[tuple[str, int, datetime]]:
+        """(storage_key, records, last stored) by key; the data is not read."""
+        stmt = (
+            select(
+                DeviceDataRecord.storage_key,
+                func.count(DeviceDataRecord.id),
+                func.max(DeviceDataRecord.updated_at),
+            )
+            .group_by(DeviceDataRecord.storage_key)
+            .order_by(DeviceDataRecord.storage_key)
+            .limit(limit)
+        )
+        return [(row[0], int(row[1]), row[2]) for row in self.db.execute(stmt)]
+
+    def descriptions_of(self, storage_keys: Sequence[str]) -> list[tuple[str, str]]:
+        """The distinct (storage_key, description) pairs of those keys."""
+        stmt = (
+            select(DeviceDataRecord.storage_key, DeviceDataRecord.description)
+            .where(
+                DeviceDataRecord.storage_key.in_(storage_keys),
+                DeviceDataRecord.description.is_not(None),
+            )
+            .distinct()
+            .order_by(DeviceDataRecord.storage_key, DeviceDataRecord.description)
+        )
+        return [(row[0], str(row[1])) for row in self.db.execute(stmt)]
 
     def iter_by_key(self, storage_key: str, *, limit: int) -> Iterator[tuple[str, Any, datetime]]:
         """Like ``list_by_key`` but fetched in batches, so a large key is never held as a list."""

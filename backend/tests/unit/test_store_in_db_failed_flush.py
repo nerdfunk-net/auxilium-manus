@@ -38,11 +38,11 @@ def sessions():  # noqa: ANN201
 def _failing_flush_for(name: str):  # noqa: ANN202
     """``store_device_data`` that breaks the session with a real failed flush for ``name``."""
 
-    def store(self, *, device_name, storage_key, data):  # noqa: ANN001, ANN202
+    def store(self, *, device_name, storage_key, data, **extra):  # noqa: ANN001, ANN202
         if device_name == name:
             self.repository.db.add(DeviceDataRecord(device_name=None, storage_key="k", data={}))
             self.repository.db.flush()  # NOT NULL violation: IntegrityError, session unusable
-        return _ORIGINAL(self, device_name=device_name, storage_key=storage_key, data=data)
+        return _ORIGINAL(self, device_name=device_name, storage_key=storage_key, data=data, **extra)
 
     return store
 
@@ -118,9 +118,9 @@ async def test_the_write_runs_off_the_event_loop(sessions) -> None:  # noqa: ANN
 
     seen: list[int] = []
 
-    def store(self, *, device_name, storage_key, data):  # noqa: ANN001, ANN202
+    def store(self, *, device_name, storage_key, data, **extra):  # noqa: ANN001, ANN202
         seen.append(threading.get_ident())
-        return _ORIGINAL(self, device_name=device_name, storage_key=storage_key, data=data)
+        return _ORIGINAL(self, device_name=device_name, storage_key=storage_key, data=data, **extra)
 
     with patch.object(DeviceDataService, "store_device_data", store):
         outcomes = await _run("a", "b")

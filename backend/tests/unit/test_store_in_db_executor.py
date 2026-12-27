@@ -75,6 +75,59 @@ class StoreInDbExecutorTests(unittest.IsolatedAsyncioTestCase):
             device_sessions=MagicMock(),
         )
 
+    async def test_description_is_stored_and_replaced(self) -> None:
+        config = {"storage_key": "k", "content_source": "single_attribute"}
+        config["attribute_path"] = "nautobot.role.name"
+
+        await self._run(config={**config, "description": " Role of it "}, device=_device())
+        self.assertEqual(self._rows()[0].description, "Role of it")
+        self.assertTrue(self._rows()[0].secret_free)
+
+        await self._run(config=config, device=_device())
+        self.assertIsNone(self._rows()[0].description)
+
+    async def test_description_over_the_limit_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            await self._run(config={"storage_key": "k", "description": "x" * 501}, device=_device())
+
+    async def test_stored_secret_marks_the_record(self) -> None:
+        device = _device(
+            attribute_bags={"tacacs": {"shared_secret": seal_secret("hunter2hunter2")}}
+        )
+        config = {
+            "storage_key": "k",
+            "content_source": "single_attribute",
+            "attribute_path": "tacacs.shared_secret",
+            "allow_secret_storage": True,
+        }
+
+        await self._run(config=config, device=device)
+
+        self.assertFalse(self._rows()[0].secret_free)
+
+    async def test_what_is_stored_decides_whether_it_is_secret_free(self) -> None:
+        bags = {
+            "nautobot": {
+                "config_context": {"snmp": {"ro": "s3cretRO-value"}},
+                "comments": "login with Zebra-Window-99",
+            },
+            "login": {"password": "Zebra-Window-99"},
+        }
+        for path in ("nautobot.config_context.snmp.ro", "nautobot.comments"):
+            with self.subTest(path=path):
+                config = {
+                    "storage_key": "k",
+                    "content_source": "single_attribute",
+                    "attribute_path": path,
+                }
+                await self._run(config=config, device=_device(attribute_bags=bags))
+                self.assertFalse(self._rows()[0].secret_free)
+
+    async def test_description_is_one_line(self) -> None:
+        config = {"storage_key": "k", "content_source": "attribute_bags"}
+        await self._run(config={**config, "description": "Role\n  of it"}, device=_device())
+        self.assertEqual(self._rows()[0].description, "Role of it")
+
     async def test_second_device_with_same_name_fails_not_overwrites(self) -> None:
         first = _device(id="d1", name="sw01", attribute_bags={"x": {"v": 1}})
         second = _device(id="d2", name="sw01", attribute_bags={"x": {"v": 2}})

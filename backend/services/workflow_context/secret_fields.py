@@ -250,6 +250,27 @@ def _embedded_secrets(node: Any) -> set[str]:
     return found
 
 
+def known_secret_values(bags: dict[str, Any]) -> set[str]:
+    """The cleartext secrets a device's attribute bags hold: sealed envelopes, secret-named keys
+    and :data:`SECRET_BAG_PATHS`, long enough to be recognised in other text."""
+    found = _embedded_secrets(bags) | _sealed_values(bags)
+    for path in SECRET_BAG_PATHS:
+        cursor: Any = bags
+        for part in path:
+            cursor = cursor.get(part) if isinstance(cursor, dict) else None
+        if isinstance(cursor, str):
+            found.add(cursor)
+    return {value for value in found if len(value) >= MIN_TRACKED_SECRET_LENGTH}
+
+
+def _sealed_values(node: Any) -> set[str]:
+    if is_sealed_secret(node):
+        cleartext = unwrap_secret(node)
+        return {cleartext} if cleartext else set()
+    children = node.values() if isinstance(node, dict) else node if isinstance(node, list) else ()
+    return set().union(*(_sealed_values(child) for child in children))
+
+
 def contains_sealed_secret(data: Any) -> bool:
     """True when a sealed envelope occurs anywhere inside *data* (dicts and lists are walked)."""
     if is_sealed_secret(data):

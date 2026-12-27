@@ -10,6 +10,7 @@ Fan-In node is required here, unlike store-artifact's git/filesystem sinks.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -27,8 +28,12 @@ from services.device_data.device_data_service import DeviceDataService
 from services.workflow_context.attribute_path import resolve_device_value
 from services.workflow_context.placeholder_template import render_placeholder_template
 from services.workflow_context.secret_fields import (
+    SECRET_BAG_SUBTREES,
     contains_sealed_secret,
     is_sealed_secret,
+    is_secret_key_name,
+    known_secret_values,
+    path_is_known_secret,
     redact_secrets_in_data,
     unwrap_all_secrets,
     unwrap_secret,
@@ -50,6 +55,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _STEP_ID = "store-in-db"
+_MAX_DESCRIPTION_CHARS = 500
 
 _CONTENT_SOURCES = frozenset(
     {"device_data", "attribute_bags", "single_attribute", "rendered_template"}
@@ -157,6 +163,46 @@ async def _resolve_device_data(
     raise ValueError(f"store-in-db: unsupported content_source {content_source!r}")
 
 
+def _secret_path(path: str) -> bool:
+    """Whether an attribute path reads a secret or a document that routinely holds secrets."""
+    parts = tuple(part.split("[", 1)[0] for part in path.split(".") if part)
+    return (
+        path_is_known_secret(path)
+        or any(is_secret_key_name(part) for part in parts)
+        or any(parts[: len(subtree)] == subtree for subtree in SECRET_BAG_SUBTREES)
+    )
+
+
+def _secret_free(
+    device: DeviceContext, *, content_source: str, config: dict[str, Any], data: Any
+) -> bool:
+    """Whether what gets stored is known to hold no secret. When in doubt, it is not."""
+    if content_source == "single_attribute":
+        path = str(config.get("attribute_path") or "").strip()
+        if _secret_path(path) or contains_sealed_secret(resolve_device_value(device, path)):
+            return False
+    elif parse_bool_flag(config, "allow_secret_storage") and _device_holds_sealed_secret(device):
+        return False
+    if redact_secrets_in_data({"data": data})["data"] != data:  # secret-named keys, run secrets
+        return False
+    try:
+        secrets = known_secret_values(dict(device.attribute_bags))
+    except ValueError:  # an envelope that cannot be opened: nothing can be compared
+        return False
+    text = json.dumps(data, default=str, ensure_ascii=False)
+    return not any(secret in text for secret in secrets)
+
+
+def _description(config: dict[str, Any]) -> str | None:
+    """One line of plain text; braces are kept as written (no placeholders are rendered)."""
+    text = " ".join(str(config.get("description") or "").split())
+    if len(text) > _MAX_DESCRIPTION_CHARS:
+        raise ValueError(
+            f"store-in-db: description is longer than {_MAX_DESCRIPTION_CHARS} characters"
+        )
+    return text or None
+
+
 def _unresolved_key_failure(*, device: DeviceContext, node_id: str) -> DeviceContext:
     return mark_device_failed(
         device,
@@ -201,6 +247,7 @@ async def execute(
 
     storage_key = require_text(config, "storage_key", step_id=_STEP_ID)
     content_source = parse_content_source(config, step_id=_STEP_ID, allowed=_CONTENT_SOURCES)
+    description = _description(config)
 
     if not context.devices:
         return [StepOutcome(name="success", context=context)]
@@ -256,6 +303,10 @@ async def execute(
                     device_name=device.name,
                     storage_key=rendered_keys[device_id],
                     data=data,
+                    description=description,
+                    secret_free=_secret_free(
+                        device, content_source=content_source, config=config, data=data
+                    ),
                 )
             except Exception:
                 # A failed flush leaves the shared session unusable until it is rolled back;

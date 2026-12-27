@@ -7600,6 +7600,13 @@ plugins:
           data_type: string
           required: true
           example: site_backup
+        - name: description
+          description: >
+            What the stored value means, at most 500 characters. Saved with every record; Ask the
+            Net reads it to decide which storage key answers a question.
+          data_type: string
+          required: false
+          example: CheckMK sync state of the device
         - name: content_source
           description: >
             What to store: device_data (attribute bags + parsed), attribute_bags,

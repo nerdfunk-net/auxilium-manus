@@ -22,6 +22,11 @@ from services.ai_assistant.dataset_loading.config_backups import (
     Checkout,
     load_config_backups,
 )
+from services.ai_assistant.dataset_loading.device_data import (
+    DeviceDataRequest,
+    LoadRecords,
+    load_device_data,
+)
 from services.ai_assistant.dataset_loading.devices import load_devices
 from services.ai_assistant.dataset_loading.ipam import load_ipam
 from services.ai_assistant.dataset_loading.runs import RunSources, load_runs
@@ -37,6 +42,12 @@ from services.auth.rbac_service import RBACService
 from services.datasets.config_backups import CONFIG_BACKUPS
 from services.datasets.definition import DatasetDef
 from services.datasets.device_custom_fields import CustomFields, is_custom
+from services.datasets.device_data import (
+    DEVICE_DATA,
+    KeySeen,
+    RecordSeen,
+    is_secret_storage_key,
+)
 from services.datasets.devices import DEVICES, devices_dataset
 from services.datasets.ipam import CONTENT_TYPES, IPAM_DATASETS, ipam_dataset
 from services.datasets.query import DatasetError
@@ -46,6 +57,8 @@ from services.git.repository_service import GitRepositoryService
 from services.git.sync import agit_checkout
 
 RATE_BUCKET = "ai-dataset-query"
+# A bound on the storage names read; what is not shareable is dropped before the list is cut.
+_KEY_READ_LIMIT = 5000
 
 
 class DatasetReader(Protocol):
@@ -71,6 +84,11 @@ class DatasetReader(Protocol):
         switch are checked."""
         ...
 
+    async def storage_keys(self) -> list[KeySeen]:
+        """The storage keys of ``device_data`` with their descriptions. The caller has checked
+        the dataset's permissions and switches."""
+        ...
+
     async def load(
         self,
         dataset: str,
@@ -80,6 +98,7 @@ class DatasetReader(Protocol):
         scope: RunScope | None = None,
         keep: Callable[[dict[str, Any]], bool] | None = None,
         narrow: Mapping[str, list[str]] | None = None,
+        stored: DeviceDataRequest | None = None,
     ) -> LoadedRows:
         """The rows of ``dataset``; ``fields`` says what the query reads and ``names``, when the
         query is about named devices, which of them (``None`` = all). Raises ``DatasetError``.
@@ -104,6 +123,8 @@ class DbDatasetReader:
         holds: Callable[[Collection[str]], frozenset[str]] | None = None,
         load_history: Callable[[RunScope, Collection[str] | None], list[RunSeen]] | None = None,
         check_rate: Callable[[], None] | None = None,
+        load_records: LoadRecords | None = None,
+        load_keys: Callable[[], list[KeySeen]] | None = None,
     ) -> None:
         self._user_id = user_id
         self._nautobot = nautobot or DbNautobotQueryReader(user_id)
@@ -115,6 +136,8 @@ class DbDatasetReader:
             lambda scope, keys: load_run_history(user_id, scope, keys)
         )
         self._check_rate = check_rate or self._rate_limit
+        self._load_records = load_records or self._db_records
+        self._load_keys = load_keys or self._db_keys
         self.source_id: str | None = None
         self._custom: CustomFields | None = None
         self._object_custom: dict[str, list[dict[str, Any]]] = {}
@@ -148,6 +171,35 @@ class DbDatasetReader:
             rows = DeviceDataRecordRepository(db).updated_at_by_key(key, names)
             return {name: _as_utc(at) for name, at in rows}
 
+    @staticmethod
+    def _db_records(key: str, names: Sequence[str]) -> dict[str, RecordSeen]:
+        with SessionLocal() as db:
+            return {
+                r.device_name: RecordSeen(
+                    r.data, _as_utc(r.updated_at), r.description, r.secret_free
+                )
+                for r in DeviceDataRecordRepository(db).records_by_key(key, names)
+            }
+
+    @staticmethod
+    def _db_keys() -> list[KeySeen]:
+        with SessionLocal() as db:
+            repository = DeviceDataRecordRepository(db)
+            found = [
+                row
+                for row in repository.key_summaries(limit=_KEY_READ_LIMIT)
+                if not is_secret_storage_key(row[0])
+            ]
+            texts: dict[str, list[str]] = {}
+            for key, description in repository.descriptions_of([k for k, _, _ in found]):
+                texts.setdefault(key, []).append(description)
+        return [
+            KeySeen(key, count, _as_utc(at), tuple(texts.get(key, ()))) for key, count, at in found
+        ]
+
+    async def storage_keys(self) -> list[KeySeen]:
+        return await asyncio.to_thread(self._load_keys)
+
     async def held_permissions(self, required: Collection[str]) -> frozenset[str]:
         return await asyncio.to_thread(self._holds, required)
 
@@ -166,6 +218,8 @@ class DbDatasetReader:
     async def definition(self, dataset: str) -> DatasetDef:
         if dataset == CONFIG_BACKUPS.name:
             return CONFIG_BACKUPS
+        if dataset == DEVICE_DATA.name:
+            return DEVICE_DATA
         if dataset == RUNS.name:
             return RUNS
         if dataset in IPAM_DATASETS:
@@ -201,7 +255,12 @@ class DbDatasetReader:
         scope: RunScope | None = None,
         keep: Callable[[dict[str, Any]], bool] | None = None,
         narrow: Mapping[str, list[str]] | None = None,
+        stored: DeviceDataRequest | None = None,
     ) -> LoadedRows:
+        if dataset == DEVICE_DATA.name:
+            if stored is None:
+                raise DatasetError("device_data needs the storage names of the query")
+            return await load_device_data(self._context, self._load_records, stored, names, ids)
         if dataset in IPAM_DATASETS:
             ctx = await self._context()
             definitions: list[dict[str, Any]] = []

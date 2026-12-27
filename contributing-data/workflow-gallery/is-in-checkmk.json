@@ -1,17 +1,17 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-16T10:19:43.856Z",
+  "exported_at": "2026-12-27T15:49:54.858Z",
   "name": "Is in CheckMK",
   "description": "Check if device is in CheckMK",
   "folder": "Gallery",
   "visibility": "private",
-  "notes": "# Is in CheckMK\n\n## Purpose\nThis workflow checks, for each device of the inventory \"alle test lab devices\", whether the device is already monitored in CheckMK. It reads the device from Nautobot, adds the Nautobot attributes, and sends them to the CheckMK agent, which answers with the host name, folder and found flag. The results are written to the device's `agent.checkmk` attribute bag. The workflow only reads and reports; it changes nothing in Nautobot, CheckMK or on the devices.\n\nSteps in run order:\n1. Get from Nautobot (get-nautobot-devices) selects the devices of the inventory and fans out one child run per device.\n2. Get Nautobot Attributes (get-nautobot-attributes) retrieves the core Nautobot fields for each device.\n3. Route to Agent (route-to-agent) sends the device id to the CheckMK agent (handler `is_in_checkmk`) and stores the answer keys `hostname`, `attributes`, `folder`, `found` and `ip_address` under `agent.checkmk`.\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices'\n* nautobot: 'nautobot' source\n* agent: 'checkmk' agent source (Settings → Sources → Agents), with its handler `is_in_checkmk` available on the agent side\n\n## Gotchas\nNothing destructive. Fan-out starts in \"Get from Nautobot\" (one device per child run, up to 10 in parallel). There is no fan-in: each device's result stays in its own run. Route to Agent has only a success outcome wired up; its failure outcome is not connected to any step, so a failed agent call ends that device's run without a follow-up step. The agent source `checkmk` is not in the list of sources returned by list_references, so check that it exists under Settings → Sources → Agents before a run.\n\n## Example\nFor a device `LAB-SW1` in the inventory, the run sends its Nautobot id to CheckMK. If the host exists, the output is `found` true with the CheckMK `hostname`, `folder` and `ip_address` under `agent.checkmk`. If it does not exist, `found` is false. Nothing is written back to CheckMK or Nautobot.",
+  "notes": "# Is in CheckMK\n\n## Purpose\nThis workflow checks, for each device of the inventory \"alle test lab devices\", whether the device is already monitored in CheckMK. It reads the device from Nautobot, adds the Nautobot attributes, and sends them to the CheckMK agent, which answers with the host name, folder and found flag. The results are written to the device's `agent.checkmk` attribute bag, and the `found` flag is stored in the application database (Store in DB) so that Ask the Net can answer whether the device is in CheckMK. The workflow changes nothing in Nautobot, CheckMK or on the devices. It only writes to the application database.\n\nSteps in run order:\n1. Get from Nautobot (get-nautobot-devices) selects the devices of the inventory and fans out one child run per device.\n2. Get Nautobot Attributes (get-nautobot-attributes) retrieves the core Nautobot fields for each device.\n3. Route to Agent (route-to-agent) sends the device id to the CheckMK agent (handler `is_in_checkmk`) and stores the answer keys `hostname`, `attributes`, `folder`, `found` and `ip_address` under `agent.checkmk`.\n4. Store in DB (store-in-db) saves the single attribute `agent.checkmk.found` (true if the device was found in CheckMK, false if not) under its storage key in the application database. The stored description reads: \"true if the device was found in CheckMK, false if not\".\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices'\n* nautobot: 'nautobot' source\n* agent: 'checkmk' agent source (Settings → Sources → Agents), with its handler `is_in_checkmk` available on the agent side\n* Ask the Net reads the stored record through its description and storage key. It is not a step of this workflow.\n\n## Gotchas\nNothing destructive in Nautobot, CheckMK or on the devices. Store in DB writes to the application database: each run overwrites the stored `found` value of a device, and the record's last-stored time is updated on every run, even when the value is unchanged. Records are shared across workflows by device name, so another workflow that uses the same storage key overwrites this value.\n\nFan-out starts in \"Get from Nautobot\" (one device per child run, up to 10 in parallel). There is no fan-in: each device's result stays in its own run. Route to Agent has only a success outcome wired up; its failure outcome is not connected to any step, so a failed agent call ends that device's run without a follow-up step and nothing is stored for that device. The agent source `checkmk` is not in the list of sources returned by list_references, so check that it exists under Settings → Sources → Agents before a run.\n\nStore in DB stores only a single attribute (`agent.checkmk.found`, a plain true/false value, no secrets). Its `allow_secret_storage` stays off. Its failure outcome is not connected to any step.\n\n## Example\nFor a device `LAB-SW1` in the inventory, the run sends its Nautobot id to CheckMK. If the host exists, the output is `found` true with the CheckMK `hostname`, `folder` and `ip_address` under `agent.checkmk`, and Store in DB saves `true` for `LAB-SW1`. If it does not exist, `found` is false and `false` is stored. Nothing is written back to CheckMK or Nautobot.",
   "canvas_nodes": [
     {
       "id": "get-nautobot-devices-1",
       "type": "workflowNode",
       "position": {
-        "x": 298.14404872881533,
+        "x": 299.40388090224724,
         "y": -455.35500130466454
       },
       "zIndex": 1,
@@ -71,7 +71,7 @@
       "id": "route-to-agent-2",
       "type": "workflowNode",
       "position": {
-        "x": 298.14404872881533,
+        "x": 299.40388090224724,
         "y": -58.08938400476092
       },
       "zIndex": 1,
@@ -131,7 +131,7 @@
       "id": "get-nautobot-attributes-3",
       "type": "workflowNode",
       "position": {
-        "x": 298.14404872881533,
+        "x": 299.40388090224724,
         "y": -261.1362550691561
       },
       "zIndex": 1,
@@ -171,6 +171,55 @@
         "width": 320,
         "height": 128
       }
+    },
+    {
+      "id": "store-in-db-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 299.40388090224724,
+        "y": 126.79164269525953
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "store-in-db",
+        "stepUuid": "c5f1fd1b-be00-46a6-8c00-8a1d5cec8ee8",
+        "title": "Store in DB",
+        "overview": "Persist device data to the application database for later retrieval.",
+        "description": "Store all device data, attribute bags, a single attribute, or a rendered template in the application database under a storage key, keyed by device name (table device_data_records). Read it back with the Get from DB step. Concurrency-safe: rows are keyed by (device_name, storage_key), so fan-out children and independent sibling branches never collide; a concurrent writer to the same device+key is resolved via a safe upsert, no Fan In node required. Every store moves the record's last-stored time (updated_at), also when the value is unchanged; the Get Age of Backup step reads it as a \"backup checked\" marker.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "storage_key": "is_in_checkmk",
+          "description": "true if the device was found in CheckMK, false if not",
+          "content_source": "single_attribute",
+          "attribute_path": "agent.checkmk.found",
+          "allow_secret_storage": false,
+          "source_step_node_id": "",
+          "parsed_output_key": ""
+        },
+        "disabled": false
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
     }
   ],
   "canvas_edges": [
@@ -197,10 +246,24 @@
         "edgeStyle": "bezier"
       },
       "selected": false
+    },
+    {
+      "id": "xy-edge__route-to-agent-2success-store-in-db-4input",
+      "type": "waypoint",
+      "source": "route-to-agent-2",
+      "target": "store-in-db-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
     }
   ],
   "canvas_groups": [],
   "static_attributes": [],
   "credential_references": [],
-  "templates": []
+  "templates": [],
+  "git_repositories": [],
+  "reports": []
 }

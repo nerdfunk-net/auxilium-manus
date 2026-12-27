@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Index, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, DateTime, Index, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.models.base import Base
@@ -24,6 +24,11 @@ class DeviceDataRecord(Base):
     device_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
     data: Mapped[Any] = mapped_column(JSON, nullable=False)
+    # What the value means, written by the workflow author for Ask the Net.
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # True only when Store in DB checked that the data holds no secret. NULL (never checked) and
+    # False are never shared with a model, so it has no default.
+    secret_free: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

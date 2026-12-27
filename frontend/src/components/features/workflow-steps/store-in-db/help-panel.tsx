@@ -42,6 +42,28 @@ export function StoreInDbHelpPanel() {
         </HelpExample>
       </HelpSection>
 
+      <HelpSection title="description">
+        <p>
+          Optional, at most 500 characters. Say what the value means and which values
+          occur. Ask the Net uses it to pick the storage key for a question. It is saved
+          with each record, so records written before show it after the next run.
+        </p>
+        <p>
+          Ask the Net shows only short single values: use{" "}
+          <HelpCode>single_attribute</HelpCode> for data you want to ask about. Documents,
+          lists, long or multi-line text and anything that looks like a secret (or an
+          address, unless you share addresses) are not shown; the same check applies to
+          the description. Storage keys named like a secret (for example{" "}
+          <HelpCode>password</HelpCode> or <HelpCode>tacacs_key</HelpCode>) are never
+          listed. Records stored before this check existed are shown after the next run.
+        </p>
+        <HelpExample>
+          storage_key: checkmk
+          <br />
+          description: CheckMK sync state of the device: in_sync or different
+        </HelpExample>
+      </HelpSection>
+
       <HelpSection title="content_source">
         <p>
           What to store for each device. Stored as <HelpCode>content_source</HelpCode>.

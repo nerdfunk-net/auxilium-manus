@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import type {
   PluginConfigPanelProps,
   PluginUIComponent,
@@ -62,6 +63,7 @@ export function buildStoreInDbConfig(
     : "device_data";
   return {
     storage_key: typeof config.storage_key === "string" ? config.storage_key : "",
+    description: typeof config.description === "string" ? config.description : "",
     content_source: contentSource,
     attribute_path: typeof config.attribute_path === "string" ? config.attribute_path : "",
     allow_secret_storage: config.allow_secret_storage === true,
@@ -83,6 +85,7 @@ function StoreInDbConfigPanel({
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const storageKey = typeof config.storage_key === "string" ? config.storage_key : "";
+  const description = typeof config.description === "string" ? config.description : "";
   const contentSource = CONTENT_SOURCE_OPTIONS.some((option) => option.value === config.content_source)
     ? (config.content_source as ContentSource)
     : "device_data";
@@ -99,6 +102,11 @@ function StoreInDbConfigPanel({
 
   const handleStorageKeyChange = useCallback(
     (value: string) => onChange(buildStoreInDbConfig(config, { storage_key: value })),
+    [config, onChange],
+  );
+
+  const handleDescriptionChange = useCallback(
+    (value: string) => onChange(buildStoreInDbConfig(config, { description: value })),
     [config, onChange],
   );
 
@@ -157,6 +165,29 @@ function StoreInDbConfigPanel({
         <p className="text-[11px] text-muted-foreground">
           Key this device&apos;s data is stored under (unique per device name and key;
           a second run overwrites). Read it back with the Get from DB step.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="store-in-db-description" className="font-mono text-xs font-medium">
+            description
+          </Label>
+          <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
+            optional
+          </Badge>
+        </div>
+        <Textarea
+          id="store-in-db-description"
+          value={description}
+          onChange={(event) => handleDescriptionChange(event.target.value)}
+          placeholder="CheckMK sync state of the device: in_sync or different"
+          maxLength={500}
+          className="text-xs"
+        />
+        <p className="text-[11px] text-muted-foreground">
+          What the stored value means. Ask the Net reads it to decide which storage key
+          answers a question.
         </p>
       </div>
 
