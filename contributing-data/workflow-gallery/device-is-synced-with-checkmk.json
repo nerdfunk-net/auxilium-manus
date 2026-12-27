@@ -1,6 +1,6 @@
 {
   "export_format": "auxilium-workflow-v1",
-  "exported_at": "2026-12-27T15:59:20.627Z",
+  "exported_at": "2026-12-27T16:11:18.886Z",
   "name": "Device Is synced with CheckMK",
   "description": "Device Is synced with CheckMK",
   "folder": "Gallery",
@@ -78,7 +78,7 @@
       "data": {
         "kind": "route-to-agent",
         "stepUuid": "86463c3c-dcb2-44d8-bc3e-75a8180307dc",
-        "title": "Route to Agent",
+        "title": "Get State of Device",
         "overview": "Enrich devices with the answer of an external agent.",
         "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
         "artifactType": "control_flow",
