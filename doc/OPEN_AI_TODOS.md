@@ -306,6 +306,20 @@ Built 2026-11-19, unit-tested (backend, library, frontend). **Confirmed live by 
 
 ---
 
+## Ask the Net: port panel (§67)
+
+Built 2026-12-27, unit-tested only (XR, EOS and Junos against short samples run through the ntc templates).
+- **Live check.** "Show me the ports of LAB.local.zz" with a real device, real model and browser: the card, the click
+  details, dark and light mode, the drawing's size in the narrow panel.
+- **Templates.** Only `C9300-24T` and `C9300-48T` exist; the 48T geometry is not checked against the hardware. Every
+  other model is drawn as a generic switch.
+- **Junos.** The ntc `show interfaces` template fails on an "Administratively down" port (from the code review of
+  2026-12-27, not re-tested): such a device gets a parse error. A custom TextFSM template would fix it.
+- **Not built.** Live updates (each reading is a new confirmed run). Reading a panel is not written to the audit log
+  (the parsed-rows download is not either).
+
+---
+
 ## Ask the Net tool-chain: leftovers of the refactoring (2026-12-05)
 
 What the refactoring of `backend/services/ai_assistant/` left open. Every item below **needs a decision** (it changes what the
@@ -379,3 +393,4 @@ Record the result in the section, as §42 and §47 do.
 | §59-§60 virtual networks, border handoffs, transits (`controllers.md`) | row fields not verified on a live fabric (the sandbox has none) |
 | §64 live client lookup (`controllers.md`) | everything against a real controller: key filters (`macAddress`, `ipv4Address`, `hostname`), `Wireless` view fields, the 30 minute window, `connectionStatus` with both views, cursor beyond 500 clients; a real-model run of "where is the client X now" |
 | §61 file comparison (`config-and-files.md`) | the Download CSV button and "Try again" in a browser; the "CSV files" repository option; fields other than `serial` and the `contains` mode on real data; `software_version`; the 5000-device cap |
+| §67 port panel (`device-commands.md`) | no live device, browser or real-model run; see the section "port panel" above |

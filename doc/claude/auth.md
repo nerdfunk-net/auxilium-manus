@@ -259,6 +259,8 @@ device-command path: operator switch `AI_DEVICE_COMMANDS_ENABLED`, `netmiko:exec
 IPv4 address** (`resolve_device_ref`, §55): an address is matched against the management addresses in the inventory under `sources.nautobot:read` and is never used as a host that
 is not in it.
 
+**Ask the Net port panel** (`render_port_panel`, `doc/AI_TOOL_CHAIN.md` §67). The same gates as the interface errors above and no permission of its own: a pure read of the parsed rows of a confirmed `show interfaces` run, content opt-in checked on every call, the user's own result handle (its recorded permission `netmiko:execute` is checked again). The panel is stored behind a handle the model cannot read; `GET /ai/results/{handle}/ports` re-checks the content switch and `netmiko:execute`. The Nautobot device type (for the template) is read only with `sources.nautobot:read`.
+
 **Ask the Net interface utilization** (`summarize_interface_utilization`, playbook `interface-utilization-of-a-device`, `doc/AI_TOOL_CHAIN.md` §56). The same gates as the interface errors above and no permission of its own: a pure read of the parsed rows of a confirmed `show interfaces` run (plus `show cdp neighbors` / `show lldp neighbors` in the same card for uplinks and downlinks), content opt-in checked on every call, the user's own result handle (its recorded permission `netmiko:execute` is checked again). The run is the device-command path (`AI_DEVICE_COMMANDS_ENABLED`, `netmiko:execute`, the content opt-in, the user's click).
 
 **Ask the Net reports** (`list_report_sources`, `list_report_datasets`, `preview_report_query`, `list_report_templates`, `propose_report`, `doc/AI_TOOL_CHAIN.md` §53).
