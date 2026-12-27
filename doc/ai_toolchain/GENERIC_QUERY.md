@@ -4,9 +4,9 @@ Answering questions that nobody implemented as a tool.
 
 **Status (2026-12-27):** phases 1 and 2, the dataset `runs` (§66.19), the config search over selected devices
 (§66.20), further device attributes (§66.21), custom fields of device types and locations (§66.22), the review
-fixes (§66.23) and the datasets `prefixes` and `ip_addresses` (§66.24) are committed. The maintainer confirmed
-§66.19, §66.20, §66.22 and §66.24 working; a failed backup gets no marker (run 804). The note about a failed
-backup run (§66.25) is built, **not committed**; the maintainer confirmed it before the review fixes (2026-12-27). `device_data` (§66.26) is built, not committed, not tried with a model.
+fixes (§66.23), the datasets `prefixes` and `ip_addresses` (§66.24), the note about a failed backup run (§66.25) and
+the dataset `device_data` (§66.26) are committed. The maintainer confirmed §66.19, §66.20, §66.22, §66.24 and §66.26
+working; §66.25 was confirmed before its review fixes; a failed backup gets no marker (run 804).
 §66.1-§66.12 are the original design, §66.14 onwards what was built (newest last; where they differ, the later
 section counts). Open items: `doc/OPEN_AI_TODOS.md`.
 
@@ -477,5 +477,7 @@ A list of backup dates showed LAB.local.zz as "yesterday" and did not say that t
 - **Code:** `services/datasets/device_data.py`, `dataset_loading/device_data.py`.
 - **Found live (run 811):** asked for `is_in_checkmk`, the model described `devices` only and answered that there is
   no such custom field. Describing `devices` now also lists the storage names (`stored_values`, with the gates of
-  `device_data`), and the prompt says to look at them before saying a value does not exist. Not tried again yet.
+  `device_data`), and the prompt says to look at them before saying a value does not exist.
+- **Live:** the maintainer tested `device_data` and reported that it works (2026-12-27). Which questions and which
+  model were not recorded.
 
