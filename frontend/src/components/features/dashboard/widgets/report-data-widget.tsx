@@ -136,7 +136,7 @@ export function ReportDataWidget({
           </div>
           {data.truncated ? (
             <p className="shrink-0 text-xs text-muted-foreground">
-              Partial: more rows matched than the query limit; only the first rows in the query's order are shown.
+              Partial: more rows matched than the query limit; only the first rows in the query&apos;s order are shown.
             </p>
           ) : null}
         </>
