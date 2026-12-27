@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -57,6 +58,7 @@ class RunsHarness(Harness):
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch, **over: Any) -> None:
         over.setdefault("holds", HOLDS)
         super().__init__(root, monkeypatch, [_row("r1"), _row("r2")], **over)
+        self.monkeypatch = monkeypatch
         self.scopes: list[tuple[runs.RunScope, Any]] = []
 
         def history(scope: runs.RunScope, keys: Any) -> list[runs.RunSeen]:
@@ -474,3 +476,51 @@ def test_a_stored_result_records_what_the_note_was_read_under(
 
     needed = {"workflow_runs:read", "device_data:read"}
     assert needed <= published["permissions"] if recorded else not needed & published["permissions"]
+
+
+# -- a twin the glossary term leaves out still shares the name (records are kept by name) -------
+
+
+def _load_one_of_twins(harness: RunsHarness, dataset: str, *fields: str) -> list[dict[str, Any]]:
+    async def identities(_ctx: object, **_: Any) -> list[dict[str, Any]]:
+        return [_row("r1"), _row("r1", "CityB") | {"id": "id-twin"}]
+
+    harness.monkeypatch.setattr(dataset_common, "list_device_identities", identities)
+    loaded = asyncio.run(harness.reader.load(dataset, fields, None, {"id-twin"}))
+    assert loaded.device_ids == {}
+    return loaded.rows
+
+
+def test_a_marker_is_not_given_to_the_twin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = RunsHarness(tmp_path, monkeypatch)
+
+    rows = _load_one_of_twins(harness, "config_backups", "last_checked")
+
+    assert [row["last_checked"] for row in rows] == [None]
+
+
+def test_a_run_is_not_matched_to_the_twin_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = RunsHarness(tmp_path, monkeypatch)
+
+    rows = _load_one_of_twins(harness, "runs", "participation")
+
+    assert [row["participation"] for row in rows] != ["failed"]
+
+
+def test_a_failed_run_is_not_reported_for_the_twin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = RunsHarness(tmp_path, monkeypatch)
+    Repo.init(tmp_path)
+
+    async def identities(_ctx: object, **_: Any) -> list[dict[str, Any]]:
+        return [_row("r1"), _row("r1", "CityB") | {"id": "id-twin"}]
+
+    monkeypatch.setattr(dataset_common, "list_device_identities", identities)
+    harness.reader._load_history = lambda scope, keys: [_backup_run(804, failed=True)]
+
+    loaded = asyncio.run(harness.reader.load("config_backups", ("has_backup",), None, {"id-twin"}))
+
+    assert not any("FAILED" in note for note in loaded.notes)

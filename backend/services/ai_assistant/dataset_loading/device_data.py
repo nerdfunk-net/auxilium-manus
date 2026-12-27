@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from services.ai_assistant.dataset_loading.common import LoadedRows, list_inventory, only_ids
+from services.ai_assistant.dataset_loading.common import (
+    LoadedRows,
+    list_inventory,
+    only_ids,
+    shared_names,
+)
 from services.ai_assistant.redaction import Redactor
 from services.datasets.config_backups import InventoryDevice
 from services.datasets.device_data import (
@@ -45,10 +49,10 @@ async def load_device_data(
     names: Collection[str] | None,
     ids: Collection[str] | None,
 ) -> LoadedRows:
-    source_id, devices, count = await _devices(context, names, ids)
+    source_id, devices, shared = await _devices(context, names, ids)
     if len(devices) * len(request.keys) > MAX_ROWS:
         raise DatasetError(f"More than {MAX_ROWS} rows; name fewer keys or devices")
-    ambiguous = frozenset(d.name for d in devices if count[d.name] > 1)
+    ambiguous = shared & {d.name for d in devices}
     asked = sorted({d.name for d in devices} - ambiguous)
     records = {
         key: await asyncio.to_thread(load_records, key, asked) if asked else {}
@@ -75,11 +79,10 @@ async def load_device_data(
 
 async def _devices(
     context: Callable[[], Any], names: Collection[str] | None, ids: Collection[str] | None
-) -> tuple[str | None, list[InventoryDevice], Counter[str]]:
-    """The devices asked for, and how many devices of the inventory have each name: a twin the
-    ``ids`` leave out still shares the stored record."""
+) -> tuple[str | None, list[InventoryDevice], frozenset[str]]:
+    """The devices asked for, and the names the inventory has more than once."""
     if names is not None and not names:
-        return None, [], Counter()
+        return None, [], frozenset()
     ctx = await context()
     listed = await list_inventory(ctx, names)
     devices = [
@@ -91,8 +94,7 @@ async def _devices(
         )
         for row in only_ids(listed, ids)
     ]
-    count = Counter(row.get("name") or "" for row in listed)
-    return getattr(ctx, "source_id", None), devices, count
+    return getattr(ctx, "source_id", None), devices, shared_names(listed)
 
 
 def _notes(ambiguous: int) -> tuple[str, ...]:

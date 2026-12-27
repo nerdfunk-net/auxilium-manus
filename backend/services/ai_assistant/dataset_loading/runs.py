@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from services.ai_assistant.dataset_loading.common import LoadedRows, list_inventory, only_ids
+from services.ai_assistant.dataset_loading.common import (
+    LoadedRows,
+    list_inventory,
+    only_ids,
+    shared_names,
+)
 from services.datasets.config_backups import InventoryDevice
 from services.datasets.query import DatasetError
 from services.datasets.runs import (
@@ -43,7 +47,9 @@ async def load_runs(
     if names is not None and not names:
         return LoadedRows([], (), frozenset(), {})
     ctx = await sources.context()
-    found = only_ids(await list_inventory(ctx, names), ids)
+    listed = await list_inventory(ctx, names)
+    found = only_ids(listed, ids)
+    shared = shared_names(listed)
     devices = [
         InventoryDevice(
             row["id"],
@@ -57,21 +63,20 @@ async def load_runs(
     history = await asyncio.to_thread(sources.load_history, scope, keys)
     now = datetime.now(UTC)
     built = (
-        build_rows(history, devices, now=now)
+        build_rows(history, devices, now=now, shared=shared)
         if keep is None
-        else build_rows(history, devices, now=now, keep=keep)
+        else build_rows(history, devices, now=now, keep=keep, shared=shared)
     )
     notes += _notes(history, built, everything=names is None and ids is None)
     source_id = getattr(ctx, "source_id", None)
     refs = {f"run:{run.run_id}" for run in history}
     if source_id:
         refs.add(f"nautobot:{source_id}")
-    count = Counter(d.name for d in devices)
     return LoadedRows(
         rows=built.rows,
         notes=tuple(notes),
         refs=frozenset(refs),
-        device_ids={d.name: d.device_id for d in devices if count[d.name] == 1},
+        device_ids={d.name: d.device_id for d in devices if d.name not in shared},
     )
 
 

@@ -469,7 +469,9 @@ A list of backup dates showed LAB.local.zz as "yesterday" and did not say that t
   off also one with an address), a text over 200 characters or with several lines, lists and objects. `value_type`
   says which. A storage name that looks like a secret or would be withheld is neither listed nor queryable.
   `key` alone does not make a name secret (`backup_key` is ordinary, `tacacs_key` is not).
-- **Same name:** counted over every inventory device with that name, also one a glossary term leaves out.
+- **Same name:** counted over every inventory device with that name, also one a glossary term leaves out. The same
+  now holds for `config_backups` (marker, failure note) and for the name matching of `runs`
+  (`dataset_loading/common.py::shared_names`).
 - A stored result with an address in any returned text records the addresses class too.
 - **Limits:** no history; no search inside structures; device names that several devices share are unknown.
 - **Code:** `services/datasets/device_data.py`, `dataset_loading/device_data.py`.

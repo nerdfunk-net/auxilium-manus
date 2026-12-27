@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections import Counter
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -52,6 +53,13 @@ async def list_inventory(
         raise DatasetError("The inventory has too many devices for this dataset") from exc
     except NautobotError as exc:
         raise DatasetError("Nautobot could not be read") from exc
+
+
+def shared_names(listed: Sequence[Mapping[str, Any]]) -> frozenset[str]:
+    """Names more than one listed device has. Take it before ``only_ids``: what is stored or
+    matched by name belongs to a twin the ids leave out as much as to the device kept."""
+    count = Counter(row.get("name") or "" for row in listed)
+    return frozenset(name for name, seen in count.items() if seen > 1)
 
 
 def only_ids(found: list[dict[str, Any]], ids: Collection[str] | None) -> list[dict[str, Any]]:

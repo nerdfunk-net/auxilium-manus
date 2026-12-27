@@ -307,11 +307,16 @@ def _devices_of(step: StepSeen) -> dict[str, DeviceSeen]:
     return merged
 
 
-def _match(seen: Mapping[str, DeviceSeen], inventory: Sequence[InventoryDevice]) -> dict[str, str]:
+def _match(
+    seen: Mapping[str, DeviceSeen],
+    inventory: Sequence[InventoryDevice],
+    shared: frozenset[str],
+) -> dict[str, str]:
     """``{inventory id: id in the run}``.
 
     An equal id counts for a Nautobot device or with an equal name: the ids of other sources are
-    another namespace. Otherwise a name that is unique on both sides."""
+    another namespace. Otherwise a name that is unique on both sides; ``shared`` are names the
+    whole inventory has twice, also when ``inventory`` holds only one of them."""
     matched: dict[str, str] = {}
     for device in inventory:
         own = seen.get(device.device_id)
@@ -322,7 +327,7 @@ def _match(seen: Mapping[str, DeviceSeen], inventory: Sequence[InventoryDevice])
     listed = Counter(d.name for d in inventory)
     by_name = {d.name: key for key, d in seen.items() if in_run[d.name] == 1}
     for device in inventory:
-        if device.device_id in matched or listed[device.name] != 1:
+        if device.device_id in matched or listed[device.name] != 1 or device.name in shared:
             continue
         key = by_name.get(device.name)
         if key is not None and key not in taken:
@@ -331,13 +336,15 @@ def _match(seen: Mapping[str, DeviceSeen], inventory: Sequence[InventoryDevice])
     return matched
 
 
-def match_devices(run: RunSeen, inventory: Sequence[InventoryDevice]) -> tuple[dict[str, str], int]:
+def match_devices(
+    run: RunSeen, inventory: Sequence[InventoryDevice], shared: frozenset[str] = frozenset()
+) -> tuple[dict[str, str], int]:
     """The matches of one run and how many of its devices are not in ``inventory``."""
     seen: dict[str, DeviceSeen] = {}
     for step in run.steps:
         for key, device in _devices_of(step).items():
             seen.setdefault(key, device)
-    matched = _match(seen, inventory)
+    matched = _match(seen, inventory, shared)
     return matched, len(set(seen) - set(matched.values()))
 
 
@@ -359,12 +366,13 @@ def build_rows(
     *,
     now: datetime,
     keep: Callable[[dict[str, Any]], bool] = _every_row,
+    shared: frozenset[str] = frozenset(),
 ) -> BuiltRows:
     """The rows ``keep`` accepts, runs in the given order. The row cap counts only those."""
     rows: list[dict[str, Any]] = []
     outside, by_name = 0, False
     for run in runs:
-        matched, others = match_devices(run, devices)
+        matched, others = match_devices(run, devices, shared)
         outside = max(outside, others)
         by_name = by_name or any(own != seen for own, seen in matched.items())
         per_step = [(step, _devices_of(step)) for step in run.steps]

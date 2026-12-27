@@ -43,6 +43,7 @@ async def last_run_failures(
     keys: Collection[str],
     devices: Sequence[InventoryDevice],
     wanted: Collection[str],
+    shared: frozenset[str],
 ) -> BackupFailures:
     """``keys`` are the repositories' marker keys; without one no run counts as a backup run.
     ``devices`` is the loaded inventory (names are matched against all of it), ``wanted`` the ids
@@ -51,7 +52,7 @@ async def last_run_failures(
         return BackupFailures()
     try:
         history = await asyncio.to_thread(load_history, RunScope(backup_workflow=True), keys)
-        checked = _last_finished(history, devices, wanted)
+        checked = _last_finished(history, devices, wanted, shared)
     except Exception:  # an extra hint must not take down the answer
         logger.exception("AI assistant: could not read the backup runs")
         return BackupFailures(note=_UNCHECKED)
@@ -77,7 +78,10 @@ class _Checked:
 
 
 def _last_finished(
-    history: Sequence[RunSeen], devices: Sequence[InventoryDevice], wanted: Collection[str]
+    history: Sequence[RunSeen],
+    devices: Sequence[InventoryDevice],
+    wanted: Collection[str],
+    shared: frozenset[str],
 ) -> _Checked:
     """The row of every wanted device whose newest finished run that contained it failed before
     the backup was recorded. ``history`` is newest first."""
@@ -92,7 +96,7 @@ def _last_finished(
         if run.status not in DONE_STATUSES:
             continue
         # The rows of one run are in the order of ``devices``; names need not be unique.
-        rows = build_rows([run], devices, now=now).rows
+        rows = build_rows([run], devices, now=now, shared=shared).rows
         for device, row in zip(devices, rows, strict=True):
             if device.device_id not in pending or row["participation"] not in ("ok", "failed"):
                 continue

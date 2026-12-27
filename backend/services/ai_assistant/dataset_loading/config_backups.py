@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
@@ -18,7 +17,12 @@ from services.ai_assistant.dataset_loading.backup_failures import (
     History,
     last_run_failures,
 )
-from services.ai_assistant.dataset_loading.common import LoadedRows, list_inventory, only_ids
+from services.ai_assistant.dataset_loading.common import (
+    LoadedRows,
+    list_inventory,
+    only_ids,
+    shared_names,
+)
 from services.datasets.config_backups import (
     CONFIG_BACKUPS,
     FILE_FIELDS,
@@ -66,23 +70,25 @@ async def load_config_backups(
     ]
     if not repositories:
         raise DatasetError("No git repository has a config path configured")
-    source_id, devices, contexts = await _devices(sources, names, ids)
+    source_id, devices, contexts, shared = await _devices(sources, names, ids)
     _check_size(devices, repositories)
     rows: list[dict[str, Any]] = []
     notes: list[str] = []
     wanted: set[str] = set()
     now = datetime.now(UTC)
     for repository in repositories:
-        more_rows, more_notes = await _rows_of(sources, repository, devices, contexts, fields, now)
+        more_rows, more_notes = await _rows_of(
+            sources, repository, devices, contexts, fields, now, shared
+        )
         rows.extend(more_rows)
         notes.extend(more_notes)
         wanted |= _kept_ids(more_rows, devices, keep)
-    loaded = _loaded(rows, notes, devices, repositories, source_id)
+    loaded = _loaded(rows, notes, devices, repositories, source_id, shared)
     # Only a query about the state of a backup is told. Those fields need the content switch,
     # which the caller has therefore checked.
     if not (FILE_FIELDS | MARKER_FIELDS) & set(fields):
         return loaded
-    return await _with_failures(sources, loaded, repositories, devices, wanted)
+    return await _with_failures(sources, loaded, repositories, devices, wanted, shared)
 
 
 def _kept_ids(
@@ -108,13 +114,14 @@ async def _with_failures(
     repositories: Sequence[Mapping[str, Any]],
     devices: Sequence[InventoryDevice],
     wanted: Collection[str],
+    shared: frozenset[str],
 ) -> LoadedRows:
     if sources.load_history is None:
         return loaded
     keys = frozenset(
         key for r in repositories if (key := (r.get("backup_marker_key") or "").strip())
     )
-    found = await last_run_failures(sources.load_history, keys, devices, wanted)
+    found = await last_run_failures(sources.load_history, keys, devices, wanted, shared)
     if found.note is None:
         return loaded
     return replace(
@@ -132,6 +139,7 @@ async def _rows_of(
     contexts: Mapping[str, Any],
     fields: Collection[str],
     now: datetime,
+    shared: frozenset[str],
 ) -> tuple[list[dict[str, Any]], list[str]]:
     kinds = [k for k in _KINDS if _template(repository, k)]
     files: dict[FileKey, Any] = {}
@@ -140,7 +148,7 @@ async def _rows_of(
         files, notes = await _scan(sources, repository, kinds, contexts)
     markers: dict[str, datetime] = {}
     if MARKER_FIELDS & set(fields):
-        markers, more = await _markers(sources, repository, devices, contexts)
+        markers, more = await _markers(sources, repository, devices, contexts, shared)
         notes = [*notes, *more]
     rows = build_rows(
         devices, kinds, str(repository["name"]), files=files, markers=markers, now=now
@@ -150,11 +158,12 @@ async def _rows_of(
 
 async def _devices(
     sources: BackupSources, names: Collection[str] | None, ids: Collection[str] | None
-) -> tuple[str | None, list[InventoryDevice], dict[str, Any]]:
+) -> tuple[str | None, list[InventoryDevice], dict[str, Any], frozenset[str]]:
     if names is not None and not names:
-        return None, [], {}
+        return None, [], {}, frozenset()
     ctx = await sources.context()
-    found = only_ids(await list_inventory(ctx, names), ids)
+    listed = await list_inventory(ctx, names)
+    found = only_ids(listed, ids)
     source_id = getattr(ctx, "source_id", None)
     devices = [
         InventoryDevice(
@@ -166,7 +175,7 @@ async def _devices(
         for row in found
     ]
     contexts = contexts_of(source_id, found)
-    return source_id, devices, contexts
+    return source_id, devices, contexts, shared_names(listed)
 
 
 async def _scan(
@@ -197,6 +206,7 @@ async def _markers(
     repository: dict[str, Any],
     devices: Sequence[InventoryDevice],
     contexts: Mapping[str, Any],
+    shared: frozenset[str],
 ) -> tuple[dict[str, datetime], list[str]]:
     template = (repository.get("backup_marker_key") or "").strip()
     if not template:
@@ -204,11 +214,10 @@ async def _markers(
             f"Repository '{repository['name']}' has no backup marker key, so last_checked "
             "is unknown for its rows: only the last change is known."
         ]
-    count = Counter(d.name for d in devices)
     by_key: dict[str, list[InventoryDevice]] = {}
     ambiguous = 0
     for device in devices:
-        if count[device.name] > 1:
+        if device.name in shared:
             ambiguous += 1
             continue
         key = render_placeholder_template(template, contexts[device.device_id]).strip()
@@ -259,8 +268,8 @@ def _loaded(
     devices: Sequence[InventoryDevice],
     repositories: Sequence[Mapping[str, Any]],
     source_id: str | None,
+    shared: frozenset[str],
 ) -> LoadedRows:
-    count = Counter(d.name for d in devices)
     refs = {f"config-search:{r['name']}" for r in repositories}
     if source_id:
         refs.add(f"nautobot:{source_id}")
@@ -268,7 +277,7 @@ def _loaded(
         rows=rows,
         notes=tuple(notes),
         refs=frozenset(refs),
-        device_ids={d.name: d.device_id for d in devices if count[d.name] == 1},
+        device_ids={d.name: d.device_id for d in devices if d.name not in shared},
     )
 
 
