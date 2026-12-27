@@ -1,0 +1,272 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-27T15:59:20.627Z",
+  "name": "Device Is synced with CheckMK",
+  "description": "Device Is synced with CheckMK",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Device Is synced with CheckMK\n\n## Purpose\nThis workflow checks whether each device in the inventory matches its CheckMK monitoring\nconfiguration. It reads the device from Nautobot, asks the CheckMK agent to compare the device\nwith its CheckMK host, and stores one status per device (`diff`, `equal` or `missing`) in the\napplication database. Use it for a sync check only: it changes nothing in Nautobot or CheckMK.\n\n## Assumptions / prerequisites\n* inventory: 'alle test lab devices' (saved filter inventory)\n* nautobot: the `nautobot` source\n* agent: the `checkmk` agent source (Settings -> Sources -> Agents), with a handler named\n  `compare_device` that the agent provides\n* devices must exist in Nautobot under the same name they have in CheckMK\n\n## Gotchas\n* Fan-out is enabled on \"Get from Nautobot\" (per device, chunk size 1, up to 10 devices in\n  parallel). Each device runs as its own child workflow. No fan-in step follows, so the workflow\n  does not wait for or summarise all devices in one place; read the results per device from the\n  database.\n* Store in DB writes a single value per device under one storage key. A later run overwrites the\n  previous status for the same device. Every store also updates the record's last-stored time,\n  even when the status is unchanged.\n* The Store in DB step stores only `agent.checkmk.status`, not the full diff, so the device\n  differences are not kept by this workflow.\n* Route to Agent sends only `device.id` to the agent and enriches the device with the agent's\n  answer. It cannot change device fields or choose an outcome.\n* Nothing destructive: the workflow only reads from Nautobot and CheckMK and writes status\n  records to the application database.\n\n## Example\nFor a device named `LAB-R1` in the inventory:\n1. Nautobot returns the device, and the agent compares it with CheckMK.\n2. If the configurations differ, the stored status is `diff`.\n3. If they match, the stored status is `equal`.\n4. If CheckMK has no host with that name, the stored status is `missing`.\n",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": 298.7640115221969,
+        "y": -389.5223160218443
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "aabef913-ec05-4962-b536-dfc5c3475182",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "route-to-agent-2",
+      "type": "workflowNode",
+      "position": {
+        "x": 298.7640115221969,
+        "y": -58.08938400476092
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "route-to-agent",
+        "stepUuid": "86463c3c-dcb2-44d8-bc3e-75a8180307dc",
+        "title": "Route to Agent",
+        "overview": "Enrich devices with the answer of an external agent.",
+        "description": "Send selected attributes and device content to an agent (a Python service configured under Settings -> Sources -> Agents) and write the declared keys of its JSON answer to an attribute bag. The agent runs one named handler per device; messages are encrypted and authenticated with a secret shared between the app and that agent (HTTP or Redis transport). It only enriches: it cannot change device fields or choose an outcome.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "agent_source_id": "checkmk",
+          "handler": "compare_device",
+          "params": {},
+          "input_paths": [
+            "device.id"
+          ],
+          "content_inputs": [],
+          "destination_path": "agent.checkmk",
+          "output_keys": [
+            "hostname",
+            "diff",
+            "diff_count",
+            "folder_checkmk",
+            "folder_nautobot",
+            "site",
+            "status",
+            "truncated"
+          ],
+          "allow_missing_outputs": false,
+          "timeout_seconds": 30
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-3",
+      "type": "workflowNode",
+      "position": {
+        "x": 298.7640115221969,
+        "y": -231.1362550691561
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "a9d9d21b-c65f-4d75-aace-8309cec51374",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "case_insensitive_lookup": false
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "store-in-db-4",
+      "type": "workflowNode",
+      "position": {
+        "x": 298.7640115221969,
+        "y": 111.43477757405083
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "store-in-db",
+        "stepUuid": "c5f1fd1b-be00-46a6-8c00-8a1d5cec8ee8",
+        "title": "Store in DB",
+        "overview": "Persist device data to the application database for later retrieval.",
+        "description": "Store all device data, attribute bags, a single attribute, or a rendered template in the application database under a storage key, keyed by device name (table device_data_records). Read it back with the Get from DB step. Concurrency-safe: rows are keyed by (device_name, storage_key), so fan-out children and independent sibling branches never collide; a concurrent writer to the same device+key is resolved via a safe upsert, no Fan In node required. Every store moves the record's last-stored time (updated_at), also when the value is unchanged; the Get Age of Backup step reads it as a \"backup checked\" marker.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "storage_key": "checkmk_status",
+          "description": "diff if device is not synced, equal if the device is synchronized, missing if device was not found in checkmk",
+          "content_source": "single_attribute",
+          "attribute_path": "agent.checkmk.status",
+          "allow_secret_storage": false,
+          "source_step_node_id": "",
+          "parsed_output_key": ""
+        },
+        "disabled": false
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-3input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-3success-route-to-agent-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-3",
+      "target": "route-to-agent-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    },
+    {
+      "id": "xy-edge__route-to-agent-2success-store-in-db-4input",
+      "type": "waypoint",
+      "source": "route-to-agent-2",
+      "target": "store-in-db-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      },
+      "selected": false
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [],
+  "templates": [],
+  "git_repositories": [],
+  "reports": []
+}
