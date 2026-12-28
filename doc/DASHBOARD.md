@@ -153,7 +153,7 @@ by `constants/default-layout.ts`; the others are added through Add card.
 | `runs-over-time` | Runs over Time | charts | `RunsOverTimeWidget` (dynamic) | `useDashboardRunsTimeseriesQuery` -> `GET /dashboard/runs-timeseries` | `workflow_runs:read` | 10x7 | yes | `granularity`, `range` |
 | `runs-by-status` | Runs by Status | charts | `RunsByStatusWidget` (dynamic) | `useDashboardRunsStatusTimeseriesQuery` -> `GET /dashboard/runs-status-timeseries` | `workflow_runs:read` | 10x7 | no | `granularity`, `range` |
 | `job-statistics` | Job Statistics | charts | `JobStatisticsWidget` (dynamic) | `useJobStatisticsJobsQuery`, `useJobStatisticsPieQuery` -> `GET /statistics/jobs`, `/statistics/jobs/{id}/pie?statistic=` | `workflow_runs:read` | 5x6 | no | `workflowId`, `statistic` |
-| `recent-runs` | Recent Runs | activity | `RecentRunsWidget` | `useDashboardRecentRunsQuery` -> `GET /dashboard/recent-runs?limit=` | `workflow_runs:read` | 5x6 | yes | - |
+| `recent-runs` | Recent Runs | activity | `RecentRunsWidget` | `useDashboardRecentRunsQuery` -> `GET /dashboard/recent-runs?limit=` | `workflow_runs:read` | 5x6 | yes | `runCount` |
 | `notifications` | Notifications | activity | `NotificationsWidget` | `useDashboardNotificationsQuery` -> `GET /dashboard/notifications` | `workflow_runs:read` | 5x6 | no | - |
 | `device-data` | Stored Data | charts | `DeviceDataWidget` (dynamic) | `useDashboardDeviceDataQuery`, `...KeysQuery`, `...PathsQuery` -> `GET /dashboard/device-data`, `/device-data/keys`, `/device-data/paths` | `workflow_runs:read` | 5x6 | no | `storageKey`, `mode`, `attributePath`, `matchValue`, `deviceName` |
 | `report-data` | Report Data | charts | `ReportDataWidget` (dynamic) | `useDashboardReportDataQuery` -> `POST /reports/sources/{source}/query` (the Reports app's endpoint, no `/dashboard/*` route) | `reports:read` (the `nautobot` source also needs `sources.nautobot:read`) | 5x6 | no | `query` (a Reports `ReportQuery`), `presentation` |
@@ -166,6 +166,10 @@ Behaviour details worth knowing:
   change is `percentDelta(current, previous, upIsGood)` (failed runs use `upIsGood = false`); success rate uses
   `pointsDelta`. No previous value shows "new" or nothing. All five tiles share one query key, so they cost one
   request.
+- **Recent Runs**: the newest `runCount` runs (10, 25, 50 or 100; default 10) across all visible workflows, scrolling
+  inside the card. The row button opens that workflow's runs page (`workflows/hooks/use-open-workflow.ts`, also used by
+  `/schedules`; it asks before unsaved builder edits are discarded). There is deliberately no "View all runs" link:
+  `/workflows/runs` shows only the workflow loaded in the builder.
 - **Runs over Time**: stacked bars per workflow; top 7 workflows by run count keep their own colour, the rest
   are folded into "Other" (`workflow_id` 0, colour `--chart-8`). Colours are assigned by sorted workflow id.
 - **Runs by Status**: stacked area, series `success`, `failed`, `cancelled`, `active`; any status that is not

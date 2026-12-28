@@ -2,12 +2,12 @@
 
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { CalendarClock, FolderOpen, Loader2, Pencil, Play, PlayCircle, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useWorkflowBuilderStore } from "@/components/features/workflows/hooks/use-workflow-builder-store";
+import { DiscardWorkflowChangesDialog } from "@/components/features/workflows/dialogs/discard-workflow-changes-dialog";
+import { useOpenWorkflow } from "@/components/features/workflows/hooks/use-open-workflow";
 import {
   Dialog,
   DialogContent,
@@ -53,14 +53,7 @@ function describeParams(schedule: WorkflowSchedule): string {
   return entries.map(([k, v]) => `${k}=${show(v)}`).join(", ");
 }
 
-interface PendingWorkflowNav {
-  workflowId: number;
-  workflowName: string;
-  thenRuns: boolean;
-}
-
 export function SchedulesPage() {
-  const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const canWorkflows = hasPermission(user, "workflows", "execute");
   const canReadReports = hasPermission(user, "reports", "read");
@@ -73,49 +66,24 @@ export function SchedulesPage() {
   const reports = useReportScheduleActions();
   const { updateSchedule, deleteSchedule, runNow } = useScheduleMutations();
 
-  const builderWorkflowId = useWorkflowBuilderStore((state) => state.workflowId);
-  const builderIsDirty = useWorkflowBuilderStore((state) => state.isDirty);
-  const requestWorkflowLoad = useWorkflowBuilderStore((state) => state.requestWorkflowLoad);
+  const navigation = useOpenWorkflow();
+  const { openWorkflow } = navigation;
 
   const [view, setView] = useState<ScheduleView>("list");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<WorkflowSchedule | null>(null);
   const [pendingDelete, setPendingDelete] = useState<WorkflowSchedule | null>(null);
   const [pendingRun, setPendingRun] = useState<WorkflowSchedule | null>(null);
-  const [pendingNav, setPendingNav] = useState<PendingWorkflowNav | null>(null);
-
-  const goToBuilder = useCallback(
-    (workflowId: number, thenRuns: boolean) => {
-      requestWorkflowLoad(workflowId, thenRuns);
-      router.push("/workflows");
-    },
-    [requestWorkflowLoad, router],
-  );
 
   const loadWorkflow = useCallback(
     (schedule: WorkflowSchedule, thenRuns: boolean) => {
-      const alreadyLoaded = builderWorkflowId === schedule.workflow_id;
-      // Show Run for the already-loaded workflow: just switch views — the runs
-      // page never touches the canvas, so unsaved edits are safe.
-      if (thenRuns && alreadyLoaded) {
-        router.push("/workflows/runs");
-        return;
-      }
-      if (alreadyLoaded && !builderIsDirty) {
-        router.push(thenRuns ? "/workflows/runs" : "/workflows");
-        return;
-      }
-      if (builderIsDirty) {
-        setPendingNav({
-          workflowId: schedule.workflow_id,
-          workflowName: schedule.workflow_name ?? "the workflow",
-          thenRuns,
-        });
-        return;
-      }
-      goToBuilder(schedule.workflow_id, thenRuns);
+      openWorkflow({
+        workflowId: schedule.workflow_id,
+        workflowName: schedule.workflow_name ?? "the workflow",
+        thenRuns,
+      });
     },
-    [builderWorkflowId, builderIsDirty, goToBuilder, router],
+    [openWorkflow],
   );
 
   const openCreate = useCallback(() => {
@@ -400,34 +368,7 @@ export function SchedulesPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={pendingNav != null} onOpenChange={(next) => !next && setPendingNav(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Discard unsaved changes?</DialogTitle>
-            <DialogDescription>
-              The workflow builder has unsaved changes. Loading{" "}
-              <span className="font-medium">{pendingNav?.workflowName}</span> will discard
-              them.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingNav(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                if (!pendingNav) return;
-                goToBuilder(pendingNav.workflowId, pendingNav.thenRuns);
-                setPendingNav(null);
-              }}
-            >
-              Discard &amp; load
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DiscardWorkflowChangesDialog navigation={navigation} />
     </div>
   );
 }

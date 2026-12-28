@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import type { DashboardRecentRunsResponse } from "@/components/features/dashboard/types/dashboard-api";
 import { useApi } from "@/hooks/use-api";
@@ -18,5 +18,6 @@ export function useDashboardRecentRunsQuery(limit: number = DEFAULT_LIMIT) {
         method: "GET",
       }),
     staleTime: 30 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
