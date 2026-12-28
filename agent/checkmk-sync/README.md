@@ -103,6 +103,17 @@ Both handlers read `params.device_id_attribute` if the step sends more than one 
    `http://127.0.0.1:6669` or `http://manus-checkmk-agent:6669` on the `data` network) and press
    **Test connection**.
 
+### Company root certificates
+
+For CheckMK or Nautobot behind a private PKI, put the root (and intermediate) certificates into `certs/`
+next to `docker-compose.yml`, as PEM files named `*.crt`, readable by everyone (`chmod 644`), then
+`docker compose restart` (`docker compose up -d` after first adding the volume). No rebuild is needed: the
+directory is mounted at `/usr/local/share/ca-certificates/`, and the entrypoint runs `update-ca-certificates`
+into `/tmp` at every start. The log says `Installing CA certificates from ...` when it found any.
+
+The same directory is also read at build time (the certificates are then baked into the image, for a build
+behind a TLS-inspecting proxy). The mount replaces the baked-in ones at run time, so keep them in `certs/`.
+
 ## Configuring the Route to Agent step
 
 Add the agent first: Settings -> Sources -> Agents (agent id `checkmk-agent`, the URL of this container

@@ -41,5 +41,6 @@ On the target host:
   gunzip manus-agent-checkmk.tar.gz && docker load -i manus-agent-checkmk.tar
   copy docker-compose.yml and .env.example (as .env) next to each other, set MANUS_AGENT_SECRET,
   NAUTOBOT_TOKEN and CHECKMK_PASSWORD, plus config.yaml and config/ (README.md "Setup")
+  company root CAs: put them as *.crt into certs/ next to docker-compose.yml (no rebuild needed)
   docker compose up -d      # the image is already loaded; add --no-build if the build context is absent
 MSG

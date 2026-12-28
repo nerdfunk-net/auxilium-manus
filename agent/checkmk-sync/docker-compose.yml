@@ -39,7 +39,13 @@ services:
     volumes:
       - ./config.yaml:/app/config.yaml:ro
       - ./config:/app/config:ro
+      # Company root CAs (PEM, *.crt), trusted from the next start on; no rebuild needed. An empty
+      # directory changes nothing. It hides certificates baked in at build time, so keep them here too.
+      - ./certs:/usr/local/share/ca-certificates:ro
     read_only: true
+    # For the CA bundle the entrypoint builds.
+    tmpfs:
+      - /tmp
     cap_drop:
       - ALL
     security_opt:
