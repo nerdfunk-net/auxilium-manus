@@ -7,6 +7,39 @@ passphrases once after each start; they are never stored on disk.
 Each run with a `[git]` section: `git pull`, run the command, copy the file into the clone,
 commit if the content changed, `git push`.
 
+## Prepare the server
+
+You need Docker with the Compose plugin.
+
+1. Copy this folder to the server.
+2. Create the settings file and clone the repository that receives the file:
+
+   ```bash
+   cp .env.example .env
+   git clone git@git.example.com:team/backups.git ~/backup-repo       # auth = "ssh"
+   git clone https://git.example.com/team/backups.git ~/backup-repo   # auth = "token"
+   ```
+
+   The clone must be on the configured branch, and the branch must have at least one commit.
+   Choose the URL that fits your [Git authentication](#git-authentication). Use the full host
+   name: host aliases from your `~/.ssh/config` do not exist in the container.
+
+3. Edit `.env`: set `APP_UID` and `APP_GID` to the output of `id -u` and `id -g`, and set the
+   absolute paths of the private key, the clone and the `known_hosts` file, plus `GIT_KEY_FILE`
+   for `auth = "ssh"` or, if you use a token file, `GIT_TOKEN_FILE`. That user must be able to
+   read these files and write to the clone. Give the git key or token write access to this one
+   repository only. Rebuild the image if you change `APP_UID` or `APP_GID`.
+4. Make sure the remote server is in `known_hosts`, and with `auth = "ssh"` the git server too;
+   unknown servers are rejected:
+
+   ```bash
+   ssh-keyscan -p 22 server.example.com git.example.com >> ~/.ssh/known_hosts
+   ```
+
+   Compare the fingerprint (`ssh-keygen -lf ~/.ssh/known_hosts`) with the one of the server's
+   administrator before you trust it.
+5. Edit `config.toml`: server, user, command, remote file, `[git]` and schedule.
+
 ## Git authentication
 
 Set `[git] auth` in `config.toml`. It must fit the remote URL of the clone.
@@ -81,36 +114,6 @@ After replacing the file, run `docker compose up -d --force-recreate` and attach
 There is deliberately no option to switch certificate verification off: anyone intercepting the
 connection could then capture your token.
 
-## Prepare the server
-
-You need Docker with the Compose plugin.
-
-1. Copy this folder to the server.
-2. Create the settings file and clone the repository that receives the file:
-
-   ```bash
-   cp .env.example .env
-   git clone git@git.example.com:team/backups.git ~/backup-repo
-   ```
-
-   The clone must be on the configured branch, and the branch must have at least one commit.
-   Use a full SSH URL: host aliases from your `~/.ssh/config` do not exist in the container.
-
-3. Edit `.env`: set `APP_UID` and `APP_GID` to the output of `id -u` and `id -g`, and set the
-   absolute paths of the private keys, the clone and the `known_hosts` file. That user must
-   be able to read the keys and write to the clone. Give the git key write access to this one
-   repository only. Rebuild the image if you change `APP_UID` or `APP_GID`.
-4. Make sure the remote server **and the git server** are in `known_hosts`; unknown servers are
-   rejected:
-
-   ```bash
-   ssh-keyscan -p 22 server.example.com git.example.com >> ~/.ssh/known_hosts
-   ```
-
-   Compare the fingerprint (`ssh-keygen -lf ~/.ssh/known_hosts`) with the one of the server's
-   administrator before you trust it.
-5. Edit `config.toml`: server, user, command, remote file, `[git]` and schedule.
-
 ## Build behind a proxy
 
 Set the proxy in `.env` or export it in your shell (the shell wins), then build as usual:
@@ -153,8 +156,9 @@ The job runs once right after unlocking, then on the schedule.
 | Follow the log | `docker compose logs -f` |
 | Is it waiting for the passphrase? | `docker compose logs --tail 5` shows `Waiting for the passphrase` |
 | Stop | `docker compose down` |
-| Restart (asks for the passphrase again) | `docker compose restart`, then `docker attach ssh-fetch` |
+| Restart (asks for passphrases and a typed token again) | `docker compose restart`, then `docker attach ssh-fetch` |
 | Apply a changed `config.toml` | same as restart |
+| Apply a changed `.env` | `docker compose up -d`, then `docker attach ssh-fetch` |
 | Apply a changed script | `docker compose up -d --build`, then `docker attach ssh-fetch` |
 
 **After a server reboot** the container starts again but does nothing until you attach and
@@ -216,6 +220,7 @@ access on the server can use them, so limit who has that access.
 ## Tests
 
 ```bash
+# also needs git and the OpenSSH client tools
 pip install -r requirements.txt pytest
 python -m pytest
 ```
