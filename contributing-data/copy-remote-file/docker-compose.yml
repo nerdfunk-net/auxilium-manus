@@ -1,0 +1,65 @@
+services:
+  ssh-fetch:
+    build:
+      context: .
+      args:
+        # Build-time proxy from .env or your shell, used for apt and pip only
+        HTTP_PROXY: "${HTTP_PROXY:-}"
+        HTTPS_PROXY: "${HTTPS_PROXY:-}"
+        NO_PROXY: "${NO_PROXY:-}"
+        APP_UID: "${APP_UID:-1000}"
+        APP_GID: "${APP_GID:-1000}"
+    image: ssh-fetch
+    container_name: ssh-fetch
+    # Needed to type the passphrase with "docker attach"
+    stdin_open: true
+    tty: true
+    init: true
+    restart: unless-stopped
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    read_only: true
+    # For the socket of the ssh-agent
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No core dumps: the unlocked key must not end up on disk
+    ulimits:
+      core: 0
+    volumes:
+      - type: bind
+        source: ./config.toml
+        target: /app/config.toml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SSH_KEY_FILE:?set SSH_KEY_FILE in .env}
+        target: /keys/private_key
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${GIT_KEY_FILE:-/dev/null}
+        target: /keys/git_key
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${GIT_TOKEN_FILE:-/dev/null}
+        target: /keys/git_token
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${GIT_CA_FILE:-/dev/null}
+        target: /keys/git_ca.pem
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${KNOWN_HOSTS_FILE:?set KNOWN_HOSTS_FILE in .env}
+        target: /keys/known_hosts
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${REPO_DIR:?set REPO_DIR in .env}
+        target: /data
+        bind: {create_host_path: false}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

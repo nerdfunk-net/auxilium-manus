@@ -1,0 +1,62 @@
+# Configuration for ssh_fetch.py
+# The paths under /keys and /data are paths inside the container (see docker-compose.yml).
+
+[server]
+host = "server.example.com"
+port = 22
+user = "deploy"
+
+[ssh]
+# The matching public key must be in ~/.ssh/authorized_keys on the server.
+# known_hosts must list this server and the git server.
+private_key = "/keys/private_key"
+known_hosts = "/keys/known_hosts"
+connect_timeout = 15
+# A download that receives nothing for this many seconds is aborted
+transfer_timeout = 300
+
+[task]
+# Run on the server before the file is copied.
+command = "crontab -l > /tmp/crontab.txt"
+# Maximum time in seconds without output from the command (0 = unlimited)
+command_timeout = 600
+# The output of the command is not logged, it may contain secrets. true = log it
+log_output = false
+# A command that prints more than this many bytes fails the run
+max_output_bytes = 10485760
+remote_file = "/tmp/crontab.txt"
+# Only used without a [git] section; relative paths are relative to the folder of this file.
+# local_dir = "/data"
+
+# Remove this section to only copy the file into task.local_dir.
+[git]
+# Existing clone (REPO_DIR in .env); its remote URL is used
+repo_dir = "/data"
+# Folder inside the repository for the file ("" = top level)
+target_dir = "backups"
+remote = "origin"
+branch = "main"
+author_name = "ssh-fetch"
+author_email = "ssh-fetch@example.com"
+# Placeholders: {file}, {timestamp}
+commit_message = "Update {file} ({timestamp})"
+
+# How to log in to the git server: "ssh" or "token". It must fit the remote URL of the clone.
+auth = "ssh"
+# auth = "ssh": key for pull and push; it needs write access to the repository
+ssh_key = "/keys/git_key"
+# auth = "token" (https:// URL): without token_file you are asked for the token at startup
+# token_file = "/keys/git_token"
+# username = "oauth2"
+# Only for a git server with a private certificate authority
+# ca_file = "/keys/git_ca.pem"
+# Maximum seconds for a single git command
+timeout = 120
+
+[schedule]
+# minute hour day-of-month month day-of-week
+#   "*/15 * * * *"  every 15 minutes
+#   "0 2 * * *"     every day at 02:00
+#   "30 6 * * 1-5"  Monday to Friday at 06:30
+cron = "*/15 * * * *"
+timezone = "Europe/Berlin"

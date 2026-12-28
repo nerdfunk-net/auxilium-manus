@@ -1,0 +1,9 @@
+# Only these files go into the image; keys and downloads never do
+*
+!requirements.txt
+!ssh_fetch.py
+!key_agent.py
+!git_repo.py
+!errors.py
+!askpass.sh
+!git_askpass.sh
