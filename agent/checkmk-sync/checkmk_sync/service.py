@@ -246,6 +246,7 @@ def compare(normalized: dict[str, Any], client: CheckMKClient) -> dict[str, Any]
         return {
             "status": "missing",
             "diff": [f"Host '{hostname}' not found in CheckMK"],
+            "diff_count": 1,
             "folder_nautobot": normalized.get("folder", ""),
             "folder_checkmk": "",
         }

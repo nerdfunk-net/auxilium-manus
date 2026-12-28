@@ -25,14 +25,14 @@ Get from Nautobot -> Route to Agent (compare_device) -> Route on Attribute (agen
 
 Step settings: `handler: compare_device`, `input_paths: [nautobot.id]`, `destination_path: agent.checkmk`,
 `output_keys`: **all** of `status, diff, diff_count, truncated, folder_nautobot, folder_checkmk, hostname, site`
-and `allow_missing_outputs` on (`diff_count` is absent for `missing`). The step rejects an answer that
+(every one is returned for `equal`, `diff` and `missing`, so `allow_missing_outputs` is not needed). The step rejects an answer that
 contains a key you did not declare (`output_rejected`), so a key you do not need is still declared.
 
 | key | meaning |
 |---|---|
 | `status` | `equal`, `diff`, `missing` (host not in CheckMK; not an error) |
 | `diff` | list of readable lines (the SNMP secrets `community`, `auth_password` and `privacy_password` are not compared, see below); the values of secret-looking attributes (`*password*`, `*secret*`, `*community*`, `*token*`, `*key*`) are shown as `<hidden>` |
-| `diff_count`, `truncated` | number of differences; `true` when `diff` was cut to stay below the app's output limit |
+| `diff_count`, `truncated` | number of differences (`1` for `missing`: the "not found" line); `true` when `diff` was cut to stay below the app's output limit |
 | `folder_nautobot`, `folder_checkmk`, `hostname`, `site` | for routing and reports |
 
 Real problems (Nautobot or CheckMK unreachable, unknown device, no usable host name, broken mapping files)
@@ -135,7 +135,7 @@ declare all keys of the table, even those you do not use, or the device fails wi
 | Content inputs | none |
 | Destination path | `agent.checkmk` |
 | Output keys | `status`, `diff`, `diff_count`, `truncated`, `folder_nautobot`, `folder_checkmk`, `hostname`, `site` (add `debug` when you use it) |
-| Allow missing outputs | **on** (`diff_count` is not returned for a host that is missing in CheckMK) |
+| Allow missing outputs | off (the default) |
 | Timeout (seconds) | `30` (the default); it must not exceed the agent source's maximum |
 
 The answer is written under `agent.checkmk`, so a later step reads `agent.checkmk.status`

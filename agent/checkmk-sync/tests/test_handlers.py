@@ -62,6 +62,7 @@ async def test_compare_missing(config) -> None:
         out = await handlers_impl.compare_device(config, {}, inputs())
     assert (
         out["status"] == "missing"
+        and out["diff_count"] == 1
         and out["hostname"] == "sw-berlin-1"
         and out["truncated"] is False
     )
