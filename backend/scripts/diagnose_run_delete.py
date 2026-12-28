@@ -6,9 +6,8 @@
   1. the database delete (the FK cascades included). It runs ``EXPLAIN ANALYZE DELETE`` inside a
      transaction that is always rolled back, so the row stays, and PostgreSQL reports the time of
      every foreign-key trigger (a missing index shows up as one slow ``Trigger for constraint``);
-  2. the artifact scan (``FilesystemArtifactService.delete_for_run``: every ``*.meta.json`` of
-     ``{DATA_DIRECTORY}/artifacts`` is read), timed exactly as the real code reads it, without
-     the delete;
+  2. the artifacts: those in the run's folder ``{DATA_DIRECTORY}/artifacts/{run_uuid}`` (all a
+     delete removes) and the old flat ones still waiting for the retention sweep;
   3. the log-attribute directory of the run (counted, not removed).
 
 It also lists transactions that sit "idle in transaction" (they can hold a lock the delete
@@ -38,7 +37,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.database import SessionLocal  # noqa: E402
 from core.models import WorkflowRun  # noqa: E402
-from services.artifacts.filesystem_artifact_service import FilesystemArtifactService  # noqa: E402
+from services.artifacts.artifact_id import is_run_folder_name  # noqa: E402
 from services.execution.log_attribute_files import log_attributes_root  # noqa: E402
 from services.execution.run_service import TERMINAL_RUN_STATUSES  # noqa: E402
 
@@ -120,24 +119,23 @@ def _database_part(db: Session, run: WorkflowRun) -> None:
 
 
 def _artifact_part(run: WorkflowRun) -> None:
-    print("\n[2] Artifact scan")
-    service = FilesystemArtifactService(settings.data_directory)
+    print("\n[2] Artifacts")
     artifacts_dir = settings.data_directory / "artifacts"
-    print(f"  directory: {artifacts_dir}")
-    metas = _timed("glob *.meta.json", lambda: list(artifacts_dir.glob("*.meta.json")))
-    assert isinstance(metas, list)
-    print(f"  meta files: {len(metas)}")
-
-    def scan() -> int:
-        hits = 0
-        for meta_path in metas:
-            meta = service.read_meta(meta_path.name.removesuffix(".meta.json"))
-            if meta is not None and meta.get("run_id") == run.uuid:
-                hits += 1
-        return hits
-
-    hits = _timed("read + compare every meta (what delete_for_run does)", scan)
-    print(f"  artifacts of this run: {hits}")
+    folder = artifacts_dir / run.uuid
+    print(f"  run folder: {folder}")
+    if not is_run_folder_name(run.uuid) or folder.is_symlink():
+        print("  not a run folder; a delete leaves it alone")
+    else:
+        count = _timed(
+            "count this run's artifacts (what a delete touches)",
+            lambda: sum(1 for _ in folder.glob("*.meta.json")),
+        )
+        print(f"  artifacts of this run: {count}")
+    flat = _timed(
+        "count old flat artifacts of all runs (only the retention sweep reads them)",
+        lambda: sum(1 for _ in artifacts_dir.glob("*.meta.json")),
+    )
+    print(f"  old flat artifacts left: {flat}")
 
 
 def _log_attribute_part(run: WorkflowRun) -> None:
@@ -153,7 +151,7 @@ def _log_attribute_part(run: WorkflowRun) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Time the parts of a run delete (read-only).")
     parser.add_argument("--run-id", type=int, default=None, help="Run id (default: newest done)")
-    parser.add_argument("--repeat", type=int, default=1, help="Repeat the artifact scan N times")
+    parser.add_argument("--repeat", type=int, default=1, help="Repeat the artifact count N times")
     args = parser.parse_args()
 
     with SessionLocal() as db:

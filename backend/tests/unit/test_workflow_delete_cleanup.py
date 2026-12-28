@@ -16,7 +16,7 @@ from services.workflow.workflow_service import WorkflowService
 
 
 def _write_artifact(data_dir: Path, artifact_id: str, run_id: str) -> None:
-    artifacts = data_dir / "artifacts"
+    artifacts = data_dir / "artifacts" / run_id
     artifacts.mkdir(parents=True, exist_ok=True)
     (artifacts / f"{artifact_id}.meta.json").write_text(
         json.dumps({"artifact_id": artifact_id, "run_id": run_id, "kind": "running_config"}),
@@ -33,14 +33,14 @@ def test_delete_for_runs_removes_only_the_given_runs(tmp_path: Path) -> None:
     deleted = service.delete_for_runs({"run-1", "run-3"})
 
     assert deleted == 2
-    remaining = sorted(p.name for p in (tmp_path / "artifacts").iterdir())
+    remaining = sorted(p.name for p in (tmp_path / "artifacts").rglob("*") if p.is_file())
     assert remaining == ["a2.content", "a2.meta.json"]
 
 
 def test_delete_for_runs_with_no_runs_is_a_noop(tmp_path: Path) -> None:
     _write_artifact(tmp_path, "a1", "run-1")
     assert FilesystemArtifactService(tmp_path).delete_for_runs(set()) == 0
-    assert (tmp_path / "artifacts" / "a1.content").exists()
+    assert (tmp_path / "artifacts" / "run-1" / "a1.content").exists()
 
 
 def _service(workflow: Workflow) -> WorkflowService:

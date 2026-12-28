@@ -16,9 +16,12 @@ from core.models.runs import WorkflowRun, WorkflowStepResult
 from core.models.users import User
 from core.models.workflows import Workflow
 from services.artifacts import FilesystemArtifactService
+from services.artifacts.artifact_id import run_folder_of
 from services.execution.retention_service import RetentionService
 
 USER_ID = 1
+
+GONE_RUN = "11111111-1111-4111-8111-111111111111"
 
 
 class RetentionServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -68,8 +71,8 @@ class RetentionServiceTests(unittest.IsolatedAsyncioTestCase):
 
     def _age_artifact(self, artifact_id: str, seconds: float = 7200) -> None:
         old = time.time() - seconds
-        meta = Path(self._tmp.name) / "artifacts" / f"{artifact_id}.meta.json"
-        os.utime(meta, (old, old))
+        folder = Path(self._tmp.name) / "artifacts" / run_folder_of(artifact_id)
+        os.utime(folder, (old, old))
 
     async def test_sweep_uses_grace_period(self) -> None:
         # An artifact of a run the sweep's snapshot does not know, but written moments ago.
@@ -84,7 +87,9 @@ class RetentionServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_purge_deletes_old_runs_and_their_orphaned_artifacts(self) -> None:
         now = datetime.now(UTC)
         old_run = self._make_run(
-            uuid="old-run", status="success", created_at=now - timedelta(days=100)
+            uuid=GONE_RUN,
+            status="success",
+            created_at=now - timedelta(days=100),
         )
         recent_run = self._make_run(
             uuid="recent-run", status="success", created_at=now - timedelta(days=1)
@@ -129,7 +134,9 @@ class RetentionServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_dry_run_does_not_delete_anything(self) -> None:
         now = datetime.now(UTC)
         old_run = self._make_run(
-            uuid="old-run", status="success", created_at=now - timedelta(days=100)
+            uuid=GONE_RUN,
+            status="success",
+            created_at=now - timedelta(days=100),
         )
         old_ref = await self.artifact_service.store(
             content="stale config", kind="running_config", device_id="d1", run_id=old_run.uuid

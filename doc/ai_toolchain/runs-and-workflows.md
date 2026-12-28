@@ -214,9 +214,9 @@ and what a step did. Ask the Net could not see runs. It now can, with the same t
 uses a shorter subset of the same fragments (`_RUN_EXPLAIN_RULES`: the Ask the Net base prompt already states the rest).
 The gates are unchanged and need no new `DataClass` or operator token: device names need the inventory opt-in
 (otherwise `device-N`); error text, run inputs, command output, parsed values, events and artifacts need the content
-opt-in; failure records and statuses are metadata. `get_artifact` takes `artifact_id` as a UUID, as the REST route
-does (anything else is an input error and never reaches the reader), and records `artifact:<id>` for the audit line only
-after the artifact was found, with the parsed id; `FilesystemArtifactService` also refuses an id that resolves outside its
+opt-in; failure records and statuses are metadata. `get_artifact` takes `artifact_id` in the form the REST route
+also accepts (`ARTIFACT_ID_PATTERN` in `services/artifacts/artifact_id.py`; anything else is an input error and never reaches the reader), and records `artifact:<id>` for the audit line only
+after the artifact was found, with the id in lower case; `FilesystemArtifactService` also refuses an id that resolves outside its
 `artifacts/` directory (AT9a-01, D11-a).
 The assistant reads only the first `ARTIFACT_READ_CHARS` (12 289) characters of an artifact (`DbRunReader` passes
 `max_chars` to `RunService.get_run_artifact`, which hands it to `FilesystemArtifactService`); the REST download still reads the

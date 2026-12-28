@@ -12,6 +12,8 @@ from pathlib import Path
 
 from services.artifacts import ArtifactNotFoundError, FilesystemArtifactService
 
+GONE_RUN = "11111111-1111-4111-8111-111111111111"
+
 
 class FilesystemArtifactServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_store_and_get_for_run(self) -> None:
@@ -83,7 +85,10 @@ class FilesystemArtifactServiceTests(unittest.IsolatedAsyncioTestCase):
                 content="a", kind="running_config", device_id="d1", run_id="run-live"
             )
             orphan_ref = await service.store(
-                content="b", kind="running_config", device_id="d1", run_id="run-gone"
+                content="b",
+                kind="running_config",
+                device_id="d1",
+                run_id=GONE_RUN,
             )
 
             deleted = service.purge_orphaned({"run-live"}, now=time.time() + 7200)
@@ -119,13 +124,18 @@ class FilesystemArtifactServiceTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             service = FilesystemArtifactService(Path(tmp))
             ref = await service.store(
-                content="b", kind="running_config", device_id="d1", run_id="run-gone"
+                content="b",
+                kind="running_config",
+                device_id="d1",
+                run_id=GONE_RUN,
             )
             old = time.time() - 7200
             for suffix in (".meta.json", ".content"):
-                path = Path(tmp) / "artifacts" / f"{ref.artifact_id}{suffix}"
-                if path.exists():
-                    os.utime(path, (old, old))
+                os.utime(
+                    Path(tmp) / "artifacts" / GONE_RUN / f"{ref.artifact_id}{suffix}",
+                    (old, old),
+                )
+            os.utime(Path(tmp) / "artifacts" / GONE_RUN, (old, old))
 
             self.assertEqual(service.purge_orphaned(set()), 1)
 

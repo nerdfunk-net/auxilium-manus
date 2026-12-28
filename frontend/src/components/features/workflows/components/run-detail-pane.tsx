@@ -9,7 +9,7 @@ import { useWorkflowRunQuery } from "@/hooks/queries/use-workflow-run-query";
 import { useCancelRunMutation } from "@/hooks/queries/use-workflow-run-mutations";
 import { useAuthStore } from "@/lib/auth-store";
 import { hasPermission } from "@/lib/permissions";
-import { RunStatusIcon, formatTime } from "./run-status-icon";
+import { RunStatusIcon, formatDateTime } from "./run-status-icon";
 import { ApprovalBanner, FanOutBanner } from "./run-banners";
 import { DeviceGroupsPanel } from "./device-groups-panel";
 import { StepErrorAlert } from "./step-error-alert";
@@ -90,8 +90,8 @@ export function RunDetailPane({ runId, workflowId, onFocusCanvas }: RunDetailPan
             <span className="font-mono text-xs text-muted-foreground">{data.uuid}</span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {data.triggered_by_username ?? "unknown"} · started {formatTime(data.created_at)}
-            {data.finished_at ? ` · finished ${formatTime(data.finished_at)}` : ""}
+            {data.triggered_by_username ?? "unknown"} · started {formatDateTime(data.created_at)}
+            {data.finished_at ? ` · finished ${formatDateTime(data.finished_at)}` : ""}
             {data.parent_run_id ? ` · started by run #${data.parent_run_id}` : ""}
           </p>
         </div>

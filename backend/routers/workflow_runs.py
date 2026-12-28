@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from uuid import UUID
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.orm import Session
 
 from core.auth import get_current_user, require_permission
@@ -24,6 +24,7 @@ from models.runs import (
     WorkflowRunResponse,
 )
 from routers.workflow_steps import get_plugin_service
+from services.artifacts.artifact_id import ARTIFACT_ID_PATTERN
 from services.execution.run_service import RunService
 from services.plugin_registry.plugin_registry_service import PluginRegistryService
 
@@ -154,13 +155,13 @@ def list_run_events(
 )
 def get_run_artifact(
     run_id: int,
-    artifact_id: UUID,
+    artifact_id: Annotated[str, Path(pattern=ARTIFACT_ID_PATTERN.pattern)],
     current_user: User = Depends(get_current_user),
     service: RunService = Depends(_service),
 ) -> ArtifactContentResponse:
     return service.get_run_artifact(
         run_id=run_id,
-        artifact_id=str(artifact_id),
+        artifact_id=artifact_id.lower(),  # the files are named in lower case
         user_id=current_user.id,
     )
 

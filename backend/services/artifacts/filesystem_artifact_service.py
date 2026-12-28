@@ -7,11 +7,17 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import time
 from pathlib import Path
-from uuid import uuid4
 
 from models.workflow_context import ArtifactRef, now_iso
+from services.artifacts.artifact_id import (
+    is_run_folder_name,
+    is_run_uuid,
+    new_artifact_id,
+    run_folder_of,
+)
 from services.artifacts.artifact_service import ArtifactService, file_placeholder, file_ref
 from services.artifacts.scrub import scrub_for_storage
 
@@ -29,7 +35,7 @@ class ArtifactNotFoundError(FileNotFoundError):
 
 
 class FilesystemArtifactService(ArtifactService):
-    """Persist artifact bytes on disk under ``{base_dir}/artifacts/``."""
+    """Persist artifact bytes on disk under ``{base_dir}/artifacts/{run_uuid}/``."""
 
     def __init__(self, base_dir: Path) -> None:
         self._artifacts_dir = base_dir / "artifacts"
@@ -38,13 +44,16 @@ class FilesystemArtifactService(ArtifactService):
     def _path(self, artifact_id: str, suffix: str) -> Path:
         """The file of ``artifact_id`` inside the artifacts directory, never outside it.
 
-        Ids are ``uuid4`` strings, but a caller may hand over text it was given (D11-a): an id
-        that resolves outside the directory (``../``, an absolute path) is not found.
+        Ids come from ``new_artifact_id`` (older ones are ``uuid4`` strings), but a caller may
+        hand over text it was given (D11-a): an id that resolves outside the directory
+        (``../``, an absolute path) is not found.
         """
-        path = self._artifacts_dir / f"{artifact_id}{suffix}"
+        folder = run_folder_of(artifact_id)
+        parent = self._artifacts_dir / folder if folder else self._artifacts_dir
+        path = parent / f"{artifact_id}{suffix}"
         root = self._artifacts_dir.resolve()
-        resolved = path.resolve()
-        if resolved.parent != root:
+        expected = root / folder if folder else root
+        if path.resolve().parent != expected:
             raise ArtifactNotFoundError("Artifact not found")
         return path
 
@@ -65,7 +74,7 @@ class FilesystemArtifactService(ArtifactService):
     ) -> ArtifactRef:
         text = content.decode("utf-8") if isinstance(content, bytes) else content
         text = scrub_for_storage(kind, text)
-        artifact_id = str(uuid4())
+        artifact_id = new_artifact_id(run_id)
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         ref = ArtifactRef(
             artifact_id=artifact_id,
@@ -102,7 +111,9 @@ class FilesystemArtifactService(ArtifactService):
     async def store_file(
         self, *, content: bytes, kind: str, run_id: str, media_type: str = "text/plain"
     ) -> ArtifactRef:
-        ref = file_ref(content, kind=kind, media_type=media_type)
+        ref = file_ref(content, kind=kind, media_type=media_type).model_copy(
+            update={"artifact_id": new_artifact_id(run_id)}
+        )
         meta = {**ref.model_dump(mode="json"), "run_id": run_id, "device_id": "", "file": True}
         await asyncio.to_thread(self._write_files, ref.artifact_id, content, meta)
         return ref
@@ -118,6 +129,7 @@ class FilesystemArtifactService(ArtifactService):
         # retention sweep and readers trust) appears complete or not at all.
         content_path = self._content_path(artifact_id)
         meta_path = self._meta_path(artifact_id)
+        content_path.parent.mkdir(exist_ok=True)
         for target, payload in ((content_path, content), (meta_path, json.dumps(meta))):
             tmp = target.with_name(target.name + ".tmp")
             data = payload.encode("utf-8") if isinstance(payload, str) else payload
@@ -186,27 +198,61 @@ class FilesystemArtifactService(ArtifactService):
         return self.delete_for_runs({run_uuid})
 
     def delete_for_runs(self, run_uuids: set[str]) -> int:
-        """Delete every artifact of the given runs, in one pass over the store."""
-        if not run_uuids:
-            return 0
-        deleted = 0
-        for meta_path in self._artifacts_dir.glob("*.meta.json"):
-            artifact_id = self._artifact_id_from_meta_path(meta_path)
-            meta = self.read_meta(artifact_id)
-            if meta is not None and meta.get("run_id") in run_uuids:
-                self.delete_artifact(artifact_id)
-                deleted += 1
+        """Delete the artifact folders of the given runs; no other run's files are read.
+
+        Older flat artifacts of these runs stay until ``purge_orphaned`` sweeps them.
+        """
+        deleted = sum(
+            self._delete_run_folder(self._artifacts_dir / run_uuid)
+            for run_uuid in run_uuids
+            if is_run_folder_name(run_uuid)
+        )
         logger.debug("Deleted %s artifact(s) for %s run(s)", deleted, len(run_uuids))
         return deleted
 
-    def purge_orphaned(self, valid_run_uuids: set[str], *, now: float | None = None) -> int:
-        """Delete artifacts whose ``run_id`` no longer matches an existing run.
+    def _delete_run_folder(self, folder: Path) -> int:
+        """Remove one run folder; returns the number of artifacts it held."""
+        if folder.is_symlink() or not folder.is_dir():
+            return 0
+        count = sum(1 for _ in folder.glob("*.meta.json"))
+        try:
+            shutil.rmtree(folder)
+        except FileNotFoundError:
+            logger.debug("Artifact folder vanished during delete: %s", folder)
+        return count
 
-        Also removes artifacts with unreadable/corrupt meta files, since their
-        content can no longer be attributed to any run. Artifacts younger than the grace
-        period are kept: they may belong to a run created after ``valid_run_uuids`` was read.
+    def purge_orphaned(self, valid_run_uuids: set[str], *, now: float | None = None) -> int:
+        """Delete artifacts whose run no longer exists.
+
+        A folder is judged by its name, and only one named like a run uuid is removed. Older
+        flat artifacts need their meta file read, and those with a corrupt one are removed too.
+        Anything younger than the grace period is kept: it may belong to a run created after
+        ``valid_run_uuids`` was read.
         """
         cutoff = (time.time() if now is None else now) - _ORPHAN_GRACE_SECONDS
+        deleted = self._purge_orphaned_folders(valid_run_uuids, cutoff)
+        deleted += self._purge_orphaned_flat(valid_run_uuids, cutoff)
+        logger.info("Purged %s orphaned artifact(s)", deleted)
+        return deleted
+
+    def _purge_orphaned_folders(self, valid_run_uuids: set[str], cutoff: float) -> int:
+        deleted = 0
+        for folder in self._artifacts_dir.iterdir():
+            # Only folders a run could have made: anything else put here is left alone.
+            if not is_run_uuid(folder.name) or folder.name in valid_run_uuids:
+                continue
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            try:
+                if folder.stat().st_mtime > cutoff:
+                    continue
+            except FileNotFoundError:
+                logger.debug("Artifact folder vanished during purge: %s", folder)
+                continue  # deleted by a concurrent run delete
+            deleted += self._delete_run_folder(folder)
+        return deleted
+
+    def _purge_orphaned_flat(self, valid_run_uuids: set[str], cutoff: float) -> int:
         deleted = 0
         for meta_path in self._artifacts_dir.glob("*.meta.json"):
             try:
@@ -220,5 +266,4 @@ class FilesystemArtifactService(ArtifactService):
             if meta is None or meta.get("run_id") not in valid_run_uuids:
                 self.delete_artifact(artifact_id)
                 deleted += 1
-        logger.info("Purged %s orphaned artifact(s)", deleted)
         return deleted

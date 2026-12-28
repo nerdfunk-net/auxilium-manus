@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { WorkflowRunSummary } from "../types/workflow-runs";
 import { TERMINAL_RUN_STATUSES } from "../types/workflow-runs";
-import { RunStatusIcon, formatDuration, formatTime } from "./run-status-icon";
+import { RunStatusIcon, formatDateTime, formatDuration } from "./run-status-icon";
 
 interface RunListItemProps {
   run: WorkflowRunSummary;
@@ -62,7 +62,7 @@ export function RunListItem({
             </span>
           </p>
           <p className="text-xs text-muted-foreground">
-            {run.triggered_by_username ?? "unknown"} · {formatTime(run.created_at)}
+            {run.triggered_by_username ?? "unknown"} · {formatDateTime(run.created_at)}
           </p>
           {run.status === "paused" && run.debug_message ? (
             <p className="mt-0.5 truncate text-xs text-warning-foreground">{run.debug_message}</p>

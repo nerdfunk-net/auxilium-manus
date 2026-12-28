@@ -12,7 +12,6 @@ import json
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Literal
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +32,7 @@ from services.ai_assistant.run_reader import (
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.output import cap_strings, no_access
 from services.ai_assistant.workflow_expand import build_compact_view
+from services.artifacts.artifact_id import ARTIFACT_ID_PATTERN
 
 # ``ToolContext.extras`` slot holding the RunViewerState; shared by the run-viewer and Ask the Net.
 RUN_VIEWER_KEY = "run_viewer"
@@ -107,9 +107,11 @@ class StepResultInput(RunRef):
 
 
 class ArtifactInput(RunRef):
-    # A UUID, as the REST route parses it: the id reaches a file path, so model text must never
-    # pass through unparsed (AT9a-01).
-    artifact_id: UUID = Field(description="From get_step_result (a UUID)")
+    # The pattern of the REST route: the id reaches a file path, so model text must never pass
+    # through unchecked (AT9a-01).
+    artifact_id: str = Field(
+        pattern=ARTIFACT_ID_PATTERN.pattern, description="From get_step_result"
+    )
 
 
 class ListRunsInput(BaseModel):
@@ -468,7 +470,7 @@ async def _get_artifact(ctx: ToolContext, args: ArtifactInput) -> ToolOutput:
         return _no_run(ctx)
     if not ctx.sharing.allows(DataClass.CONTENT):
         return ToolOutput(_json(not_shared_marker(DataClass.CONTENT)))
-    artifact_id = str(args.artifact_id)
+    artifact_id = args.artifact_id.lower()  # the files are named in lower case
     try:
         artifact = await _state(ctx).reader.get_artifact(run_id, artifact_id)
     except RunAccessError:

@@ -187,7 +187,9 @@ Artifacts, run results and run inputs may contain secrets and are readable by ev
 `workflow_runs:read`. Only the Netmiko session log is scrubbed of secrets the run unwrapped
 (`services/artifacts/scrub.py`). `command_output`, `running_config` and `startup_config` stay verbatim
 on purpose: a configuration backup that replaced a deployed key with `***REDACTED***` could not be
-restored. This is a deliberate narrowing of finding S3-05. Credential changes are logged as application log lines, not as an audit trail.
+restored. This is a deliberate narrowing of finding S3-05. Deleting a run removes its artifact folder at once;
+artifacts stored flat by older versions stay on disk until the retention sweep, so they remain for good with
+`RUN_RETENTION_ENABLED=false`. Credential changes are logged as application log lines, not as an audit trail.
 Logout (explicit) ends every session of the user; an idle timeout ends only the browser's cookie.
 
 ## Workflow authors hold the cleartext of global credentials

@@ -125,6 +125,12 @@ envelope — and therefore every persisted step result — stays small.
 implementation for tests; the abstract interface (`store`/`resolve`) stays backend-agnostic
 if an object-store backend is added later.
 
+On disk each run has its own folder, `{DATA_DIRECTORY}/artifacts/{run_uuid}/`, holding `<id>.content`
+and `<id>.meta.json`. The id is `<run uuid without hyphens>.<16 hex>`
+(`services/artifacts/artifact_id.py`), so it names its folder and deleting a run reads no other
+run's files. Ids without a dot are older artifacts stored flat in `artifacts/`: they stay readable,
+and only the retention sweep (`RUN_RETENTION_ENABLED`) removes them.
+
 ---
 
 ## The Canonical Python Types
