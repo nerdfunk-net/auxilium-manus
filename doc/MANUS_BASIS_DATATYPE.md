@@ -130,6 +130,8 @@ and `<id>.meta.json`. The id is `<run uuid without hyphens>.<16 hex>`
 (`services/artifacts/artifact_id.py`), so it names its folder and deleting a run reads no other
 run's files. Ids without a dot are older artifacts stored flat in `artifacts/`: they stay readable,
 and only the retention sweep (`RUN_RETENTION_ENABLED`) removes them.
+The sweep removes a folder only if it is named like a run uuid, so anything else put into `artifacts/`
+as a directory stays.
 
 ---
 
