@@ -69,6 +69,9 @@ def _coerce(
 ) -> Any:
     if attr.type == "string":
         if isinstance(value, str):
+            if attr.required and not value.strip():
+                errors.append(f"{attr.name}: required, the supplied value is blank")
+                return None
             return value
         errors.append(f"{attr.name}: expected a string")
         return None

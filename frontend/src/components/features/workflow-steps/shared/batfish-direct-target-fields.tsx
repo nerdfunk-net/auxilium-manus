@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -20,6 +21,10 @@ import { batfishSourceIdFromConfig, BATFISH_SOURCE_ID_KEY } from "./batfish-sour
 
 const NETWORK_KEY = "network";
 const SNAPSHOT_KEY = "snapshot";
+const NETWORK_SOURCE_KEY = "network_source";
+const NETWORK_PARAM_KEY = "network_param";
+// The same name Init Batfish Snapshot proposes, so one run input serves both steps.
+const DEFAULT_NETWORK_PARAM = "network_name";
 
 function stringFromConfig(config: Record<string, unknown>, key: string): string {
   const raw = config[key];
@@ -29,6 +34,8 @@ function stringFromConfig(config: Record<string, unknown>, key: string): string 
 interface BatfishDirectTargetFieldsProps {
   config: Record<string, unknown>;
   onChange: (config: Record<string, unknown>) => void;
+  /** Offer "Run parameter" for the network. Only for steps whose executor resolves it. */
+  allowRunParam?: boolean;
 }
 
 /**
@@ -41,21 +48,28 @@ interface BatfishDirectTargetFieldsProps {
  * to free-text entry when the coordinator has none, is unreachable, or the
  * operator wants to type a value that hasn't been created yet.
  */
-export function BatfishDirectTargetFields({ config, onChange }: BatfishDirectTargetFieldsProps) {
+export function BatfishDirectTargetFields({
+  config,
+  onChange,
+  allowRunParam = false,
+}: BatfishDirectTargetFieldsProps) {
   const sourceId = batfishSourceIdFromConfig(config);
   const network = stringFromConfig(config, NETWORK_KEY);
   const snapshot = stringFromConfig(config, SNAPSHOT_KEY);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [networkManual, setNetworkManual] = useState(false);
   const [snapshotManual, setSnapshotManual] = useState(false);
+  const fromRunParam = allowRunParam && config[NETWORK_SOURCE_KEY] === "run_param";
+  const networkParam = stringFromConfig(config, NETWORK_PARAM_KEY);
 
   const { data: networksData } = useBatfishNetworksQuery(sourceId);
   const networks = networksData?.networks ?? [];
-  const { data: snapshotsData } = useBatfishSnapshotsQuery(sourceId, network);
+  const { data: snapshotsData } = useBatfishSnapshotsQuery(sourceId, fromRunParam ? "" : network);
   const snapshots = snapshotsData?.snapshots ?? [];
 
-  const networkPickerAvailable = sourceId && networks.length > 0;
-  const snapshotPickerAvailable = sourceId && Boolean(network) && snapshots.length > 0;
+  const networkPickerAvailable = !fromRunParam && sourceId && networks.length > 0;
+  const snapshotPickerAvailable =
+    !fromRunParam && sourceId && Boolean(network) && snapshots.length > 0;
   const showNetworkPicker = networkPickerAvailable && !networkManual;
   const showSnapshotPicker = snapshotPickerAvailable && !snapshotManual;
 
@@ -99,16 +113,48 @@ export function BatfishDirectTargetFields({ config, onChange }: BatfishDirectTar
     [config, onChange],
   );
 
+  const handleNetworkSourceChange = useCallback(
+    (value: string) => {
+      const source = value === "run_param" ? "run_param" : "fixed";
+      // A snapshot name belongs to one network, so it does not survive the switch.
+      onChange({
+        ...config,
+        [SNAPSHOT_KEY]: "",
+        [NETWORK_SOURCE_KEY]: source,
+        ...(source === "run_param" && !networkParam.trim()
+          ? { [NETWORK_PARAM_KEY]: DEFAULT_NETWORK_PARAM }
+          : {}),
+      });
+    },
+    [config, networkParam, onChange],
+  );
+
+  const handleNetworkParamChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) =>
+      onChange({ ...config, [NETWORK_PARAM_KEY]: event.target.value }),
+    [config, onChange],
+  );
+
   // Back to "neither": the step then reads the snapshot an upstream Init Batfish Snapshot
   // step created in this run (its default network manus-workflow-<id> included).
   const handleUseRunSnapshot = useCallback(() => {
     setNetworkManual(false);
     setSnapshotManual(false);
-    onChange({ ...config, [BATFISH_SOURCE_ID_KEY]: "", [NETWORK_KEY]: "", [SNAPSHOT_KEY]: "" });
-  }, [config, onChange]);
+    onChange({
+      ...config,
+      [BATFISH_SOURCE_ID_KEY]: "",
+      [NETWORK_KEY]: "",
+      [SNAPSHOT_KEY]: "",
+      ...(allowRunParam ? { [NETWORK_SOURCE_KEY]: "fixed", [NETWORK_PARAM_KEY]: "" } : {}),
+    });
+  }, [allowRunParam, config, onChange]);
 
-  const hasDirectTarget = Boolean(sourceId || network || snapshot);
-  const halfConfigured = Boolean(sourceId) !== Boolean(network);
+  const target = fromRunParam ? networkParam.trim() : network;
+  // Run-parameter mode is a direct target even while blank: the step never falls back.
+  const hasDirectTarget = fromRunParam || Boolean(sourceId || target || snapshot);
+  const halfConfigured = fromRunParam
+    ? !sourceId || !target
+    : Boolean(sourceId) !== Boolean(target);
 
   return (
     <div className="space-y-4 border-t pt-3">
@@ -132,8 +178,8 @@ export function BatfishDirectTargetFields({ config, onChange }: BatfishDirectTar
         ) : null}
         {halfConfigured ? (
           <p role="alert" className="text-[11px] leading-4 text-destructive">
-            Set both Source and Network, or clear them to use this run&apos;s snapshot. The step
-            refuses one without the other.
+            Set both Source and {fromRunParam ? "the parameter name" : "Network"}, or clear them
+            to use this run&apos;s snapshot. The step refuses one without the other.
           </p>
         ) : null}
       </div>
@@ -162,13 +208,44 @@ export function BatfishDirectTargetFields({ config, onChange }: BatfishDirectTar
       </div>
 
       <div className="space-y-1.5">
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-xs font-medium">{NETWORK_KEY}</span>
-          <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
-            string
-          </Badge>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs font-medium">{NETWORK_KEY}</span>
+            <Badge className="h-4 rounded px-1 text-[10px]" variant="secondary">
+              {fromRunParam ? "run parameter" : "string"}
+            </Badge>
+          </div>
+          {allowRunParam ? (
+            <Tabs
+              value={fromRunParam ? "run_param" : "fixed"}
+              onValueChange={handleNetworkSourceChange}
+            >
+              <TabsList className="h-7">
+                <TabsTrigger className="h-5 px-2 text-[11px]" value="fixed">
+                  Fixed
+                </TabsTrigger>
+                <TabsTrigger className="h-5 px-2 text-[11px]" value="run_param">
+                  Run parameter
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          ) : null}
         </div>
-        {showNetworkPicker ? (
+        {fromRunParam ? (
+          <>
+            <Input
+              value={networkParam}
+              onChange={handleNetworkParamChange}
+              placeholder={DEFAULT_NETWORK_PARAM}
+              className="h-8 font-mono text-xs"
+              autoComplete="off"
+            />
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Name of a string run parameter. It is declared on the workflow automatically and
+              its value is entered per run or per schedule. The step fails when it is empty.
+            </p>
+          </>
+        ) : showNetworkPicker ? (
           <Select value={network || ""} onValueChange={handleNetworkSelect}>
             <SelectTrigger className="h-8 text-xs">
               <SelectValue placeholder="Choose a network…" />
@@ -238,7 +315,7 @@ export function BatfishDirectTargetFields({ config, onChange }: BatfishDirectTar
           >
             {snapshotManual ? "Choose from list" : "Enter manually"}
           </button>
-        ) : sourceId && !network ? (
+        ) : sourceId && !network && !fromRunParam ? (
           <p className="text-[11px] leading-4 text-muted-foreground">
             Pick or enter a network above first.
           </p>

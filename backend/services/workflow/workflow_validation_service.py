@@ -58,6 +58,7 @@ from services.execution.step_runner import graph_resolution as _gr
 from services.git.repository_service import GitRepositoryService
 from services.plugin_registry.plugin_registry_service import PluginRegistryService
 from services.workflow.device_filter import selects_every_device
+from services.workflow.network_param_validation import network_param_findings
 from services.workflow_context.attribute_expression.route_values import (
     classify_values,
     outcome_problem,
@@ -446,6 +447,7 @@ class WorkflowValidationService:
         *,
         acting_user_id: int | None,
         permissions_user_id: int | None | _ActingUser = _ACTING_USER,
+        static_attributes: list[dict[str, Any]] | None = None,
     ) -> WorkflowValidationResult:
         findings: list[ValidationFinding] = []
 
@@ -498,6 +500,7 @@ class WorkflowValidationService:
             plugin_config = plugin_config if isinstance(plugin_config, dict) else {}
 
             findings.extend(self._tier1_schema(node_id, plugin, plugin_config))
+            findings.extend(network_param_findings(node_id, kind, plugin_config, static_attributes))
             findings.extend(self._tier2_references(node_id, kind, plugin_config, acting_user_id))
             findings.extend(
                 _missing_permission_findings(node_id, plugin, plugin_config, held_permissions)

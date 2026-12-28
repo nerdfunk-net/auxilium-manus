@@ -14,6 +14,9 @@ class WorkflowValidateRequest(BaseModel):
 
     canvas_nodes: list[dict[str, Any]] | None = None
     canvas_edges: list[dict[str, Any]] | None = None
+    # The draft's run inputs. Omitted with a draft: whether a step's run parameter is declared
+    # is not checked.
+    static_attributes: list[dict[str, Any]] | None = None
 
 
 class ValidationFinding(BaseModel):

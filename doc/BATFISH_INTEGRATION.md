@@ -1660,6 +1660,13 @@ that was removed, so the `acl` check also asks `namedStructures` for `IP_Access_
   first run of a new network fails with `previous`.
 - **Missing and added devices** are found with `nodeProperties`, listed apart, and their rows are
   left out of the checks. A missing device alone gives `diff`.
+- **Network from a run parameter:** for a direct target, `network_source: run_param` reads the
+  network from the run input named in `network_param` (`batfish_source_id` stays fixed), so a
+  schedule can supply it. The UI declares the input and proposes `network_name`, the name Init Batfish
+  Snapshot proposes. A missing or empty value fails the step; it never falls back to the run's own
+  snapshot. A compare after an Init step needs none of this: it reads the network Init used.
+  Run validation reports a missing name, source or input declaration (`network_param_*`); the
+  editor refuses to save a blank name or source.
 - **Outcomes:** `diff` / `no_diff`, for the whole run.
 - **Per device:** `attribute_bags.<output_key>` (default `batfish_diff`) on both outcomes:
   `changed`, `summary` (for example `routes: 2, acl: 1`, `no changes`, `device missing`),

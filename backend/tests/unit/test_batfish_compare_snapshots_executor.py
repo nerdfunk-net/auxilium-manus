@@ -61,6 +61,7 @@ async def _run(
     *,
     context: WorkflowContext | None = None,
     baseline: str | tuple[str, str] | None = None,
+    run_inputs: dict[str, Any] | None = None,
 ):
     with (
         patch(f"{_PKG}.service_factory") as factory,
@@ -76,7 +77,7 @@ async def _run(
         return await execute(
             config=config or {},
             context=context or _context(),
-            run=MagicMock(id=3),
+            run=MagicMock(id=3, run_inputs=run_inputs),
             artifact_service=InMemoryArtifactService(),
             node_id="n1",
             device_sessions=MagicMock(),
@@ -231,3 +232,71 @@ async def test_an_added_node_never_overwrites_a_run_device_of_the_same_id() -> N
     [outcome] = await _run(batfish, context=_with_devices(device))
     assert outcome.context.devices["r2"].name == "other"
     assert outcome.context.devices["batfish-r2"].attribute_bags["batfish_diff"]["changed"] is True
+
+
+_PARAM_CONFIG = {
+    "batfish_source_id": "lab",
+    "network_source": "run_param",
+    "network_param": "network_name",
+}
+_REFS = "workflow_steps.common.batfish_context"
+
+
+async def _run_direct(batfish: MagicMock, config: dict[str, Any], run_inputs: dict[str, Any]):
+    with (
+        patch(f"{_REFS}.require_session"),
+        patch(f"{_REFS}.resolve_batfish_connection"),
+        patch(f"{_REFS}.assert_batfish_network_exists", new=AsyncMock()),
+        patch(f"{_REFS}.resolve_latest_snapshot_name", new=AsyncMock(return_value="run-3")),
+    ):
+        return await _run(batfish, config, run_inputs=run_inputs)
+
+
+async def test_network_comes_from_the_run_parameter_not_from_the_typed_value() -> None:
+    batfish = _batfish()
+    await _run_direct(
+        batfish, {**_PARAM_CONFIG, "network": "stale"}, {"network_name": " production "}
+    )
+    assert batfish.differential.call_args.kwargs["batfish_network"] == "production"
+
+
+async def test_fixed_network_source_ignores_run_inputs() -> None:
+    batfish = _batfish()
+    config = {"batfish_source_id": "lab", "network": "typed", "network_source": "fixed"}
+    await _run_direct(batfish, config, {"network_name": "other"})
+    assert batfish.differential.call_args.kwargs["batfish_network"] == "typed"
+
+
+@pytest.mark.parametrize(
+    ("config", "run_inputs", "message"),
+    [
+        (_PARAM_CONFIG, {}, "not present"),
+        (_PARAM_CONFIG, {"network_name": "  "}, "is empty"),
+        ({**_PARAM_CONFIG, "network_param": ""}, {}, "network_param is not set"),
+        ({**_PARAM_CONFIG, "batfish_source_id": ""}, {"network_name": "p"}, "both"),
+    ],
+)
+async def test_unusable_network_run_parameter_fails(config, run_inputs, message) -> None:
+    batfish = _batfish()
+    with pytest.raises(ValueError, match=message):
+        await _run_direct(batfish, config, run_inputs)
+    batfish.differential.assert_not_called()
+
+
+async def test_a_network_named_by_the_run_parameter_must_exist() -> None:
+    batfish = _batfish()
+    refuse = AsyncMock(side_effect=ValueError("network 'typo' does not exist"))
+    with (
+        patch(f"{_REFS}.require_session"),
+        patch(f"{_REFS}.resolve_batfish_connection"),
+        patch(f"{_REFS}.assert_batfish_network_exists", new=refuse),
+        pytest.raises(ValueError, match="does not exist"),
+    ):
+        await _run(batfish, _PARAM_CONFIG, run_inputs={"network_name": "typo"})
+    assert refuse.call_args.args[2] == "typo"
+    batfish.differential.assert_not_called()
+
+
+async def test_unknown_network_source_is_refused() -> None:
+    with pytest.raises(ValueError, match="network_source"):
+        await _run(_batfish(), {"network_source": "RUN_PARAM"})

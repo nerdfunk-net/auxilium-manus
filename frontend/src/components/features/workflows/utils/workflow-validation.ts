@@ -18,7 +18,12 @@ const EMPTY_STATIC_ATTRIBUTES: StaticAttributeDef[] = [];
 // isn't get-from-user's own device_param, handled separately in
 // run-input-attributes.ts). Used only to give a validation error a "used by"
 // hint; not exhaustive beyond what the registry currently defines.
-const REFERENCE_PARAM_CONFIG_KEYS = ["inventory_param", "credential_param"] as const;
+const REFERENCE_PARAM_CONFIG_KEYS = [
+  "inventory_param",
+  "credential_param",
+  "network_param",
+  "network_name_param",
+] as const;
 
 /** Titles of nodes whose config points at `paramName` via one of
  * REFERENCE_PARAM_CONFIG_KEYS — so a bad static attribute's error can say
@@ -79,6 +84,27 @@ function validateStaticAttributes(
   return issues;
 }
 
+function isBlank(value: unknown): boolean {
+  return typeof value !== "string" || !value.trim();
+}
+
+/** Compare steps set to take the network from a run parameter but unable to run. */
+function validateNetworkParamNodes(nodes: PersistedCanvasNode[]): string[] {
+  return nodes
+    .filter((node) => {
+      const config = node.data.pluginConfig;
+      return (
+        node.data.kind === "batfish-compare-snapshots" &&
+        config?.network_source === "run_param" &&
+        (isBlank(config.batfish_source_id) || isBlank(config.network_param))
+      );
+    })
+    .map(
+      (node) =>
+        `${node.data.title || node.id}: set the Batfish source and the run parameter name of the network.`,
+    );
+}
+
 export function validateCanvasWorkflow(
   nodes: PersistedCanvasNode[],
   edges: WorkflowCanvasEdge[],
@@ -125,6 +151,7 @@ export function validateCanvasWorkflow(
 
   const staticAttributeIssues = validateStaticAttributes(staticAttributes, nodes);
   const getFromUserIssues = validateGetFromUserNodes(nodes);
+  const networkParamIssues = validateNetworkParamNodes(nodes);
 
   const issues = [
     ...(missingSteps ? ["Workflow has no steps."] : []),
@@ -134,6 +161,7 @@ export function validateCanvasWorkflow(
     ...groupIssues,
     ...staticAttributeIssues,
     ...getFromUserIssues,
+    ...networkParamIssues,
     ...funnelIssues,
   ];
 
@@ -144,6 +172,7 @@ export function validateCanvasWorkflow(
       groupIssues.length === 0 &&
       staticAttributeIssues.length === 0 &&
       getFromUserIssues.length === 0 &&
+      networkParamIssues.length === 0 &&
       funnelIssues.length === 0,
     issues,
   };

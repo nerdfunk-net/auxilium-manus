@@ -258,8 +258,8 @@ function BatfishInitSnapshotConfigPanel({
             />
             <p className="text-[11px] leading-4 text-muted-foreground">
               Name of a string run parameter. It is declared on the workflow automatically and
-              its value is entered per run or per schedule. An empty value uses the default
-              network name.
+              its value is entered per run or per schedule. A blank value is refused while the
+              parameter is required; an optional one that is blank uses the default network name.
             </p>
           </>
         ) : (

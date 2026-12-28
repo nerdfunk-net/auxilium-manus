@@ -28,6 +28,14 @@ export function BatfishCompareSnapshotsHelpPanel() {
           </p>
         </HelpWarning>
       </HelpSection>
+      <HelpSection title="Network from a run parameter">
+        <p>
+          Without an Init step, set a source and a network under &quot;Query a network
+          directly&quot;. Choose <HelpCode>Run parameter</HelpCode> for the network to enter its
+          name per run or per schedule. With an Init step, set the run parameter there: this step
+          compares the network that step used.
+        </p>
+      </HelpSection>
       <HelpSection title="What is not compared">
         <p>
           Batfish compares its model of the network, not the configuration text. A change to a

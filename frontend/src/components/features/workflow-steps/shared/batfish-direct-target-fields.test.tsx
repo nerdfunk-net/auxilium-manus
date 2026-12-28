@@ -54,3 +54,86 @@ describe("BatfishDirectTargetFields", () => {
     });
   });
 });
+
+describe("BatfishDirectTargetFields with a run parameter", () => {
+  function setupParam(config: Record<string, unknown>) {
+    const onChange = vi.fn();
+    render(<BatfishDirectTargetFields config={config} onChange={onChange} allowRunParam />);
+    return onChange;
+  }
+  const PARAM = {
+    batfish_source_id: "batfish",
+    network_source: "run_param",
+    network_param: "network_name",
+  };
+
+  it("offers no tabs unless the step allows a run parameter", () => {
+    setup({});
+    expect(screen.queryByRole("tab", { name: "Run parameter" })).toBeNull();
+  });
+
+  it("switching proposes the parameter name and clears the snapshot", () => {
+    const onChange = setupParam({ batfish_source_id: "batfish", network: "n", snapshot: "s" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Run parameter" }), { button: 0 });
+    expect(onChange).toHaveBeenCalledWith({
+      batfish_source_id: "batfish",
+      network: "n",
+      snapshot: "",
+      network_source: "run_param",
+      network_param: "network_name",
+    });
+  });
+
+  it("shows the parameter name and does not warn when source and name are set", () => {
+    setupParam(PARAM);
+    expect(screen.getByDisplayValue("network_name")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("warns when the parameter is named but no source is chosen", () => {
+    setupParam({ ...PARAM, batfish_source_id: "" });
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("clearing also resets the run parameter keys", () => {
+    const onChange = setupParam(PARAM);
+    fireEvent.click(screen.getByRole("button", { name: CLEAR_BUTTON }));
+    expect(onChange).toHaveBeenCalledWith({
+      batfish_source_id: "",
+      network: "",
+      snapshot: "",
+      network_source: "fixed",
+      network_param: "",
+    });
+  });
+});
+
+describe("BatfishDirectTargetFields with a blank parameter name", () => {
+  const BLANK = { network_source: "run_param", network_param: "" };
+
+  function renderParam(config: Record<string, unknown>) {
+    const onChange = vi.fn();
+    render(<BatfishDirectTargetFields config={config} onChange={onChange} allowRunParam />);
+    return onChange;
+  }
+
+  it("still warns and offers the way back when no source is set", () => {
+    const onChange = renderParam(BLANK);
+    expect(screen.getByRole("alert").textContent).toContain("parameter name");
+    fireEvent.click(screen.getByRole("button", { name: CLEAR_BUTTON }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ network_source: "fixed" }));
+  });
+
+  it("warns about the parameter name when only the source is set", () => {
+    renderParam({ ...BLANK, batfish_source_id: "batfish" });
+    expect(screen.getByRole("alert").textContent).toContain("parameter name");
+  });
+
+  it("switches back to a fixed network", () => {
+    const onChange = renderParam(BLANK);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Fixed" }), { button: 0 });
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ network_source: "fixed", snapshot: "" }),
+    );
+  });
+});

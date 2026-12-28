@@ -220,6 +220,7 @@ class RunService:
             workflow.canvas_nodes or [],
             workflow.canvas_edges or [],
             acting_user_id=acting_user_id,
+            static_attributes=workflow.static_attributes or [],
         )
         if not validation.has_errors:
             return

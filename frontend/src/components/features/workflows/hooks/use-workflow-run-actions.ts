@@ -119,14 +119,20 @@ export function useWorkflowRunActions({
   const passesServerValidation = useCallback(
     async (
       targetId: number,
-      draft: { nodes: unknown; edges: unknown } | null,
+      draft: { nodes: unknown; edges: unknown; staticAttributes: unknown } | null,
     ): Promise<boolean> => {
       let result: WorkflowValidationResult;
       try {
         result = await apiCall<WorkflowValidationResult>(`workflows/${targetId}/validate`, {
           method: "POST",
           body: JSON.stringify(
-            draft ? { canvas_nodes: draft.nodes, canvas_edges: draft.edges } : {},
+            draft
+              ? {
+                  canvas_nodes: draft.nodes,
+                  canvas_edges: draft.edges,
+                  static_attributes: draft.staticAttributes,
+                }
+              : {},
           ),
         });
       } catch (error) {
@@ -185,7 +191,11 @@ export function useWorkflowRunActions({
           markError(`Cannot run: ${validation.issues[0]}`);
           return;
         }
-        if (!(await passesServerValidation(targetId, { nodes: allNodes, edges: allEdges }))) {
+        if (!(await passesServerValidation(targetId, {
+          nodes: allNodes,
+          edges: allEdges,
+          staticAttributes: mergeRunInputAttributes(allNodes, staticAttributes),
+        }))) {
           return;
         }
       }

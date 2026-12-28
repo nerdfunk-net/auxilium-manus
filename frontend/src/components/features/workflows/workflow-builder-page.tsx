@@ -119,6 +119,7 @@ export function WorkflowBuilderPage() {
     workflowId: persistence.workflowId,
     allNodes: canvas.allNodes,
     allEdges: canvas.allEdges,
+    staticAttributes: canvas.staticAttributes,
   });
   const run = useWorkflowRunActions({
     canvas,

@@ -40,7 +40,11 @@ describe("useWorkflowValidation", () => {
     await waitFor(() => expect(result.current.isDialogOpen).toBe(true));
     const [endpoint, init] = apiCall.mock.calls[0];
     expect(endpoint).toBe("workflows/7/validate");
-    expect(JSON.parse(init.body)).toEqual({ canvas_nodes: NODES, canvas_edges: EDGES });
+    expect(JSON.parse(init.body)).toEqual({
+      canvas_nodes: NODES,
+      canvas_edges: EDGES,
+      static_attributes: [],
+    });
     expect(result.current.result).toEqual(RESULT);
   });
 

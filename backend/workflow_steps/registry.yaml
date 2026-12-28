@@ -1609,13 +1609,27 @@ plugins:
         - name: batfish_source_id
           description: >
             Configured Batfish source to query directly, bypassing this run's
-            metadata. Must be set together with "network".
+            metadata. Must be set together with "network", or with "network_param" when
+            network_source is run_param.
           data_type: string
           required: false
         - name: network
           description: Batfish network to query directly when batfish_source_id is also set.
           data_type: string
           required: false
+        - name: network_source
+          description: >
+            Where the network of a direct target comes from: fixed (network) or run_param (the
+            run parameter named in network_param, so a schedule can supply it).
+          data_type: string
+          required: false
+          default: fixed
+          example: run_param
+        - name: network_param
+          description: Name of the run parameter that holds the network name (network_source run_param).
+          data_type: string
+          required: false
+          example: network_name
         - name: snapshot
           description: Snapshot to compare within "network". Blank uses the newest one.
           data_type: string

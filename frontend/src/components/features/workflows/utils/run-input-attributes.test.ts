@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StaticAttributeDef } from "../types/workflow-persistence";
 import {
   collectGetFromUserDeviceParams,
+  RUN_PARAM_STEP_KINDS,
   mergeRunInputAttributes,
 } from "./run-input-attributes";
 
@@ -94,5 +95,53 @@ describe("batfish-init-snapshot network_name run parameter", () => {
   it("ignores a fixed network_name and drops the stale auto-added attr", () => {
     const stale: StaticAttributeDef[] = [{ name: "network_name", type: "string", required: true }];
     expect(mergeRunInputAttributes([node({ network_name_source: "fixed" })], stale)).toEqual([]);
+  });
+});
+
+describe("batfish-compare-snapshots network run parameter", () => {
+  const node = (pluginConfig: Record<string, unknown>) => ({
+    data: { kind: "batfish-compare-snapshots", pluginConfig },
+  });
+  const fromParam = node({ network_source: "run_param", network_param: "network_name" });
+
+  it("declares a required string attr, once when an Init step shares the name", () => {
+    const init = {
+      data: {
+        kind: "batfish-init-snapshot",
+        pluginConfig: { network_name_source: "run_param", network_name_param: "network_name" },
+      },
+    };
+    expect(mergeRunInputAttributes([init, fromParam], [])).toEqual([
+      { name: "network_name", type: "string", required: true },
+    ]);
+  });
+
+  it("drops the auto-added attr once the network is fixed again", () => {
+    const stale: StaticAttributeDef[] = [{ name: "network_name", type: "string", required: true }];
+    expect(mergeRunInputAttributes([node({ network_source: "fixed" })], stale)).toEqual([]);
+  });
+
+  it("is a step kind that declares run parameters", () => {
+    expect(RUN_PARAM_STEP_KINDS).toContain("batfish-compare-snapshots");
+  });
+});
+
+describe("batfish-compare-snapshots parameter name changes", () => {
+  const node = (network_param: string) => ({
+    data: {
+      kind: "batfish-compare-snapshots",
+      pluginConfig: { network_source: "run_param", network_param },
+    },
+  });
+  const old: StaticAttributeDef[] = [{ name: "old", type: "string", required: true }];
+
+  it("declares nothing for a blank name", () => {
+    expect(mergeRunInputAttributes([node("  ")], [])).toEqual([]);
+  });
+
+  it("replaces the old auto-added attr after a rename", () => {
+    expect(mergeRunInputAttributes([node("new")], old)).toEqual([
+      { name: "new", type: "string", required: true },
+    ]);
   });
 });

@@ -76,6 +76,7 @@ def start_scheduled_run(
         workflow.canvas_nodes or [],
         workflow.canvas_edges or [],
         acting_user_id=acting_user_id,
+        static_attributes=workflow.static_attributes or [],
     )
     if validation.has_errors:
         error_summary = "; ".join(

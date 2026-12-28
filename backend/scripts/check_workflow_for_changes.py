@@ -386,7 +386,12 @@ def _step_specific_findings(node: Node) -> list[Finding]:
             )
     if _is_batfish_query(kind):
         source = str(cfg.get("batfish_source_id") or "").strip()
-        network = str(cfg.get("network") or "").strip()
+        # A run parameter supplies the network at run time, so its name stands in for it.
+        from_param = (
+            kind == "batfish-compare-snapshots"
+            and str(cfg.get("network_source") or "").strip() == "run_param"
+        )
+        network = str(cfg.get("network_param" if from_param else "network") or "").strip()
         if bool(source) != bool(network):
             found.append(
                 Finding(

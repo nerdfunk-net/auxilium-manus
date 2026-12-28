@@ -580,6 +580,7 @@ describe("useWorkflowRunActions server-side validation", () => {
     expect(JSON.parse(init.body)).toEqual({
       canvas_nodes: [executableNode, second],
       canvas_edges: [{ id: "e1", source: "n1", target: "n2" }],
+      static_attributes: [],
     });
     expect(h.mutateAsync).toHaveBeenCalledTimes(1);
   });

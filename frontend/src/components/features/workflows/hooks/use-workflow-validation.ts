@@ -5,7 +5,9 @@ import { useCallback, useMemo, useState } from "react";
 import { useWorkflowValidateMutation } from "@/hooks/queries/use-workflow-validate-mutation";
 
 import type { PersistedCanvasNode, WorkflowCanvasEdge } from "../types/workflow-canvas";
+import type { StaticAttributeDef } from "../types/workflow-persistence";
 import type { WorkflowValidationResult } from "../types/workflow-validation";
+import { mergeRunInputAttributes } from "../utils/run-input-attributes";
 
 export interface NodeValidationSummary {
   errorCount: number;
@@ -16,7 +18,10 @@ interface UseWorkflowValidationOptions {
   workflowId: number | null;
   allNodes: PersistedCanvasNode[];
   allEdges: WorkflowCanvasEdge[];
+  staticAttributes?: StaticAttributeDef[];
 }
+
+const EMPTY_STATIC_ATTRIBUTES: StaticAttributeDef[] = [];
 
 interface ValidationState {
   workflowId: number | null;
@@ -27,6 +32,7 @@ export function useWorkflowValidation({
   workflowId,
   allNodes,
   allEdges,
+  staticAttributes = EMPTY_STATIC_ATTRIBUTES,
 }: UseWorkflowValidationOptions) {
   const [validationState, setValidationState] = useState<ValidationState | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -45,6 +51,7 @@ export function useWorkflowValidation({
       {
         canvasNodes: allNodes as unknown as Record<string, unknown>[],
         canvasEdges: allEdges as unknown as Record<string, unknown>[],
+        staticAttributes: mergeRunInputAttributes(allNodes, staticAttributes),
       },
       {
         onSuccess: (data) => {
@@ -53,7 +60,7 @@ export function useWorkflowValidation({
         },
       },
     );
-  }, [workflowId, allNodes, allEdges, validate]);
+  }, [workflowId, allNodes, allEdges, staticAttributes, validate]);
 
   // Shows findings that came from elsewhere (a run the server validation blocked).
   const showResult = useCallback(

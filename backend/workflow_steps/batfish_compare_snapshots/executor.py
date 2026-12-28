@@ -29,6 +29,7 @@ from workflow_steps.common.batfish_context import BatfishSnapshotRef, resolve_ba
 from workflow_steps.common.batfish_results import store_batfish_result
 from workflow_steps.common.fact_entries import parse_output_key_config
 from workflow_steps.common.run_logging import log_run_id
+from workflow_steps.common.run_param_reference import resolve_config_reference
 from workflow_steps.common.run_session import require_session
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 _STEP_ID = "batfish-compare-snapshots"
 _REFERENCES = ("previous", "baseline")
+_NETWORK_SOURCES = ("", "fixed", "run_param")
 
 
 def _parse_checks(raw: Any) -> list[str]:
@@ -105,6 +107,21 @@ async def _resolve_reference(
     return mark.snapshot
 
 
+def _with_network(config: dict[str, Any], run: WorkflowRun) -> dict[str, Any]:
+    """``config`` with ``network`` taken from the run parameter when ``network_source`` says so."""
+    network = resolve_config_reference(
+        config,
+        source_key="network_source",
+        param_key="network_param",
+        literal_key="network",
+        run_inputs=run.run_inputs,
+    )
+    # Empty must not look like "no direct target": that would judge the run's own snapshot.
+    if str(config.get("network_source") or "").strip() == "run_param" and not network:
+        raise ValueError(f"{_STEP_ID}: run parameter {config.get('network_param')!r} is empty")
+    return {**config, "network": network}
+
+
 async def _resolve_snapshots(
     batfish: Any,
     *,
@@ -114,6 +131,7 @@ async def _resolve_snapshots(
     run: WorkflowRun,
 ) -> tuple[BatfishSnapshotRef, str]:
     """The snapshot to judge and the name of the one to compare it with."""
+    config = _with_network(config, run)
     snap = await resolve_batfish_snapshot_ref(
         context=context, config=config, run=run, batfish=batfish, step_id=_STEP_ID
     )
@@ -162,6 +180,8 @@ def _parse_config(config: dict[str, Any]) -> tuple[dict[str, Any], str, str, lis
     reference = str(merged.get("reference") or "").strip()
     if reference not in _REFERENCES:
         raise ValueError(f"{_STEP_ID}: reference must be one of {', '.join(_REFERENCES)}")
+    if str(merged.get("network_source") or "").strip() not in _NETWORK_SOURCES:
+        raise ValueError(f"{_STEP_ID}: network_source must be fixed or run_param")
     return merged, output_key, reference, _parse_checks(merged.get("checks"))
 
 

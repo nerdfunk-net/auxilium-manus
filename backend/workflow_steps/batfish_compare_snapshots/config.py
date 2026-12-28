@@ -5,5 +5,7 @@ def get_config() -> dict:
         "output_key": "batfish_diff",
         "batfish_source_id": "",
         "network": "",
+        "network_source": "fixed",
+        "network_param": "",
         "snapshot": "",
     }

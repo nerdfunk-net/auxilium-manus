@@ -52,6 +52,7 @@ def test_validate_workflow_uses_saved_canvas_nodes_by_default(app: FastAPI) -> N
     mock_service.get_workflow.return_value = SimpleNamespace(
         canvas_nodes=[{"id": "n1", "data": {"kind": "unknown-step"}}],
         canvas_edges=[],
+        static_attributes=[],
     )
     app.dependency_overrides[_service] = lambda: mock_service
 
@@ -71,6 +72,7 @@ def test_validate_workflow_prefers_draft_canvas_nodes_from_body(app: FastAPI) ->
     mock_service.get_workflow.return_value = SimpleNamespace(
         canvas_nodes=[{"id": "saved", "data": {"kind": "unknown-step"}}],
         canvas_edges=[],
+        static_attributes=[],
     )
     app.dependency_overrides[_service] = lambda: mock_service
 
@@ -87,7 +89,9 @@ def test_validate_workflow_prefers_draft_canvas_nodes_from_body(app: FastAPI) ->
 
 def test_validate_workflow_returns_no_findings_for_clean_canvas(app: FastAPI) -> None:
     mock_service = MagicMock()
-    mock_service.get_workflow.return_value = SimpleNamespace(canvas_nodes=[], canvas_edges=[])
+    mock_service.get_workflow.return_value = SimpleNamespace(
+        canvas_nodes=[], canvas_edges=[], static_attributes=[]
+    )
     app.dependency_overrides[_service] = lambda: mock_service
 
     with TestClient(app) as client:
@@ -101,7 +105,9 @@ def test_validate_workflow_prefers_draft_canvas_edges_from_body(app: FastAPI) ->
     """Tier 3 needs edges: a step requiring a capability nothing upstream
     produces must be flagged even when the draft is unsaved."""
     mock_service = MagicMock()
-    mock_service.get_workflow.return_value = SimpleNamespace(canvas_nodes=[], canvas_edges=[])
+    mock_service.get_workflow.return_value = SimpleNamespace(
+        canvas_nodes=[], canvas_edges=[], static_attributes=[]
+    )
     app.dependency_overrides[_service] = lambda: mock_service
     app.dependency_overrides[get_plugin_service] = lambda: SimpleNamespace(
         get_registry=lambda: PluginRegistry(
@@ -138,3 +144,38 @@ def test_validate_workflow_prefers_draft_canvas_edges_from_body(app: FastAPI) ->
     assert len(tier3) == 1
     assert tier3[0]["code"] == "missing_capability"
     assert tier3[0]["node_id"] == "n1"
+
+
+@pytest.mark.parametrize(
+    ("extra", "reported"),
+    [({}, False), ({"static_attributes": []}, True)],
+)
+def test_validate_checks_run_inputs_only_when_the_draft_sends_them(
+    app: FastAPI, extra: dict, reported: bool
+) -> None:
+    mock_service = MagicMock()
+    mock_service.get_workflow.return_value = SimpleNamespace(
+        canvas_nodes=[], canvas_edges=[], static_attributes=[]
+    )
+    app.dependency_overrides[_service] = lambda: mock_service
+    plugin = {
+        "id": "batfish-compare-snapshots",
+        "name": "Compare",
+        "overview": "o",
+        "description": "d",
+        "artifact_type": "control_flow",
+        "directory": "batfish_compare_snapshots",
+        "outcomes": [{"name": "diff"}],
+    }
+    app.dependency_overrides[get_plugin_service] = lambda: SimpleNamespace(
+        get_registry=lambda: PluginRegistry(schema_version=1, plugins=[plugin]),
+        get_plugin_config=lambda _plugin_id: {},
+    )
+    config = {"batfish_source_id": "lab", "network_source": "run_param", "network_param": "net"}
+    node = {"id": "c", "data": {"kind": "batfish-compare-snapshots", "pluginConfig": config}}
+
+    with TestClient(app) as client:
+        response = client.post("/api/workflows/1/validate", json={"canvas_nodes": [node], **extra})
+
+    codes = [finding["code"] for finding in response.json()["findings"]]
+    assert ("network_param_not_declared" in codes) is reported

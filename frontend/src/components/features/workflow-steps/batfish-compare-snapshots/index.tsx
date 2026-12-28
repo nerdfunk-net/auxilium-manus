@@ -115,7 +115,7 @@ function BatfishCompareSnapshotsConfigPanel({ config, onChange }: PluginConfigPa
         />
       </div>
 
-      <BatfishDirectTargetFields config={config} onChange={onChange} />
+      <BatfishDirectTargetFields config={config} onChange={onChange} allowRunParam />
     </div>
   );
 }
