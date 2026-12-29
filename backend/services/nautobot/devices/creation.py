@@ -147,6 +147,12 @@ class DeviceCreationService:
                 raise ValueError(f"Location '{request.location}' not found in Nautobot")
             updates["location"] = location_id
 
+        if request.tenant and not is_valid_uuid(request.tenant):
+            tenant_id = await self.common.resolve_tenant_id(request.tenant)
+            if not tenant_id:
+                raise ValueError(f"Tenant '{request.tenant}' not found in Nautobot")
+            updates["tenant"] = tenant_id
+
         if request.platform and not is_valid_uuid(request.platform):
             platform_id = await self.common.resolve_platform_id(request.platform)
             if platform_id:
@@ -176,16 +182,32 @@ class DeviceCreationService:
             add_prefix=request.add_prefix,
         )
 
+    async def _name_is_taken(self, request: AddDeviceRequest) -> bool:
+        """Whether a device with this name sits in the same location and tenant.
+
+        That is Nautobot's default uniqueness rule (``location_tenant_name``). The setting cannot
+        be read through the API. Location and tenant are compared here because Nautobot's
+        ``location`` filter also matches child locations.
+        """
+        response = await self.nautobot.rest_request(
+            f"dcim/devices/?{rest_query(name=request.name, limit=0)}"
+        )
+        return any(
+            (device.get("location") or {}).get("id") == request.location
+            and (device.get("tenant") or {}).get("id") == request.tenant
+            for device in response.get("results") or []
+        )
+
     async def _validate_dry_run(self, request: AddDeviceRequest) -> dict[str, Any]:
         """Validate a request against Nautobot without creating anything."""
         errors: list[str] = []
 
         try:
-            existing = await self.nautobot.rest_request(
-                f"dcim/devices/?{rest_query(name=request.name, limit=1)}"
-            )
-            if existing.get("count", 0) > 0:
-                errors.append(f"A device named '{request.name}' already exists in Nautobot")
+            if await self._name_is_taken(request):
+                errors.append(
+                    f"A device named '{request.name}' already exists in Nautobot "
+                    "in this location and tenant"
+                )
         except Exception as exc:
             logger.warning("Dry run: could not check device existence: %s", exc)
 
@@ -229,6 +251,16 @@ class DeviceCreationService:
             except Exception as exc:
                 logger.warning("Dry run: could not validate secrets group: %s", exc)
 
+        if request.tenant:
+            try:
+                result = await self.nautobot.rest_request(
+                    f"tenancy/tenants/?{rest_query(id=request.tenant, limit=1)}"
+                )
+                if result.get("count", 0) == 0:
+                    errors.append(f"Tenant ID '{request.tenant}' not found in Nautobot")
+            except Exception as exc:
+                logger.warning("Dry run: could not validate tenant: %s", exc)
+
         errors.extend(await self._preflight_checks(request))
 
         success = len(errors) == 0
@@ -258,6 +290,8 @@ class DeviceCreationService:
             device_payload["platform"] = request.platform
         if request.secrets_group:
             device_payload["secrets_group"] = request.secrets_group
+        if request.tenant:
+            device_payload["tenant"] = request.tenant
         if request.software_version:
             device_payload["software_version"] = request.software_version
         if request.serial:

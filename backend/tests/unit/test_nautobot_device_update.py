@@ -74,6 +74,7 @@ def _service() -> DeviceUpdateService:
     common.resolve_status_id = AsyncMock(return_value="status-uuid")
     common.resolve_platform_id = AsyncMock(return_value="plat-uuid")
     common.resolve_role_id = AsyncMock(return_value="role-uuid")
+    common.resolve_tenant_id = AsyncMock(return_value="tenant-uuid")
     common.resolve_location_id = AsyncMock(return_value="loc-uuid")
     common.resolve_device_type_id = AsyncMock(return_value="dt-uuid")
     common.resolve_rack_id = AsyncMock(return_value="rack-uuid")
@@ -156,11 +157,19 @@ class ResolveUpdateFieldTests(unittest.IsolatedAsyncioTestCase):
         out = await _service()._resolve_update_field("status", _UUID, rack_location=None)
         self.assertEqual(out, ("set", "status", _UUID))
 
-    async def test_named_id_field_not_found_omits(self) -> None:
-        svc = _service()
-        svc.common.resolve_role_id = AsyncMock(return_value=None)
-        out = await svc._resolve_update_field("role", "ghost", rack_location=None)
-        self.assertEqual(out, ("omit",))
+    async def test_unknown_named_reference_raises(self) -> None:
+        for field, resolver in (
+            ("role", "resolve_role_id"),
+            ("tenant", "resolve_tenant_id"),
+            ("platform", "resolve_platform_id"),
+            ("location", "resolve_location_id"),
+            ("device_type", "resolve_device_type_id"),
+        ):
+            with self.subTest(field=field):
+                svc = _service()
+                setattr(svc.common, resolver, AsyncMock(return_value=None))
+                with self.assertRaisesRegex(ValueError, "'ghost' not found in Nautobot"):
+                    await svc._resolve_update_field(field, "ghost", rack_location=None)
 
     async def test_rack_none_sets_null(self) -> None:
         out = await _service()._resolve_update_field("rack", None, rack_location=None)
@@ -187,6 +196,19 @@ class ResolveUpdateFieldTests(unittest.IsolatedAsyncioTestCase):
     async def test_plain_field_set_verbatim(self) -> None:
         out = await _service()._resolve_update_field("serial", "SN1", rack_location=None)
         self.assertEqual(out, ("set", "serial", "SN1"))
+
+
+class ResolveTenantFieldTests(unittest.IsolatedAsyncioTestCase):
+    async def test_tenant_name_is_resolved(self) -> None:
+        validated, _ = await _service().validate_update_data("dev-1", {"tenant": "Acme"})
+        self.assertEqual(validated, {"tenant": "tenant-uuid"})
+
+    async def test_unknown_tenant_writes_nothing(self) -> None:
+        svc = _service()
+        svc.common.resolve_tenant_id = AsyncMock(return_value=None)
+        with self.assertRaisesRegex(ValueError, "Tenant 'ghost' not found"):
+            await svc.update_device({"name": "r1"}, {"serial": "SN1", "tenant": "ghost"})
+        svc.nautobot.rest_request.assert_not_awaited()
 
 
 class ValidateUpdateDataTests(unittest.IsolatedAsyncioTestCase):

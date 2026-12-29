@@ -248,6 +248,10 @@ class DeviceCommonService:
         """Resolve secrets group name to UUID."""
         return await self.metadata_resolver.resolve_secrets_group_id(group_name)
 
+    async def resolve_tenant_id(self, tenant_name: str) -> str | None:
+        """Resolve tenant name to UUID."""
+        return await self.metadata_resolver.resolve_tenant_id(tenant_name)
+
     async def get_platform_name(self, platform_id: str) -> str | None:
         """Delegate to MetadataResolver."""
         return await self.metadata_resolver.get_platform_name(platform_id)

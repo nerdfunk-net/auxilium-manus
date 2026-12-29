@@ -24,7 +24,7 @@ from workflow_steps.common.interface_values import strip_empty
 # --- the nautobot bag as update-nautobot-device fields (W2-10: was nautobot_update_fields.py) ---
 
 _NAMED_REFERENCE_FIELDS = frozenset(
-    {"location", "role", "status", "platform", "secrets_group", "rack"}
+    {"location", "role", "status", "platform", "secrets_group", "rack", "tenant"}
 )
 _DEVICE_TYPE_FIELD = "device_type"
 
@@ -121,6 +121,7 @@ DEVICE_FIELD_KEYS: tuple[str, ...] = (
     "device_type",
     "platform",
     "secrets_group",
+    "tenant",
     "software_version",
     "asset_tag",
     "tags",

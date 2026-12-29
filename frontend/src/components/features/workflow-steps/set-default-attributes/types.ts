@@ -56,6 +56,7 @@ export interface AttributesConfig {
   location: AttributeFieldSpec;
   platform: AttributeFieldSpec;
   secrets_group: AttributeFieldSpec;
+  tenant: AttributeFieldSpec;
   software_version: AttributeFieldSpec;
   serial: AttributeFieldSpec;
   asset_tag: AttributeFieldSpec;
@@ -82,6 +83,7 @@ type ScalarAttributeKey =
   | "location"
   | "platform"
   | "secrets_group"
+  | "tenant"
   | "software_version"
   | "serial"
   | "asset_tag"
@@ -102,6 +104,7 @@ export const OPTIONAL_ATTRIBUTE_FIELD_DEFINITIONS = [
   { key: "location", label: "Location", placeholder: "City A" },
   { key: "platform", label: "Platform", placeholder: "cisco_ios" },
   { key: "secrets_group", label: "Secrets group", placeholder: "Network Devices SSH" },
+  { key: "tenant", label: "Tenant", placeholder: "" },
   { key: "software_version", label: "Software version", placeholder: "17.9.1" },
   { key: "serial", label: "Serial number", placeholder: "" },
   { key: "asset_tag", label: "Asset tag", placeholder: "AST-0001" },

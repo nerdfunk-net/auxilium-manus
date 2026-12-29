@@ -61,3 +61,13 @@ describe("set-default-attributes config", () => {
     });
   });
 });
+
+describe("tenant default", () => {
+  it("is parsed and counted", () => {
+    const attributes = parseAttributesConfig({
+      attributes: { tenant: { enabled: true, value: "Acme" } },
+    });
+    expect(attributes.tenant.value).toBe("Acme");
+    expect(countConfiguredFields(attributes)).toBe(1);
+  });
+});

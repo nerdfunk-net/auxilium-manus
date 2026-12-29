@@ -98,12 +98,17 @@ export function AddToNautobotHelpPanel() {
 
       <HelpSection title="Optional fields, custom fields, and rack">
         <p>
-          Platform, secrets group, software version, serial, asset tag, and tags are only sent
+          Platform, secrets group, tenant, software version, serial, asset tag, and tags are only sent
           to Nautobot when their checkbox is <span className="font-medium text-foreground">enabled</span> —
           by default on a new node they start enabled with{" "}
           <HelpCode>{"{nautobot.origin}"}</HelpCode>, same as the required fields, but you can
           uncheck any of them. Rack placement (rack, face, position) starts unchecked and is
           skipped entirely unless a rack value is set.
+        </p>
+        <p>
+          A node saved before the <HelpCode>tenant</HelpCode> field existed has it unchecked:
+          open <span className="font-medium text-foreground">Edit Device</span>, tick Tenant and
+          save.
         </p>
         <HelpWarning title="An unchecked field is never sent, no matter what's in the bag">
           <p>

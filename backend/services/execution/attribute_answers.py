@@ -17,7 +17,7 @@ from services.workflow_context.secret_fields import REDACTED_PLACEHOLDER, contai
 MAX_ANSWER_DEPTH = 10
 MAX_ANSWER_BYTES = 64 * 1024
 
-_NAMED_KEYS = ("role", "status", "location", "platform", "secrets_group", "rack")
+_NAMED_KEYS = ("role", "status", "location", "platform", "secrets_group", "rack", "tenant")
 _TEXT_KEYS = ("software_version", "serial", "asset_tag", "face", "position", "interface_type")
 
 

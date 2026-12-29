@@ -53,6 +53,10 @@ class NautobotUpdateFieldsTests(unittest.TestCase):
         fields = extract_update_fields_from_nautobot_bag({"secrets_group": "ssh-creds"})
         self.assertEqual(fields, {"secrets_group": "ssh-creds"})
 
+    def test_extracts_tenant_name_from_bag(self) -> None:
+        fields = extract_update_fields_from_nautobot_bag({"tenant": {"id": "t-1", "name": "Acme"}})
+        self.assertEqual(fields, {"tenant": "Acme"})
+
     def test_blank_text_is_left_out_and_text_is_stripped(self) -> None:
         """Characterization of the empty handling the merge kept (``strip_empty``)."""
         fields = extract_update_fields_from_nautobot_bag(

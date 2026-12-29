@@ -54,6 +54,8 @@ export function SetDefaultAttributesHelpPanel() {
           <br />
           {"  "}secrets_group: Network Devices SSH
           <br />
+          {"  "}tenant: Acme
+          <br />
           {"  "}tags: production
           <br />
           {"  "}device_type:
@@ -143,7 +145,7 @@ export function SetDefaultAttributesHelpPanel() {
         <p>
           Add to Nautobot / Update Device resolve{" "}
           <HelpCode>{"{nautobot.origin}"}</HelpCode> only for scalar device fields
-          (name, role, status, location, device_type, platform, secrets_group, tags, custom_fields,
+          (name, role, status, location, device_type, platform, secrets_group, tenant, tags, custom_fields,
           etc.) — <span className="font-medium text-foreground">not</span> for
           interfaces, which are a hand-typed list with no expression support. This
           step still writes interface defaults into the bag (inspectable via Log

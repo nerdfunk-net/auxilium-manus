@@ -90,5 +90,5 @@ class DeviceFieldOrderTests(unittest.TestCase):
     def test_the_field_list_is_declared_once(self) -> None:
         from workflow_steps.common import value_expression
 
-        assert len(set(value_expression.DEVICE_FIELD_KEYS)) == 16
+        assert len(set(value_expression.DEVICE_FIELD_KEYS)) == 17
         assert value_expression.DEVICE_FIELD_KEYS[0] == "name"

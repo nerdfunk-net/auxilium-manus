@@ -15,6 +15,7 @@ from services.nautobot.devices.attribute_bag import (
     CABLES_LAYOUT_V32,
     build_device_attributes_query,
 )
+from services.nautobot.devices.query import DEVICE_DETAILS_QUERY
 
 
 def _block(query: str, opening: str) -> str:
@@ -49,3 +50,8 @@ def test_the_cables_selection_is_a_separate_group_that_does_not_replace_the_inte
 
     assert "interfaces @include(if: $get_cables)" in query
     assert "interfaces @include(if: $get_interfaces)" in query
+
+
+def test_the_device_queries_read_the_tenant() -> None:
+    assert "tenant {" in build_device_attributes_query()
+    assert "tenant {" in DEVICE_DETAILS_QUERY

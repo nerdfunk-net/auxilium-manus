@@ -398,6 +398,14 @@ class MetadataResolverTests(unittest.IsolatedAsyncioTestCase):
             ).resolve_platform_id("ios")
         )
 
+    async def test_resolve_tenant_id_found_and_missing(self) -> None:
+        found = _service(graphql={"data": {"tenants": [{"id": _UUID}]}})
+        self.assertEqual(await MetadataResolver(found).resolve_tenant_id("Acme"), _UUID)
+        missing = _service(graphql={"data": {"tenants": []}})
+        self.assertIsNone(await MetadataResolver(missing).resolve_tenant_id("Acme"))
+        errors = _service(graphql={"errors": ["x"]})
+        self.assertIsNone(await MetadataResolver(errors).resolve_tenant_id("Acme"))
+
     async def test_get_platform_name(self) -> None:
         self.assertEqual(
             await MetadataResolver(_service(rest={"name": "ios"})).get_platform_name(_UUID), "ios"

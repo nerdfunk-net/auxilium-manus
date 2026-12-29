@@ -588,3 +588,7 @@ class CatalogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_tenant_is_a_nautobot_mapping_target() -> None:
+    assert "tenant.name" in NAUTOBOT_TARGETS

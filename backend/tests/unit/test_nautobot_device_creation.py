@@ -38,6 +38,7 @@ def _service(rest_dispatch=None) -> DeviceCreationService:
     common.resolve_location_id = AsyncMock(return_value="loc-uuid")
     common.resolve_platform_id = AsyncMock(return_value="plat-uuid")
     common.resolve_secrets_group_id = AsyncMock(return_value="sg-uuid")
+    common.resolve_tenant_id = AsyncMock(return_value="tenant-uuid")
     common.resolve_rack_id = AsyncMock(return_value="rack-uuid")
     common.resolve_namespace_id = AsyncMock(return_value="ns-uuid")
     svc.common = common
@@ -123,11 +124,45 @@ class ResolveNamesTests(unittest.IsolatedAsyncioTestCase):
             await svc._resolve_request_names_to_ids(_request(secrets_group="ghost"))
 
 
+    async def test_tenant_name_resolved_to_uuid(self) -> None:
+        svc = _service()
+        resolved = await svc._resolve_request_names_to_ids(_request(tenant="Acme"))
+        self.assertEqual(resolved.tenant, "tenant-uuid")
+        svc.common.resolve_tenant_id.assert_awaited_once_with("Acme")
+
+    async def test_missing_tenant_raises(self) -> None:
+        svc = _service()
+        svc.common.resolve_tenant_id = AsyncMock(return_value=None)
+        with self.assertRaisesRegex(ValueError, "Tenant 'ghost' not found"):
+            await svc._resolve_request_names_to_ids(_request(tenant="ghost"))
+
+
+class TenantPayloadTests(unittest.IsolatedAsyncioTestCase):
+    async def test_tenant_is_posted(self) -> None:
+        svc = _service()
+        await svc._create_device(_request(tenant=_UUID))
+        self.assertEqual(svc.nautobot.rest_request.await_args.kwargs["data"]["tenant"], _UUID)
+
+    async def test_no_tenant_key_without_tenant(self) -> None:
+        svc = _service()
+        await svc._create_device(_request())
+        self.assertNotIn("tenant", svc.nautobot.rest_request.await_args.kwargs["data"])
+
+    async def test_dry_run_reports_unknown_tenant_id(self) -> None:
+        async def dispatch(endpoint, *a, **k):
+            return {"count": 0 if endpoint.startswith("tenancy/tenants/") else 1}
+
+        svc = _service(rest_dispatch=dispatch)
+        svc._preflight_checks = AsyncMock(return_value=[])
+        result = await svc._validate_dry_run(_request(tenant=_UUID))
+        self.assertIn(f"Tenant ID '{_UUID}' not found in Nautobot", result["errors"])
+
+
 class ValidateDryRunTests(unittest.IsolatedAsyncioTestCase):
     async def test_reports_existing_device_and_missing_refs(self) -> None:
         async def dispatch(endpoint, *a, **k):
             if endpoint.startswith("dcim/devices/?name="):
-                return {"count": 1}
+                return {"count": 1, "results": [{"location": {"id": _UUID}, "tenant": None}]}
             return {"count": 0}
 
         svc = _service(rest_dispatch=dispatch)
@@ -136,6 +171,30 @@ class ValidateDryRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["success"])
         self.assertTrue(any("already exists" in e for e in result["errors"]))
         self.assertTrue(any("Device type" in e for e in result["errors"]))
+
+    async def _dry_run_against(self, existing: dict, **overrides) -> list[str]:
+        async def dispatch(endpoint, *a, **k):
+            if endpoint.startswith("dcim/devices/?name="):
+                return {"count": 1, "results": [existing]}
+            return {"count": 1}
+
+        svc = _service(rest_dispatch=dispatch)
+        svc._preflight_checks = AsyncMock(return_value=[])
+        req = _request(role=_UUID, status=_UUID, location=_UUID, device_type=_UUID, **overrides)
+        return (await svc._validate_dry_run(req))["errors"]
+
+    async def test_same_name_in_another_tenant_is_no_clash(self) -> None:
+        existing = {"location": {"id": _UUID}, "tenant": {"id": "other-tenant"}}
+        self.assertEqual(await self._dry_run_against(existing, tenant=_UUID), [])
+
+    async def test_same_name_in_another_location_is_no_clash(self) -> None:
+        existing = {"location": {"id": "other-location"}, "tenant": None}
+        self.assertEqual(await self._dry_run_against(existing), [])
+
+    async def test_same_name_location_and_tenant_is_a_clash(self) -> None:
+        existing = {"location": {"id": _UUID}, "tenant": {"id": _UUID}}
+        errors = await self._dry_run_against(existing, tenant=_UUID)
+        self.assertTrue(any("already exists" in e for e in errors))
 
     async def test_success_when_everything_resolves(self) -> None:
         async def dispatch(endpoint, *a, **k):

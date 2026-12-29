@@ -41,6 +41,7 @@ export const NAUTOBOT_TARGETS: readonly NautobotTarget[] = [
     core: false,
   },
   { value: "role.name", label: "Role", group: "Role", core: false },
+  { value: "tenant.name", label: "Tenant", group: "Tenant", core: false },
   { value: "device_type.model", label: "Device type model", group: "Device type", core: false },
   { value: "device_type.manufacturer.name", label: "Manufacturer", group: "Device type", core: false },
   { value: "platform.name", label: "Platform", group: "Platform", core: true },

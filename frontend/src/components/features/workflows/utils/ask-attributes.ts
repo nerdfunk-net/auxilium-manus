@@ -20,6 +20,7 @@ export const ASK_SCALAR_FIELDS = [
   ["location", "Location"],
   ["platform", "Platform"],
   ["secrets_group", "Secrets group"],
+  ["tenant", "Tenant"],
   ["software_version", "Software version"],
   ["serial", "Serial number"],
   ["asset_tag", "Asset tag"],

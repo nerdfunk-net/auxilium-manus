@@ -153,6 +153,7 @@ describe("suggestTarget", () => {
   it("recognises common column names, case-insensitively", () => {
     expect(suggestTarget("ip_address")).toBe("primary_ip4.address");
     expect(suggestTarget("Role")).toBe("role.name");
+    expect(suggestTarget("Tenant")).toBe("tenant.name");
     expect(suggestTarget("interface_ip_address")).toBe("interfaces.ip_addresses.address");
   });
 

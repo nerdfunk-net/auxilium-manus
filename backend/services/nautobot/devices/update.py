@@ -348,6 +348,7 @@ class DeviceUpdateService:
             update_data: Fields to update, can include:
                 - status: Status name or UUID
                 - platform: Platform name or UUID
+                - tenant: Tenant name or UUID
                 - role: Role name or UUID
                 - location: Location name or UUID
                 - device_type: Device type name or UUID
@@ -546,6 +547,11 @@ class DeviceUpdateService:
                 field, value, self.common.resolve_platform_id, "Platform"
             )
 
+        if field == "tenant":
+            return await self._resolve_named_id_field(
+                field, value, self.common.resolve_tenant_id, "Tenant"
+            )
+
         if field == "role":
             return await self._resolve_named_id_field(
                 field, value, self.common.resolve_role_id, "Role"
@@ -597,8 +603,8 @@ class DeviceUpdateService:
             resolved_id = await resolver(value)
             if resolved_id:
                 return ("set", field, resolved_id)
-            logger.warning("%s '%s' not found, will be omitted", label, value)
-            return ("omit",)
+            # Never leave the field out: the run would succeed with the old value still set.
+            raise ValueError(f"{label} '{value}' not found in Nautobot")
         return ("set", field, value)
 
     async def validate_update_data(

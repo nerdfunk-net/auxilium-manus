@@ -21,6 +21,7 @@ export type DeviceFieldKey =
   | "status"
   | "device_type"
   | "platform"
+  | "tenant"
   | "software_version"
   | "tags";
 
@@ -39,6 +40,7 @@ export interface DeviceUpdateFieldsConfig {
   status?: UpdateFieldSpec;
   device_type?: UpdateFieldSpec;
   platform?: UpdateFieldSpec;
+  tenant?: UpdateFieldSpec;
   software_version?: UpdateFieldSpec;
   tags?: UpdateFieldSpec;
   custom_fields?: Record<string, UpdateFieldSpec>;
@@ -120,6 +122,7 @@ export const DEVICE_FIELD_DEFINITIONS = [
   { key: "status", label: "Device status", placeholder: "active" },
   { key: "device_type", label: "Device type", placeholder: "C9300-24T" },
   { key: "platform", label: "Platform", placeholder: "{nautobot.origin}" },
+  { key: "tenant", label: "Tenant", placeholder: "{nautobot.origin}" },
   { key: "software_version", label: "Software version", placeholder: "17.9.1" },
   { key: "tags", label: "Tags", placeholder: "lab, prod or {custom.tags}" },
 ] as const satisfies ReadonlyArray<{

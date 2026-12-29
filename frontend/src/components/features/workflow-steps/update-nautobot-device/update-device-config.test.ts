@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_PARSED_LIST_CONFIG } from "./types";
 import {
+  countEnabledUpdateFields,
   interfaceSourceProblem,
   interfacesSourceFromConfig,
   parseParsedListConfig,
   parsedListForSave,
   parsedListProblem,
+  parseUpdateFieldsConfig,
 } from "./update-device-config";
 
 const BASE = {
@@ -148,5 +150,13 @@ describe("interfaceSourceProblem", () => {
     expect(
       interfaceSourceProblem("parsed_list", "from_context", { sync_interfaces: true }),
     ).toMatch(/sync_interfaces/);
+  });
+});
+
+describe("tenant field", () => {
+  it("is kept and counted like the other device fields", () => {
+    const update_fields = { tenant: { enabled: true, value: "Acme" } };
+    expect(parseUpdateFieldsConfig(update_fields).tenant).toEqual(update_fields.tenant);
+    expect(countEnabledUpdateFields({ update_fields })).toBe(1);
   });
 });

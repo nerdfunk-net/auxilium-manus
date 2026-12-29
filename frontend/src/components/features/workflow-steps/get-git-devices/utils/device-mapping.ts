@@ -135,6 +135,7 @@ const KEY_ALIASES: Readonly<Record<string, string>> = {
   primary_ip4: "primary_ip4.address",
   mgmt_ip: "primary_ip4.address",
   role: "role.name",
+  tenant: "tenant.name",
   device_type: "device_type.model",
   model: "device_type.model",
   manufacturer: "device_type.manufacturer.name",

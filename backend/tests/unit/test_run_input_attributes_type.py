@@ -27,6 +27,16 @@ def test_an_answer_mapping_is_kept_with_its_types() -> None:
     assert resolve_run_inputs(DECLARED, {"node-1": answers}) == {"node-1": answers}
 
 
+def test_a_tenant_answer_is_a_name_not_an_id() -> None:
+    answers = {"tenant": "Acme"}
+    assert resolve_run_inputs(DECLARED, {"node-1": answers}) == {"node-1": answers}
+    with pytest.raises(RunInputValidationError, match="node-1"):
+        resolve_run_inputs(DECLARED, {"node-1": {"tenant": UUID_ANSWER}})
+
+
+UUID_ANSWER = "0f5c8a3e-1b2d-4c6e-9a7f-123456789abc"
+
+
 def test_no_answers_leaves_the_input_out() -> None:
     assert resolve_run_inputs(DECLARED, {}) == {}
 

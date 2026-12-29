@@ -14,7 +14,7 @@ from typing import Any
 
 from workflow_steps.common.attribute_expression import clean_string_list
 
-NAMED_REFERENCE_KEYS = ("role", "status", "location", "platform", "secrets_group", "rack")
+NAMED_REFERENCE_KEYS = ("role", "status", "location", "platform", "secrets_group", "rack", "tenant")
 SCALAR_KEYS = ("software_version", "serial", "asset_tag", "face", "position", "interface_type")
 # Not a bag key: it sets ``type`` on the bag's interfaces (``_apply_default_interface_type``).
 _INTERFACE_TYPE_KEY = "interface_type"

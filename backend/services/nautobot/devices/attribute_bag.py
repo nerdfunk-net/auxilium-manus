@@ -79,6 +79,10 @@ _DEVICE_FIELDS = """
       id
       name
     }
+    tenant {
+      id
+      name
+    }
     device_type {
       id
       model

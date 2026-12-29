@@ -19,7 +19,7 @@ from services.nautobot.devices.attribute_bag import (
     device_query_for_groups,
     normalize_attribute_groups,
 )
-from services.nautobot.devices.query import DeviceQueryService
+from services.nautobot.devices.query import DEVICE_QUERY_SHAPE, DeviceQueryService
 from services.nautobot.version import parse_nautobot_version
 
 _CREDS = NautobotCredentials(url="http://nb.test", token="tok")
@@ -128,6 +128,9 @@ class DeviceQueryServiceTests(unittest.IsolatedAsyncioTestCase):
     def test_cache_key_shapes(self) -> None:
         svc = _service({})
         self.assertTrue(svc._details_cache_key("d1").startswith("nautobot:device_details:"))
+        # Entries cached before a query change must not be served again.
+        self.assertIn(f":{DEVICE_QUERY_SHAPE}:", svc._details_cache_key("d1"))
+        self.assertIn(f":{DEVICE_QUERY_SHAPE}:", svc._attributes_cache_key("d1", []))
         key = svc._attributes_cache_key("d1", ["tags", "interfaces"])
         self.assertTrue(key.endswith("interfaces,tags"))
         self.assertTrue(svc._attributes_cache_key("d1", []).endswith(":base"))

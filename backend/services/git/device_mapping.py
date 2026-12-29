@@ -38,6 +38,7 @@ NAUTOBOT_TARGETS: tuple[str, ...] = (
     "primary_ip4.status.name",
     "primary_ip4.parent.namespace.name",
     "role.name",
+    "tenant.name",
     "device_type.model",
     "device_type.manufacturer.name",
     "platform.name",

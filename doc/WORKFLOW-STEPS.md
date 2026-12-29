@@ -1210,6 +1210,9 @@ from Nautobot. Outcomes `success` / `failure`, `requires: [identity]`, `produces
   Nautobot data. Custom values live in `attribute_bags["custom"]`, never in the `nautobot` bag; they resolve
   as `{custom.<name>}` in file-path templates (strict mode fails on an empty one, like `nautobot.` and
   `git.`) and as `{{ custom.<name> }}` in Jinja. The full list is in `doc/MANUS_BASIS_DATATYPE.md`.
+- **Tenant**: a column can feed `tenant.name` (a `tenant` column is suggested for it), and
+  `set-default-attributes` can set `tenant` for all devices. `add-to-nautobot` sends it with
+  `{nautobot.origin}`; a node saved before the field existed has it unchecked.
 - **Primary IP per device** (`get-git-devices`, target `_is_primary`): a true/false column (multi-line CSV, one
   line per interface) picks the interface whose IP, with its namespace, becomes the device's `primary_ip4`. It
   needs an `interfaces.ip_addresses.address` column and cannot be combined with any `primary_ip4.*` target.
@@ -1253,6 +1256,12 @@ from Nautobot. Outcomes `success` / `failure`, `requires: [identity]`, `produces
   check creates nothing and fails the device with `preflight_failed`; `dry_run` reports the same problems.
   A lookup that itself fails is logged and skipped. Whether the name is taken is deliberately not checked
   beforehand, so the POST's own 400 keeps selecting `device_already_exists`.
+- **Dry run and taken names** (`add-to-nautobot`): the dry run reports a name as taken only when a device
+  of that name has the same location and tenant (Nautobot's default `DEVICE_UNIQUENESS`,
+  `location_tenant_name`; the API does not expose the setting, so under another rule the dry run can miss
+  a clash that the real create reports).
+- **Unknown names** (`update-nautobot-device`): a role, location, device type, platform or tenant that
+  Nautobot does not have fails the device and nothing is written for it. An unknown rack is still left out.
 - **Error codes** (`add-to-nautobot`, route on `error.code`): `device_already_exists` (the 400 is about the
   device name: field `__all__`, `non_field_errors` or `name`; a duplicate `asset_tag` or any other field is a
   plain failure), `preflight_failed` (nothing created), `device_created_incomplete` (device created, some

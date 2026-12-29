@@ -18,6 +18,7 @@ ATTRIBUTE_ANSWER_KEYS = frozenset(
         "location",
         "platform",
         "secrets_group",
+        "tenant",
         "rack",
         "software_version",
         "serial",

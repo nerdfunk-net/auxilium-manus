@@ -282,6 +282,47 @@ class MetadataResolver(BaseResolver):
             logger.error("Error resolving secrets group: %s", e, exc_info=True)
             return None
 
+    async def resolve_tenant_id(self, tenant_name: str) -> str | None:
+        """
+        Resolve tenant name to UUID using GraphQL.
+
+        Args:
+            tenant_name: Name of the tenant
+
+        Returns:
+            Tenant UUID if found, None otherwise
+        """
+        try:
+            logger.info("Resolving tenant '%s'", tenant_name)
+
+            query = """
+            query GetTenant($name: [String]) {
+              tenants(name: $name) {
+                id
+                name
+              }
+            }
+            """
+            variables = {"name": [tenant_name]}
+            result = await self.nautobot.graphql_query(query, variables)
+
+            if "errors" in result:
+                logger.error("GraphQL error resolving tenant: %s", result["errors"])
+                return None
+
+            tenants = result.get("data", {}).get("tenants", [])
+            if tenants:
+                tenant_id = tenants[0]["id"]
+                logger.info("Resolved tenant '%s' to UUID %s", tenant_name, tenant_id)
+                return tenant_id
+
+            logger.warning("Tenant not found: %s", tenant_name)
+            return None
+
+        except Exception as e:
+            logger.error("Error resolving tenant: %s", e, exc_info=True)
+            return None
+
     async def resolve_rack_id(self, rack_name: str, location: str | None = None) -> str | None:
         """
         Resolve rack name to UUID using REST API.

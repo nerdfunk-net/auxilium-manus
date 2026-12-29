@@ -151,6 +151,7 @@ class AddDeviceRequest(BaseModel):
 
     platform: str | None = Field(None, description="Platform name or UUID")
     secrets_group: str | None = Field(None, description="Secrets group name or UUID")
+    tenant: str | None = Field(None, description="Tenant name or UUID")
     software_version: str | None = Field(None, description="Software version")
     serial: str | None = Field(None, description="Serial number")
     asset_tag: str | None = Field(None, description="Asset tag")

@@ -24,6 +24,10 @@ logger = logging.getLogger(__name__)
 
 DEVICE_CACHE_TTL = 30 * 60  # default 30 minutes
 
+# Part of every cache key: raise it when a device query selects other fields, so entries of the
+# old shape are not served until they expire.
+DEVICE_QUERY_SHAPE = "v2"
+
 DEVICE_DETAILS_QUERY = """
 query DeviceDetails($deviceId: ID!) {
     device(id: $deviceId) {
@@ -33,6 +37,7 @@ query DeviceDetails($deviceId: ID!) {
         _custom_field_data
         primary_ip4 { id address }
         role { id name }
+        tenant { id name }
         device_type { id model manufacturer { id name } }
         platform { id name }
         location { id name parent { id name } }
@@ -83,7 +88,7 @@ class DeviceQueryService:
         return removed
 
     def _details_cache_key(self, device_id: str) -> str:
-        return f"nautobot:device_details:{self._cache_scope}:{device_id}"
+        return f"nautobot:device_details:{self._cache_scope}:{DEVICE_QUERY_SHAPE}:{device_id}"
 
     def _attributes_cache_key(
         self, device_id: str, groups: list[str], cables_layout: str | None = None
@@ -92,7 +97,10 @@ class DeviceQueryService:
         if cables_layout is not None:
             # The cable shape differs per Nautobot version: never mix layouts in one entry.
             suffix = f"{suffix}:{cables_layout}"
-        return f"nautobot:device_attributes:{self._cache_scope}:{device_id}:{suffix}"
+        return (
+            f"nautobot:device_attributes:{self._cache_scope}:{DEVICE_QUERY_SHAPE}:"
+            f"{device_id}:{suffix}"
+        )
 
     async def get_device_attributes(
         self,

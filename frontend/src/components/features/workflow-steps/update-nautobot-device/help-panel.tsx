@@ -112,6 +112,11 @@ export function UpdateNautobotDeviceHelpPanel() {
             <HelpCode>{"{custom.serial | default('N/A')}"}</HelpCode>
           </li>
         </ul>
+        <p>
+          A role, location, device type, platform or tenant that Nautobot does not know fails the
+          device, and nothing is written for it. An empty value changes nothing: this step cannot
+          remove a tenant, role or platform from a device.
+        </p>
         <p className="font-medium text-foreground">Built-in fields:</p>
         <ul className="list-disc space-y-1 pl-4">
           <li>
@@ -139,6 +144,9 @@ export function UpdateNautobotDeviceHelpPanel() {
           </li>
           <li>
             <HelpCode>platform</HelpCode> — platform slug
+          </li>
+          <li>
+            <HelpCode>tenant</HelpCode> — tenant name or UUID
           </li>
           <li>
             <HelpCode>software_version</HelpCode> — OS version (e.g.{" "}

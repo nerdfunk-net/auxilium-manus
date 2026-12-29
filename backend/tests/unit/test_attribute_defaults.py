@@ -90,6 +90,9 @@ class NormalizeDefaultsBlockTests(unittest.TestCase):
         self.assertEqual(defaults["role"], {"name": "Network"})
 
     def test_secrets_group_named_reference(self) -> None:
+        self.assertEqual(
+            normalize_defaults_block({"tenant": "Acme"})["tenant"], {"name": "Acme"}
+        )
         defaults = normalize_defaults_block({"secrets_group": "ssh-creds"})
         self.assertEqual(defaults["secrets_group"], {"name": "ssh-creds"})
 
