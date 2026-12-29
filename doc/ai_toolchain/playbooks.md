@@ -447,5 +447,7 @@ every mermaid upgrade. The CSP needed no change.
 device names and descriptions when the source is built, the data switches, and a stored handle instead of the
 source in the card, as the port panel does (§67).
 
-**Verified:** all 18 charts drawn in Chrome against a production build with a stand-in backend. Not run with a real
-model.
+**Verified:** all 18 charts drawn in Chrome against a production build with a stand-in backend. The maintainer ran it
+with a real model (`config-backup-or-live`, 2026-12-29): the tool was called and the card drawn. The model wrote that
+the card was "above", although the panel draws it under the answer, so the tool result now says "below your answer"
+(not re-run since). What is still unchecked: `doc/OPEN_AI_TODOS.md`.

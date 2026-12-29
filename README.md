@@ -251,7 +251,7 @@ says and how old its data is, followed by the most likely location of the host:
 
 | Source | Example questions |
 |---|---|
-| **Playbooks** (reviewed procedures, one summary table) | "Do a live check of core1", "Where is the MAC address AA:BB:CC:00:01:00?", "Where is the prefix 192.168.178.0/24 configured?", "Why is 10.1.2.3 not reachable from r1?", "Show me the uplink utilization on 10.1.2.3" |
+| **Playbooks** (reviewed procedures, one summary table) | "Do a live check of core1", "Where is the MAC address AA:BB:CC:00:01:00?", "Where is the prefix 192.168.178.0/24 configured?", "Why is 10.1.2.3 not reachable from r1?", "Show me the uplink utilization on 10.1.2.3", "Show me the flowchart of the playbook target-unreachable" |
 | **Batfish** (offline model built from your configs) | "Which route does 10.1.2.3 use on r1?", "Are all BGP sessions established?", "Does the ACL EDGE-IN on r1 permit TCP 443 from 10.1.1.1 to 10.2.2.2?", "Which devices have no NTP server configured?", "Which flows work in the old snapshot but not in the new one?" |
 | **Nautobot** (documented inventory) | "How many devices are in Nautobot?", "Which device has the MAC address aabb.cc00.0100?", "What is the next free IP address in 10.1.2.0/24?", "Which virtual chassis exist?" |
 | **Cisco Catalyst Center** | "How healthy is LAB according to Catalyst Center?", "What devices are part of site Global/EMEA/Berlin?", SD-Access fabric, virtual networks, border handoffs and transits |

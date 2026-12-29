@@ -394,3 +394,4 @@ Record the result in the section, as §42 and §47 do.
 | §64 live client lookup (`controllers.md`) | everything against a real controller: key filters (`macAddress`, `ipv4Address`, `hostname`), `Wireless` view fields, the 30 minute window, `connectionStatus` with both views, cursor beyond 500 clients; a real-model run of "where is the client X now" |
 | §61 file comparison (`config-and-files.md`) | the Download CSV button and "Try again" in a browser; the "CSV files" repository option; fields other than `serial` and the `contains` mode on real data; `software_version`; the 5000-device cap |
 | §67 port panel (`device-commands.md`) | no live device, browser or real-model run; see the section "port panel" above |
+| §68 playbook flowcharts (`playbooks.md`) | a real model says the card is "below"; the two changed interface charts and the enlarge dialog in a browser; a Monaco diff after the DOMPurify 3.5.2 upgrade; no test can show that a chart matches its steps |

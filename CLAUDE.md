@@ -75,7 +75,7 @@ Keep these concepts separate in both frontend and backend code:
 
 **Frontend:** React Flow, Zustand (editor state), TanStack Query (server data), React Hook Form
 + Zod (forms), Shadcn UI + Tailwind, Recharts (charts), FullCalendar (schedule calendar), Monaco Editor
-(advanced templates only); the dashboard and its cards: `doc/DASHBOARD.md`
+(advanced templates only), Mermaid (server-sent diagrams in Ask the Net only); the dashboard and its cards: `doc/DASHBOARD.md`
 
 **Backend:** Hatchet (orchestration), PostgreSQL (definitions/runs/artifacts), Redis (cache/locks),
 Pydantic (validation), Netmiko (network execution)

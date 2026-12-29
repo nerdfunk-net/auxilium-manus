@@ -1461,7 +1461,8 @@ the user's click. Review a change to this surface together with those routes. Th
 some playbook names, and records the names of the tools it really offers in `ToolContext.extras["available_tools"]`,
 so a playbook can tell the model which of its tools this user lacks (and `get_neighbor_sources` whether the model
 tool is there). The prompt sends troubleshooting requests
-to `list_playbooks` first. A local playbook with no `data_class` is class B; a built-in one is class A. Local
+to `list_playbooks` first. `render_playbook_flowchart` draws the reviewed chart of one playbook in a display card
+(`kind: "diagram"`); the model never receives the chart and is told not to draw one itself (§68). A local playbook with no `data_class` is class B; a built-in one is class A. Local
 knowledge files (`${DATA_DIRECTORY}/ai/knowledge/<name>.local.md`) are placed first in the four reference tools'
 answers under "Local additions" (regular files only, no symlinks) (`knowledge_loader.py`). See `doc/AI_TOOL_CHAIN.md` §27.2.
 
