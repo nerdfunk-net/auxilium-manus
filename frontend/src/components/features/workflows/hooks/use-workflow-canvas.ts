@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useCanvasGroups } from "./use-canvas-groups";
 import { useCanvasLayout } from "./use-canvas-layout";
 import { useCanvasSteps } from "./use-canvas-steps";
+import type { LayoutHistory } from "./use-layout-history";
 import { useWorkflowCanvasCore } from "./use-workflow-canvas-core";
 
 export type { LoadedCanvasState } from "./use-workflow-canvas-core";
@@ -19,6 +20,13 @@ export type { LoadedCanvasState } from "./use-workflow-canvas-core";
  * 900+ lines and 30+ callbacks. This file exists so no call site has to know
  * about that split — the returned field set is unchanged.
  */
+const ignore = () => {};
+
+/** Undoing under a running auto layout would be overwritten by its result. */
+function blockUndo(history: LayoutHistory): LayoutHistory {
+  return { ...history, undo: ignore, redo: ignore, canUndo: false, canRedo: false };
+}
+
 export function useWorkflowCanvas() {
   const core = useWorkflowCanvasCore();
   const layout = useCanvasLayout(core);
@@ -41,6 +49,9 @@ export function useWorkflowCanvas() {
       setGroups: core.setGroups,
       setStaticAttributes: core.setStaticAttributes,
       handleViewportChange: core.handleViewportChange,
+      layoutHistory: layout.isAutoLayoutRunning
+        ? blockUndo(core.layoutHistory)
+        : core.layoutHistory,
       handleNodesChange: core.handleNodesChange,
       handleEdgesChange: core.handleEdgesChange,
       handleConnect: core.handleConnect,

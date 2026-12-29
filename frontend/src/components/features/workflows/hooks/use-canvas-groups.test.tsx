@@ -10,6 +10,8 @@ const selectNode = vi.fn();
 const markDirty = vi.fn();
 const markError = vi.fn();
 const enterGroup = vi.fn();
+const forget = vi.fn();
+const layoutHistory = { forget };
 const exitToRoot = vi.fn();
 
 vi.mock("./use-workflow-builder-store", () => ({
@@ -18,7 +20,7 @@ vi.mock("./use-workflow-builder-store", () => ({
 }));
 
 beforeEach(() => {
-  for (const spy of [selectNode, markDirty, markError, enterGroup, exitToRoot]) spy.mockReset();
+  for (const spy of [selectNode, markDirty, markError, enterGroup, exitToRoot, forget]) spy.mockReset();
 });
 
 function node(id: string, x = 0, y = 0, extra: Record<string, unknown> = {}) {
@@ -49,6 +51,7 @@ function setup(seed: Seed = {}) {
       markDirty,
       markError,
       enterGroup,
+      layoutHistory,
     } as unknown as UseWorkflowCanvasCoreResult;
     return { api: useCanvasGroups(core), allNodes, groups };
   });
@@ -85,6 +88,7 @@ describe("handleMoveToGroup", () => {
     expect(result.current.groups[0].nodeIds).toEqual(["a", "b", "c"]);
     expect(selectNode).toHaveBeenCalledWith(null);
     expect(markDirty).toHaveBeenCalledTimes(1);
+    expect(forget).toHaveBeenCalledTimes(1);
     expect(markError).not.toHaveBeenCalled();
   });
 
@@ -126,6 +130,7 @@ describe("handleMoveOutOfGroup", () => {
       groups: [group("g1", ["a", "b", "c"], { position: { x: 100, y: 200 } })],
     });
     act(() => result.current.api.handleMoveOutOfGroup(["a", "b"]));
+    expect(forget).toHaveBeenCalledExactlyOnceWith(["a", "b"]);
     expect(positionOf(result.current.allNodes, "a")).toEqual({ x: 460, y: 200 });
     expect(positionOf(result.current.allNodes, "b")).toEqual({ x: 460, y: 340 });
     expect(positionOf(result.current.allNodes, "c")).toEqual({ x: 7, y: 7 });

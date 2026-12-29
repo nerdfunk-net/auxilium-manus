@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BookOpen, CheckCircle2, Clock, Grid3x3, LayoutGrid, Magnet, XCircle } from "lucide-react";
+import { Activity, BookOpen, CheckCircle2, Clock, Grid3x3, LayoutGrid, Magnet, Redo2, Undo2, XCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -17,12 +17,20 @@ interface WorkflowRunControlsProps {
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   isAutoLayoutRunning?: boolean;
   onOpenWiki: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export function WorkflowRunControls({
   onAutoLayout,
   isAutoLayoutRunning = false,
   onOpenWiki,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
 }: WorkflowRunControlsProps) {
   const workflowStatus = useWorkflowBuilderStore((state) => state.workflowStatus);
   const isDirty = useWorkflowBuilderStore((state) => state.isDirty);
@@ -103,6 +111,26 @@ export function WorkflowRunControls({
           <Magnet className="size-3.5" aria-hidden />
         </button>
         <div className="mx-0.5 h-4 w-px bg-border" />
+        <button
+          aria-label="Undo layout change"
+          className="flex items-center justify-center rounded-[7px] border p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+          disabled={!canUndo}
+          onClick={onUndo}
+          title="Undo layout change (Ctrl/Cmd+Z)"
+          type="button"
+        >
+          <Undo2 className="size-3.5" aria-hidden />
+        </button>
+        <button
+          aria-label="Redo layout change"
+          className="flex items-center justify-center rounded-[7px] border p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+          disabled={!canRedo}
+          onClick={onRedo}
+          title="Redo layout change (Shift+Ctrl/Cmd+Z)"
+          type="button"
+        >
+          <Redo2 className="size-3.5" aria-hidden />
+        </button>
         <AutoLayoutMenu onSelect={onAutoLayout}>
           <Button
             className="h-7 gap-1.5"

@@ -70,6 +70,8 @@ interface Seed {
 const NO_PROJECTED_EDGES: unknown[] = [];
 
 /** Real React state behind the hook's setters, like useWorkflowCanvasCore. */
+const layoutHistory = { record: vi.fn() };
+
 function setup(seed: Seed = {}) {
   return renderHook(() => {
     const [allNodes, setAllNodes] = useState(seed.nodes ?? []);
@@ -87,6 +89,7 @@ function setup(seed: Seed = {}) {
       projected: { edges: seed.projectedEdges ?? NO_PROJECTED_EDGES },
       selectNode,
       markDirty,
+      layoutHistory,
     } as unknown as UseWorkflowCanvasCoreResult;
     const groupsApi = {
       appendToActiveGroup,
@@ -96,6 +99,31 @@ function setup(seed: Seed = {}) {
     return { steps, allNodes, allEdges, groups, staticAttributes };
   });
 }
+
+describe("layout history of a config-panel resize", () => {
+  const note = {
+    id: "n1",
+    type: "noteNode",
+    position: { x: 0, y: 0 },
+    width: 200,
+    height: 100,
+    data: { kind: "note", title: "Note", pluginConfig: { width: 200, height: 100 } },
+  } as unknown as PersistedCanvasNode;
+
+  it("records the node, merging quick edits, when the size changes", () => {
+    const { result } = setup({ nodes: [note] });
+    act(() => result.current.steps.handleNodeConfigChange("n1", { width: 400, height: 100 }));
+    expect(layoutHistory.record).toHaveBeenCalledExactlyOnceWith(["n1"], "config:n1");
+  });
+
+  it("records nothing when the size stays", () => {
+    const { result } = setup({ nodes: [note] });
+    act(() =>
+      result.current.steps.handleNodeConfigChange("n1", { width: 200, height: 100, text: "x" }),
+    );
+    expect(layoutHistory.record).not.toHaveBeenCalled();
+  });
+});
 
 const nodeIds = (nodes: PersistedCanvasNode[]) => nodes.map((n) => n.id);
 

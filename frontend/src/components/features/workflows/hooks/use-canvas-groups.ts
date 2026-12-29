@@ -32,6 +32,7 @@ export function useCanvasGroups(core: UseWorkflowCanvasCoreResult) {
     markDirty,
     markError,
     enterGroup,
+    layoutHistory,
   } = core;
 
   const exitToRoot = useWorkflowBuilderStore((state) => state.exitToRoot);
@@ -56,11 +57,12 @@ export function useCanvasGroups(core: UseWorkflowCanvasCoreResult) {
         markError(result.reason);
         return;
       }
+      layoutHistory.forget(nodeIds);
       setGroups(result.groups);
       selectNode(null);
       markDirty();
     },
-    [groups, allNodes, setGroups, selectNode, markDirty, markError],
+    [groups, allNodes, setGroups, selectNode, markDirty, markError, layoutHistory],
   );
 
   /**
@@ -69,6 +71,7 @@ export function useCanvasGroups(core: UseWorkflowCanvasCoreResult) {
    */
   const handleMoveOutOfGroup = useCallback(
     (nodeIds: string[]) => {
+      layoutHistory.forget(nodeIds);
       const moving = new Set(nodeIds);
       const nextGroups = removeNodesFromGroups(groups, nodeIds);
       // Computed outside the state updater so it stays pure (StrictMode re-runs updaters).
@@ -113,6 +116,7 @@ export function useCanvasGroups(core: UseWorkflowCanvasCoreResult) {
       exitToRoot,
       selectNode,
       markDirty,
+      layoutHistory,
     ],
   );
 

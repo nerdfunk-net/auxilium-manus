@@ -34,7 +34,9 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
     requestFitView,
     toast,
     canvasGenerationRef,
+    layoutHistory,
   } = core;
+  const { record: recordLayout, getRevision } = layoutHistory;
 
   const [isAutoLayoutRunning, setIsAutoLayoutRunning] = useState(false);
 
@@ -130,6 +132,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
     (nodeId: string, side: HandleSide) => {
       // The synthetic Group node isn't in `allNodes` — its handle sides live
       // on the CanvasGroup instead, same as position/selected above.
+      recordLayout([nodeId]);
       const groupId = groupIdFromNodeId(nodeId);
       if (groupId) {
         setGroups((current) =>
@@ -165,11 +168,12 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
       );
       markDirty();
     },
-    [setAllNodes, setGroups, markDirty],
+    [setAllNodes, setGroups, markDirty, recordLayout],
   );
 
   const handleOutcomeHandleSideChange = useCallback(
     (nodeId: string, side: HandleSide) => {
+      recordLayout([nodeId]);
       const groupId = groupIdFromNodeId(nodeId);
       if (groupId) {
         setGroups((current) =>
@@ -186,7 +190,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
       );
       markDirty();
     },
-    [setAllNodes, setGroups, markDirty],
+    [setAllNodes, setGroups, markDirty, recordLayout],
   );
 
   const handleAlignNodes = useCallback(
@@ -200,6 +204,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
           n.position.y !== projected.nodes[index].position.y,
       );
       if (!anyMoved) return;
+      recordLayout(nodeIds);
       const positionById = new Map(aligned.map((n) => [n.id, n.position]));
 
       setAllNodes((current) =>
@@ -217,7 +222,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
       );
       markDirty();
     },
-    [projected.nodes, setAllNodes, setGroups, markDirty],
+    [projected.nodes, setAllNodes, setGroups, markDirty, recordLayout],
   );
 
   // Passes are asynchronous and write positions by node id: only the latest one may write, and
@@ -225,12 +230,20 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
   const latestPassRef = useRef(0);
 
   const handleAutoLayout = useCallback(
-    async (nodeIds: string[] | null, strategy: AutoLayoutStrategy) => {
+    async (
+      nodeIds: string[] | null,
+      strategy: AutoLayoutStrategy,
+      { record = true }: { record?: boolean } = {},
+    ) => {
       setIsAutoLayoutRunning(true);
       const pass = ++latestPassRef.current;
       const generation = canvasGenerationRef.current;
+      const revision = getRevision();
+      // Also stale once the user moved something: the result was computed without that move.
       const isStale = () =>
-        pass !== latestPassRef.current || generation !== canvasGenerationRef.current;
+        pass !== latestPassRef.current ||
+        generation !== canvasGenerationRef.current ||
+        revision !== getRevision();
       try {
         const result = await runAutoLayout(projected.nodes, projected.edges, strategy, nodeIds);
         if (isStale() || result.movedNodeIds.length === 0) {
@@ -301,6 +314,8 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
             .filter((e) => movedIds.has(e.source) || movedIds.has(e.target))
             .map((e) => e.data?.realEdgeId ?? e.id),
         );
+        // Before the first state write is applied, so this still captures the old layout.
+        if (record) recordLayout([...movedIds, ...touchedRealEdgeIds]);
         setAllEdges((current) =>
           current.map((e) =>
             touchedRealEdgeIds.has(e.id)
@@ -333,6 +348,8 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
       markDirty,
       toast,
       canvasGenerationRef,
+      recordLayout,
+      getRevision,
     ],
   );
 

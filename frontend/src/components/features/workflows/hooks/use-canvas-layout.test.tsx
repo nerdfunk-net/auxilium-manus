@@ -14,12 +14,16 @@ const markDirty = vi.fn();
 const requestFitView = vi.fn();
 const toast = vi.fn();
 const canvasGenerationRef = { current: 0 };
+const recordLayout = vi.fn();
+let revision = 0;
+const layoutHistory = { record: recordLayout, getRevision: () => revision };
 
 beforeEach(() => {
   markDirty.mockReset();
   requestFitView.mockReset();
   toast.mockReset();
   runAutoLayout.mockReset();
+  recordLayout.mockReset();
 });
 
 function node(id: string, x = 0, y = 0, data: Record<string, unknown> = {}): PersistedCanvasNode {
@@ -64,6 +68,7 @@ function setup(seed: Seed = {}) {
       requestFitView,
       toast,
       canvasGenerationRef,
+      layoutHistory,
     } as unknown as UseWorkflowCanvasCoreResult;
     return { layout: useCanvasLayout(core), allNodes, allEdges, groups, projected };
   });
@@ -424,5 +429,62 @@ describe("referential stability", () => {
     rerender();
     // `projected` is recomputed on every render in this harness, so only compare a state-free handler.
     expect(result.current.layout.handleNodeTitleChange).toBe(first.handleNodeTitleChange);
+  });
+});
+
+describe("layout history", () => {
+  const seed = { nodes: [node("a"), node("b")] };
+
+  it("records before a handle side change", () => {
+    const { result } = setup(seed);
+    act(() => result.current.layout.handleIncomeHandleSideChange("a", "top"));
+    act(() => result.current.layout.handleOutcomeHandleSideChange("a", "bottom"));
+    expect(recordLayout).toHaveBeenCalledTimes(2);
+  });
+
+  it("records an auto layout that moves something, unless told not to", async () => {
+    runAutoLayout.mockResolvedValue({
+      nodes: [{ id: "a", position: { x: 400, y: 0 } }],
+      movedNodeIds: ["a"],
+      sidesById: new Map(),
+    });
+    const { result } = setup(seed);
+
+    await act(async () => result.current.layout.handleAutoLayout(null, "snake", { record: false }));
+    expect(recordLayout).not.toHaveBeenCalled();
+
+    await act(async () => result.current.layout.handleAutoLayout(null, "snake"));
+    expect(recordLayout).toHaveBeenCalledExactlyOnceWith(["a"]);
+  });
+
+  it("does not record an alignment that moves nothing", () => {
+    const { result } = setup(seed);
+    act(() => result.current.layout.handleAlignNodes(["a"], "left" as never));
+    expect(recordLayout).not.toHaveBeenCalled();
+  });
+});
+
+describe("layout pass overtaken by a canvas change", () => {
+  it("drops the result when something was moved meanwhile", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    runAutoLayout.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { result } = setup({ nodes: [node("a")] });
+
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = result.current.layout.handleAutoLayout(null, "snake");
+    });
+    revision += 1;
+    await act(async () => {
+      finish({
+        nodes: [{ id: "a", position: { x: 400, y: 0 } }],
+        movedNodeIds: ["a"],
+        sidesById: new Map(),
+      });
+      await pending;
+    });
+
+    expect(nodeById(result.current.allNodes, "a").position).toEqual({ x: 0, y: 0 });
+    expect(result.current.layout.isAutoLayoutRunning).toBe(false);
   });
 });

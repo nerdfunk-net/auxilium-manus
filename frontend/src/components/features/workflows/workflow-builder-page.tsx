@@ -53,9 +53,11 @@ import { WorkflowValidationDialog } from "./dialogs/workflow-validation-dialog";
 import { WorkflowWikiDialog } from "./dialogs/workflow-wiki-dialog";
 import type { StaticAttributeDef } from "./types/workflow-persistence";
 import { canvasFromWorkflowResponse } from "./utils/apply-loaded-workflow";
+import type { AutoLayoutStrategy } from "./utils/auto-layout";
 import { canvasPersistPayload } from "./utils/canvas-persist-payload";
 import { isGroupCanvasNode } from "./utils/canvas-group-projection";
 import { computeDeviceParamConfigs } from "./utils/device-param-hints";
+import { LayoutRecordContext } from "./hooks/layout-history-context";
 import { useAssistantNotesTarget } from "./hooks/use-assistant-notes-target";
 import { useUnsavedChangesWarning } from "./hooks/use-unsaved-changes-warning";
 import { useWorkflowBuilderStore } from "./hooks/use-workflow-builder-store";
@@ -171,7 +173,14 @@ export function WorkflowBuilderPage() {
     assistantWorkflowId,
   ]);
   const notesTarget = useAssistantNotesTarget(assistantWorkflowId);
-  const layoutAfterApply = useLayoutAfterApply(canvas.handleAutoLayout);
+  const { handleAutoLayout, layoutHistory } = canvas;
+  // Not recorded: an applied proposal starts a new history.
+  const layoutAppliedProposal = useCallback(
+    (nodeIds: null, strategy: AutoLayoutStrategy) =>
+      handleAutoLayout(nodeIds, strategy, { record: false }),
+    [handleAutoLayout],
+  );
+  const layoutAfterApply = useLayoutAfterApply(layoutAppliedProposal);
   const exitToRoot = useWorkflowBuilderStore((state) => state.exitToRoot);
   const applyWorkflowProposal = useCallback(
     (proposal: WorkflowProposal) => {
@@ -227,6 +236,8 @@ export function WorkflowBuilderPage() {
     onSave: handleSave,
     onSaveAs: handleSaveAsShortcut,
     onOpen: handleOpen,
+    onUndo: layoutHistory.undo,
+    onRedo: layoutHistory.redo,
   });
 
   // Cross-route "Load Workflow" / "Show Run" requests (Schedules page). The
@@ -296,22 +307,24 @@ export function WorkflowBuilderPage() {
           />
           <div className="min-h-0 flex-1">
             <CanvasErrorBoundary onReset={resetToNew}>
-              <WorkflowCanvas
-                edges={canvas.projected.edges}
-                nodes={canvas.projected.nodes}
-                onEdgesChange={canvas.handleEdgesChange}
-                onNodesChange={canvas.handleNodesChange}
-                onConnect={canvas.handleConnect}
-                onRequestStepLibrary={openStepLibrary}
-                outcomeProvides={canvas.outcomeProvides}
-                getGroupConnectionEnds={canvas.getGroupConnectionEnds}
-                isInsideGroup={canvas.activeGroupId !== null}
-                onMoveNodesToGroup={canvas.handleMoveToGroup}
-                onMoveNodesOutOfGroup={canvas.handleMoveOutOfGroup}
-                initialViewport={canvas.initialCanvasDraft?.viewport}
-                onViewportChange={canvas.handleViewportChange}
-                validationByNodeId={validation.validationByNodeId}
-              />
+              <LayoutRecordContext.Provider value={layoutHistory.record}>
+                <WorkflowCanvas
+                  edges={canvas.projected.edges}
+                  nodes={canvas.projected.nodes}
+                  onEdgesChange={canvas.handleEdgesChange}
+                  onNodesChange={canvas.handleNodesChange}
+                  onConnect={canvas.handleConnect}
+                  onRequestStepLibrary={openStepLibrary}
+                  outcomeProvides={canvas.outcomeProvides}
+                  getGroupConnectionEnds={canvas.getGroupConnectionEnds}
+                  isInsideGroup={canvas.activeGroupId !== null}
+                  onMoveNodesToGroup={canvas.handleMoveToGroup}
+                  onMoveNodesOutOfGroup={canvas.handleMoveOutOfGroup}
+                  initialViewport={canvas.initialCanvasDraft?.viewport}
+                  onViewportChange={canvas.handleViewportChange}
+                  validationByNodeId={validation.validationByNodeId}
+                />
+              </LayoutRecordContext.Provider>
             </CanvasErrorBoundary>
           </div>
         </section>
@@ -406,6 +419,10 @@ export function WorkflowBuilderPage() {
         isAutoLayoutRunning={canvas.isAutoLayoutRunning}
         onAutoLayout={(strategy) => canvas.handleAutoLayout(null, strategy)}
         onOpenWiki={() => persistence.setIsWikiOpen(true)}
+        onUndo={layoutHistory.undo}
+        onRedo={layoutHistory.redo}
+        canUndo={layoutHistory.canUndo}
+        canRedo={layoutHistory.canRedo}
       />
 
       <WorkflowSaveAsDialog

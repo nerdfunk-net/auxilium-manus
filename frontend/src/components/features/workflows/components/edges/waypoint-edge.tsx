@@ -17,9 +17,11 @@ import {
   svgDrawSmoothStepLinePath,
 } from "../../utils/smart-edge";
 import { toSmartEdgeObstacle } from "../../utils/smart-edge-obstacles";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useContext, useMemo, useRef } from "react";
 
 import { cn } from "@/lib/utils";
+
+import { LayoutRecordContext } from "../../hooks/layout-history-context";
 
 import {
   DEFAULT_EDGE_LABEL_FONT_SIZE,
@@ -85,6 +87,7 @@ export function WaypointEdge({
   // ── All hooks first — no conditional returns above this line ────────────
   const { setEdges, screenToFlowPosition } = useReactFlow();
   const draggingIndex = useRef<number | null>(null);
+  const recordLayout = useContext(LayoutRecordContext);
   const allNodes = useNodes();
   const obstacleIds = useMemo(
     () =>
@@ -122,6 +125,7 @@ export function WaypointEdge({
         }
       }
 
+      recordLayout([data?.realEdgeId ?? id]);
       setEdges((edges) =>
         edges.map((edge) => {
           if (edge.id !== id) return edge;
@@ -132,7 +136,18 @@ export function WaypointEdge({
         }),
       );
     },
-    [id, data?.waypoints, sourceX, sourceY, targetX, targetY, setEdges, screenToFlowPosition],
+    [
+      id,
+      data?.waypoints,
+      data?.realEdgeId,
+      sourceX,
+      sourceY,
+      targetX,
+      targetY,
+      setEdges,
+      screenToFlowPosition,
+      recordLayout,
+    ],
   );
 
   const handleWaypointMouseDown = useCallback(
@@ -140,10 +155,15 @@ export function WaypointEdge({
       e.stopPropagation();
       e.preventDefault();
       draggingIndex.current = index;
+      let recorded = false;
 
       const onMouseMove = (ev: MouseEvent) => {
         if (draggingIndex.current === null) return;
         const idx = draggingIndex.current;
+        if (!recorded) {
+          recorded = true;
+          recordLayout([data?.realEdgeId ?? id]);
+        }
         const flowPos = screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
         setEdges((edges) =>
           edges.map((edge) => {
@@ -164,13 +184,14 @@ export function WaypointEdge({
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);
     },
-    [id, setEdges, screenToFlowPosition],
+    [id, data?.realEdgeId, setEdges, screenToFlowPosition, recordLayout],
   );
 
   const handleWaypointContextMenu = useCallback(
     (e: React.MouseEvent<SVGCircleElement>, index: number) => {
       e.preventDefault();
       e.stopPropagation();
+      recordLayout([data?.realEdgeId ?? id]);
       setEdges((edges) =>
         edges.map((edge) => {
           if (edge.id !== id) return edge;
@@ -181,7 +202,7 @@ export function WaypointEdge({
         }),
       );
     },
-    [id, setEdges],
+    [id, data?.realEdgeId, setEdges, recordLayout],
   );
   // ── End of hooks ─────────────────────────────────────────────────────────
 

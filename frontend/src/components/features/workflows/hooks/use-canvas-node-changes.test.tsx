@@ -365,3 +365,73 @@ describe("useCanvasNodeChanges stability", () => {
     expect(result.current).toBe(first);
   });
 });
+
+describe("useCanvasNodeChanges layout recording", () => {
+  const recordLayout = vi.fn();
+
+  function changesHandler() {
+    const nodes = [step("a")];
+    const { result } = renderHook(() =>
+      useCanvasNodeChanges({
+        allNodes: nodes,
+        setAllNodes,
+        allEdges: [],
+        setAllEdges,
+        groups: [],
+        setGroups,
+        projectedNodes: nodes as unknown as ProjectedCanvasNode[],
+        markDirty,
+        recordLayout,
+      }),
+    );
+    return (change: Record<string, unknown>) =>
+      result.current.handleNodesChange(
+        new NodeChangeset<ProjectedCanvasNode>([
+          { id: "a", ...change } as NodeChange<ProjectedCanvasNode>,
+        ]),
+      );
+  }
+
+  const position = (dragging: boolean) => ({
+    type: "position",
+    position: { x: 5, y: 5 },
+    dragging,
+  });
+
+  beforeEach(() => recordLayout.mockClear());
+
+  it("records once per drag", () => {
+    const apply = changesHandler();
+    apply(position(true));
+    apply(position(true));
+    apply(position(false));
+    expect(recordLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it("records once per resize", () => {
+    const apply = changesHandler();
+    apply({ type: "dimensions", resizing: true, dimensions: { width: 1, height: 1 } });
+    apply({ type: "dimensions", resizing: true, dimensions: { width: 2, height: 2 } });
+    apply({ type: "dimensions", resizing: false, dimensions: { width: 2, height: 2 } });
+    expect(recordLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it("records an arrow-key move under a merge key", () => {
+    const apply = changesHandler();
+    apply(position(false));
+    expect(recordLayout).toHaveBeenCalledExactlyOnceWith(["a"], "keys:a");
+  });
+
+  it("records nothing for a click on a resize handle", () => {
+    const apply = changesHandler();
+    apply({ type: "dimensions", resizing: false, dimensions: { width: 1, height: 1 } });
+    expect(recordLayout).not.toHaveBeenCalled();
+  });
+
+  it("records nothing for selection or measurement", () => {
+    const apply = changesHandler();
+    apply({ type: "select", selected: true });
+    apply({ type: "dimensions", dimensions: { width: 1, height: 1 } });
+    expect(recordLayout).not.toHaveBeenCalled();
+  });
+});

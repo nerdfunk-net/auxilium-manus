@@ -83,6 +83,14 @@ vi.mock("./hooks/use-workflow-canvas", () => ({
     projected: { nodes: [], edges: [] },
     activeGroupId: null,
     initialCanvasDraft: null,
+    layoutHistory: {
+      record: () => {},
+      forget: () => {},
+      undo: () => {},
+      redo: () => {},
+      canUndo: false,
+      canRedo: false,
+    },
     applyLoadedCanvas: h.assistant.applyLoadedCanvas,
     // A new function each render, like the real one after the nodes change.
     handleAutoLayout: (...args: unknown[]) => h.assistant.autoLayout(...args),
@@ -268,7 +276,7 @@ describe("WorkflowBuilderPage AI proposal", () => {
     view.rerender(<WorkflowBuilderPage />);
 
     expect(h.assistant.applyLoadedCanvas).toHaveBeenCalledTimes(1);
-    expect(h.assistant.autoLayout).toHaveBeenCalledExactlyOnceWith(null, expected);
+    expect(h.assistant.autoLayout).toHaveBeenCalledExactlyOnceWith(null, expected, { record: false });
   });
 
   it("leaves an open group, so the whole canvas is arranged", () => {

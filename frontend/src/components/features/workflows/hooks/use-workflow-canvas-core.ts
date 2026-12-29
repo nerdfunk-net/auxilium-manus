@@ -33,6 +33,7 @@ import {
   projectCanvasView,
 } from "../utils/canvas-group-projection";
 import { useCanvasNodeChanges } from "./use-canvas-node-changes";
+import { useLayoutHistory } from "./use-layout-history";
 import { useStableOwnerId } from "./use-stable-owner-id";
 import { useWorkflowBuilderStore } from "./use-workflow-builder-store";
 
@@ -137,6 +138,17 @@ export function useWorkflowCanvasCore() {
     [allNodes, allEdges, groups, activeGroupId],
   );
 
+  const layoutHistory = useLayoutHistory({
+    allNodes,
+    allEdges,
+    groups,
+    setAllNodes,
+    setAllEdges,
+    setGroups,
+    markDirty,
+  });
+  const { record: recordLayout, clear: clearLayoutHistory } = layoutHistory;
+
   const { handleNodesChange } = useCanvasNodeChanges({
     allNodes,
     setAllNodes,
@@ -146,6 +158,7 @@ export function useWorkflowCanvasCore() {
     setGroups,
     projectedNodes: projected.nodes,
     markDirty,
+    recordLayout,
   });
 
   // Keep a ref mirror of the canvas so the unmount cleanup below (which must
@@ -212,7 +225,8 @@ export function useWorkflowCanvasCore() {
     setAllEdges(loaded.edges);
     setGroups(loaded.groups);
     setStaticAttributes(loaded.staticAttributes);
-  }, []);
+    clearLayoutHistory();
+  }, [clearLayoutHistory]);
 
   const clearCanvas = useCallback(() => {
     canvasGenerationRef.current += 1;
@@ -220,7 +234,8 @@ export function useWorkflowCanvasCore() {
     setAllEdges(EMPTY_EDGES);
     setGroups(EMPTY_GROUPS);
     setStaticAttributes(EMPTY_STATIC_ATTRIBUTES);
-  }, []);
+    clearLayoutHistory();
+  }, [clearLayoutHistory]);
 
   const handleEdgesChange = useCallback(
     (changes: EdgeChangeset<WorkflowCanvasEdge>) => {
@@ -426,6 +441,7 @@ export function useWorkflowCanvasCore() {
       getGroupConnectionEnds,
       pendingGroupConnection,
       resolvePendingGroupConnection,
+      layoutHistory,
     }),
     [
       allNodes,
@@ -452,6 +468,7 @@ export function useWorkflowCanvasCore() {
       getGroupConnectionEnds,
       pendingGroupConnection,
       resolvePendingGroupConnection,
+      layoutHistory,
     ],
   );
 }

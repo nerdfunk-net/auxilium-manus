@@ -1,7 +1,7 @@
 "use client";
 
 import type { NodeChangeset } from "@xyflow/react";
-import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
 
 import {
   BACKGROUND_Z_INDEX,
@@ -27,6 +27,8 @@ export interface UseCanvasNodeChangesOptions {
   setGroups: Dispatch<SetStateAction<CanvasGroup[]>>;
   projectedNodes: ProjectedCanvasNode[];
   markDirty: () => void;
+  /** Called once before a drag, resize or keyboard move changes the layout. */
+  recordLayout?: (ids: string[], mergeKey?: string) => void;
 }
 
 export function useCanvasNodeChanges({
@@ -38,7 +40,10 @@ export function useCanvasNodeChanges({
   setGroups,
   projectedNodes,
   markDirty,
+  recordLayout,
 }: UseCanvasNodeChangesOptions) {
+  const gestureActiveRef = useRef(false);
+
   const handleNodesChange = useCallback(
     (changes: NodeChangeset<ProjectedCanvasNode>) => {
       const previousVisible = projectedNodes;
@@ -49,6 +54,28 @@ export function useCanvasNodeChanges({
       const removedGroupIds = removedIds
         .map((id) => groupIdFromNodeId(id))
         .filter((id): id is string => id !== null);
+
+      const positions = changes.getByType("position");
+      const resizes = changes.getByType("dimensions");
+      const dragging = positions.some((c) => c.dragging === true);
+      const resized = resizes.filter((c) => c.resizing === true).map((c) => c.id);
+      if (dragging || resized.length > 0) {
+        if (!gestureActiveRef.current) {
+          // Resizing a background from its top or left edge also shifts its children.
+          const children = allNodes.filter((n) => n.parentId && resized.includes(n.parentId));
+          recordLayout?.([...positions.map((c) => c.id), ...resized, ...children.map((n) => n.id)]);
+        }
+        gestureActiveRef.current = true;
+      } else {
+        const dropped = positions.filter((c) => c.dragging === false).map((c) => c.id);
+        // A drag-end position outside a drag is React Flow's arrow-key move.
+        if (dropped.length > 0 && !gestureActiveRef.current) {
+          recordLayout?.(dropped, `keys:${dropped.join(",")}`);
+        }
+        if (dropped.length > 0 || resizes.some((c) => c.resizing === false)) {
+          gestureActiveRef.current = false;
+        }
+      }
 
       let nextAllNodes = allNodes;
       let nextAllEdges = allEdges;
@@ -204,6 +231,7 @@ export function useCanvasNodeChanges({
       setAllEdges,
       setGroups,
       markDirty,
+      recordLayout,
     ],
   );
 

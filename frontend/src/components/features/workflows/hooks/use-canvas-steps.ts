@@ -62,12 +62,25 @@ export function useCanvasSteps(
     projected,
     selectNode,
     markDirty,
+    layoutHistory,
   } = core;
+  const { record: recordLayout } = layoutHistory;
   const { appendToActiveGroup, handleAddContainerGroup } = groups;
 
   const handleNodeConfigChange = useCallback(
     (nodeId: string, config: Record<string, unknown>) => {
       let nextNodes: PersistedCanvasNode[] = allNodes;
+
+      // A decoration's size is layout, and the config panel can change it too.
+      const target = allNodes.find((n) => n.id === nodeId);
+      if (
+        target &&
+        isCanvasDecorationKind(target.data.kind) &&
+        ((typeof config.width === "number" && config.width !== target.width) ||
+          (typeof config.height === "number" && config.height !== target.height))
+      ) {
+        recordLayout([nodeId], `config:${nodeId}`);
+      }
 
       setAllNodes((current) => {
         nextNodes = current.map((n) => {
@@ -110,7 +123,7 @@ export function useCanvasSteps(
       }
       markDirty();
     },
-    [allNodes, setAllNodes, setStaticAttributes, markDirty],
+    [allNodes, setAllNodes, setStaticAttributes, markDirty, recordLayout],
   );
 
   const buildStepNode = useCallback(
