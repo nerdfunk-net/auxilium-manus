@@ -167,6 +167,10 @@ For a builder change, at least:
   `fetch('/api/proxy/workflows/<id>', {method:'PUT', …})`, make an edit and save; check the dialog
   and each of its choices.
 - Multi-select, Align, Group, open the group and add a step inside it.
+- Undo and redo (the buttons beside **Auto layout**, ⌘Z / Ctrl+Z, ⇧⌘Z / Ctrl+Y) after a drag, a multi-step drag,
+  arrow keys, a note resize on the canvas and in its config panel, **Auto layout** and a bend-point drag. ⌘Z in a text
+  field must leave the canvas alone. In a script, move the mouse in steps with short waits (one fast move drags
+  nothing), and grab a bend point on the ring of its dot, not the centre.
 - The same flows as a **non-admin**. Look at the network log: a request that fails with 403 must not
   be retried, and a dialog must not offer an action the user cannot perform.
 

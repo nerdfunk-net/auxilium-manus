@@ -214,7 +214,10 @@ decision is left.
 - **Running a workflow rewrites its definition** (`static_attributes` are persisted so the run dialog has a
   schema). Kept on purpose; it benefits from `expected_updated_at` only if the call sends it. "Run saved version"
   (unsaved canvas) does not: it reads the stored workflow and writes nothing (2026-10-19).
-- **No undo/redo in the builder.** A product decision, not a defect.
+- **Undo/redo in the builder covers the layout only** (built 2026-12-29: move, resize, align, auto layout, handle sides,
+  edge bend points). Adding, deleting, connecting, grouping and configuration changes cannot be undone; a step moved into
+  or out of a group drops out of the history. Full undo was not requested. Browser checks still open: a group move, align
+  and a handle-side flip.
 - **Report data identifies devices by name (by design, decided 2026-12-17).** `report_data_records` is keyed by (dataset, device name); a clash
   inside one `store-for-report` step fails the second device, but two same-named devices in different runs share one history. The dataset
   name is fixed (no per-device template), so the only separation is a dataset per location; the guidance is in `doc/REPORTS.md` "Known
