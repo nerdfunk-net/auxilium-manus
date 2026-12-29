@@ -489,6 +489,16 @@ export interface PortPanelProposal {
   state: ProposalState;
 }
 
+/** A diagram drawn from source the server sends (today: the flowchart of a playbook). */
+export interface DiagramProposal {
+  kind: "diagram";
+  summary: string;
+  format: "mermaid";
+  title: string;
+  source: string;
+  state: ProposalState;
+}
+
 export type AssistantProposal =
   | TemplateProposal
   | WorkflowProposal
@@ -501,6 +511,7 @@ export type AssistantProposal =
   | ConfigDownloadProposal
   | CompareResultProposal
   | PortPanelProposal
+  | DiagramProposal
   | WorkflowRunProposal
   | ReportRunProposal;
 

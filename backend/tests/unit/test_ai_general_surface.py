@@ -92,6 +92,7 @@ def test_session_offers_batfish_and_result_tools() -> None:
         "diff_results",
         "list_playbooks",
         "get_playbook",
+        "render_playbook_flowchart",
         # neighbour reads that need no device (doc/AI_TOOL_CHAIN.md §24)
         "get_modelled_neighbors",
         "get_neighbor_sources",
@@ -101,7 +102,9 @@ def test_session_offers_batfish_and_result_tools() -> None:
 def test_every_tool_is_a_read_and_none_executes_or_writes() -> None:
     names = [s.name for s in _session().toolbox.specs()]
 
-    assert all(n.startswith(READ_PREFIXES) for n in names), names
+    # "render_" is not a read prefix: the one tool here that draws is allowed by name.
+    drawing = "render_playbook_flowchart"
+    assert all(n.startswith(READ_PREFIXES) or n == drawing for n in names), names
     assert not [n for n in names if n.startswith(FORBIDDEN_PREFIXES)]
 
 

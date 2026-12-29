@@ -170,6 +170,7 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "get_neighbor_sources",
             "get_next_free_ip",
             "get_playbook",
+            "render_playbook_flowchart",
             "get_routes",
             "get_run",
             "get_run_result",
@@ -279,6 +280,7 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
         "tools": (
             "get_dns_lookup",
             "get_playbook",
+            "render_playbook_flowchart",
             "list_playbooks",
             # D5-d: config backups need git.files:read and content, not Batfish; their handles
             # bring the result tools (D5-b).
@@ -314,6 +316,7 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "get_dns_lookup",
             "get_neighbor_sources",
             "get_playbook",
+            "render_playbook_flowchart",
             "list_playbooks",
             "parse_command_output",
             "propose_bgp_neighbor_detail",
@@ -342,7 +345,12 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "assistant_only": {
         # D5-c: playbooks come with any tool a playbook names (where-is-this-host names DNS).
-        "tools": ("get_dns_lookup", "get_playbook", "list_playbooks"),
+        "tools": (
+            "get_dns_lookup",
+            "get_playbook",
+            "list_playbooks",
+            "render_playbook_flowchart",
+        ),
         "blocks": (
             "BASE_SYSTEM_PROMPT",
             "DNS_PROMPT",
@@ -370,6 +378,7 @@ EXPECTED: dict[str, dict[str, tuple[str, ...]]] = {
             "get_location",
             "get_next_free_ip",
             "get_playbook",  # D5-c: playbooks name Nautobot, run, DNS and file-compare tools
+            "render_playbook_flowchart",
             "get_run",
             "get_run_workflow",
             "get_step_result",

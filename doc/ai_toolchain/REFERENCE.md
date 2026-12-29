@@ -34,7 +34,7 @@ else in this file is written by hand.
   `tools/` imports a `tools/` module except the composition roots (guard
   `tests/unit/test_ai_import_direction.py`; `doc/AI_TOOL_CHAIN.md` §63).
 - **Every tool has an activity label** in `tool_labels.TOOL_LABELS`, and a proposal's `kind` is one of
-  the twelve in `proposal_kinds.py`; the panel's `proposal-parsers.ts` has a parser for each
+  those in `proposal_kinds.py`; the panel's `proposal-parsers.ts` has a parser for each
   (guards `test_ai_tool_labels.py`, `test_ai_proposal_kinds.py`).
 - **A new tool** therefore touches: its module in `tools/`, the capability table
   (`general_capabilities.py`) or a surface list in `tool_catalogue.py`, its label, the Ask the Net
@@ -155,7 +155,7 @@ The rest of the rules for a budget (what a call costs, what is not metered) are
 
 <!-- BEGIN GENERATED: tool-catalogue (scripts/gen_ai_tool_catalogue.py) -->
 
-140 tools; a tool offered on two surfaces is listed under each.
+141 tools; a tool offered on two surfaces is listed under each.
 
 #### Ask the Net: `batfish`
 
@@ -420,6 +420,7 @@ Offered with: a reader the session has.
 |---|---|---|
 | `list_playbooks` | List the playbooks: reviewed step-by-step recipes for troubleshooting questions (for example 'a destination is not reachable'). | - |
 | `get_playbook` | Read one playbook by name and follow its steps in order. | - |
+| `render_playbook_flowchart` | Show the user the reviewed flowchart of one playbook as a drawing in a card. | - |
 
 #### Surface `template_editor`
 

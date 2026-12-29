@@ -107,7 +107,7 @@ fields of a filter have a Nautobot value list, and the one read per field; the e
 `tools/inputs.Name`, `vocab.DEVICE_FILTER_FIELDS` (the device filters that `list_devices` and `compare_file_with_nautobot` share), and one glossary
 reader shape, `lookup` / `suggest`, on `InventoryReader` and `DbGlossaryReader` alike.
 
-**Proposal kinds and activity labels (WP-16, G11 / G12).** `proposal_kinds.py` names the twelve `kind` values a tool may put in
+**Proposal kinds and activity labels (WP-16, G11 / G12).** `proposal_kinds.py` names the `kind` values a tool may put in
 `ToolOutput.proposal`, in three families (signed-token, editor, display-only); `ToolOutput` refuses any other kind at construction,
 and `tests/unit/test_ai_proposal_kinds.py` compares the set with the keys of `PARSERS` in the panel's `proposal-parsers.ts`. The field is
 not renamed. The activity label of each tool is `tool_labels.TOOL_LABELS` (one table for every surface); the `tool` SSE event and the saved

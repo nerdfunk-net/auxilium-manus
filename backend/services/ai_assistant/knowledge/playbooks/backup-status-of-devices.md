@@ -43,3 +43,18 @@ The question is about whether or when devices were backed up, not about what the
 ## Limits
 - Read-only. Never present `last_changed` as the time of the last backup.
 - Use only the tools listed for this playbook; if one is unavailable, skip its step and say so.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A["1. describe_query_dataset config_backups"] --> Q{"Question"}
+    Q -->|one device| O["2. query_dataset: state of running and startup"]
+    Q -->|no backup for N days| N["3. Two queries: older than N days,<br/>and never recorded"]
+    Q -->|no backup file at all| F["4. Two queries: has_backup false,<br/>and unknown"]
+    Q -->|why is there none| W["5. query_dataset on runs<br/>get_run, get_step_result"]
+    O --> Z([Report, groups kept apart])
+    N --> Z
+    F --> Z
+    W --> Z
+```

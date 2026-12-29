@@ -730,3 +730,96 @@ def test_client_data_and_catalyst_prompts_order_the_live_view_by_user_wording() 
     catalyst = " ".join(CATALYST_PROMPT.split())
     assert "find_catalyst_center_client" in catalyst and "find_client" not in catalyst
     assert "live, unlike the stored client data" in catalyst
+
+
+# -- flowcharts -------------------------------------------------------------------------------
+
+
+def _chart(source: str) -> str:
+    return f"\n## Flowchart\n\n```mermaid\n{source}\n```\n"
+
+
+_STEPS = "## Steps\n1. `get_routes` for the destination.\n"
+_GOOD_CHART = 'flowchart TD\n    A["get_routes"] --> B["one<br/>two"]'
+
+
+def test_the_flowchart_is_split_from_the_body() -> None:
+    parsed = _parse(_text(body=_STEPS + _chart(_GOOD_CHART)))
+
+    assert parsed.flowchart == _GOOD_CHART
+    assert "Flowchart" not in parsed.body
+    assert "mermaid" not in parsed.body
+    assert "`get_routes` for the destination." in parsed.body
+
+
+def test_sections_after_the_flowchart_stay_in_the_body() -> None:
+    parsed = _parse(_text(body=_STEPS + _chart(_GOOD_CHART) + "\n## Limits\nRead-only.\n"))
+
+    assert parsed.body.endswith("## Limits\nRead-only.")
+
+
+def test_a_playbook_without_a_flowchart_has_none() -> None:
+    assert _parse(_text()).flowchart is None
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "\n## Flowchart\nno block here\n",
+        "\n## Flowchart\nprose\n```mermaid\nflowchart TD\n  A-->B\n```\n",
+        "\n## Flowchart\n```mermaid\nflowchart TD\n  A-->B\n```\n```mermaid\nflowchart TD\n```\n",
+        _chart("sequenceDiagram\n  A->>B: x"),
+        _chart(_GOOD_CHART) + _chart(_GOOD_CHART),
+    ],
+)
+def test_a_malformed_flowchart_section_is_refused(section: str) -> None:
+    assert "flowchart" in _reason(_text(body=_STEPS + section)).lower()
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'click A href "https://example.org"',
+        "A-->B; click A callback",
+        '%%{init: {"securityLevel": "loose"}}%%',
+        'C["see https://example.org"]',
+        'C["see //example.org/x"]',
+        'C["<img src=x>"]',
+        'C["<a href=x>y</a>"]',
+        'C@{ img: "x.png" }',
+        'C["javascript:alert(1)"]',
+        'C["&lt;img src=x onerror=alert(1)&gt;"]',
+        'C["&#60;b&#62;"]',
+        'C["#60;img src=x#62;"]',
+        'C["#quot;x#quot;"]',
+        'C@{ href: "/settings" }',
+        'C["[go](data:text/html,hi)"]',
+    ],
+)
+def test_a_flowchart_with_active_content_is_refused(line: str) -> None:
+    body = _STEPS + _chart(f"flowchart TD\n    A-->B\n    {line}")
+
+    assert "flowchart" in _reason(_text(body=body)).lower()
+
+
+def test_a_plain_ampersand_or_hash_in_a_label_is_allowed() -> None:
+    chart = 'flowchart TD\n    A["routes & sessions, issue #5"] & B --> C(["Report"])'
+
+    assert _parse(_text(body=_STEPS + _chart(chart))).flowchart == chart
+
+
+def test_a_flowchart_may_name_only_the_playbooks_tools() -> None:
+    body = _STEPS + _chart('flowchart TD\n    A["analyze_acl"]')
+
+    assert "analyze_acl" in _reason(_text(body=body))
+
+
+def test_every_builtin_playbook_has_a_flowchart() -> None:
+    from services.ai_assistant.tools.playbook_tools import known_general_tool_names
+
+    loaded = pb.load_playbooks(
+        known_tools=known_general_tool_names(), local_dir=Path("/nonexistent")
+    )
+
+    assert not loaded.invalid
+    assert [p.name for p in loaded.playbooks if not p.flowchart] == []

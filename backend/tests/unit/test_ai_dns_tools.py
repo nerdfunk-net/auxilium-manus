@@ -172,5 +172,6 @@ def test_a_user_without_batfish_still_gets_the_dns_tool_and_the_prompt_says_so()
         "get_dns_lookup",
         "list_playbooks",
         "get_playbook",
+        "render_playbook_flowchart",
     ]
     assert "DNS" in session.system.split("only the")[-1]

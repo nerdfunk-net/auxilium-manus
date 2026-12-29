@@ -16,6 +16,7 @@ import { canvasFingerprint } from "./canvas-fingerprint";
 import { fieldLabel, parseCompareProposal } from "./compare-result";
 import { filterTreeFingerprint } from "./filter-tree-fingerprint";
 import { parseProposedConditionTree } from "./parse-condition-tree";
+import { parseDiagramProposal } from "./diagram";
 import { parsePortPanelProposal } from "./port-panel";
 import { RESULT_HANDLE } from "./result-handle";
 
@@ -477,6 +478,19 @@ function parsePortPanel(payload: ProposalPayload): AssistantProposal | null {
   };
 }
 
+function parseDiagram(payload: ProposalPayload): AssistantProposal | null {
+  const parsed = parseDiagramProposal(payload);
+  if (!parsed) {
+    return null;
+  }
+  return {
+    kind: "diagram",
+    summary: `Flowchart: ${parsed.title}`,
+    ...parsed,
+    state: "pending",
+  };
+}
+
 function parseWorkflowRunProposal(
   payload: ProposalPayload,
 ): AssistantProposal | null {
@@ -663,6 +677,7 @@ const PARSERS: Record<AssistantProposal["kind"], Parser> = {
   config_download: parseConfigDownloadProposal,
   compare_result: parseCompareResultProposal,
   port_panel: parsePortPanel,
+  diagram: parseDiagram,
   workflow_run: parseWorkflowRunProposal,
   report_run: parseReportRunProposal,
 };
@@ -680,6 +695,7 @@ const KIND_NOUNS: Record<AssistantProposal["kind"], string> = {
   config_download: "a config download",
   compare_result: "a file comparison",
   port_panel: "a port panel",
+  diagram: "a diagram",
   workflow_run: "a workflow run",
   report_run: "a report",
 };

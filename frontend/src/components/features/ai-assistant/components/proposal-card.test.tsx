@@ -39,6 +39,9 @@ vi.mock("./compare-result-card", () => ({
 vi.mock("./port-panel-card", () => ({
   PortPanelCard: stub("ports"),
 }));
+vi.mock("./diagram-card", () => ({
+  DiagramCard: () => <div data-testid="diagram" />,
+}));
 vi.mock("./config-download-card", () => ({
   ConfigDownloadCard: stub("download"),
 }));
@@ -278,5 +281,8 @@ describe("ProposalCard: the cards that run something", () => {
     cleanup();
     setup(proposal("port_panel"));
     expect(screen.getByTestId("ports")).toBeTruthy();
+    cleanup();
+    setup(proposal("diagram"));
+    expect(screen.getByTestId("diagram")).toBeTruthy();
   });
 });

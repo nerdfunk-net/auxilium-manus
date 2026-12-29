@@ -6,6 +6,7 @@ Where to read:
 
 - **What is true now:** `doc/ai_toolchain/REFERENCE.md` (rules, surfaces, gates, budgets and the generated catalogue of every tool).
 - **How a feature works and what was verified when:** its family file in the table below.
+- **Flowcharts of the built-in playbooks:** `doc/ai_toolchain/PLAYBOOK_FLOWCHARTS.md` (generated, see §68).
 - **How the design came about:** `doc/ai_toolchain/LOG.md` (frozen).
 - **What is open:** `doc/OPEN_AI_TODOS.md`. The assistant itself is described in `doc/ai_integration/AI_ASSISTANT.md`; the permissions in `doc/claude/auth.md`.
 
@@ -92,3 +93,4 @@ Original status line and purpose, as written when the file was a log of one desi
 | 65 | Scheduled workflows and reports: `list_workflow_schedules`, `list_report_schedules` (2026-12-25) | `ai_toolchain/runs-and-workflows.md` |
 | 66 | Generic dataset query: datasets instead of one tool per question (phase 1 tested by the maintainer, phase 2 `devices` tested by the maintainer, phase 3 `runs` tested by the maintainer, `device_data` §66.26, tested by the maintainer; config search over selected devices §66.20; custom fields of device types and locations §66.22; `prefixes` and `ip_addresses` §66.24, tested by the maintainer; note on a failed backup run §66.25, tested by the maintainer before the review fixes; 2026-12-27) | `ai_toolchain/GENERIC_QUERY.md` |
 | 67 | Port panel: `render_port_panel` (2026-12-27) | `ai_toolchain/device-commands.md` |
+| 68 | Playbook flowcharts in Ask the Net: `render_playbook_flowchart` (2026-12-29) | `ai_toolchain/playbooks.md` |

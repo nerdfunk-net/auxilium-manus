@@ -8,8 +8,9 @@
   the token (device commands and everything built on them, workflow runs, report runs).
 * **Editor proposals** are applied by the panel as unsaved state in the surface's editor; the user
   saves. Nothing runs on the server.
-* **Display cards** only show something (a download button, a comparison); they carry handles and
-  counts, never content.
+* **Display cards** only show something (a download button, a comparison, a diagram); they carry
+  handles and counts, never data of the network. A ``diagram`` card carries the reviewed source of a
+  playbook flowchart.
 
 A new kind is added here, in the frontend parser table and in the card switch together.
 """
@@ -28,6 +29,6 @@ EDITOR_KINDS = frozenset(
         "inventory",
     }
 )
-DISPLAY_KINDS = frozenset({"config_download", "compare_result", "port_panel"})
+DISPLAY_KINDS = frozenset({"config_download", "compare_result", "port_panel", "diagram"})
 
 PROPOSAL_KINDS = TOKEN_KINDS | EDITOR_KINDS | DISPLAY_KINDS

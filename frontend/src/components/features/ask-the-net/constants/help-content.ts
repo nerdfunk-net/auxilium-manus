@@ -39,6 +39,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         ],
       },
       {
+        name: "render_playbook_flowchart",
+        description:
+          "Draws the reviewed flowchart of a playbook in the chat. The chart is the one shipped with the playbook; the assistant does not draw its own.",
+        questions: [
+          "Show me the flowchart of the playbook target-unreachable.",
+          "Draw the steps of the live check of a device as a diagram.",
+        ],
+      },
+      {
         name: "live-check-of-a-device (playbook)",
         description:
           "Checks a device live with read-only show commands: version, interfaces, NTP, TACACS, routing protocols, routing table and spanning tree. A deep check adds the access lists and the last log lines. You confirm each card with your SSH login. The result is one table with a status per check.",

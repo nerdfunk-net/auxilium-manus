@@ -73,7 +73,7 @@ def _listed(ctx: ToolContext) -> dict:
 def test_tool_names_follow_the_read_only_naming_rule() -> None:
     names = [t.name for t in pt.build_playbook_tools()]
 
-    assert names == ["list_playbooks", "get_playbook"]
+    assert names == ["list_playbooks", "get_playbook", "render_playbook_flowchart"]
 
 
 def test_known_general_tool_names_cover_the_batfish_result_and_playbook_tools() -> None:
@@ -458,3 +458,64 @@ def test_total_counts_only_the_playbooks_this_user_may_see(dirs) -> None:
 
     assert data["total"] == 1
     assert data["withheld_playbooks"] == 1
+
+
+# -- render_playbook_flowchart ------------------------------------------------------------------
+
+_CHART = "flowchart TD\n    A-->B"
+_WITH_CHART = f"\n## Flowchart\n```mermaid\n{_CHART}\n```\n"
+
+
+def test_the_flowchart_goes_to_the_card_and_not_to_the_model(dirs) -> None:
+    builtin, _ = dirs
+    (builtin / "demo.md").write_text(_text("demo") + _WITH_CHART)
+
+    out = _call("render_playbook_flowchart", _ctx(), name="demo")
+
+    assert not out.is_error
+    assert out.proposal == {
+        "kind": "diagram",
+        "format": "mermaid",
+        "title": "Demo",
+        "source": _CHART,
+    }
+    assert "flowchart TD" not in out.content
+
+
+def test_the_model_is_told_the_card_is_below_its_answer(dirs) -> None:
+    # The model cannot see the panel, which draws every card under the text; it guessed "above".
+    builtin, _ = dirs
+    (builtin / "demo.md").write_text(_text("demo") + _WITH_CHART)
+
+    out = _call("render_playbook_flowchart", _ctx(), name="demo")
+
+    assert "in a card below your answer" in out.content
+
+
+def test_get_playbook_does_not_send_the_flowchart(dirs) -> None:
+    builtin, _ = dirs
+    (builtin / "demo.md").write_text(_text("demo") + _WITH_CHART)
+
+    assert "mermaid" not in _call("get_playbook", _ctx(), name="demo").content
+
+
+def test_a_local_override_without_a_flowchart_shows_none(dirs) -> None:
+    builtin, local = dirs
+    (builtin / "demo.md").write_text(_text("demo") + _WITH_CHART)
+    (local / "demo.md").write_text(_text("demo", extra="data_class: A\n"))
+
+    out = _call("render_playbook_flowchart", _ctx(), name="demo")
+
+    assert out.proposal is None
+    assert "No flowchart is available" in out.content
+
+
+def test_a_withheld_playbook_flowchart_looks_like_an_unknown_one(dirs) -> None:
+    _, local = dirs
+    (local / "secret-site.md").write_text(_text("secret-site") + _WITH_CHART)
+
+    out = _call("render_playbook_flowchart", _ctx(), name="secret-site")
+
+    assert out.is_error
+    assert out.proposal is None
+    assert "No playbook named 'secret-site'" in out.content

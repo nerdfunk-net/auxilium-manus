@@ -193,7 +193,20 @@ data_class: B                # optional: A or B (local default B, built-in A)
 ---
 ## Steps
 1. ...
+
+## Flowchart                 # optional in a local file, expected in a built-in one
+```mermaid
+flowchart TD
+    A["1. ..."] --> B([Report])
 ```
+```
+
+The flowchart is split off the text, so the model never reads it and it costs no tokens; a user sees it by asking
+Ask the Net for it (`render_playbook_flowchart`). A local file that overrides a built-in playbook brings its own
+chart or has none. The section holds exactly one `mermaid` block that starts with `flowchart` and a direction. It
+may name only the tools in `tools`, and may not use `click`, `%%{...}%%`, `@{...}`, addresses, links, images,
+encoded characters (`&lt;`, `#60;`; also a colour followed by `;`) or markup other than `<br/>`. Change the chart together with the steps, then run `python scripts/gen_playbook_flowcharts.py` (from
+`backend/`) for a built-in one.
 
 Rules the loader enforces: all front matter fields above; every tool named in `tools` exists; a tool-like word
 (`get_...`, `list_...`, ..., with or without backticks) in the text is a real tool and also listed in `tools`; a `## Steps` heading; no configuration command in the text

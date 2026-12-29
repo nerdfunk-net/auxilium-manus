@@ -2,6 +2,9 @@
 
 The playbook tools and the local, organisation-specific playbooks.
 
+Flowcharts of the built-in playbooks: `PLAYBOOK_FLOWCHARTS.md`, generated from the `## Flowchart` section of each
+playbook. Ask the Net draws them on request: §68.
+
 Section numbers are the ones used in code comments and documents (`doc/AI_TOOL_CHAIN.md` is the index). A remark about what is "open" or "still to do" inside a section was true on its date; `doc/OPEN_AI_TODOS.md` is the list of what is open now.
 
 ## 21. Playbook tools (proposal for the tool list)
@@ -421,3 +424,28 @@ Read by code, nothing was run.
 **Effect on the plan.** The loader (1) is the first piece of code for §25; it is small and testable (temporary
 directories, mtime reload, size caps, missing paths). The data class decision (2) needs no new settings. The
 start-script change (3) is one line plus the two checks.
+
+## 68. Playbook flowcharts in Ask the Net: `render_playbook_flowchart`
+
+> **Built (2026-12-29)** on branch `feature/mermaid-playbooks`.
+
+"Show me the flowchart of the playbook target-unreachable" draws the chart shipped with that playbook. Only
+predefined charts are drawn: without one the user is told that no flowchart is available, and Mermaid the model
+writes in an answer stays a code block.
+
+**Flow.** `playbooks.py` splits the `## Flowchart` section off the body (so `get_playbook` does not send it) and
+refuses active content. `render_playbook_flowchart(name)` has the visibility rule of `get_playbook` and puts the
+source in a card, `{kind: "diagram", format: "mermaid", title, source}`; the model only learns that it was shown.
+The kind is a display card (`proposal_kinds.py`). A saved conversation keeps its summary, not the chart.
+
+**Rendering** (`ai-assistant/utils/render-diagram.ts`). `mermaid` is pinned to 13.0.0 and loaded on first use,
+`securityLevel: "strict"`; DOMPurify then removes links, images, `foreignObject`, `href` and CSS addresses that
+point outside the drawing. `render-diagram.test.tsx` runs hostile charts through the real library: run it after
+every mermaid upgrade. The CSP needed no change.
+
+**A later diagram from live data** (a traceroute path, neighbours) can reuse the card. It would need escaping of
+device names and descriptions when the source is built, the data switches, and a stored handle instead of the
+source in the card, as the port panel does (§67).
+
+**Verified:** all 18 charts drawn in Chrome against a production build with a stand-in backend. Not run with a real
+model.

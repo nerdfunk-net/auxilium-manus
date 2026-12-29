@@ -77,3 +77,20 @@ line; put details behind the findings list after the table. Order of the content
 - Read-only. Never suggest configuration commands as something you will run.
 - Use only the tools listed for this playbook; if one is unavailable, skip its step and say so.
 - Never present the Batfish model as the live state of the device.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A["1. Nautobot: get_device"] --> B["2. optional: list_interfaces (cabled only)"]
+    B --> C["3. list_batfish_networks and snapshots"]
+    C --> S{"Device in a snapshot?<br/>(try get_device_name_matches)"}
+    S -->|no| N([Report the Nautobot part only])
+    S -->|yes| F["5. get_device_facts"]
+    F --> I["6. get_interface_properties"]
+    I --> R["7. get_routes"]
+    R --> Q{"BGP routes?"}
+    Q -->|yes| G["8. get_bgp_session_status"]
+    Q -->|no| Z([Report])
+    G --> Z
+```

@@ -161,3 +161,17 @@ the table:
 - Read-only. Never suggest configuration commands as something you will run.
 - A missing result is "no data in this source", never "the host does not exist".
 - Use only the tools listed for this playbook; if one is unavailable, skip its step and say so.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A{"MAC, IP address or hostname?"} -->|no| X([Say so and ask])
+    A -->|yes| K{"What do the user's words say?"}
+    K -->|server| S["ACI, client data, Nautobot,<br/>Batfish, DNS, Catalyst Center live"]
+    K -->|client, not said, or 'now'| C["Catalyst Center live, client data,<br/>Nautobot, Batfish, ACI, DNS"]
+    S --> Q["Ask every source in that order"]
+    C --> Q
+    Q --> T["find_aci_endpoint, find_client,<br/>list_ip_addresses, get_ip_owners,<br/>get_dns_lookup, find_catalyst_center_client"]
+    T --> R([7. Report each source and where they differ])
+```

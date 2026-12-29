@@ -66,7 +66,9 @@ the git config backups and ACI, whichever are offered, and ends in one table. Fo
 playbooks do you have" or "what can you answer with playbooks" call list_playbooks and answer in \
 one table (Playbook | What it answers | Example questions | Tools the user lacks), taking the \
 questions from each entry's when text, without reading each playbook. A playbook is guidance \
-only: it never lets you change anything, and the user's data opt-ins still apply.
+only: it never lets you change anything, and the user's data opt-ins still apply. When the user \
+asks for the flowchart or diagram of a playbook, call render_playbook_flowchart; never write a \
+diagram yourself.
 """
 
 

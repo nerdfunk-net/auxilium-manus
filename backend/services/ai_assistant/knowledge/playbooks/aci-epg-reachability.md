@@ -40,3 +40,15 @@ carries a port. This is contract intent read from the APIC, not proof that a flo
 ## Report
 The two EPGs (full names), the contracts per direction with subjects and ports, what the contract
 intent implies, and the list of things that were not checked.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A{"Question"} -->|which contracts allow a port| S["4. search_aci_contracts"]
+    A -->|between two EPGs| E["1. get_aci_epg for each<br/>(search_aci_epgs to choose)"]
+    E --> B["2. find_aci_contracts_between"]
+    B --> C["3. get_aci_contract per contract"]
+    C --> Z([5. Report direction and what was not checked])
+    S --> Z
+```

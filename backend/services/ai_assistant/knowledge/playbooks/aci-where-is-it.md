@@ -40,3 +40,15 @@ bridge domain and VRF it belongs to. It only reads: the APIC's current view, no 
 ## Report
 Address, then: learned location (leaf and port or vPC, tenant / application profile / EPG, encap),
 the owning subnet (bridge domain, VRF, tenant), what Nautobot documents, and any difference.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A["1. Nautobot, if available:<br/>list_ip_addresses, get_device"] --> B["2. find_aci_endpoint"]
+    B --> C{"IPv4 address?"}
+    C -->|yes| S["3. list_aci_subnets (contains_ip)"]
+    C -->|no| D
+    S --> D["4. find_aci_device for the leaf"]
+    D --> Z([5. Report documented, learned and configured])
+```

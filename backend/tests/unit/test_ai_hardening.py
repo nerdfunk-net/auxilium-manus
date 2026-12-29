@@ -371,8 +371,10 @@ def test_the_general_surface_offers_reads_only_and_pins_its_proposal_names() -> 
     ]
 
     assert names
+    # One tool draws reviewed guidance; it is allowed by name, not by a "render_" prefix.
     assert all(
-        n.startswith(
+        n == "render_playbook_flowchart"
+        or n.startswith(
             (
                 "get_",
                 "list_",

@@ -1,6 +1,7 @@
-"""Playbook tools for Ask the Net: ``list_playbooks`` and ``get_playbook``.
+"""Playbook tools for Ask the Net: ``list_playbooks``, ``get_playbook`` and
+``render_playbook_flowchart``.
 
-A playbook is a reviewed text recipe for a class of problems (doc/AI_TOOL_CHAIN.md §21). Both tools
+A playbook is a reviewed text recipe for a class of problems (doc/AI_TOOL_CHAIN.md §21). All tools
 are pure reads of the merged built-in and local files (``playbooks.py``). The model passes a name,
 never a path. Class B playbooks (operator-written text that names internal sites or roles) are
 shown only to a user who shared inventory data, exactly like device names (§25.10 (2)).
@@ -22,6 +23,9 @@ from services.ai_assistant.tools.base import AVAILABLE_TOOLS_KEY, Tool, ToolCont
 _LIST_BUDGET_CHARS = 14_000
 _MAX_SUGGESTIONS = 3
 _MAX_NAMES_LISTED = 10
+# The card kind is generic, so a later tool can draw other diagrams with it (§68).
+DIAGRAM_KIND = "diagram"
+DIAGRAM_FORMAT = "mermaid"
 
 
 class ListPlaybooksInput(BaseModel):
@@ -120,27 +124,57 @@ async def _list_playbooks(ctx: ToolContext, args: ListPlaybooksInput) -> ToolOut
     return ToolOutput(_json(result))
 
 
-async def _get_playbook(ctx: ToolContext, args: GetPlaybookInput) -> ToolOutput:
+def _find(ctx: ToolContext, name: str) -> Playbook | ToolOutput:
+    """The playbook of this name, or the error answer for a name the user cannot use."""
     playbooks = _load()
-    found = next((p for p in playbooks if p.name == args.name), None)
+    found = next((p for p in playbooks if p.name == name), None)
     # A playbook the user may not see is answered exactly like one that does not exist: the exact
     # name must not confirm it. list_playbooks already says how many are withheld.
     if found is None or not _visible(ctx, found):
         names = [p.name for p in playbooks if _visible(ctx, p)]
-        close = difflib.get_close_matches(args.name, names, n=_MAX_SUGGESTIONS, cutoff=0.6)
+        close = difflib.get_close_matches(name, names, n=_MAX_SUGGESTIONS, cutoff=0.6)
         hint = close or names[:_MAX_NAMES_LISTED]
         return ToolOutput(
-            f"No playbook named '{args.name}'. "
+            f"No playbook named '{name}'. "
             + (f"Available: {', '.join(hint)}." if hint else "No playbook is available."),
             is_error=True,
         )
     ctx.audit_refs.add(f"playbook:{found.name}")
+    return found
+
+
+async def _get_playbook(ctx: ToolContext, args: GetPlaybookInput) -> ToolOutput:
+    found = _find(ctx, args.name)
+    if isinstance(found, ToolOutput):
+        return found
     missing = _unavailable(ctx, found)
     if not missing:
         return ToolOutput(found.body)
     return ToolOutput(
         f"{found.body}\n\nNote: these tools are not available to this user right now: "
         f"{', '.join(missing)}. Skip the steps that need them and say so in the answer."
+    )
+
+
+async def _render_playbook_flowchart(ctx: ToolContext, args: GetPlaybookInput) -> ToolOutput:
+    found = _find(ctx, args.name)
+    if isinstance(found, ToolOutput):
+        return found
+    if found.flowchart is None:
+        return ToolOutput(
+            f"No flowchart is available for the playbook '{found.name}'. Tell the user that; do "
+            "not draw one yourself."
+        )
+    proposal = {
+        "kind": DIAGRAM_KIND,
+        "format": DIAGRAM_FORMAT,
+        "title": found.title,
+        "source": found.flowchart,
+    }
+    return ToolOutput(
+        f"The flowchart of '{found.name}' is shown to the user in a card below your answer. Do not "
+        "repeat or redraw it.",
+        proposal=proposal,
     )
 
 
@@ -157,8 +191,21 @@ _GET_DESCRIPTION = (
 )
 
 
+_FLOWCHART_DESCRIPTION = (
+    "Show the user the reviewed flowchart of one playbook as a drawing in a card. Use it when the "
+    "user asks to see, show or draw the flowchart or diagram of a playbook. You do not receive the "
+    "drawing; never write a diagram yourself."
+)
+
+
 def build_playbook_tools() -> list[Tool]:
     return [
         Tool("list_playbooks", _LIST_DESCRIPTION, ListPlaybooksInput, _list_playbooks),
         Tool("get_playbook", _GET_DESCRIPTION, GetPlaybookInput, _get_playbook),
+        Tool(
+            "render_playbook_flowchart",
+            _FLOWCHART_DESCRIPTION,
+            GetPlaybookInput,
+            _render_playbook_flowchart,
+        ),
     ]

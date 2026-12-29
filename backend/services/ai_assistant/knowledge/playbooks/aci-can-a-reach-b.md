@@ -52,3 +52,18 @@ Both hosts with their EPG and VRF and how the fabric knows them (learned or exte
 verdict with its reason, the contracts involved and the ports they allow, and the limits returned by
 the tool (service graphs, policy-based redirect, route leaking, ESGs and taboo contracts are not
 evaluated).
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A["1. check_aci_connectivity<br/>(verify_on_leaf when unknown or doubted)"] --> V{"2. Verdict"}
+    V -->|permitted| P["Say which reason"]
+    V -->|not_permitted| N["3. find_aci_contracts_between<br/>get_aci_contract"]
+    V -->|unknown| U["Say what is missing<br/>3. find_aci_endpoint if not learned"]
+    P --> L["4. If verified: compare with the leaf rules"]
+    N --> L
+    U --> L
+    L --> O["5. Note contracts in the opposite direction"]
+    O --> Z([Report what contracts permit, not that traffic flows])
+```

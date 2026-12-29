@@ -90,3 +90,23 @@ card the user confirms, then you read and explain the result.
   write command text.
 - Never say a walk started or finished before the user or `get_run` says so.
 - Use only the tools listed for this playbook; if one is unavailable, skip its step and say so.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A["1. list_released_workflows"] --> F{"Discovery workflow released?"}
+    F -->|no| X([Say an administrator must release one])
+    F -->|yes| D["2. describe_workflow"]
+    D --> P["3. Explain what happens,<br/>card: propose_workflow_run"]
+    P --> C{"Confirmed?"}
+    C -->|no| N([Stop, nothing ran])
+    C -->|yes| R["4. get_run when the user says it finished"]
+    R --> S{"Status"}
+    S -->|running| WAIT["Ask the user to come back"]
+    WAIT --> R
+    S -->|failed| ERR([Report the step error])
+    S -->|finished| G["5. get_run_result<br/>6. get_step_result if cut"]
+    G --> L["7. optional: list_ip_addresses for unknown devices"]
+    L --> Z([Report visited, not visited, limits hit])
+```

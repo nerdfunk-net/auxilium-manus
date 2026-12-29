@@ -13,6 +13,9 @@ Two layers, merged on every call (reads are cached by mtime, ``knowledge_loader`
   never replaces a working built-in playbook.
 
 The model never supplies a path: ``get_playbook`` looks a name up in the merged set.
+
+A playbook may carry a ``## Flowchart`` section with one Mermaid flowchart. It is split off the
+body, so the model never reads it; ``render_playbook_flowchart`` sends it to the user's card (§68).
 """
 
 from __future__ import annotations
@@ -45,6 +48,19 @@ _ALLOWED_KEYS = frozenset({"name", "title", "when", "tools", "scope", "data_clas
 _NAME = re.compile(r"[a-z][a-z0-9-]{0,63}")
 _TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _STEPS_HEADING = re.compile(r"^##[ \t]+Steps[ \t]*$", re.MULTILINE)
+_FLOWCHART_HEADING = re.compile(r"^##[ \t]+Flowchart[ \t]*$", re.MULTILINE)
+_NEXT_HEADING = re.compile(r"^##[ \t]", re.MULTILINE)
+_MERMAID_BLOCK = re.compile(r"```mermaid[ \t]*\n(?P<source>(?:(?!```)[^\n]*\n)+)```")
+_FLOWCHART_START = re.compile(r"(?:flowchart|graph)[ \t]+(?:TB|TD|BT|LR|RL)\b")
+# What a chart may not carry: interaction, configuration directives, addresses, markup other than
+# a line break, images, encoded characters (Mermaid decodes "&lt;" and "#60;" in labels), shape
+# metadata ("@{") and markdown links. The browser sanitizes the drawing too; this stops it at the
+# source.
+_ACTIVE_CONTENT = re.compile(
+    r"(?:^|;)[ \t]*(?:click|href)\b|%%\{|//|javascript:|data:|\bimg[ \t]*:|<(?!br[ \t]*/?>)[a-z/!]"
+    r"|[&#]#?[a-z0-9]+;|@\{|\]\(",
+    re.IGNORECASE | re.MULTILINE,
+)
 # A snake_case word whose first word is a verb is read as a tool name, in backticks or not, with or
 # without call syntax. Parameter names ("only_problems") do not start with a verb, and a word
 # followed by "=" is a parameter assignment; both are left alone. This is an author lint, not what
@@ -111,6 +127,7 @@ class Playbook:
     source: Source
     body: str
     overrides_builtin: bool = False
+    flowchart: str | None = None
 
 
 def shared_with_everyone(playbook: Playbook) -> bool:
@@ -215,6 +232,31 @@ def _check_body(body: str, tools: tuple[str, ...], known_tools: frozenset[str]) 
             raise PlaybookError(f"the text names the tool '{token}', which 'tools' does not list")
 
 
+def _split_flowchart(body: str) -> tuple[str, str | None]:
+    """The body without its ``## Flowchart`` section, and the chart's Mermaid source."""
+    headings = list(_FLOWCHART_HEADING.finditer(body))
+    if not headings:
+        return body, None
+    if len(headings) > 1:
+        raise PlaybookError("the text has more than one '## Flowchart' section")
+    start = headings[0].start()
+    following = _NEXT_HEADING.search(body, headings[0].end())
+    end = following.start() if following else len(body)
+    block = _MERMAID_BLOCK.fullmatch(body[headings[0].end() : end].strip())
+    if block is None:
+        raise PlaybookError("the flowchart section must hold exactly one ```mermaid block")
+    source = block.group("source").strip()
+    if not _FLOWCHART_START.match(source):
+        raise PlaybookError("the flowchart must start with 'flowchart' and a direction (TD, LR)")
+    if _ACTIVE_CONTENT.search(source):
+        raise PlaybookError(
+            "the flowchart may not use click, %%{...}%%, @{...}, links, images, encoded characters "
+            "or markup except <br/>"
+        )
+    rest = f"{body[:start].rstrip()}\n\n{body[end:]}".strip()
+    return rest, source
+
+
 def parse_playbook(
     text: str, *, file_stem: str, source: Source, known_tools: frozenset[str]
 ) -> Playbook | Disabled:
@@ -244,7 +286,8 @@ def parse_playbook(
     data_class = front.get("data_class", "A" if source == "builtin" else "B")
     if data_class not in ("A", "B"):
         raise PlaybookError("front matter field 'data_class' must be 'A' or 'B'")
-    _check_body(body, tools, known_tools)
+    _check_body(body, tools, known_tools)  # the chart included: it names only listed tools
+    body, flowchart = _split_flowchart(body)
     return Playbook(
         name=name,
         title=title,
@@ -253,6 +296,7 @@ def parse_playbook(
         data_class=data_class,
         source=source,
         body=body,
+        flowchart=flowchart,
     )
 
 
@@ -327,6 +371,7 @@ def load_playbooks(
             source=item.source,
             body=item.body,
             overrides_builtin=replaced,
+            flowchart=item.flowchart,
         )
     invalid = (*builtin_invalid, *local_invalid)
     for entry in invalid:

@@ -107,3 +107,20 @@ reason the source gave nothing ("no ACI source configured"). After the table:
 - Read-only. Never suggest configuration commands as something you will run.
 - A missing result is "no data in this source", never "the network does not exist".
 - Use only the tools listed for this playbook; if one is unavailable, skip its step and say so.
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    A{"Prefix or name?"} -->|neither| X([Say so and ask])
+    A -->|name| N["1. list_prefixes by role,<br/>then tag, then location"]
+    N --> NF{"Prefixes found? (max 5)"}
+    NF -->|no| CS["search_config_backups for the name"]
+    CS --> CF([Report the hits, or ask for the prefix])
+    NF -->|yes| D
+    A -->|prefix| D["2. Nautobot: list_prefixes"]
+    D --> B["3. Batfish: get_ip_owners and get_routes"]
+    B --> G["4. Config backups: search_config_backups"]
+    G --> C["5. ACI: list_aci_subnets"]
+    C --> Z([6. Report each source and where they differ])
+```

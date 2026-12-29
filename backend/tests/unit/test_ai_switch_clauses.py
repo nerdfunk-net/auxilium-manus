@@ -39,6 +39,7 @@ EXEMPT: dict[str, str] = {
     # Ask the Net
     "list_playbooks": "guidance, not data from the network",
     "get_playbook": "guidance, not data from the network",
+    "render_playbook_flowchart": "draws reviewed guidance, not data from the network",
     "query_result": _RESULT_RULE,
     "fetch_slice": _RESULT_RULE,
     "diff_results": _RESULT_RULE,
