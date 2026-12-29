@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from errors import FetchError
+from jobs import check_positive
 
 DEFAULT_GIT_TIMEOUT = 120
 DEFAULT_MESSAGE = "Update {file} ({timestamp})"
@@ -109,15 +110,20 @@ class GitRepo:
             self._git("rebase", "--abort", check=False)
             raise
 
-    def commit(self, file: Path, now: datetime) -> bool:
+    def commit(self, file: Path, now: datetime, server: str = "") -> bool:
         """Commits the file if its content changed."""
         relative = str(file.relative_to(self.repo_dir))
         # "-f": the configured file is committed even if a .gitignore matches it
         self._git("add", "-f", "--", relative)
+        # Git skips some names without an error, which would look like "No change"
+        if self._git("ls-files", "--error-unmatch", "--", relative, check=False).returncode != 0:
+            raise FetchError(f"git did not add the file: {relative}")
         if self._git("diff", "--cached", "--quiet", "--", relative, check=False).returncode == 0:
             log.info("No change: %s", relative)
             return False
-        message = self.message.format(file=relative, timestamp=now.isoformat(timespec="seconds"))
+        message = self.message.format(
+            file=relative, server=server, timestamp=now.isoformat(timespec="seconds")
+        )
         self._git("commit", "-m", message, "--", relative)
         log.info("Committed: %s", relative)
         return True
@@ -135,7 +141,7 @@ class GitRepo:
             "GIT_TERMINAL_PROMPT": "0",
         }
         # Hooks and monitors would run with access to the unlocked keys or the token
-        options = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+        options = ["--literal-pathspecs", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
         if self.ssh_command:
             env["GIT_SSH_COMMAND"] = self.ssh_command
         if self.ca_file:
@@ -228,11 +234,12 @@ def from_config(git: dict, config_dir: Path) -> GitRepo:
     if not target_dir.is_relative_to(repo_dir) or ".git" in target_dir.relative_to(repo_dir).parts:
         raise FetchError("[git] target_dir must be a folder inside the repository.")
 
+    check_positive(git, "timeout", "[git]")
     message = git.get("commit_message", DEFAULT_MESSAGE)
     try:
-        message.format(file="", timestamp="")
+        message.format(file="", server="", timestamp="")
     except (KeyError, IndexError, ValueError) as exc:
-        raise FetchError("[git] commit_message may only use {file} and {timestamp}.") from exc
+        raise FetchError("[git] commit_message may only use {file}, {server} and {timestamp}.") from exc
 
     return GitRepo(
         repo_dir=repo_dir,

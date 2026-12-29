@@ -4,6 +4,8 @@
 !ssh_fetch.py
 !key_agent.py
 !git_repo.py
+!jobs.py
+!transfer.py
 !errors.py
 !askpass.sh
 !git_askpass.sh

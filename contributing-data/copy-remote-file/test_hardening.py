@@ -25,7 +25,7 @@ def test_part_symlink_is_not_written_through(tmp_path):
     (tmp_path / "secret").write_text("keep")
     (tmp_path / "f.part").symlink_to("secret")
 
-    ssh_fetch.download(FakeClient(b"new"), "/tmp/f", tmp_path, 1)
+    ssh_fetch.download(FakeClient(b"new"), "/tmp/f", tmp_path / "f", 1)
 
     assert (tmp_path / "secret").read_text() == "keep"
     assert not (tmp_path / "f").is_symlink()
@@ -122,7 +122,7 @@ def test_ignored_backup_file_is_still_committed(monkeypatch, local_remote, work)
 @pytest.mark.parametrize("remote", ["..", ".", "/tmp/..", "/tmp/", "~/"])
 def test_remote_file_without_a_file_name_is_rejected(tmp_path, remote):
     with pytest.raises(FetchError, match="must be a file"):
-        ssh_fetch.download(FakeClient(b"x"), remote, tmp_path, 1)
+        ssh_fetch.download(FakeClient(b"x"), remote, tmp_path / "f", 1)
 
 
 class FakeChannel:

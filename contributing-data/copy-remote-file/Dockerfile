@@ -21,7 +21,7 @@ RUN set -e; \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY ssh_fetch.py key_agent.py git_repo.py errors.py ./
+COPY ssh_fetch.py key_agent.py git_repo.py jobs.py transfer.py errors.py ./
 COPY --chmod=755 askpass.sh git_askpass.sh entrypoint.sh ./
 
 # Default only, so that it never runs as root; docker-compose.yml sets the real IDs

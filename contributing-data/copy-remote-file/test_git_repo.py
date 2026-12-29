@@ -11,6 +11,7 @@ import pytest
 import git_repo
 import ssh_fetch
 from errors import FetchError
+from jobs import Server, Task
 
 NOW = datetime(2026, 1, 1, 10, 0)
 
@@ -60,16 +61,15 @@ def make_repo(work: Path, **extra: str) -> git_repo.GitRepo:
 def run(monkeypatch, repo: git_repo.GitRepo, content: str) -> None:
     """A full run with the remote server replaced by a fake."""
 
-    def fake_download(_client, _remote, local_dir: Path, _timeout) -> Path:
-        local_dir.mkdir(parents=True, exist_ok=True)
-        (local_dir / "f.txt").write_text(content)
-        return local_dir / "f.txt"
+    def fake_download(_client, _remote, target: Path, _timeout, **_options) -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
 
     monkeypatch.setattr(ssh_fetch, "connect", lambda *_: nullcontext())
     monkeypatch.setattr(ssh_fetch, "run_command", lambda *_, **__: None)
     monkeypatch.setattr(ssh_fetch, "download", fake_download)
-    cfg = {"task": {"command": "x", "remote_file": "f.txt"}, "ssh": {}, "schedule": {}}
-    ssh_fetch.fetch(cfg, None, repo.target_dir, repo)
+    server = Server("s", "h", 22, "u", "k", (Task("x", "f.txt", "f.txt"),))
+    ssh_fetch.fetch({"schedule": {}}, (server,), {"k": None}, repo.target_dir, repo)
 
 
 def remote_log(work: Path) -> list[str]:

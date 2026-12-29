@@ -30,8 +30,8 @@ services:
         read_only: true
         bind: {create_host_path: false}
       - type: bind
-        source: ${SSH_KEY_FILE:?set SSH_KEY_FILE in .env}
-        target: /keys/private_key
+        source: ${SSH_KEY_DIR:?set SSH_KEY_DIR in .env}
+        target: /keys/servers
         read_only: true
         bind: {create_host_path: false}
       - type: bind

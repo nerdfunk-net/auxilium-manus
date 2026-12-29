@@ -17,9 +17,10 @@ BERLIN = ZoneInfo("Europe/Berlin")
 def write_config(tmp_path: Path, schedule: str) -> Path:
     path = tmp_path / "config.toml"
     path.write_text(
-        '[server]\nhost = "h"\nuser = "u"\n'
+        '[[server]]\nname = "s"\nhost = "h"\nuser = "u"\n'
         '[ssh]\nprivate_key = "/keys/k"\n'
-        '[task]\ncommand = "true"\nremote_file = "/tmp/f"\nlocal_dir = "out"\n'
+        '[[task]]\ncommand = "true"\nremote_file = "/tmp/f"\n'
+        '[output]\nlocal_dir = "out"\n'
         f"{schedule}\n"
     )
     return path
@@ -103,12 +104,13 @@ def test_failed_run_does_not_raise(monkeypatch, error):
 
     monkeypatch.setattr(ssh_fetch, "fetch", fail)
 
-    assert ssh_fetch.run_job({}, None, Path(".")) is False
+    assert ssh_fetch.run_job({}, (), {}, Path(".")) is False
 
 
 class FakeSftp:
     def __init__(self, content: bytes, fail: bool):
         self.content, self.fail = content, fail
+        self.size = len(content)
 
     def __enter__(self):
         return self
@@ -119,7 +121,10 @@ class FakeSftp:
     def get_channel(self):
         return type("Channel", (), {"settimeout": lambda self, _t: None})()
 
-    def getfo(self, _remote: str, local) -> None:
+    def stat(self, _remote: str):
+        return type("Attributes", (), {"st_size": self.size})()
+
+    def getfo(self, _remote: str, local, **_options) -> None:
         local.write(self.content)
         if self.fail:
             raise OSError("connection lost")
@@ -136,7 +141,7 @@ class FakeClient:
 def test_download_overwrites_the_old_file(tmp_path):
     (tmp_path / "f").write_bytes(b"old")
 
-    ssh_fetch.download(FakeClient(b"new"), "/tmp/f", tmp_path, 1)
+    ssh_fetch.download(FakeClient(b"new"), "/tmp/f", tmp_path / "f", 1)
 
     assert (tmp_path / "f").read_bytes() == b"new"
 
@@ -145,7 +150,7 @@ def test_failed_download_keeps_the_old_file(tmp_path):
     (tmp_path / "f").write_bytes(b"old")
 
     with pytest.raises(ssh_fetch.FetchError):
-        ssh_fetch.download(FakeClient(b"par", fail=True), "/tmp/f", tmp_path, 1)
+        ssh_fetch.download(FakeClient(b"par", fail=True), "/tmp/f", tmp_path / "f", 1)
 
     assert (tmp_path / "f").read_bytes() == b"old"
     assert not (tmp_path / "f.part").exists()

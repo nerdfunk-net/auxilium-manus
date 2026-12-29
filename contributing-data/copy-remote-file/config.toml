@@ -1,44 +1,70 @@
 # Configuration for ssh_fetch.py
 # The paths under /keys and /data are paths inside the container (see docker-compose.yml).
 
-[server]
-host = "server.example.com"
-port = 22
-user = "deploy"
-
+# Shared by all servers
 [ssh]
-# The matching public key must be in ~/.ssh/authorized_keys on the server.
-# known_hosts must list this server and the git server.
-private_key = "/keys/private_key"
+# The matching public key must be in ~/.ssh/authorized_keys on each server.
+# Used by servers without their own private_key. Files of SSH_KEY_DIR are in /keys/servers.
+private_key = "/keys/servers/default"
+# Must list all servers and the git server
 known_hosts = "/keys/known_hosts"
 connect_timeout = 15
 # A download that receives nothing for this many seconds is aborted
 transfer_timeout = 300
 
-[task]
-# Run on the server before the file is copied.
+# One [[server]] block per server. They are processed one after the other.
+[[server]]
+# Unique; letters, digits, ".", "_" and "-"
+name = "web01"
+host = "web01.example.com"
+port = 22
+user = "deploy"
+
+[[server]]
+name = "db01"
+host = "db01.example.com"
+user = "backup"
+# private_key = "/keys/servers/db01"
+
+# A server with its own [[server.task]] blocks runs those instead of the shared [[task]] blocks.
+# [[server.task]]
+# command = "pg_dumpall --schema-only > /tmp/schema.sql"
+# remote_file = "/tmp/schema.sql"
+# local_file = "databases/{server}.sql"
+
+# One [[task]] block per command; every server without own tasks runs all of them.
+[[task]]
+# Run on the server before the file is copied. Do not put secrets into it: the server shows it
+# in its process list, and with log_output = true it is written to the log.
 command = "crontab -l > /tmp/crontab.txt"
+remote_file = "/tmp/crontab.txt"
+# Destination below [git] target_dir (or [output] local_dir); {server} is the server name.
+# Default: "{server}/<name of remote_file>"
+local_file = "crontabs/{server}.txt"
 # Maximum time in seconds without output from the command (0 = unlimited)
 command_timeout = 600
-# The output of the command is not logged, it may contain secrets. true = log it
+# The command and its output are not logged, they may contain secrets. true = log both
 log_output = false
-# A command that prints more than this many bytes fails the run
+# A command that prints more than this many bytes fails the task
 max_output_bytes = 10485760
-remote_file = "/tmp/crontab.txt"
+# A remote file larger than this fails the task; the previous file stays
+max_download_bytes = 10485760
+
 # Only used without a [git] section; relative paths are relative to the folder of this file.
+# [output]
 # local_dir = "/data"
 
-# Remove this section to only copy the file into task.local_dir.
+# Remove this section to only copy the files into output.local_dir.
 [git]
 # Existing clone (REPO_DIR in .env); its remote URL is used
 repo_dir = "/data"
-# Folder inside the repository for the file ("" = top level)
+# Folder inside the repository for the files ("" = top level)
 target_dir = "backups"
 remote = "origin"
 branch = "main"
 author_name = "ssh-fetch"
 author_email = "ssh-fetch@example.com"
-# Placeholders: {file}, {timestamp}
+# Placeholders: {file}, {server}, {timestamp}
 commit_message = "Update {file} ({timestamp})"
 
 # How to log in to the git server: "ssh" or "token". It must fit the remote URL of the clone.
