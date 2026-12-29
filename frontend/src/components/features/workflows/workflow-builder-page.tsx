@@ -70,12 +70,6 @@ export function WorkflowBuilderPage() {
     (state) => state.closeStepLibrary,
   );
   const isDirty = useWorkflowBuilderStore((state) => state.isDirty);
-  const autoLayoutDirection = useWorkflowBuilderStore(
-    (state) => state.autoLayoutDirection,
-  );
-  const setAutoLayoutDirection = useWorkflowBuilderStore(
-    (state) => state.setAutoLayoutDirection,
-  );
   useUnsavedChangesWarning(isDirty);
   // The store outlives this page; never reopen the library on the next visit.
   useEffect(() => closeStepLibrary, [closeStepLibrary]);
@@ -344,11 +338,9 @@ export function WorkflowBuilderPage() {
           edges={canvas.projected.edges}
           nodes={canvas.projected.nodes}
           onAlignNodes={canvas.handleAlignNodes}
-          autoLayoutDirection={autoLayoutDirection}
           isAutoLayoutRunning={canvas.isAutoLayoutRunning}
-          onAutoLayoutDirectionChange={setAutoLayoutDirection}
-          onAutoLayoutNodes={(nodeIds) =>
-            canvas.handleAutoLayout(nodeIds, autoLayoutDirection)
+          onAutoLayoutNodes={(nodeIds, strategy) =>
+            canvas.handleAutoLayout(nodeIds, strategy)
           }
           onDeleteEdge={canvas.handleDeleteEdge}
           onDeleteNodes={canvas.handleDeleteNodes}
@@ -402,7 +394,7 @@ export function WorkflowBuilderPage() {
       />
       <WorkflowRunControls
         isAutoLayoutRunning={canvas.isAutoLayoutRunning}
-        onAutoLayout={() => canvas.handleAutoLayout(null, autoLayoutDirection)}
+        onAutoLayout={(strategy) => canvas.handleAutoLayout(null, strategy)}
         onOpenWiki={() => persistence.setIsWikiOpen(true)}
       />
 

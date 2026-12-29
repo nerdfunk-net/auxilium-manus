@@ -15,7 +15,7 @@ import {
   groupNodeId,
 } from "../utils/canvas-group-projection";
 import { alignCanvasNodes, type NodeAlignment } from "../utils/node-alignment";
-import { runAutoLayout, type AutoLayoutDirection } from "../utils/auto-layout";
+import { runAutoLayout, type AutoLayoutStrategy } from "../utils/auto-layout";
 import type { UseWorkflowCanvasCoreResult } from "./use-workflow-canvas-core";
 
 /**
@@ -220,10 +220,10 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
   );
 
   const handleAutoLayout = useCallback(
-    async (nodeIds: string[] | null, direction: AutoLayoutDirection) => {
+    async (nodeIds: string[] | null, strategy: AutoLayoutStrategy) => {
       setIsAutoLayoutRunning(true);
       try {
-        const result = await runAutoLayout(projected.nodes, projected.edges, direction, nodeIds);
+        const result = await runAutoLayout(projected.nodes, projected.edges, strategy, nodeIds);
         if (result.movedNodeIds.length === 0) {
           return;
         }
@@ -231,11 +231,21 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
         const positionById = new Map(result.nodes.map((n) => [n.id, n.position]));
 
         setAllNodes((current) => {
-          const withNewPositions = current.map((n) =>
-            movedIds.has(n.id) && positionById.has(n.id)
-              ? { ...n, position: positionById.get(n.id)! }
-              : n,
-          );
+          const withNewPositions = current.map((n) => {
+            const position = positionById.get(n.id);
+            if (!movedIds.has(n.id) || !position) return n;
+            const sides = result.sidesById.get(n.id);
+            if (!sides) return { ...n, position };
+            return {
+              ...n,
+              position,
+              data: {
+                ...n.data,
+                incomeHandleSide: sides.income,
+                outcomeHandleSide: sides.outcome,
+              },
+            };
+          });
           // Re-resolve background containment per moved node, same as the
           // drag-end path in handleNodesChange — a step relaid out
           // into/out of a background must not keep a stale parentId.
@@ -261,7 +271,15 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
               { id: syntheticId, position, parentId: g.parentId, width: GROUP_NODE_WIDTH, height: GROUP_NODE_HEIGHT },
               allNodes,
             );
-            return { ...g, parentId, position: resolved };
+            const sides = result.sidesById.get(syntheticId);
+            return {
+              ...g,
+              parentId,
+              position: resolved,
+              ...(sides
+                ? { incomeHandleSide: sides.income, outcomeHandleSide: sides.outcome }
+                : {}),
+            };
           }),
         );
 

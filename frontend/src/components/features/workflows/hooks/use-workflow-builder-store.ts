@@ -1,6 +1,5 @@
 import { create } from "zustand";
 
-import type { AutoLayoutDirection } from "../utils/auto-layout";
 import type { StaticAttributeDef, WorkflowVisibility } from "../types/workflow-persistence";
 import type {
   CanvasGroup,
@@ -84,9 +83,6 @@ interface WorkflowBuilderState extends WorkflowMetadata {
    * `/workflows/runs` once the load lands. Cleared as soon as it is picked up.
    */
   pendingWorkflowLoad: { workflowId: number; thenRuns: boolean } | null;
-  /** Shared by every auto-layout entry point (selection panel, canvas-level
-   * control) — not a persisted workflow setting, just a UI preference. */
-  autoLayoutDirection: AutoLayoutDirection;
   /** Rounds a dragged node's position to `SNAP_GRID` (workflow-canvas.tsx).
    * Not a persisted workflow setting — resets to off each page load. */
   snapToGrid: boolean;
@@ -110,7 +106,6 @@ interface WorkflowBuilderState extends WorkflowMetadata {
   selectCanvasBackground: () => void;
   openConfigModal: (nodeId: string) => void;
   closeConfigModal: () => void;
-  setAutoLayoutDirection: (direction: AutoLayoutDirection) => void;
   setSnapToGrid: (snapToGrid: boolean) => void;
   setShowGrid: (showGrid: boolean) => void;
   requestFitView: (nodeIds: string[]) => void;
@@ -195,7 +190,6 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set) => ({
   groupNavigationStack: [],
   canvasDraft: null,
   pendingWorkflowLoad: null,
-  autoLayoutDirection: "horizontal",
   snapToGrid: false,
   showGrid: false,
   pendingFitViewNodeIds: null,
@@ -224,7 +218,6 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set) => ({
   selectCanvasBackground: () => set({ selectedNodeId: null, selectedEdgeId: null }),
   openConfigModal: (configModalNodeId) => set({ configModalNodeId }),
   closeConfigModal: () => set({ configModalNodeId: null }),
-  setAutoLayoutDirection: (autoLayoutDirection) => set({ autoLayoutDirection }),
   setSnapToGrid: (snapToGrid) => set({ snapToGrid }),
   setShowGrid: (showGrid) => set({ showGrid }),
   requestFitView: (nodeIds) => set({ pendingFitViewNodeIds: nodeIds }),

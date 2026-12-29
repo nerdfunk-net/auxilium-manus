@@ -23,7 +23,7 @@ import {
   type ProjectedCanvasNode,
   type WorkflowCanvasEdge,
 } from "../types/workflow-canvas";
-import type { AutoLayoutDirection } from "../utils/auto-layout";
+import type { AutoLayoutStrategy } from "../utils/auto-layout";
 import type { NodeAlignment } from "../utils/node-alignment";
 
 const EMPTY_EDGES: WorkflowCanvasEdge[] = [];
@@ -43,10 +43,8 @@ interface WorkflowPropertiesPanelProps {
   onEdgeLabelBoldChange?: (edgeId: string, bold: boolean) => void;
   onEdgeLabelFontSizeChange?: (edgeId: string, fontSize: number) => void;
   onAlignNodes?: (nodeIds: string[], alignment: NodeAlignment) => void;
-  autoLayoutDirection: AutoLayoutDirection;
   isAutoLayoutRunning?: boolean;
-  onAutoLayoutDirectionChange: (direction: AutoLayoutDirection) => void;
-  onAutoLayoutNodes?: (nodeIds: string[]) => void;
+  onAutoLayoutNodes?: (nodeIds: string[], strategy: AutoLayoutStrategy) => void;
   onDeleteNodes?: (nodeIds: string[]) => void;
   onDeleteEdge?: (edgeId: string) => void;
   onDuplicateNode?: (nodeId: string) => void;
@@ -75,9 +73,7 @@ export function WorkflowPropertiesPanel({
   onEdgeLabelBoldChange,
   onEdgeLabelFontSizeChange,
   onAlignNodes,
-  autoLayoutDirection,
   isAutoLayoutRunning = false,
-  onAutoLayoutDirectionChange,
   onAutoLayoutNodes,
   onDeleteNodes,
   onDeleteEdge,
@@ -194,10 +190,8 @@ export function WorkflowPropertiesPanel({
             groups={groups}
             onMoveToGroup={onMoveToGroup}
             onMoveOutOfGroup={onMoveOutOfGroup}
-            autoLayoutDirection={autoLayoutDirection}
             isAutoLayoutRunning={isAutoLayoutRunning}
             onAlignNodes={onAlignNodes}
-            onAutoLayoutDirectionChange={onAutoLayoutDirectionChange}
             onAutoLayoutNodes={onAutoLayoutNodes}
             onDeleteNodes={onDeleteNodes}
             onNodesDisabledChange={onNodesDisabledChange}

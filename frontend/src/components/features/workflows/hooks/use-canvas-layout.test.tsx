@@ -232,6 +232,9 @@ describe("handleAutoLayout", () => {
     return {
       nodes: Object.entries(moved).map(([id, position]) => ({ id, position })),
       movedNodeIds: Object.keys(moved),
+      sidesById: new Map(
+        Object.keys(moved).map((id) => [id, { income: "top", outcome: "bottom" }]),
+      ),
     };
   }
 
@@ -252,6 +255,21 @@ describe("handleAutoLayout", () => {
     expect(markDirty).toHaveBeenCalledTimes(1);
   });
 
+  it("turns the handles of the moved steps and groups", async () => {
+    runAutoLayout.mockResolvedValue(
+      layoutResult({ a: { x: 100, y: 0 }, __group__g1: { x: 700, y: 20 } }),
+    );
+    const { result } = setup({
+      nodes: [node("a"), node("m1"), node("m2")],
+      groups: [group("g1", ["m1", "m2"])],
+    });
+    await act(async () => result.current.layout.handleAutoLayout(null, "snake"));
+    const sides = { incomeHandleSide: "top", outcomeHandleSide: "bottom" };
+    expect(nodeById(result.current.allNodes, "a").data).toMatchObject(sides);
+    expect(result.current.groups[0]).toMatchObject(sides);
+    expect(nodeById(result.current.allNodes, "m1").data.incomeHandleSide).toBeUndefined();
+  });
+
   it("keeps the bends of an edge whose endpoints did not move", async () => {
     runAutoLayout.mockResolvedValue(layoutResult({ a: { x: 100, y: 0 } }));
     const { result } = setup({
@@ -263,7 +281,7 @@ describe("handleAutoLayout", () => {
     expect(result.current.allEdges[1].data?.waypoints).toEqual([{ x: 2, y: 2 }]);
   });
 
-  it("passes the selection and direction to the layout engine", async () => {
+  it("passes the selection and strategy to the layout engine", async () => {
     runAutoLayout.mockResolvedValue(layoutResult({}));
     const { result } = setup(seed);
     await act(async () => result.current.layout.handleAutoLayout(["a"], "TB" as never));

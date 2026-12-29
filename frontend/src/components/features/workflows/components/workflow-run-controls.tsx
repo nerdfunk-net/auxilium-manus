@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BookOpen, CheckCircle2, Clock, Grid3x3, LayoutGrid, Magnet, MoveHorizontal, MoveVertical, XCircle } from "lucide-react";
+import { Activity, BookOpen, CheckCircle2, Clock, Grid3x3, LayoutGrid, Magnet, XCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,13 @@ import { useWorkflowRunQuery } from "@/hooks/queries/use-workflow-run-query";
 import { cn } from "@/lib/utils";
 
 import { useWorkflowBuilderStore } from "../hooks/use-workflow-builder-store";
+import type { AutoLayoutStrategy } from "../utils/auto-layout";
+import { AutoLayoutMenu } from "./auto-layout-menu";
 
 const ACTIVE_RUN_STATUSES = new Set(["pending", "running", "paused"]);
 
 interface WorkflowRunControlsProps {
-  onAutoLayout: () => void;
+  onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   isAutoLayoutRunning?: boolean;
   onOpenWiki: () => void;
 }
@@ -26,10 +28,6 @@ export function WorkflowRunControls({
   const isDirty = useWorkflowBuilderStore((state) => state.isDirty);
   const lastAction = useWorkflowBuilderStore((state) => state.lastAction);
   const activeRunId = useWorkflowBuilderStore((state) => state.activeRunId);
-  const autoLayoutDirection = useWorkflowBuilderStore((state) => state.autoLayoutDirection);
-  const setAutoLayoutDirection = useWorkflowBuilderStore(
-    (state) => state.setAutoLayoutDirection,
-  );
   const snapToGrid = useWorkflowBuilderStore((state) => state.snapToGrid);
   const setSnapToGrid = useWorkflowBuilderStore((state) => state.setSnapToGrid);
   const showGrid = useWorkflowBuilderStore((state) => state.showGrid);
@@ -105,47 +103,18 @@ export function WorkflowRunControls({
           <Magnet className="size-3.5" aria-hidden />
         </button>
         <div className="mx-0.5 h-4 w-px bg-border" />
-        <div className="flex rounded-[7px] border p-[2px]">
-          <button
-            aria-label="Horizontal layout direction"
-            className={cn(
-              "flex items-center justify-center rounded-[5px] p-1 transition-colors",
-              autoLayoutDirection === "horizontal"
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => setAutoLayoutDirection("horizontal")}
-            title="Horizontal layout direction"
-            type="button"
+        <AutoLayoutMenu onSelect={onAutoLayout}>
+          <Button
+            className="h-7 gap-1.5"
+            disabled={isAutoLayoutRunning}
+            size="sm"
+            title="Lay out everything in the current view"
+            variant="outline"
           >
-            <MoveHorizontal className="size-3.5" aria-hidden />
-          </button>
-          <button
-            aria-label="Vertical layout direction"
-            className={cn(
-              "flex items-center justify-center rounded-[5px] p-1 transition-colors",
-              autoLayoutDirection === "vertical"
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => setAutoLayoutDirection("vertical")}
-            title="Vertical layout direction"
-            type="button"
-          >
-            <MoveVertical className="size-3.5" aria-hidden />
-          </button>
-        </div>
-        <Button
-          className="h-7 gap-1.5"
-          disabled={isAutoLayoutRunning}
-          onClick={onAutoLayout}
-          size="sm"
-          title="Lay out everything in the current view"
-          variant="outline"
-        >
-          <LayoutGrid className="size-3.5" aria-hidden />
-          {isAutoLayoutRunning ? "Laying out…" : "Auto layout"}
-        </Button>
+            <LayoutGrid className="size-3.5" aria-hidden />
+            {isAutoLayoutRunning ? "Laying out…" : "Auto layout"}
+          </Button>
+        </AutoLayoutMenu>
         <div className="mx-0.5 h-4 w-px bg-border" />
         <button
           aria-label="Workflow wiki"
