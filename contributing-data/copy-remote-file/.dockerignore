@@ -7,3 +7,4 @@
 !errors.py
 !askpass.sh
 !git_askpass.sh
+!entrypoint.sh

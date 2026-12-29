@@ -28,7 +28,8 @@ You need Docker with the Compose plugin.
    absolute paths of the private key, the clone and the `known_hosts` file, plus `GIT_KEY_FILE`
    for `auth = "ssh"` or, if you use a token file, `GIT_TOKEN_FILE`. That user must be able to
    read these files and write to the clone. Give the git key or token write access to this one
-   repository only. Rebuild the image if you change `APP_UID` or `APP_GID`.
+   repository only. `APP_UID` and `APP_GID` are applied when the container starts, so changing
+   them needs no rebuild.
 4. Make sure the remote server is in `known_hosts`, and with `auth = "ssh"` the git server too;
    unknown servers are rejected:
 

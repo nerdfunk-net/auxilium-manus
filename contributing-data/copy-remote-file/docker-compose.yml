@@ -7,8 +7,6 @@ services:
         HTTP_PROXY: "${HTTP_PROXY:-}"
         HTTPS_PROXY: "${HTTPS_PROXY:-}"
         NO_PROXY: "${NO_PROXY:-}"
-        APP_UID: "${APP_UID:-1000}"
-        APP_GID: "${APP_GID:-1000}"
     image: ssh-fetch
     container_name: ssh-fetch
     # Needed to type the passphrase with "docker attach"
@@ -18,7 +16,7 @@ services:
     restart: unless-stopped
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     read_only: true
-    # For the socket of the ssh-agent
+    # For the socket of the ssh-agent and for /etc/passwd (see Dockerfile)
     tmpfs: ["/tmp:mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
