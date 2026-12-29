@@ -209,3 +209,30 @@ describe("isProposalKind", () => {
     expect(isProposalKind(undefined)).toBe(false);
   });
 });
+
+describe("workflow proposal layout", () => {
+  const payload = {
+    kind: "workflow",
+    summary: "s",
+    canvas_nodes: [],
+    changes: {
+      nodes_added: [],
+      nodes_removed: [],
+      nodes_changed: [],
+      edges_added: [],
+      edges_removed: [],
+      static_attributes: [],
+      static_attributes_changed: false,
+    },
+  };
+
+  it.each([
+    ["snake", "snake"],
+    ["spiral", undefined],
+    [null, undefined],
+  ])("reads %s as %s", (sent, expected) => {
+    const parsed = parseProposal({ ...payload, layout: sent } as ProposalPayload, undefined);
+    expect(parsed).toMatchObject({ ok: true, proposal: { kind: "workflow" } });
+    expect(parsed.ok && (parsed.proposal as { layout?: string }).layout).toBe(expected);
+  });
+});

@@ -95,6 +95,11 @@ class ProposeWorkflowInput(BaseModel):
 
     plan: WorkflowPlanIn
     summary: str = Field(min_length=1, max_length=500)
+    layout: Literal["top-down", "bottom-up", "snake", "auto"] | None = Field(
+        default=None,
+        description="Set only when the user asks for an arrangement; applying the proposal then "
+        "re-arranges the whole canvas. Omit to keep positions (a new canvas becomes a snake).",
+    )
 
 
 # -- formatting ---------------------------------------------------------------------------------
@@ -281,13 +286,14 @@ async def _propose_workflow(ctx: ToolContext, args: ProposeWorkflowInput) -> Too
             "again:\n" + _format_findings(findings),
             is_error=True,
         )
-    if _is_noop(expanded):
+    if _is_noop(expanded) and args.layout is None:
         return ToolOutput("The plan is identical to the current workflow.", is_error=True)
 
     warnings = [f for f in findings if f.severity != "error"]
     proposal = {
         "kind": "workflow",
         "summary": args.summary,
+        "layout": args.layout,
         "canvas_nodes": expanded.nodes,
         "canvas_edges": expanded.edges,
         "canvas_groups": expanded.groups,

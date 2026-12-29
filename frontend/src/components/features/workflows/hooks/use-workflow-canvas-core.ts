@@ -203,7 +203,11 @@ export function useWorkflowCanvasCore() {
     }
   }, [selectedNodeId, groups, activeGroupId, enterGroup]);
 
+  /** Bumped when the whole canvas is replaced, so work started on the old one can be dropped. */
+  const canvasGenerationRef = useRef(0);
+
   const applyLoadedCanvas = useCallback((loaded: LoadedCanvasState) => {
+    canvasGenerationRef.current += 1;
     setAllNodes(loaded.nodes);
     setAllEdges(loaded.edges);
     setGroups(loaded.groups);
@@ -211,6 +215,7 @@ export function useWorkflowCanvasCore() {
   }, []);
 
   const clearCanvas = useCallback(() => {
+    canvasGenerationRef.current += 1;
     setAllNodes(EMPTY_NODES);
     setAllEdges(EMPTY_EDGES);
     setGroups(EMPTY_GROUPS);
@@ -411,6 +416,7 @@ export function useWorkflowCanvasCore() {
       requestFitView,
       toast,
       applyLoadedCanvas,
+      canvasGenerationRef,
       clearCanvas,
       handleViewportChange,
       handleNodesChange,

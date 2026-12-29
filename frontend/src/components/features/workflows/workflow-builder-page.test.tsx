@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useWorkflowBuilderStore } from "./hooks/use-workflow-builder-store";
 import { WorkflowBuilderPage } from "./workflow-builder-page";
 
 // The page is an orchestrator: every hook and panel it wires has its own tests. These tests
@@ -39,7 +40,14 @@ const h = await vi.hoisted(async () => {
   };
   // A marker element for a stubbed child; `createElement` keeps this usable inside the hoisted block.
   const stub = (name: string) => () => createElement("div", { "data-testid": name });
-  return { persistence, run, stub };
+  const assistant = {
+    open: false,
+    apply: null as null | ((proposal: unknown) => void),
+    applyLoadedCanvas: vi.fn(),
+    autoLayout: vi.fn(),
+    nodes: [] as unknown[],
+  };
+  return { persistence, run, stub, assistant };
 });
 
 
@@ -48,13 +56,16 @@ vi.mock("@/hooks/queries/use-workflow-steps-query", () => ({
   useWorkflowStepsQuery: () => ({ data: undefined, error: null, isLoading: false }),
 }));
 vi.mock("@/components/features/ai-assistant/hooks/use-ai-assistant-available", () => ({
-  useAiAssistantAvailable: () => false,
+  useAiAssistantAvailable: () => h.assistant.open,
 }));
 vi.mock("@/components/features/ai-assistant/hooks/use-assistant-session-open", () => ({
-  useAssistantSessionOpen: () => ({ open: false, setOpen: vi.fn(), toggle: vi.fn() }),
+  useAssistantSessionOpen: () => ({ open: h.assistant.open, setOpen: vi.fn(), toggle: vi.fn() }),
 }));
 vi.mock("@/components/features/ai-assistant/components/assistant-panel", () => ({
-  AssistantPanel: h.stub("assistant"),
+  AssistantPanel: (props: { workflowTarget: { onApply: (proposal: unknown) => void } }) => {
+    h.assistant.apply = props.workflowTarget.onApply;
+    return null;
+  },
 }));
 vi.mock("./hooks/use-assistant-notes-target", () => ({
   useAssistantNotesTarget: () => ({ currentNotes: "", onApply: vi.fn() }),
@@ -65,13 +76,16 @@ vi.mock("./hooks/use-workflow-keyboard-shortcuts", () => ({
 }));
 vi.mock("./hooks/use-workflow-canvas", () => ({
   useWorkflowCanvas: () => ({
-    allNodes: [],
+    allNodes: h.assistant.nodes,
     allEdges: [],
     groups: [],
     staticAttributes: [],
     projected: { nodes: [], edges: [] },
     activeGroupId: null,
     initialCanvasDraft: null,
+    applyLoadedCanvas: h.assistant.applyLoadedCanvas,
+    // A new function each render, like the real one after the nodes change.
+    handleAutoLayout: (...args: unknown[]) => h.assistant.autoLayout(...args),
   }),
 }));
 vi.mock("./hooks/use-workflow-persistence", () => ({
@@ -123,6 +137,9 @@ beforeEach(() => {
   h.persistence.createWorkflow.isPending = false;
   h.persistence.updateWorkflow.isPending = false;
   h.run.isRunConfirmOpen = false;
+  h.assistant.open = false;
+  h.assistant.nodes = [];
+  useWorkflowBuilderStore.setState({ activeGroupId: null, groupNavigationStack: [] });
 });
 
 describe("WorkflowBuilderPage run confirmation", () => {
@@ -234,5 +251,44 @@ describe("WorkflowBuilderPage new and open confirmations", () => {
     h.persistence.updateWorkflow.isPending = true;
     render(<WorkflowBuilderPage />);
     expect((screen.getByRole("button", { name: "Saving…" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("WorkflowBuilderPage AI proposal", () => {
+  const proposal = { canvas_nodes: [], canvas_edges: [], canvas_groups: [], static_attributes: [] };
+
+  it.each([
+    ["a new workflow as a snake", undefined, "snake"],
+    ["with the layout asked for", "top-down", "top-down"],
+  ])("arranges %s once applied", (_label, layout, expected) => {
+    h.assistant.open = true;
+    const view = render(<WorkflowBuilderPage />);
+
+    act(() => h.assistant.apply?.({ ...proposal, layout }));
+    view.rerender(<WorkflowBuilderPage />);
+
+    expect(h.assistant.applyLoadedCanvas).toHaveBeenCalledTimes(1);
+    expect(h.assistant.autoLayout).toHaveBeenCalledExactlyOnceWith(null, expected);
+  });
+
+  it("leaves an open group, so the whole canvas is arranged", () => {
+    h.assistant.open = true;
+    useWorkflowBuilderStore.setState({ activeGroupId: "g1", groupNavigationStack: ["g1"] });
+    render(<WorkflowBuilderPage />);
+
+    act(() => h.assistant.apply?.(proposal));
+
+    expect(useWorkflowBuilderStore.getState().activeGroupId).toBeNull();
+  });
+
+  it("keeps the positions of a canvas that already has steps", () => {
+    h.assistant.open = true;
+    h.assistant.nodes = [{ id: "a", type: "workflowNode", position: { x: 0, y: 0 }, data: {} }];
+    const view = render(<WorkflowBuilderPage />);
+
+    act(() => h.assistant.apply?.(proposal));
+    view.rerender(<WorkflowBuilderPage />);
+
+    expect(h.assistant.autoLayout).not.toHaveBeenCalled();
   });
 });

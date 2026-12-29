@@ -586,6 +586,12 @@ config diff) and added / removed edges, with validation warnings. **Apply** load
 the open builder as **unsaved** state (`applyLoadedCanvas` + mark dirty); the user reviews it on the
 canvas and saves with the normal Save, which also runs the server-side validation again.
 
+**Layout.** The model never sets positions: the server places new steps next to their parent. After
+**Apply** the browser re-arranges the canvas with the builder's Auto layout code in two cases: the
+canvas had no steps (**Snake**), or the proposal names a `layout` (`top-down`, `bottom-up`, `snake`,
+`auto`), which the model sets only when the user asks for an arrangement. A `layout` with an
+unchanged plan is a valid proposal (re-arrange only). Otherwise existing positions are kept.
+
 ## 12. Implementation status
 
 **Phase 1 (settings, Claude adapter, SSE chat) - verified by the product owner with a real key:**

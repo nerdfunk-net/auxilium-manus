@@ -19,9 +19,18 @@ interface WorkflowProposalCardProps {
   proposal: WorkflowProposal;
   /** Fingerprint of the canvas right now, to warn when it changed since the proposal. */
   currentFingerprint: string;
+  /** The arrangement Apply runs when the proposal names none. */
+  defaultLayout?: "snake" | null;
   onApply: () => void;
   onReject: () => void;
 }
+
+const LAYOUT_NAMES = {
+  "top-down": "Top down",
+  "bottom-up": "Bottom up",
+  snake: "Snake",
+  auto: "Auto",
+} as const;
 
 const edgeText = (edge: WorkflowChangeEdge) =>
   `${edge.from} —${edge.outcome}→ ${edge.to}`;
@@ -75,11 +84,14 @@ function briefText(brief: StaticAttributeBrief | null): string {
 export function WorkflowProposalCard({
   proposal,
   currentFingerprint,
+  defaultLayout,
   onApply,
   onReject,
 }: WorkflowProposalCardProps) {
   const { changes } = proposal;
   const pending = proposal.state === "pending";
+  // Once applied the canvas has steps, so the default no longer says anything.
+  const layout = proposal.layout ?? (pending ? defaultLayout : undefined);
   const canvasChanged =
     pending && proposal.baseFingerprint !== currentFingerprint;
   const total =
@@ -99,9 +111,17 @@ export function WorkflowProposalCard({
           {proposal.summary || "Proposed workflow change"}
         </p>
         <Badge variant="outline" className="shrink-0">
-          {total} change{total === 1 ? "" : "s"}
+          {total === 0 && proposal.layout && !changes.static_attributes_changed
+            ? "Layout only"
+            : `${total} change${total === 1 ? "" : "s"}`}
         </Badge>
       </div>
+
+      {layout && (
+        <p className="text-xs text-muted-foreground">
+          Applying re-arranges the canvas: {LAYOUT_NAMES[layout]}.
+        </p>
+      )}
 
       {proposal.warnings.map((warning) => (
         <Alert key={`${warning.node_id}-${warning.code}-${warning.message}`}>

@@ -200,8 +200,7 @@ call site the open item named:
   same reason; not a gap introduced by this change.
 
 All four `VALIDATION_PLAN.md` tiers, plus the pre-run gate, are now built — the
-`AI_DEFAULTS.md` drift-check and the auto-layout helper too (see their own updates
-above). What's left is verification, not construction — see "Open items" below.
+`AI_DEFAULTS.md` drift-check too (see its own update above). What's left is verification, not construction — see "Open items" below.
 
 **Update 2026-09-24 (`AI_VOCABULARY.md` added):** a third required-reading doc
 alongside `PROCESS.md`/`AI_DEFAULTS.md`, addressing a gap those two don't cover —
@@ -939,8 +938,6 @@ Everything below is uncommitted on branch `feature/ai-assistent`.
 - `backend/scripts/ai_defaults.py` — `resolve_and_check`: live-resolves every
   `ai_defaults.yaml` entry against the DB, raising `AiDefaultsDriftError` on drift;
   `REFERENCE_DRIFT_CODES`, shared with `ai_workflow_apply.py`'s refuse-to-write gate
-- `backend/scripts/ai_layout.py` — `compute_layer_layout`/`apply_layout`: the
-  auto-layout helper, see "Auto-layout helper" in Open items below
 - `backend/scripts/ai_inventory_filter.py` — `saved_conditions_to_device_filter`:
   Python port of the frontend's saved-conditions → canvas `device_filter`
   converter, for defaulting `get-nautobot-devices` to `"fixed"` mode with a real
@@ -957,7 +954,6 @@ Everything below is uncommitted on branch `feature/ai-assistent`.
 - `backend/tests/unit/test_workflow_ai_session_service.py`
 - `backend/tests/unit/test_workflow_validation_service.py`
 - `backend/tests/unit/test_ai_defaults.py`
-- `backend/tests/unit/test_ai_layout.py`
 - `backend/tests/unit/test_ai_inventory_filter.py`
 - `backend/tests/unit/test_ai_inventory_filter_device_count.py`
 - `backend/tests/unit/test_workflow_service_static_attributes.py`

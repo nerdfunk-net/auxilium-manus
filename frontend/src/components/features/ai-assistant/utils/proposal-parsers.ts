@@ -1,3 +1,4 @@
+import type { AutoLayoutStrategy } from "@/components/features/workflows/utils/auto-layout";
 import type { ReportSection } from "@/components/features/reports/types/report-definition";
 import type { ReportQuerySpec } from "@/components/features/reports/types/report-query";
 
@@ -33,6 +34,7 @@ export interface ProposalPayload {
   canvas_groups?: Record<string, unknown>[];
   static_attributes?: Record<string, unknown>[];
   changes?: WorkflowChanges;
+  layout?: unknown;
   query?: ReportQuerySpec;
   name?: string;
   description?: string | null;
@@ -602,6 +604,10 @@ function isWarningList(value: unknown): value is WorkflowProposalWarning[] {
   );
 }
 
+const LAYOUTS: readonly unknown[] = ["top-down", "bottom-up", "snake", "auto"];
+
+const isLayout = (value: unknown): value is AutoLayoutStrategy => LAYOUTS.includes(value);
+
 function parseWorkflow(
   payload: ProposalPayload,
   context: AssistantContext | undefined,
@@ -630,6 +636,7 @@ function parseWorkflow(
   return {
     kind: "workflow",
     summary,
+    layout: isLayout(payload.layout) ? payload.layout : undefined,
     canvas_nodes: nodes,
     canvas_edges: edges,
     canvas_groups: groups,

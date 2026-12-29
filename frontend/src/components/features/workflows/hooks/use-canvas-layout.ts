@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   type EdgeStyle,
@@ -33,6 +33,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
     markDirty,
     requestFitView,
     toast,
+    canvasGenerationRef,
   } = core;
 
   const [isAutoLayoutRunning, setIsAutoLayoutRunning] = useState(false);
@@ -219,12 +220,20 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
     [projected.nodes, setAllNodes, setGroups, markDirty],
   );
 
+  // Passes are asynchronous and write positions by node id: only the latest one may write, and
+  // only onto the canvas it was computed from.
+  const latestPassRef = useRef(0);
+
   const handleAutoLayout = useCallback(
     async (nodeIds: string[] | null, strategy: AutoLayoutStrategy) => {
       setIsAutoLayoutRunning(true);
+      const pass = ++latestPassRef.current;
+      const generation = canvasGenerationRef.current;
+      const isStale = () =>
+        pass !== latestPassRef.current || generation !== canvasGenerationRef.current;
       try {
         const result = await runAutoLayout(projected.nodes, projected.edges, strategy, nodeIds);
-        if (result.movedNodeIds.length === 0) {
+        if (isStale() || result.movedNodeIds.length === 0) {
           return;
         }
         const movedIds = new Set(result.movedNodeIds);
@@ -303,13 +312,14 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
         requestFitView(result.movedNodeIds);
         markDirty();
       } catch {
+        if (isStale()) return;
         toast({
           title: "Auto layout failed",
           description: "Could not lay out the canvas. Nothing was moved.",
           variant: "destructive",
         });
       } finally {
-        setIsAutoLayoutRunning(false);
+        if (pass === latestPassRef.current) setIsAutoLayoutRunning(false);
       }
     },
     [
@@ -322,6 +332,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
       requestFitView,
       markDirty,
       toast,
+      canvasGenerationRef,
     ],
   );
 

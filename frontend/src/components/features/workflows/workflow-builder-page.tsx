@@ -31,6 +31,10 @@ import { CanvasErrorBoundary } from "./components/canvas-error-boundary";
 import { CanvasGroupBreadcrumb } from "./components/canvas-group-breadcrumb";
 import { NodeConfigModal } from "./components/node-config-modal";
 import { ConfigBaselineContext } from "@/components/features/workflow-steps/shared/config-baseline-context";
+import {
+  layoutForProposal,
+  useLayoutAfterApply,
+} from "./hooks/use-layout-after-apply";
 import { useConfigModalCancel } from "./hooks/use-config-modal-cancel";
 import { WorkflowCanvas } from "./components/workflow-canvas";
 import { WorkflowPropertiesPanel } from "./components/workflow-properties-panel";
@@ -167,8 +171,13 @@ export function WorkflowBuilderPage() {
     assistantWorkflowId,
   ]);
   const notesTarget = useAssistantNotesTarget(assistantWorkflowId);
+  const layoutAfterApply = useLayoutAfterApply(canvas.handleAutoLayout);
+  const exitToRoot = useWorkflowBuilderStore((state) => state.exitToRoot);
   const applyWorkflowProposal = useCallback(
     (proposal: WorkflowProposal) => {
+      layoutAfterApply(layoutForProposal(proposal.layout, allNodes));
+      // Like loading a workflow: an open group may not survive, and the layout is for everything.
+      exitToRoot();
       // Same path as loading a saved workflow, so the canvas migrates/repairs it identically; the
       // result stays unsaved until the user saves.
       applyLoadedCanvas(
@@ -185,7 +194,7 @@ export function WorkflowBuilderPage() {
       );
       markDirty();
     },
-    [applyLoadedCanvas, markDirty, plugins],
+    [allNodes, applyLoadedCanvas, exitToRoot, layoutAfterApply, markDirty, plugins],
   );
   const workflowTarget = useMemo(
     () => ({
@@ -193,6 +202,7 @@ export function WorkflowBuilderPage() {
         allNodes as unknown as Record<string, unknown>[],
         allEdges as unknown as Record<string, unknown>[],
       ),
+      defaultLayout: layoutForProposal(undefined, allNodes),
       onApply: applyWorkflowProposal,
     }),
     [allNodes, allEdges, applyWorkflowProposal],

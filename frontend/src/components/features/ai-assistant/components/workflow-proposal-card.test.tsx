@@ -225,3 +225,32 @@ describe("WorkflowProposalCard", () => {
     expect(screen.getByText(text)).toBeTruthy();
   });
 });
+
+describe("WorkflowProposalCard layout", () => {
+  const card = (p: WorkflowProposal, defaultLayout: "snake" | null) =>
+    render(
+      <WorkflowProposalCard
+        proposal={p}
+        currentFingerprint="fp-1"
+        defaultLayout={defaultLayout}
+        onApply={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+
+  it("says that a new workflow will be arranged as a snake", () => {
+    card(proposal(), "snake");
+    expect(screen.getByText("Applying re-arranges the canvas: Snake.")).toBeTruthy();
+  });
+
+  it("says nothing about layout when positions are kept", () => {
+    card(proposal(), null);
+    expect(screen.queryByText(/re-arranges the canvas/)).toBeNull();
+  });
+
+  it("does not call a re-arrange zero changes", () => {
+    card(proposal({}, { layout: "top-down" }), null);
+    expect(screen.getByText("Layout only")).toBeTruthy();
+    expect(screen.queryByText("0 changes")).toBeNull();
+  });
+});

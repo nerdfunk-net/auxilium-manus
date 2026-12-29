@@ -13,6 +13,7 @@ vi.mock("../utils/auto-layout", () => ({ runAutoLayout }));
 const markDirty = vi.fn();
 const requestFitView = vi.fn();
 const toast = vi.fn();
+const canvasGenerationRef = { current: 0 };
 
 beforeEach(() => {
   markDirty.mockReset();
@@ -62,6 +63,7 @@ function setup(seed: Seed = {}) {
       markDirty,
       requestFitView,
       toast,
+      canvasGenerationRef,
     } as unknown as UseWorkflowCanvasCoreResult;
     return { layout: useCanvasLayout(core), allNodes, allEdges, groups, projected };
   });
@@ -353,6 +355,65 @@ describe("handleAutoLayout", () => {
     await act(async () => result.current.layout.handleAutoLayout(null, "LR" as never));
 
     expect(result.current.allEdges[0].data?.waypoints).toBeUndefined();
+  });
+});
+
+describe("overlapping layout passes", () => {
+  const seed = { nodes: [node("a", 0, 0)] };
+  const moved = (x: number) => ({
+    nodes: [{ id: "a", position: { x, y: 0 } }],
+    movedNodeIds: ["a"],
+    sidesById: new Map(),
+  });
+  function deferred() {
+    let resolve: (value: unknown) => void = () => undefined;
+    const promise = new Promise((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  it("keeps the newest pass, whichever finishes last", async () => {
+    const [first, second] = [deferred(), deferred()];
+    runAutoLayout.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { result } = setup(seed);
+
+    let passes: Promise<void>[] = [];
+    act(() => {
+      passes = [
+        result.current.layout.handleAutoLayout(null, "snake"),
+        result.current.layout.handleAutoLayout(null, "auto"),
+      ];
+    });
+    await act(async () => {
+      second.resolve(moved(200));
+      await passes[1];
+    });
+    await act(async () => {
+      first.resolve(moved(100));
+      await passes[0];
+    });
+
+    expect(result.current.allNodes[0].position.x).toBe(200);
+    expect(result.current.layout.isAutoLayoutRunning).toBe(false);
+  });
+
+  it("drops the result when the canvas was replaced meanwhile", async () => {
+    const pass = deferred();
+    runAutoLayout.mockReturnValue(pass.promise);
+    const { result } = setup(seed);
+
+    let running: Promise<void> | undefined;
+    act(() => {
+      running = result.current.layout.handleAutoLayout(null, "snake");
+    });
+    canvasGenerationRef.current += 1;
+    await act(async () => {
+      pass.resolve(moved(100));
+      await running;
+    });
+
+    expect(result.current.allNodes[0].position.x).toBe(0);
+    expect(markDirty).not.toHaveBeenCalled();
+    expect(result.current.layout.isAutoLayoutRunning).toBe(false);
   });
 });
 

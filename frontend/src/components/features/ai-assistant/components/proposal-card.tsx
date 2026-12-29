@@ -35,6 +35,8 @@ export interface TemplateProposalTarget {
 /** Where a workflow proposal is applied: the builder canvas, as unsaved state. */
 export interface WorkflowProposalTarget {
   currentFingerprint: string;
+  /** The arrangement Apply runs when the proposal names none (a canvas without steps). */
+  defaultLayout?: "snake" | null;
   onApply: (proposal: WorkflowProposal) => void;
 }
 
@@ -161,6 +163,7 @@ export function ProposalCard({
         <WorkflowProposalCard
           proposal={proposal}
           currentFingerprint={target.currentFingerprint}
+          defaultLayout={target.defaultLayout}
           onApply={() => {
             target.onApply(proposal);
             applied();

@@ -1,3 +1,4 @@
+import type { AutoLayoutStrategy } from "@/components/features/workflows/utils/auto-layout";
 import type { ConditionTree } from "@/components/features/inventory/types/device-selector";
 import type { ReportSection } from "@/components/features/reports/types/report-definition";
 import type { ReportQuerySpec } from "@/components/features/reports/types/report-query";
@@ -228,6 +229,8 @@ export interface WorkflowProposalWarning {
 export interface WorkflowProposal {
   kind: "workflow";
   summary: string;
+  /** Arrangement the user asked for in the chat. */
+  layout?: AutoLayoutStrategy;
   canvas_nodes: Record<string, unknown>[];
   canvas_edges: Record<string, unknown>[];
   canvas_groups: Record<string, unknown>[];

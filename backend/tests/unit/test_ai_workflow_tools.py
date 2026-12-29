@@ -216,7 +216,30 @@ def test_a_clean_plan_becomes_a_proposal_with_changes_and_warnings(registry) -> 
     assert proposal["canvas_edges"][0]["sourceHandle"] == "success"
     assert [n["id"] for n in proposal["changes"]["nodes_added"]] == ["inv", "attrs"]
     assert proposal["warnings"] == [{"node_id": "inv", "code": "w1", "message": "check this"}]
+    assert proposal["layout"] is None
     assert "NOT applied" in out.content
+
+
+def test_a_requested_layout_is_proposed_even_when_nothing_else_changes(registry) -> None:
+    canvas = _canvas(registry, [INV, ATTRS], [EDGE])
+    out = _call(
+        _session(registry, canvas),
+        "propose_workflow",
+        plan={"nodes": [INV, ATTRS], "edges": [EDGE]},
+        summary="Arrange top down",
+        layout="top-down",
+    )
+
+    assert not out.is_error and out.proposal is not None
+    assert out.proposal["layout"] == "top-down"
+
+
+def test_an_unknown_layout_is_refused(registry) -> None:
+    out = _call(
+        _session(registry), "propose_workflow", plan={"nodes": [INV]}, summary="s", layout="spiral"
+    )
+
+    assert out.is_error and out.proposal is None
 
 
 def test_structural_plan_errors_come_back_as_a_list_for_the_model(registry) -> None:

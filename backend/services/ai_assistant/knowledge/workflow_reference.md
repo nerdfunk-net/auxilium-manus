@@ -15,7 +15,10 @@ the server turns it into the real canvas (positions, sizes, registry data, edge 
 - Always send the **complete** plan, not a diff: every step and edge the workflow should have.
 - A step with no outgoing edge for an outcome simply ends that branch. Wire `failure` only when you
   handle it.
-- The workflow must be acyclic. Layout is automatic for new steps.
+- The workflow must be acyclic. You never set positions: new steps are placed for you, and a new
+  workflow is arranged as a snake. When the user asks for an arrangement, pass `layout` to
+  `propose_workflow` (`top-down`, `bottom-up`, `snake` or `auto` = left to right); to only
+  re-arrange, send the unchanged plan with it.
 
 ## Choosing steps
 - Never guess a step id or config field: call `list_steps`, then `get_step_schema` for each step you

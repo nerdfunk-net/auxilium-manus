@@ -158,7 +158,7 @@ git repositories or sources, grant `workflows:read`, `workflows:write`, `workflo
 For a builder change, at least:
 
 - Sign-in, forced password change, the builder after a **hard reload**.
-- Add steps from the library, **Auto layout**, connect two steps (an incompatible pair must be
+- Add steps from the library, **Auto layout** → **Auto**, connect two steps (an incompatible pair must be
   refused with a toast), delete a step and add another (ids must stay unique).
 - Save As, leave the page and come back (draft restored), hard reload then File → Open.
 - File → Manage → Export, then Import (also a duplicate name, and a file that references a
@@ -181,7 +181,7 @@ Always watch: `browser_console_messages` (errors), `browser_network_requests` wi
 - **Measure layout, do not eyeball it:** compare `getBoundingClientRect()` of a dialog and its
   buttons (`outside: x.right > card.right`). That is how the conflict-dialog overflow was proven.
 - Multi-select needs Ctrl/Cmd-click (`modifiers: ["ControlOrMeta"]`); Shift is the selection box.
-- Overlapping nodes block clicks: run Auto layout and fit view first. The minimap can cover the
+- Overlapping nodes block clicks: run **Auto layout** → **Auto** and fit view first. The minimap can cover the
   bottom-right handles at 1200×700; collapse it with `.react-flow__panel.bottom.right button`.
 - Screenshots and downloads must land inside the repo, in `.playwright-mcp/` (git-ignored); the
   scratch directory is refused. Exports are downloaded there too, and a file to upload must be
