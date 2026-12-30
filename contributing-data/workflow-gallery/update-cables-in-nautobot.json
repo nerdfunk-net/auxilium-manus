@@ -1,0 +1,315 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-30T14:24:42.347Z",
+  "name": "Update Cables in Nautobot",
+  "description": "Update Cables in Nautobot",
+  "folder": "Gallery",
+  "visibility": "private",
+  "notes": "# Update Cables in Nautobot\n\n## Purpose\nThis workflow reads the CDP neighbors of each device in the saved inventory \"alle test lab devices\" and writes the cables it finds into Nautobot. It runs in this order: Get from Nautobot (get-nautobot-devices) selects the devices and fans out one child run per device; Get Nautobot Attributes (get-nautobot-attributes) loads the device attributes; Run Command (run-command) executes `show cdp neighbors detail` over SSH and parses the output with TextFSM; Fan In (fan-in) merges the child runs; Update Cable (update-nautobot-cable) turns the parsed neighbors into cables in sync mode. Use it to keep Nautobot cabling in line with what the devices report.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (SSH credential used by Run Command)\n* inventory: 'alle test lab devices' (saved filter inventory)\n* nautobot: the 'nautobot' source\n* Both devices and interfaces reported by CDP must already exist in Nautobot, otherwise the cable cannot be created.\n\n## Gotchas\n* Update Cable (update-nautobot-cable) writes to Nautobot live: dry run is off. Its mode is `sync`, which also removes cables that no device of the run reports. `sync_scope` is not set, so it falls back to `run_devices`: an unreported cable is deleted only when both of its ends belong to devices in this run. Only cables between two interfaces are ever removed. Run a dry run first (set `dry_run` to true) to see what would be created, deleted, kept and skipped.\n* Fan-out is enabled on Get from Nautobot (get-nautobot-devices), one device per child run, up to 10 in parallel. Fan In (fan-in) sits between Run Command and Update Cable, so Update Cable receives the merged results of all devices.\n* Run Command (run-command) is set to fail on CLI errors, so a device whose CLI refuses the command does not reach Update Cable.\n* Open points to check before relying on the workflow:\n  * The Run Command `parsed_output_key` holds a secret placeholder instead of a plain key name. It should be a plain key such as `parsed`. The Update Cable `neighbors_path` (`parsed.parsed.show cdp neighbors detail`) assumes the key `parsed`, so it breaks until the key is fixed.\n  * Check that `neighbors_path` points at the parsed neighbor list. The step writes parsed output under `parsed.<parsed_output_key>.<command>.parsed`, and the configured path has no trailing `.parsed`.\n\n## Example\nFor a device named `LAB` in the inventory, the run sends `show cdp neighbors detail` as 'cisco - noc', parses the result with TextFSM, and Update Cable creates a cable from the local interface reported by CDP to the matching interface on the neighbor device, if that cable does not already exist. In sync mode, a cable on a reported port that no device of the run reports is removed when both of its ends are in the run.",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": -277.012303175487,
+        "y": -419.7979375699034
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "cb5b96f9-d628-4ef3-adf5-9c9a0b8956ed",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        },
+        "outcomeHandleSide": "bottom",
+        "incomeHandleSide": "top"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "run-command-2",
+      "type": "workflowNode",
+      "position": {
+        "x": -277.012303175487,
+        "y": -19.79793756990341
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "run-command",
+        "stepUuid": "ef989afa-58dd-4b82-9e69-6d166ec66862",
+        "title": "Run Command",
+        "overview": "Execute CLI commands on connected devices.",
+        "description": "Execute one or more CLI commands on connected devices.",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "credential_source": "fixed",
+          "credential_param": "",
+          "commands": [
+            "show cdp neighbors detail"
+          ],
+          "parser": "textfsm",
+          "network_driver_override": "",
+          "pyats_source_id": "",
+          "ttp_source_id": "",
+          "ttp_template": "",
+          "parsed_output_key": "parsed",
+          "execution_mode": "exec_mode",
+          "write_config_after_execution": false,
+          "read_timeout": 60,
+          "auto_confirm_prompts": false,
+          "fail_on_cli_error": true,
+          "dry_run": false,
+          "retry_backoff_seconds": []
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "update-nautobot-cable-3",
+      "type": "workflowNode",
+      "position": {
+        "x": -277.012303175487,
+        "y": 380.2020624300966
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "update-nautobot-cable",
+        "stepUuid": "1b538eb8-dcf8-46db-a3a0-63f934d3f6b9",
+        "title": "Update Cable",
+        "overview": "Create and remove Nautobot cables from the CDP neighbors of the devices.",
+        "description": "Turn the parsed \"show cdp neighbors detail\" output of each device into cables in Nautobot. Both devices and interfaces must already exist. Mode add_only creates missing cables, replace first removes the cable on a reported port, sync also removes cables no device of the run reports. Only cables between two interfaces are ever removed.\n",
+        "artifactType": "command_execution",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "neighbors_path": "parsed.parsed.show cdp neighbors detail",
+          "dry_run": false,
+          "mode": "sync"
+        },
+        "disabled": false
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-4",
+      "type": "workflowNode",
+      "position": {
+        "x": -277.012303175487,
+        "y": -219.7979375699034
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "f56d2f94-5197-4db5-8c51-1ee826e7f4a1",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "fan-in-5",
+      "type": "workflowNode",
+      "position": {
+        "x": -277.012303175487,
+        "y": 180.2020624300966
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "fan-in",
+        "stepUuid": "df5f898c-0269-42ca-97c4-e04c758d6724",
+        "title": "Fan In",
+        "overview": "Rejoin fan-out branches into one execution path.",
+        "description": "Rejoin a fanned-out workflow into a single path. Per-device steps run in parallel child workflows up to this node; steps placed after it run once over all devices. Place git / store-artifact steps after Fan In for safe, single-commit exports.\n",
+        "artifactType": "control_flow",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom"
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-4input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-4success-run-command-2input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-4",
+      "target": "run-command-2",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    },
+    {
+      "id": "xy-edge__run-command-2success-fan-in-5input",
+      "type": "waypoint",
+      "source": "run-command-2",
+      "target": "fan-in-5",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    },
+    {
+      "id": "xy-edge__fan-in-5success-update-nautobot-cable-3input",
+      "type": "waypoint",
+      "source": "fan-in-5",
+      "target": "update-nautobot-cable-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [
+    {
+      "name": "cisco - noc",
+      "visibility": "global",
+      "owner_username": null
+    }
+  ],
+  "templates": [],
+  "git_repositories": [],
+  "reports": []
+}

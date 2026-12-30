@@ -1,0 +1,204 @@
+{
+  "export_format": "auxilium-workflow-v1",
+  "exported_at": "2026-12-30T14:26:23.561Z",
+  "name": "Discover Network",
+  "description": "Discover Network",
+  "folder": "Gallery",
+  "visibility": "public",
+  "notes": "# Discover Network\n\n## Purpose\nThis workflow starts at the devices selected from a Nautobot inventory, logs into each one over SSH, reads CDP neighbours and follows infrastructure neighbours level by level to find devices that are not yet known. It is read-only: it runs show commands and writes nothing to devices, Nautobot or git. Use it to map the network around a seed inventory, not to change configuration.\n\nSteps in run order:\n1. Get from Nautobot (get-nautobot-devices) selects the devices of the saved inventory and fans out one child run per device.\n2. Get Nautobot Attributes (get-nautobot-attributes) reads the core attributes of each selected device.\n3. Discover Network (discover-network) logs into the seeds, reads `show cdp neighbors detail`, and follows neighbours that are in scope.\n\n## Assumptions / prerequisites\n* credentials: 'cisco - noc' (SSH credential, read-only use is advised)\n* inventory: 'alle test lab devices'\n* nautobot: source 'nautobot'\n* Discover Network: follow_neighbors needs the operator switch DISCOVER_NETWORK_FOLLOW_ENABLED and a permitted prefix (configured on the step, 192.168.178.0/24); keep it narrow\n* management IP lookup: resolve_management_ip is on, but the Discover Network step has no nautobot_source_id, so the lookup is skipped\n\n## Gotchas\n* Following neighbours logs into devices that are not in the inventory, using the step's SSH credential. CDP is not authenticated, so keep permitted_prefixes narrow and use a read-only credential.\n* Fan-out is enabled on Get from Nautobot (per_device, max concurrency 10). The discover-network note says a walk with fan-out on seeds is split: every child walks alone and visits shared devices again. For one connected crawl, use one seed or turn fan-out off before Discover Network.\n* Limits in effect: max_devices 10, max_depth 2, concurrency 5. Neighbours beyond them are listed as limit_reached, not visited.\n* Get Nautobot Attributes output is not used by Discover Network (it consumes nothing); the step only adds context for later steps.\n* Set nautobot_source_id on Discover Network if the management IP lookup should resolve neighbour names through Nautobot; otherwise CDP addresses are used.\n* Both outcomes of Discover Network end the workflow; the success outcome carries the discovered devices and the failure outcome carries the crawl record.\n\n## Example\nWith the inventory holding one seed device `LAB-SW1` and a neighbour `LAB-SW2` in the permitted prefix:\n* Get from Nautobot starts one child run for `LAB-SW1`.\n* Discover Network logs into `LAB-SW1`, reads its CDP neighbours, and follows `LAB-SW2` (depth 1) because it advertises a switch capability and lies in the permitted prefix.\n* A neighbour `LAB-PHONE1` is only listed (not_infrastructure). A neighbour in another range is only listed (out_of_scope).\n",
+  "canvas_nodes": [
+    {
+      "id": "get-nautobot-devices-1",
+      "type": "workflowNode",
+      "position": {
+        "x": -277.012303175487,
+        "y": -419.7979375699034
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-devices",
+        "stepUuid": "cb5b96f9-d628-4ef3-adf5-9c9a0b8956ed",
+        "title": "Get from Nautobot",
+        "overview": "Select devices from the Nautobot inventory.",
+        "description": "Select one or more target devices from the inventory.",
+        "artifactType": "inventory_selector",
+        "requires": [],
+        "requiresParsed": [],
+        "produces": [
+          "identity"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          }
+        ],
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot",
+          "inventory_id": 3,
+          "inventory_name": "alle test lab devices",
+          "inventory_type": "filter",
+          "device_filter": {
+            "id": "root",
+            "logic": "AND",
+            "negate": false,
+            "items": []
+          },
+          "device_ids": [],
+          "fan_out": {
+            "enabled": true,
+            "mode": "per_device",
+            "chunk_size": 1,
+            "max_concurrency": 10,
+            "approval": {
+              "enabled": false,
+              "batch_size": 1,
+              "first_batch_auto": true
+            }
+          }
+        },
+        "outcomeHandleSide": "bottom",
+        "incomeHandleSide": "top"
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "get-nautobot-attributes-4",
+      "type": "workflowNode",
+      "position": {
+        "x": -277.012303175487,
+        "y": -219.7979375699034
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "get-nautobot-attributes",
+        "stepUuid": "f56d2f94-5197-4db5-8c51-1ee826e7f4a1",
+        "title": "Get Nautobot Attributes",
+        "overview": "Retrieve Nautobot attributes for selected devices.",
+        "description": "Retrieve attributes from Nautobot for selected devices. Core fields (ID, name, role, device type, platform, location, status, …) are always fetched; list_of_attributes only adds optional groups on top of those.\n",
+        "artifactType": "inventory_selector",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "attributes"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "nautobot_source_id": "nautobot"
+        }
+      },
+      "selected": false,
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    },
+    {
+      "id": "discover-network-3",
+      "type": "workflowNode",
+      "position": {
+        "x": -279.37563084951074,
+        "y": -17.434609895879625
+      },
+      "zIndex": 1,
+      "data": {
+        "kind": "discover-network",
+        "stepUuid": "9566035d-742a-4c82-b617-fe9cc37f8a77",
+        "title": "Discover Network",
+        "overview": "Walk across the network through CDP neighbours and list every device found.",
+        "description": "Start at the devices that arrive in the workflow (the seeds), log into each over SSH, read \"show cdp neighbors detail\", log out, and add the neighbours to a list of known devices. With follow_neighbors on, the next known device that was not visited yet is visited the same way, level by level, until nothing new is left or a limit is reached (max_devices, max_depth). Only Cisco IOS, IOS-XE and NX-OS devices are logged into. The device type comes from the CDP platform string; if that is not usable (a virtual switch reports \"Linux\"), from the software line of the same detail output (\"Cisco IOS Software [IOSXE], Linux Software ...\"). A neighbour is followed only when it reports a management IPv4 address, advertises a router or switch capability (follow_only_infrastructure), lies inside one of the permitted_prefixes (CIDR) and passes the host policy (never loopback, link-local or multicast). Following neighbours also needs the operator switch DISCOVER_NETWORK_FOLLOW_ENABLED (on by default in development only), because the devices found are not from the inventory and are offered the step's SSH credential: CDP is not authenticated, so use narrow prefixes and a credential that may only read. Everything else is only listed, with a reason: follow_disabled, no_management_ip, not_infrastructure, out_of_scope, unsupported_platform, limit_reached, unreachable or login_failed. A dead neighbour never fails the step; a seed that cannot be visited (unreachable, login_failed, unsupported_platform, cdp_not_enabled, cdp_not_supported, cdp_no_output, cdp_template_failed) leaves through the failure outcome, with the crawl record on both exits. The success outcome carries the seeds and every device that was logged into (as new devices with their management IP as primary_ip4, so a following Exists in Nautobot step with the interface_ip strategy (any interface address; a CDP management address is often a loopback, not the primary IP) can tell which ones Nautobot does not know). Each device has parsed.<node id>.discovery (depth, discovered_from, cdp_status, neighbors); the step-level result is metadata[\"<node id>.discovery\"] (visited, seen_not_visited, edges, limits_hit; bounded, truncated says when it was cut). Fan-out note: a walk is one connected crawl. With fan-out on the seeds every child walks alone and visits shared devices again; use one seed or no fan-out before this step.\n",
+        "artifactType": "persistent_artifact",
+        "requires": [
+          "identity"
+        ],
+        "requiresParsed": [],
+        "produces": [
+          "parsed"
+        ],
+        "producesParsed": [],
+        "consumes": [],
+        "outcomes": [
+          {
+            "name": "success"
+          },
+          {
+            "name": "failure"
+          }
+        ],
+        "incomeHandleSide": "top",
+        "outcomeHandleSide": "bottom",
+        "pluginConfig": {
+          "credential_reference": "cisco - noc",
+          "max_devices": 10,
+          "follow_neighbors": true,
+          "permitted_prefixes": [
+            "192.168.178.0/24"
+          ],
+          "follow_only_infrastructure": true,
+          "resolve_management_ip": true,
+          "nautobot_source_id": "",
+          "max_depth": 2,
+          "concurrency": 5
+        }
+      },
+      "measured": {
+        "width": 320,
+        "height": 128
+      }
+    }
+  ],
+  "canvas_edges": [
+    {
+      "id": "xy-edge__get-nautobot-devices-1success-get-nautobot-attributes-4input",
+      "type": "waypoint",
+      "source": "get-nautobot-devices-1",
+      "target": "get-nautobot-attributes-4",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    },
+    {
+      "id": "xy-edge__get-nautobot-attributes-4success-discover-network-3input",
+      "type": "waypoint",
+      "source": "get-nautobot-attributes-4",
+      "target": "discover-network-3",
+      "sourceHandle": "success",
+      "targetHandle": "input",
+      "data": {
+        "edgeStyle": "bezier"
+      }
+    }
+  ],
+  "canvas_groups": [],
+  "static_attributes": [],
+  "credential_references": [
+    {
+      "name": "cisco - noc",
+      "visibility": "global",
+      "owner_username": null
+    }
+  ],
+  "templates": [],
+  "git_repositories": [],
+  "reports": []
+}
