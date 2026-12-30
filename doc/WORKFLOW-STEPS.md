@@ -2426,7 +2426,7 @@ An **inventory step** (`get-nautobot-devices`, `get-virtual-chassis`, `get-git-d
 single context, each device — or each chunk of devices — is processed as an independent
 Hatchet **child workflow**. This parallelises per-device work and isolates failures.
 
-### What may sit next to a fan-out branch (rules R1-R3)
+### What may sit next to a fan-out branch (rules R1-R4)
 
 A workflow with an enabled fan-out step is valid only if (besides R4: `update-nautobot-cable` in
 mode `sync` runs only after a Fan In), with `R` = everything downstream of

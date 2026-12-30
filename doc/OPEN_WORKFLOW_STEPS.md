@@ -249,6 +249,18 @@ findings) are in. Open:
 
 ---
 
+## Update Cable (`update-nautobot-cable`, built 2026-12-30, committed on `main`)
+
+- **Live checks.** On Nautobot 3.3.2 only a dry run, a create, a keep and a delete of one plain cable
+  passed, with a hand-written neighbor row. Open: a run on real `show cdp neighbors detail` output,
+  `replace` and `sync` with writes, Nautobot 3.2.x (and 3.1), and a breakout cable.
+- **Parser.** The ntc-templates parser of the short `show cdp neighbors` can split the platform column
+  wrongly (`Linux Uni Eth 0/1` gives the port `Uni Eth 0/1`). The step fails the device; use `detail`.
+- **Not built.** LLDP as a source (the planner takes neutral links, so it can be added).
+- `doc/WORKFLOW-STEPS.md` "Cables: `update-nautobot-cable`".
+
+---
+
 ## Nautobot cabling (`get-nautobot-attributes` cables, Ask the Net `connected_to`)
 
 - **Live checks.** Not run against a server: the filter `has_cable` (`{ interfaces(device_id: ["<id>"],

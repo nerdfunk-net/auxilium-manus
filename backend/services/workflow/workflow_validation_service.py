@@ -451,7 +451,7 @@ class WorkflowValidationService:
     ) -> WorkflowValidationResult:
         findings: list[ValidationFinding] = []
 
-        # Fan-out topology rules R1-R3 (C1-01): nodes the engine would never run.
+        # Fan-out topology rules R1-R4: nodes that would never run, or would delete too much (R4).
         for violation in validate_fan_out_topology(canvas_nodes, canvas_edges or []):
             findings.append(
                 ValidationFinding(

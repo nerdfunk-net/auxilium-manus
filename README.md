@@ -112,6 +112,8 @@ trigger specific workflows and settings.
 - Deeper Nautobot steps: start and check Nautobot jobs, update devices, interfaces and
   config contexts, add metadata (locations, device types), remove devices (optionally with
   their IP addresses), and read or split virtual chassis (switch stacks)
+- Cabling from CDP: **Update Cable** turns `show cdp neighbors detail` output into Nautobot
+  cables (add, replace or sync, with a dry run first)
 - Route to Agent: send selected attributes and content to your own Python **agent** (HTTP, or Redis for
   agents on other hosts), encrypted and authenticated end to end, and use its JSON answer in the workflow
   (see [doc/AGENT_INTEGRATION.md](doc/AGENT_INTEGRATION.md); the reference agent is in [agent/example-agent/](agent/example-agent/); a second one, `agent/get-ip-addresses/`, is an independent copy)

@@ -1,4 +1,4 @@
-"""Save-time / pre-run check of the fan-out topology rules R1-R3 (DN-D).
+"""Save-time / pre-run check of the fan-out topology rules R1-R4 (DN-D).
 
 With ``R = downstream(inventory)`` and ``d(x)`` the topological depth:
 

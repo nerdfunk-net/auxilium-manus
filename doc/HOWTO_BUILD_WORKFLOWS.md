@@ -357,7 +357,8 @@ sessions, HTTP calls), so it costs nothing meaningful.
 > step that is not below it must run before it; steps below it may only be fed from the
 > fan-out branch. A workflow that breaks one of these is refused at save time and at run
 > time, because the unconnected steps would never execute (rules R1–R3 in
-> `doc/WORKFLOW-STEPS.md`).
+> `doc/WORKFLOW-STEPS.md`). One more rule (R4): **Update Cable** in mode `sync` must run
+> after a Fan In, because a branch sees only its own devices' neighbors.
 
 Enabling fan-out on an upstream inventory step gives you real, Hatchet-visible
 concurrency — but **across devices**, by spawning one `DeviceGroupExecution`
