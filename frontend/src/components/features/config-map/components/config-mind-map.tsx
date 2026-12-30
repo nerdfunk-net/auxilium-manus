@@ -8,17 +8,31 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { saveTextFile } from "@/lib/file-utils";
 
+import { useConfigMapStore } from "../stores/config-map-store";
 import type { ConfigMapData } from "../types/config-map";
 import { STATUS_COLORS } from "../utils/status-colors";
 import { buildMapTree } from "../utils/config-tree";
 import { svgFileName } from "../utils/export-svg";
 import type { MapController } from "../utils/markmap-engine";
 
-export function ConfigMindMap({ data }: { data: ConfigMapData }) {
+interface ConfigMindMapProps {
+  data: ConfigMapData;
+  /** Names the file on show, to restore how the user left it. */
+  viewKey: string;
+}
+
+export function ConfigMindMap({ data, viewKey }: ConfigMindMapProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const mapRef = useRef<MapController | null>(null);
   const [ready, setReady] = useState(false);
-  const [query, setQuery] = useState("");
+  // Read once: the view this component was left in, if it showed the same file.
+  const [left] = useState(() => {
+    const view = useConfigMapStore.getState().view;
+    return view?.key === viewKey ? view : null;
+  });
+  const [query, setQuery] = useState(left?.query ?? "");
+  const queryRef = useRef(query);
+  const restoreRef = useRef(left?.folded ?? null);
   const tree = useMemo(() => buildMapTree(data, query), [data, query]);
   const { toast } = useToast();
 
@@ -39,14 +53,27 @@ export function ConfigMindMap({ data }: { data: ConfigMapData }) {
       );
     return () => {
       cancelled = true;
+      if (mapRef.current) {
+        useConfigMapStore.getState().setView({
+          key: viewKey,
+          query: queryRef.current,
+          folded: mapRef.current.folded(),
+        });
+      }
       mapRef.current?.destroy();
       mapRef.current = null;
       setReady(false);
     };
-  }, [toast]);
+  }, [toast, viewKey]);
 
   useEffect(() => {
-    if (ready) mapRef.current?.update(tree.root, tree.folded);
+    queryRef.current = query;
+  }, [query]);
+
+  useEffect(() => {
+    if (!ready) return;
+    mapRef.current?.update(tree.root, restoreRef.current ?? tree.folded);
+    restoreRef.current = null;
   }, [ready, tree]);
 
   const exportSvg = () => {
@@ -77,7 +104,7 @@ export function ConfigMindMap({ data }: { data: ConfigMapData }) {
             <span className="h-0.5 w-4" style={{ backgroundColor: STATUS_COLORS.down }} />
             Shutdown
           </span>
-          (from the config, not the live state)
+          from config
         </span>
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => mapRef.current?.expandAll()}>

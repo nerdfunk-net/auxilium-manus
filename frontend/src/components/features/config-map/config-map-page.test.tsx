@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfigMapPage } from "./config-map-page";
+import { useConfigMapStore } from "./stores/config-map-store";
 
 const state = vi.hoisted(() => ({
   sources: [] as { source_id: string }[],
@@ -29,6 +30,7 @@ vi.mock("@/hooks/queries/use-netmiko-device-search-query", () => ({
 
 describe("ConfigMapPage", () => {
   beforeEach(() => {
+    useConfigMapStore.getState().reset();
     state.sources = [{ source_id: "main" }];
     state.repositories = [{ name: "configs", kinds: ["startup"] }];
     state.mapError = null;
@@ -48,6 +50,17 @@ describe("ConfigMapPage", () => {
       kind: "startup",
       repository: "configs",
     });
+  });
+
+  it("keeps the picked device when the user comes back to the page", () => {
+    useConfigMapStore.getState().setDevice({ id: "d1", name: "lab-1" });
+
+    const first = render(<ConfigMapPage />);
+    first.unmount();
+    render(<ConfigMapPage />);
+
+    expect((screen.getByLabelText("Device") as HTMLInputElement).value).toBe("lab-1");
+    expect(state.requests.at(-1)).toMatchObject({ deviceName: "lab-1" });
   });
 
   it("says when no repository is set up and shows server errors", () => {

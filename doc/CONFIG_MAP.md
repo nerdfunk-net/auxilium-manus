@@ -42,6 +42,9 @@ budget (`config-map`, 20 per minute). No AI setting applies: nothing is sent to 
   group, such as "Static routes" (`ip route`, `ipv6 route`)
   and, in Management, "AAA" (`aaa`), "SNMP" (`snmp-server`), "Line" (`line`) and "Service" (`service`). A heading has `heading: true`.
 
+The selection, search and expanded branches survive a visit to another page
+(`stores/config-map-store.ts`, memory only, cleared on logout). Zoom and position are fitted anew.
+
 ## Interface colors
 
 Green: up. Red: the interface has its own `shutdown` line. No such line (or `no shutdown`) counts

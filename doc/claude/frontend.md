@@ -20,7 +20,8 @@ npx shadcn@latest add {component}  # button, dialog, table, form, etc.
 - ❌ Build UI from scratch when Shadcn exists
 - ❌ Use arbitrary colors or inline styles
 - ❌ Mix other UI libraries (deliberate exceptions: Recharts for charts through `components/ui/chart.tsx`,
-  FullCalendar for the schedule calendar, React Flow for the canvas, Mermaid for diagrams in Ask the Net; add no other
+  FullCalendar for the schedule calendar, React Flow for the canvas, Mermaid for diagrams in Ask the Net, markmap for
+  the Config Map (`doc/CONFIG_MAP.md`); add no other
   without a decision). Mermaid draws only chart text the server sends, through `ai-assistant/utils/render-diagram.ts`
   (strict mode, sanitized); never text the model wrote, and not from `MarkdownView` (`doc/AI_TOOL_CHAIN.md` §68)
 - ❌ Use `alert()` or `confirm()` (use Dialog/AlertDialog)

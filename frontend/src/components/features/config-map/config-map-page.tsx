@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-
 import {
   Select,
   SelectContent,
@@ -17,7 +15,8 @@ import { useNautobotConfiguredSourcesQuery } from "@/hooks/queries/use-nautobot-
 
 import { ConfigMindMap } from "./components/config-mind-map";
 import { DevicePicker } from "./components/device-picker";
-import type { ConfigKind, ConfigRepository, SelectedDevice } from "./types/config-map";
+import { useConfigMapStore } from "./stores/config-map-store";
+import type { ConfigKind, ConfigRepository } from "./types/config-map";
 
 const NO_REPOSITORIES: ConfigRepository[] = [];
 
@@ -47,10 +46,14 @@ function Choice({ label, value, options, onChange }: ChoiceProps) {
 
 export function ConfigMapPage() {
   const sources = useNautobotConfiguredSourcesQuery();
-  const [chosenSource, setChosenSource] = useState("");
-  const [chosenRepository, setChosenRepository] = useState("");
-  const [chosenKind, setChosenKind] = useState<ConfigKind>("running");
-  const [device, setDevice] = useState<SelectedDevice | null>(null);
+  const chosenSource = useConfigMapStore((state) => state.sourceId);
+  const setChosenSource = useConfigMapStore((state) => state.setSourceId);
+  const chosenRepository = useConfigMapStore((state) => state.repository);
+  const setChosenRepository = useConfigMapStore((state) => state.setRepository);
+  const chosenKind = useConfigMapStore((state) => state.kind);
+  const setChosenKind = useConfigMapStore((state) => state.setKind);
+  const device = useConfigMapStore((state) => state.device);
+  const setDevice = useConfigMapStore((state) => state.setDevice);
 
   const sourceIds = sources.data?.map((source) => source.source_id) ?? [];
   const sourceId = chosenSource || (sourceIds[0] ?? "");
@@ -81,10 +84,7 @@ export function ConfigMapPage() {
             label="Nautobot source"
             value={sourceId}
             options={sourceIds}
-            onChange={(value) => {
-              setChosenSource(value);
-              setDevice(null);
-            }}
+            onChange={setChosenSource}
           />
         ) : null}
         <DevicePicker sourceId={sourceId} selected={device} onSelect={setDevice} />
@@ -123,7 +123,11 @@ export function ConfigMapPage() {
       ) : null}
       {map.data ? (
         // A new device or file starts with a fresh map and an empty search.
-        <ConfigMindMap key={`${device?.id}/${map.data.repository}/${kind}`} data={map.data} />
+        <ConfigMindMap
+          key={`${device?.id}/${map.data.repository}/${kind}`}
+          viewKey={`${sourceId}/${device?.id}/${map.data.repository}/${kind}`}
+          data={map.data}
+        />
       ) : null}
     </div>
   );

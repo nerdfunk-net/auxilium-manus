@@ -62,6 +62,7 @@ const sectionIcon: ContentPlugin = {
 
 export interface MapController {
   update: (root: MarkmapNode, folded: readonly string[]) => void;
+  folded: () => string[];
   expandAll: () => void;
   collapseAll: (folded: readonly string[]) => void;
   zoomIn: () => void;
@@ -88,6 +89,7 @@ export function createMap(svg: SVGSVGElement): MapController {
       map.setFoldedIds(folded, { animate: false });
       map.fit();
     },
+    folded: () => [...map.foldedIds],
     expandAll: () => map.expandAll(),
     collapseAll: (folded) => {
       map.setFoldedIds(folded);

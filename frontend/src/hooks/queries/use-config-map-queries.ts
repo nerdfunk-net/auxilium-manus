@@ -52,6 +52,8 @@ export function useConfigMapQuery(request: ConfigMapRequest | null) {
     enabled: request !== null,
     // Reading pulls the repository: do not repeat it because the window got focus.
     staleTime: 5 * 60 * 1000,
+    // Coming back from another page shows the map at once.
+    gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,
     retry: false,
   });
