@@ -76,6 +76,8 @@ EXPECTED: dict[str, tuple[DataClass, bool]] = {
     "list_snapshot_devices": (DataClass.INVENTORY, False),
     "list_virtual_chassis": (DataClass.INVENTORY, True),
     "offer_config_download": (DataClass.CONTENT, False),
+    "render_topology": (DataClass.CONTENT, False),
+    "render_walk_topology": (DataClass.INVENTORY, False),
     "search_aci_contracts": (DataClass.INVENTORY, True),
     "search_aci_epgs": (DataClass.INVENTORY, True),
     "search_config_backups": (DataClass.CONTENT, False),

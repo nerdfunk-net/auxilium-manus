@@ -192,7 +192,7 @@ def _section_query(entry: dict[str, Any]) -> ReportQuery | None:
     """The query a stored section answered; None when it cannot be read (judged as report data)."""
     try:
         return ReportQuery.model_validate(entry["section"]["query"])
-    except (KeyError, TypeError, ValidationError):
+    except KeyError, TypeError, ValidationError:
         return None
 
 

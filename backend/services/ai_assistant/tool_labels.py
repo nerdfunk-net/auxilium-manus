@@ -147,6 +147,8 @@ TOOL_LABELS: dict[str, str] = {
     "search_config_backups": "Searching config backups",
     "search_devices": "Searching devices",
     "render_port_panel": "Drawing the port panel",
+    "render_topology": "Drawing the topology",
+    "render_walk_topology": "Drawing the walked network",
     "render_playbook_flowchart": "Showing a playbook flowchart",
     "summarize_interface_errors": "Summarising interface errors",
     "summarize_interface_utilization": "Summarising interface utilisation",

@@ -866,6 +866,37 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     ],
   },
   {
+    id: "diagrams",
+    title: "Network diagrams (topology)",
+    summary:
+      "Draws the topology of your network as a Mermaid flowchart: one box per device, one line per cable, with the port names on the line. The drawing is built from what the devices reported through CDP or LLDP, not from documentation, and appears in a card below the answer, where Enlarge opens a bigger view. A device you did not read has a dashed border. IP addresses are not drawn. A device with CDP and LLDP switched off may be missing, and at most 100 devices and 200 links are drawn; the card says what was left out. Drawings are kept for a few hours.",
+    requirement:
+      "Needs the content and inventory switches. A diagram from your own discoveries needs the right to run device commands; a diagram of a network walk needs the right to read workflow runs and also the addresses switch.",
+    tools: [
+      {
+        name: "render_topology",
+        description:
+          "Draws which devices are connected to which, from show cdp neighbors detail or show lldp neighbors detail runs you have confirmed. One device gives a star. To see more than one, confirm a discovery on each device and ask for one diagram: they are joined, and a cable reported by both ends is drawn once. A device listed twice under two names means CDP reported another address than the one in the inventory.",
+        questions: [
+          "Show me the CDP neighbours of r1 and draw them as a diagram.",
+          "Draw one diagram of the neighbours of r1 and r2.",
+          "Draw the topology of the devices we looked at.",
+        ],
+      },
+      {
+        name: "render_walk_topology",
+        description:
+          "Draws the network a Discover Network run walked, including the neighbours it did not log in to (dashed, with the reason). This is the way to draw many devices with a single confirmation; it needs a released workflow with a Discover Network step (see Released workflows). For a large network ask for a depth or for infrastructure only.",
+        questions: [
+          'I have released the workflow "Discover Network". Run it and use the result to draw a neighbor diagram.',
+          "Draw the network of run 42.",
+          "Draw the network of run 42 up to 2 hops from the start device.",
+          "Show the topology of the last walk, infrastructure only.",
+        ],
+      },
+    ],
+  },
+  {
     id: "learn",
     title: "Learn OSPF and BGP (feature learn)",
     summary:

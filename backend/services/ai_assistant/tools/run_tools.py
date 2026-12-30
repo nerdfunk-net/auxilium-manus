@@ -294,7 +294,7 @@ DISCOVERY_SUFFIX = ".discovery"
 _DISCOVERY_CLASSES = (DataClass.INVENTORY, DataClass.ADDRESSES, DataClass.CONTENT)
 
 
-def _discovery_record(step: dict[str, Any]) -> dict[str, Any] | None:
+def discovery_record(step: dict[str, Any]) -> dict[str, Any] | None:
     """The ``<node id>.discovery`` record the step wrote to its outcome metadata, if any."""
     for envelope in ((step.get("output") or {}).get("outcomes") or {}).values():
         metadata = envelope.get("metadata") if isinstance(envelope, dict) else None
@@ -445,7 +445,7 @@ async def _get_step_result(ctx: ToolContext, args: StepResultInput) -> ToolOutpu
         ]
     # The record goes before the per-device lists: a size cut of the answer drops the tail first.
     result: dict[str, Any] = {"step": _step_summary(ctx, step)}
-    if "discovery" in include and (record := _discovery_record(step)) is not None:
+    if "discovery" in include and (record := discovery_record(step)) is not None:
         result["discovery"] = _discovery_view(ctx, record)
     result["outcomes"] = outcomes
     if omitted:

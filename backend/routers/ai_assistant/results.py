@@ -16,6 +16,7 @@ from models.ai_assistant import (
     ConfigTextResponse,
     ParsedRowsResponse,
     PortPanelResponse,
+    TopologyResponse,
 )
 from routers.ai_assistant.api import router
 from routers.ai_assistant.deps import (
@@ -34,10 +35,12 @@ from services.ai_assistant.results.store import (
     ResultStoreUnavailableError,
     StoredResult,
 )
+from services.ai_assistant.run_reader import DbRunReader, RunAccessError
 from services.ai_assistant.settings_service import AiSettingsService
 from services.ai_assistant.tools.config_backup_tools import HANDLE_KIND as CONFIG_BACKUP_KIND
 from services.ai_assistant.tools.file_compare_tools import COMPARE_KIND
 from services.ai_assistant.tools.port_panel_tools import PANEL_KIND
+from services.ai_assistant.tools.topology_tools import TOPOLOGY_KIND
 from services.auth.rbac_service import RBACService
 
 _RESULT_ROWS_BUDGET = rate_limited("ai-result-rows", attempts=30, window_seconds=60)
@@ -284,4 +287,54 @@ async def get_port_panel(
         layout_origin=str(meta.get("layout_origin", "")),
         partial=stored.partial,
         ports=stored.rows,
+    )
+
+
+async def _require_visible_run(run_id: object, user: User) -> None:
+    """A diagram of a run is shown only while the run is visible to the user (a workflow can be
+    made private after the diagram was drawn)."""
+    if not isinstance(run_id, int):
+        return
+    try:
+        await DbRunReader(user.id).get_run(run_id)
+    except RunAccessError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "result_access_denied",
+                "message": "You no longer have access to the run this diagram was drawn from.",
+            },
+        ) from exc
+
+
+@router.get(
+    "/results/{handle}/topology",
+    response_model=TopologyResponse,
+    dependencies=[OPERATOR, USE, ASSISTANT_ENABLED, Depends(_RESULT_ROWS_BUDGET)],
+)
+async def get_topology(
+    handle: str,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    store: ResultStore = Depends(get_result_store),
+    service: AiSettingsService = Depends(get_ai_settings_service),
+    db: Session = Depends(get_db),
+) -> TopologyResponse:
+    """The Mermaid source of a network diagram, for the card (doc/AI_TOOL_CHAIN.md §69).
+
+    Only the caller's own ``topology`` handles resolve. The content opt-in, every other data class
+    the diagram was built under and the permissions of its source are checked again.
+    """
+    stored = await _own_content_result(handle, current_user, store, service)
+    if stored is None or stored.kind != TOPOLOGY_KIND or stored.text is None:
+        raise _result_not_found()
+    await _require_recorded_permissions(stored, current_user, db)
+    meta = stored.meta or {}
+    await _require_visible_run(meta.get("run_id"), current_user)
+    response.headers["Cache-Control"] = "no-store"
+    notes = meta.get("notes")
+    return TopologyResponse(
+        title=str(meta.get("title", "")),
+        source=stored.text,
+        notes=[str(n) for n in notes] if isinstance(notes, list) else [],
     )

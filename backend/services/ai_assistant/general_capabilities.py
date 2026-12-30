@@ -62,6 +62,7 @@ from services.ai_assistant.prompts import (
     REPORTS_READ_PROMPT,
     RESULT_HANDLES_PROMPT,
     RUN_EXPLAIN_PROMPT,
+    WALK_TOPOLOGY_PROMPT,
     WORKFLOW_SCHEDULES_PROMPT,
 )
 from services.ai_assistant.released_workflow_reader import DbReleasedWorkflowReader
@@ -149,6 +150,10 @@ from services.ai_assistant.tools.schedule_tools import (
     WORKFLOW_SCHEDULES_KEY,
     build_report_schedule_tools,
     build_workflow_schedule_tools,
+)
+from services.ai_assistant.tools.topology_tools import (
+    build_topology_tools,
+    build_walk_topology_tools,
 )
 from services.settings.settings_service import SettingsService
 
@@ -252,7 +257,7 @@ def _device_tools(_offer: Offer) -> Sequence[Tool]:
 
 def _device_result_tools(_offer: Offer) -> Sequence[Tool]:
     # Pure reads of stored device output: the discovery result, parsing (§43), interface errors
-    # (§54), utilization (§56) and the port panel (§67).
+    # (§54), utilization (§56), the port panel (§67) and the topology diagram (§69).
     discovery = [
         tool
         for tool in build_neighbor_live_tools(with_results=True)
@@ -264,6 +269,7 @@ def _device_result_tools(_offer: Offer) -> Sequence[Tool]:
         *build_interface_error_tools(),
         *build_interface_utilization_tools(),
         *build_port_panel_tools(),
+        *build_topology_tools(),
     )
 
 
@@ -474,6 +480,14 @@ CAPABILITIES: tuple[Capability, ...] = (
         tools=lambda _offer: (*RUN_VIEWER_TOOLS, *RUN_LOOKUP_TOOLS),
         extras=_run_extras,
         blocks=_blocks(RUN_EXPLAIN_PROMPT),
+    ),
+    # The drawing of a network walk (§69): read from a run, kept behind a handle.
+    Capability(
+        "walk_topology",
+        requires=("runs",),
+        needs_store=True,
+        tools=lambda _offer: build_walk_topology_tools(),
+        blocks=_blocks(WALK_TOPOLOGY_PROMPT),
     ),
     # Released workflows (§16): the result and status come from the run tools.
     Capability(

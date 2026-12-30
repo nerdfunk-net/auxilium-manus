@@ -25,6 +25,8 @@ from routers.ai_assistant import results as results_routes
 from routers.ai_assistant.deps import get_ai_settings_service
 from services.ai_assistant import general_capabilities
 from services.ai_assistant.chat_service import ChatEvent
+from services.ai_assistant.data_sharing import DataClass
+from services.ai_assistant.run_reader import DbRunReader, RunAccessError
 from services.ai_assistant.settings_service import AiSettingsService
 from services.auth.rbac_service import RBACService
 from services.plugin_registry.plugin_registry_service import PluginRegistryService
@@ -1880,6 +1882,102 @@ def test_the_port_panel_needs_the_content_switch(rows_client) -> None:
 
     assert response.status_code == 403
     assert response.json()["detail"]["code"] == "content_sharing_off"
+
+
+def _topology_put(put, **kw):
+    base = {
+        "kind": "topology",
+        "rows": None,
+        "text": "flowchart LR",
+        "meta": {"model_hidden": True, "title": "Neighbours of LAB", "notes": ["n"]},
+        "permissions": frozenset({"netmiko:execute"}),
+    }
+    base.update(kw)
+    return put(**base)
+
+
+def test_the_topology_can_be_fetched_by_its_owner_only(rows_client) -> None:
+    client, put, _ = rows_client
+
+    response = client.get(f"/api/ai/results/{_topology_put(put)}/topology")
+
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "title": "Neighbours of LAB",
+        "source": "flowchart LR",
+        "notes": ["n"],
+    }
+    other = _topology_put(put, user_id=2)
+    assert client.get(f"/api/ai/results/{other}/topology").status_code == 404
+    assert client.get(f"/api/ai/results/{put()}/topology").status_code == 404
+
+
+def test_the_topology_needs_the_permission_of_its_source(rows_client, monkeypatch) -> None:
+    client, put, _ = rows_client
+    handle = _topology_put(put)
+    monkeypatch.setattr(
+        RBACService,
+        "has_permission",
+        lambda self, _uid, resource, action: (resource, action) != ("netmiko", "execute"),
+    )
+
+    assert client.get(f"/api/ai/results/{handle}/topology").status_code == 403
+
+
+def test_the_topology_needs_the_content_switch(rows_client) -> None:
+    client, put, _ = rows_client
+    handle = _topology_put(put)
+    client.patch("/api/ai/settings", json={"share_content_data": False})
+
+    assert client.get(f"/api/ai/results/{handle}/topology").status_code == 403
+
+
+def _walk_put(put):
+    return _topology_put(
+        put,
+        meta={"model_hidden": True, "title": "Walk", "notes": [], "run_id": 42},
+        permissions=frozenset({"workflow_runs:read"}),
+        data_classes=frozenset({DataClass.CONTENT, DataClass.INVENTORY, DataClass.ADDRESSES}),
+    )
+
+
+def _run_visibility(monkeypatch, *, visible: bool) -> None:
+    async def get_run(self, run_id):  # noqa: ANN001, ANN202
+        assert run_id == 42
+        if not visible:
+            raise RunAccessError
+        return {}
+
+    monkeypatch.setattr(DbRunReader, "get_run", get_run)
+
+
+@pytest.mark.parametrize(("visible", "status_code"), [(True, 200), (False, 403)])
+def test_a_walk_diagram_needs_the_run_to_be_visible_still(
+    rows_client, monkeypatch, visible, status_code
+) -> None:
+    client, put, _ = rows_client
+    client.patch(
+        "/api/ai/settings", json={"share_inventory_data": True, "share_device_addresses": True}
+    )
+    _run_visibility(monkeypatch, visible=visible)
+
+    response = client.get(f"/api/ai/results/{_walk_put(put)}/topology")
+
+    assert response.status_code == status_code, response.text
+
+
+def test_a_walk_diagram_needs_every_switch_it_was_drawn_under(rows_client, monkeypatch) -> None:
+    client, put, _ = rows_client
+    client.patch(
+        "/api/ai/settings", json={"share_inventory_data": True, "share_device_addresses": False}
+    )
+    _run_visibility(monkeypatch, visible=True)
+
+    response = client.get(f"/api/ai/results/{_walk_put(put)}/topology")
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "data_sharing_off"
 
 
 def test_the_comparison_route_reports_an_unavailable_store(rows_client) -> None:

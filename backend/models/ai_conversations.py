@@ -46,6 +46,7 @@ class StoredProposal(BaseModel):
         "compare_result",
         "port_panel",
         "diagram",
+        "topology",
         "workflow_run",
         "report_run",
         "workflow_notes",

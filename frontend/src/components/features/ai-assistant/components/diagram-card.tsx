@@ -71,42 +71,49 @@ function Drawing({ source, className }: { source: string; className: string }) {
   );
 }
 
-/** A diagram the server sent: today the reviewed flowchart of a playbook. */
-export function DiagramCard({ proposal }: { proposal: DiagramProposal }) {
+/** A title, its drawing and the enlarged view. The source must come from the server. */
+export function DiagramView({
+  title,
+  source,
+}: {
+  title: string;
+  source: string;
+}) {
   const [enlarged, setEnlarged] = useState(false);
 
   return (
-    <div
-      className="space-y-2 rounded-md border bg-card p-3"
-      data-testid="diagram-card"
-    >
+    <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">{proposal.title}</p>
+        <p className="text-sm font-medium">{title}</p>
         <Button variant="ghost" size="sm" onClick={() => setEnlarged(true)}>
           <Maximize2 className="h-4 w-4" />
           Enlarge
         </Button>
       </div>
-      <Drawing
-        source={proposal.source}
-        className="[&_svg]:h-auto [&_svg]:max-w-full"
-      />
+      <Drawing source={source} className="[&_svg]:h-auto [&_svg]:max-w-full" />
       <Dialog open={enlarged} onOpenChange={setEnlarged}>
         <DialogContent className="max-h-[90vh] max-w-[90vw] sm:max-w-[90vw]">
           <DialogHeader>
-            <DialogTitle>{proposal.title}</DialogTitle>
-            <DialogDescription>
-              Enlarged flowchart: {proposal.title}
-            </DialogDescription>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>Enlarged diagram: {title}</DialogDescription>
           </DialogHeader>
           <div className="max-h-[75vh] overflow-auto">
             <Drawing
-              source={proposal.source}
+              source={source}
               className="w-max min-w-full [&_svg]:mx-auto"
             />
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** The reviewed flowchart of a playbook. */
+export function DiagramCard({ proposal }: { proposal: DiagramProposal }) {
+  return (
+    <div className="rounded-md border bg-card p-3" data-testid="diagram-card">
+      <DiagramView title={proposal.title} source={proposal.source} />
     </div>
   );
 }

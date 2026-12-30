@@ -73,6 +73,15 @@ _SHORT_NAMES: dict[str, tuple[str, ...]] = {
 }
 
 
+def short_interface_name(raw: str) -> str:
+    """``GigabitEthernet1/0/1`` -> ``Gi1/0/1``; a name of an unknown kind is returned as it is."""
+    canonical = canonical_interface_name(raw)
+    for long_name, shorts in _SHORT_NAMES.items():
+        if canonical.startswith(long_name) and canonical[len(long_name) :][:1].isdigit():
+            return f"{shorts[0]}{canonical[len(long_name) :]}"
+    return canonical
+
+
 def is_complete_interface_name(raw: str) -> bool:
     """True for a whole interface name of a known kind (``Po51``, ``Gi1/0/1``), not for a part.
 

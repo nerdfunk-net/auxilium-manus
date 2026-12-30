@@ -270,6 +270,9 @@ def _capture_meta(
         # one router only when these match (``compare_bgp_learns``).
         "device_id": device.device_id,
         "source_id": device.source_id,
+        # The management address, so a topology joins this device with the neighbours that
+        # report it under another name (doc/AI_TOOL_CHAIN.md §69).
+        "device_host": device.host,
     }
 
 

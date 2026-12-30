@@ -10,7 +10,7 @@
   saves. Nothing runs on the server.
 * **Display cards** only show something (a download button, a comparison, a diagram); they carry
   handles and counts, never data of the network. A ``diagram`` card carries the reviewed source of a
-  playbook flowchart.
+  playbook flowchart; a ``topology`` card carries a handle only.
 
 A new kind is added here, in the frontend parser table and in the card switch together.
 """
@@ -29,6 +29,8 @@ EDITOR_KINDS = frozenset(
         "inventory",
     }
 )
-DISPLAY_KINDS = frozenset({"config_download", "compare_result", "port_panel", "diagram"})
+DISPLAY_KINDS = frozenset(
+    {"config_download", "compare_result", "port_panel", "diagram", "topology"}
+)
 
 PROPOSAL_KINDS = TOKEN_KINDS | EDITOR_KINDS | DISPLAY_KINDS

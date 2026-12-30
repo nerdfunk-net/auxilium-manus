@@ -44,6 +44,7 @@ from services.ai_assistant.prompts.runs import (
     RUN_ANALYSIS_RULES,
     RUN_EXPLAIN_PROMPT,
     RUN_VIEWER_PROMPT,
+    WALK_TOPOLOGY_PROMPT,
     WORKFLOW_SCHEDULES_PROMPT,
 )
 from services.ai_assistant.prompts.sources import (
@@ -94,6 +95,7 @@ __all__ = [
     "RUN_EXPLAIN_PROMPT",
     "RUN_VIEWER_PROMPT",
     "TEMPLATE_EDITOR_PROMPT",
+    "WALK_TOPOLOGY_PROMPT",
     "WORKFLOW_EDITOR_PROMPT",
     "general_prompt",
 ]

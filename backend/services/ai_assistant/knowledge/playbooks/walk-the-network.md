@@ -2,7 +2,7 @@
 name: walk-the-network
 title: Walk through the network from a seed device and find devices Nautobot does not know
 when: "walk through the network; discover the network starting at X; which devices can be reached from X through CDP; find devices that are not in Nautobot; are all devices of the network documented in Nautobot; crawl the network; map the network from a seed device"
-tools: [list_released_workflows, describe_workflow, propose_workflow_run, get_run, get_run_result, get_step_result, list_ip_addresses]
+tools: [list_released_workflows, describe_workflow, propose_workflow_run, get_run, get_run_result, get_step_result, render_walk_topology, list_ip_addresses]
 scope: read-only
 ---
 # Walk through the network from a seed device
@@ -47,6 +47,8 @@ card the user confirms, then you read and explain the result.
 7. Optional, for devices the walk found that Nautobot does not know: the workflow compares by the
    management address it logged in to. A device may be documented under another address. Look an
    address up with `list_ip_addresses` before calling it undocumented, and say which you checked.
+8. Only if the user asks for a diagram or topology: call `render_walk_topology` with the run id.
+   `max_depth` and `infrastructure_only` make a large network readable. Do not draw it yourself.
 
 ## Decision points
 - `seen_not_visited` reasons, in plain words: `follow_disabled` (the workflow only visits its seed),

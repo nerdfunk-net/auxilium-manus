@@ -179,6 +179,7 @@ export const queryKeys = {
     conversationList: (surface: string, subjectKey: string) =>
       [...queryKeys.ai.conversations(), "list", surface, subjectKey] as const,
     portPanel: (handle: string) => [...queryKeys.ai.all, "port-panel", handle] as const,
+    topology: (handle: string) => [...queryKeys.ai.all, "topology", handle] as const,
     diagram: (id: string, source: string, dark: boolean) =>
       [...queryKeys.ai.all, "diagram", id, source, dark] as const,
     compareResult: (handle: string) =>

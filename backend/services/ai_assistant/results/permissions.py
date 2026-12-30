@@ -19,3 +19,5 @@ CONFIG_BACKUP = frozenset({"git.files:read"})
 CONFIG_DEVICE_SEARCH = frozenset({"git.files:read", "sources.nautobot:read"})
 # A comparison of a repository file with Nautobot.
 FILE_COMPARE = frozenset({"git.files:read", "sources.nautobot:read"})
+# Links taken from a workflow run's step result.
+RUN_RESULT = frozenset({"workflow_runs:read"})

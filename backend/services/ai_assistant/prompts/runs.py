@@ -120,3 +120,9 @@ result. Report what the result says, including failures; never guess at a missin
 Nautobot", follow the playbook walk-the-network (list_playbooks, get_playbook): a released \
 workflow does the walk, you only propose it (one card) and explain its result.
 """
+
+WALK_TOPOLOGY_PROMPT = """\
+Network diagrams: for "draw the walked network" or "show the topology of run N", call \
+render_walk_topology(run_id) on a run with a Discover Network step. The user sees the drawing in a \
+card; never write a diagram yourself.
+"""

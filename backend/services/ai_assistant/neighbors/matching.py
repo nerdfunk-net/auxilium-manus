@@ -64,12 +64,17 @@ def _usable_ipv4(value: object) -> str | None:
     return str(address)
 
 
+def strip_serial(name: str) -> str:
+    """The name without the serial NX-OS appends (``sw2(FOC1234)``)."""
+    return _SERIAL_SUFFIX.sub("", name).strip()
+
+
 def candidate_names(raw: str) -> list[str]:
     """Names to try for a CDP/LLDP system name: the full name without a serial, then the host part.
 
     ``sw2.example.com(FOC1234)`` -> ``sw2.example.com``, ``sw2``. An address is tried as is.
     """
-    name = _SERIAL_SUFFIX.sub("", raw).strip().lower()
+    name = strip_serial(raw).lower()
     if not name:
         return []
     if _IPV4.fullmatch(name) or _MAC.fullmatch(name) or "." not in name:
@@ -168,7 +173,8 @@ async def match_inventory(
     return result
 
 
-def _host(name: str) -> str:
+def host_name(name: str) -> str:
+    """The host part of a system name; an address or a chassis id is returned whole."""
     candidates = candidate_names(name)
     return candidates[-1] if candidates else ""
 
@@ -180,7 +186,7 @@ def _label(device: str, interface: str) -> str:
 def _live_label(records: Sequence[Record]) -> str:
     """One label for a port; several records (CDP and LLDP) are listed with their protocol."""
     labels = [
-        _label(_host(str(r.get("neighbor_name") or "")), str(r.get("neighbor_interface") or ""))
+        _label(host_name(str(r.get("neighbor_name") or "")), str(r.get("neighbor_interface") or ""))
         for r in records
     ]
     if len(records) == 1:
@@ -196,7 +202,7 @@ def _agrees(record: Record, doc_device: str, doc_interface: str) -> bool:
     interface_agrees = (
         not interface or not doc_interface or same_interface(interface, doc_interface)
     )
-    return _host(str(record.get("neighbor_name") or "")) == doc_device and interface_agrees
+    return host_name(str(record.get("neighbor_name") or "")) == doc_device and interface_agrees
 
 
 def reconcile(
@@ -255,7 +261,7 @@ def _documented_item(doc: Record) -> dict[str, Any]:
     return {
         "local_interface": str(doc.get("local_interface")),
         "documented": _label(
-            _host(str(doc.get("remote_device") or "")), str(doc.get("remote_interface") or "")
+            host_name(str(doc.get("remote_device") or "")), str(doc.get("remote_interface") or "")
         ),
     }
 
@@ -269,12 +275,12 @@ def _classify_port(
         "local_interface": str(records[0].get("local_interface")),
         "live": _live_label(records),
     }
-    hosts = {_host(str(r.get("neighbor_name") or "")) for r in records} - {""}
+    hosts = {host_name(str(r.get("neighbor_name") or "")) for r in records} - {""}
     if len(hosts) > 1:
         item["live_sources_differ"] = True
     if doc is None:
         return missing, item
-    doc_device = _host(str(doc.get("remote_device") or ""))
+    doc_device = host_name(str(doc.get("remote_device") or ""))
     doc_interface = str(doc.get("remote_interface") or "")
     item["documented"] = _label(doc_device, doc_interface)
     agrees = any(_agrees(r, doc_device, doc_interface) for r in records)

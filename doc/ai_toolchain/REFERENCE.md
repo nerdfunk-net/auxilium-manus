@@ -155,7 +155,7 @@ The rest of the rules for a budget (what a call costs, what is not metered) are
 
 <!-- BEGIN GENERATED: tool-catalogue (scripts/gen_ai_tool_catalogue.py) -->
 
-141 tools; a tool offered on two surfaces is listed under each.
+143 tools; a tool offered on two surfaces is listed under each.
 
 #### Ask the Net: `batfish`
 
@@ -209,6 +209,7 @@ Offered with: result store + with `device_commands`.
 | `summarize_interface_errors` | Which interfaces of a device have errors or drops, from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'). | Needs the content switch. |
 | `summarize_interface_utilization` | How busy the interfaces of a device are, from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'): the traffic rate in and out, the capacity and the utilization in percent, busiest first. | Needs the content switch. |
 | `render_port_panel` | Draw the front panel of a switch or router with every physical port coloured by state (up, down, disabled), from the parsed rows of 'show interfaces' (the parsed handle of a confirmed propose_device_command run with parser 'textfsm'). | Needs the content switch. |
+| `render_topology` | Draw which devices are connected to which, from any confirmed run of 'show cdp neighbors detail' or 'show lldp neighbors detail', whether propose_neighbor_discovery or propose_device_command proposed it. | Needs the content and inventory switches. |
 
 #### Ask the Net: `neighbor_sources`
 
@@ -354,6 +355,14 @@ Offered with: `workflow_runs:read`.
 | `list_run_events` | The most recent live events of the run (connection attempts, retries, auth failures), oldest first, optionally for one step. | Needs no switch; device names need the inventory switch, the message text the content switch. |
 | `get_run_workflow` | The workflow definition this run belongs to (steps, config, edges), as saved now. | Needs the user's permission to read workflows. |
 | `list_runs` | Find workflow runs: newest first, optionally for one workflow and/or one status (e.g. status='failed' for 'what failed last night'). | - |
+
+#### Ask the Net: `walk_topology`
+
+Offered with: result store + with `runs`.
+
+| Tool | What | Needs |
+|---|---|---|
+| `render_walk_topology` | Draw the network a Discover Network run walked: devices, links and the neighbours it did not visit. | Needs the inventory, addresses and content switches. |
 
 #### Ask the Net: `released_workflows`
 

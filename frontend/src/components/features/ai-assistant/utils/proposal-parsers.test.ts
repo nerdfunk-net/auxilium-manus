@@ -203,10 +203,27 @@ describe("parseProposal", () => {
 });
 
 describe("isProposalKind", () => {
-  it("accepts only the twelve kinds the table parses", () => {
+  it("accepts only the kinds the table parses", () => {
     expect(isProposalKind("workflow_run")).toBe(true);
+    expect(isProposalKind("topology")).toBe(true);
     expect(isProposalKind("constructor")).toBe(false);
     expect(isProposalKind(undefined)).toBe(false);
+  });
+});
+
+describe("topology proposal", () => {
+  it("is parsed into a card with its summary", () => {
+    const sent = {
+      kind: "topology",
+      handle: "res_0123456789ab",
+      title: "Neighbours of r1",
+      counts: { devices: 2, links: 1 },
+    };
+
+    expect(parseProposal(sent as ProposalPayload, undefined)).toMatchObject({
+      ok: true,
+      proposal: { kind: "topology", summary: "Topology: Neighbours of r1" },
+    });
   });
 });
 

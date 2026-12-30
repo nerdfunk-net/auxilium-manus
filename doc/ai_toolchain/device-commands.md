@@ -983,3 +983,39 @@ it. To add a model, add one YAML file.
 behind a `model_hidden` handle and read with `GET /ai/results/{handle}/ports`, which checks the
 content switch and the permissions of the run again. There is no polling: a new reading is a new
 confirmed run.
+
+## 69. Topology diagrams: `render_topology` and `render_walk_topology` (2026-12-30)
+
+> **Built (2026-12-30)** on branch `feature/flowchart-topology`, **unit-tested only**: not run against a device, a
+> real walk or a real model, and no diagram of real data has been looked at in a browser.
+
+"Draw the topology" shows who is connected to whom as a Mermaid flowchart. The server writes the source; the model
+gets device and link counts and notes, never the drawing.
+
+| Tool | Input | Source of the links | Gates |
+|---|---|---|---|
+| `render_topology(handles)` | 1-20 handles of confirmed layer 2 discoveries | `load_neighbor_records` (the reader of `get_discovery_result`) | content and inventory switches; `netmiko:execute` |
+| `render_walk_topology(run_id, max_depth?, infrastructure_only?)` | a run with a Discover Network step | `edges`, `visited`, `seen_not_visited` of the `<node id>.discovery` record (§52) | inventory, addresses and content switches; `workflow_runs:read` and run visibility |
+
+**Core** (`services/ai_assistant/topology/`, pure). `graph.py`: one node per device, one edge per cable. A device
+that was read is its own node; a neighbour joins it by management IP (a run stores the address of its device,
+`device_host`), else by name; a name reported once with that address is that device in every row. An address two
+devices share joins nothing. A dotted MAC (chassis id) is never read as a qualified name. A bare host name and a qualified
+name are one device only when a single qualified name has that host part; NX-OS serial suffixes are dropped. A cable
+reported from both ends is one edge, matched on the reporting device's own port (an LLDP neighbour port may be a
+description). `mermaid.py`: `flowchart LR`, generated node ids, labels limited to a safe character set (CDP text is
+untrusted), no IP address drawn (a neighbour known only by address is "unnamed device"), dashed border for a device
+that was not read, with the walk's reason. At most 100 devices and 200 links; what is left out is said.
+
+**Card.** The source is stored behind a `model_hidden` handle with its data classes and permissions;
+`GET /ai/results/{handle}/topology` checks both again. Card kind `topology`, drawn by `renderDiagram` (§68). A saved
+conversation keeps the summary only; the handle expires after 4 hours. A walk diagram also records its run, and the
+route serves it only while that run is still visible to the user. The stored item is the built Mermaid source
+(the design had said the links).
+
+**Limits.** Two runs under different inventory and CDP names join only if a neighbour reported the management
+address the inventory has for the device; CDP can report an address of the link instead, and then they stay apart.
+A run stored before `device_host` existed joins by name only. A layer 3 handle is refused. A device that loses all
+its links to the 200-link cap is left out and counted. Two different devices with the same name and no IP to tell them apart are drawn as one. A walk record
+keeps at most 500 unvisited devices and 1000 links. `infrastructure_only` removes only neighbours the walk marked
+`not_infrastructure`.

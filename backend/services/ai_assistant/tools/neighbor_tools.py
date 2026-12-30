@@ -15,6 +15,7 @@ Every source is evidence, none is the single source of truth (§24.11).
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from nautobot_read.errors import EXPECTED_ERRORS
@@ -334,8 +335,20 @@ async def _match_to_inventory(
     return matched, note
 
 
-async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOutput:
-    loaded = await load_device_output(ctx, args.handle, not_output=_NOT_DISCOVERY_OUTPUT)
+@dataclass(frozen=True)
+class NeighborRead:
+    """The neighbour records of one confirmed discovery run."""
+
+    output: DeviceOutput
+    records: list[dict[str, Any]]
+    errors: list[Any]
+    routing: Any
+    layers: frozenset[str]
+
+
+async def load_neighbor_records(ctx: ToolContext, handle: str) -> NeighborRead | ToolOutput:
+    """The records behind ``handle``, or the answer saying why it cannot be used."""
+    loaded = await load_device_output(ctx, handle, not_output=_NOT_DISCOVERY_OUTPUT)
     if isinstance(loaded, ToolOutput):
         return loaded
     neighbor_steps = _neighbor_steps(loaded)
@@ -344,6 +357,15 @@ async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOu
     records, errors, routing = records_from_entries(
         await _parsed_entries(ctx, loaded), neighbor_steps
     )
+    layers = frozenset(step.layer for step in neighbor_steps.values())
+    return NeighborRead(loaded, records, errors, routing, layers)
+
+
+async def _get_result(ctx: ToolContext, args: GetDiscoveryResultInput) -> ToolOutput:
+    read = await load_neighbor_records(ctx, args.handle)
+    if isinstance(read, ToolOutput):
+        return read
+    loaded, records, errors, routing = read.output, read.records, read.errors, read.routing
     resolver: DeviceResolver | None = ctx.extras.get(DEVICE_RESOLVER_KEY)
     records, matching = await _match_to_inventory(ctx, resolver, records)
     extra: dict[str, Any] = {"source": "live", "summary": summary_counts(records), "errors": errors}

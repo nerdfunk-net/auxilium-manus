@@ -17,6 +17,7 @@ import { CompareResultCard } from "./compare-result-card";
 import { PortPanelCard } from "./port-panel-card";
 import { ConfigDownloadCard } from "./config-download-card";
 import { DiagramCard } from "./diagram-card";
+import { TopologyCard } from "./topology-card";
 import { DeviceCommandProposalCard } from "./device-command-proposal-card";
 import { InventoryProposalCard } from "./inventory-proposal-card";
 import { QueryProposalCard } from "./query-proposal-card";
@@ -125,6 +126,8 @@ export function ProposalCard({
       return <PortPanelCard proposal={proposal} />;
     case "diagram":
       return <DiagramCard proposal={proposal} />;
+    case "topology":
+      return <TopologyCard proposal={proposal} />;
     case "compare_result":
       return <CompareResultCard proposal={proposal} />;
     case "workflow_run":

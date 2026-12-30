@@ -395,3 +395,10 @@ Record the result in the section, as §42 and §47 do.
 | §61 file comparison (`config-and-files.md`) | the Download CSV button and "Try again" in a browser; the "CSV files" repository option; fields other than `serial` and the `contains` mode on real data; `software_version`; the 5000-device cap |
 | §67 port panel (`device-commands.md`) | no live device, browser or real-model run; see the section "port panel" above |
 | §68 playbook flowcharts (`playbooks.md`) | a real model says the card is "below"; the two changed interface charts and the enlarge dialog in a browser; a Monaco diff after the DOMPurify 3.5.2 upgrade; no test can show that a chart matches its steps |
+
+## Topology diagrams (`doc/AI_TOOL_CHAIN.md` §69)
+
+- Not run live: CDP and LLDP runs on real devices, a real network walk, a real model choosing the tools.
+- Look at a diagram of real data in a browser (light and dark, enlarged view, a large walk) and adjust the limits of
+  100 devices / 200 links and whether ports stay on the labels.
+- Not built: comparison with the Nautobot cabling on the diagram, SVG download.

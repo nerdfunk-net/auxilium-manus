@@ -94,3 +94,4 @@ Original status line and purpose, as written when the file was a log of one desi
 | 66 | Generic dataset query: datasets instead of one tool per question (phase 1 tested by the maintainer, phase 2 `devices` tested by the maintainer, phase 3 `runs` tested by the maintainer, `device_data` §66.26, tested by the maintainer; config search over selected devices §66.20; custom fields of device types and locations §66.22; `prefixes` and `ip_addresses` §66.24, tested by the maintainer; note on a failed backup run §66.25, tested by the maintainer before the review fixes; 2026-12-27) | `ai_toolchain/GENERIC_QUERY.md` |
 | 67 | Port panel: `render_port_panel` (2026-12-27) | `ai_toolchain/device-commands.md` |
 | 68 | Playbook flowcharts in Ask the Net: `render_playbook_flowchart` (2026-12-29) | `ai_toolchain/playbooks.md` |
+| 69 | Topology diagrams: `render_topology`, `render_walk_topology` (2026-12-30) | `ai_toolchain/device-commands.md` |

@@ -489,6 +489,19 @@ export interface PortPanelProposal {
   state: ProposalState;
 }
 
+/**
+ * Devices and their links. The card carries counts only; the drawing is stored on the server and
+ * the card fetches it by `handle`.
+ */
+export interface TopologyProposal {
+  kind: "topology";
+  summary: string;
+  handle: string;
+  title: string;
+  counts: Record<"devices" | "links", number>;
+  state: ProposalState;
+}
+
 /** A diagram drawn from source the server sends (today: the flowchart of a playbook). */
 export interface DiagramProposal {
   kind: "diagram";
@@ -512,6 +525,7 @@ export type AssistantProposal =
   | CompareResultProposal
   | PortPanelProposal
   | DiagramProposal
+  | TopologyProposal
   | WorkflowRunProposal
   | ReportRunProposal;
 

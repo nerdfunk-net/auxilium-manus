@@ -2,7 +2,7 @@
 name: neighbors-of-a-device
 title: What is a device connected to (layer 2 and layer 3 neighbours)
 when: "neighbours of a device; what is connected to X; which switch or router is X attached to; CDP or LLDP neighbours; OSPF, BGP, EIGRP or IS-IS peers; next hops of X; is X connected to Y"
-tools: [get_neighbor_sources, propose_neighbor_discovery, get_discovery_result, get_modelled_neighbors, list_batfish_networks, list_batfish_snapshots, list_interfaces, query_result, fetch_slice]
+tools: [get_neighbor_sources, propose_neighbor_discovery, get_discovery_result, get_modelled_neighbors, render_topology, list_batfish_networks, list_batfish_snapshots, list_interfaces, query_result, fetch_slice]
 scope: read-only
 ---
 # What is a device connected to
@@ -41,6 +41,9 @@ Only read-only commands from a reviewed list are ever run, and only after the us
    configuration implies. It has no layer 2. Say how old the snapshot is
    (`list_batfish_snapshots`).
 5. Compare the sources you have. Report where they agree and where they differ.
+6. Only if the user asks for a diagram or topology: call `render_topology` with the handles of the
+   confirmed CDP/LLDP runs (one per device; several are joined). A run you already have is enough,
+   also one you ran as a plain device command. Do not draw it yourself.
 
 ## Decision points
 - A neighbour with `inventory.matched` = false is a finding (an unknown device or a naming

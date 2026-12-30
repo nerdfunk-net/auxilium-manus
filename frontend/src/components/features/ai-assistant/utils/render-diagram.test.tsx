@@ -67,6 +67,22 @@ describe("renderDiagram with hostile charts", () => {
     expect(parse(svg).textContent).toContain("get_routes");
   });
 
+  // The shape and the label characters of `topology/mermaid.py`.
+  it("draws a topology the server builds", async () => {
+    const svg = await renderDiagram(
+      "topology",
+      'flowchart LR\n  n1["core-sw1.example.com"]\n  n2["ap-1 (not infrastructure)"]:::unread\n' +
+        '  n1 ---|"Gi1/0/1 - Gi0/1"| n2\n  classDef unread stroke-dasharray: 5 5',
+      false,
+    );
+
+    // A long label is wrapped into several spans, which drops the space at the break.
+    const text = parse(svg).textContent?.replace(/\s/g, "");
+    expect(text).toContain("core-sw1.example.com");
+    expect(text).toContain("ap-1(notinfrastructure)");
+    expect(text).toContain("Gi1/0/1-Gi0/1");
+  });
+
   it.each([
     'flowchart TD\n A["<img src=https://evil.example/x.png onerror=alert(1)>"]',
     'flowchart TD\n A["<script>alert(1)</script><iframe src=https://evil.example></iframe>"]',

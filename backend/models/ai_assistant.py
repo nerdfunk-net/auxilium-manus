@@ -379,6 +379,14 @@ class PortPanelResponse(BaseModel):
     ports: list[dict[str, str]]
 
 
+class TopologyResponse(BaseModel):
+    """A network diagram, for the card (doc/AI_TOOL_CHAIN.md §69)."""
+
+    title: str
+    source: str
+    notes: list[str]
+
+
 class AiProxySettingsUpdate(BaseModel):
     """Full replacement of the global AI proxy settings (admin only)."""
 

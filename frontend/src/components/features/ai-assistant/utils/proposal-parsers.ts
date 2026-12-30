@@ -18,6 +18,7 @@ import { filterTreeFingerprint } from "./filter-tree-fingerprint";
 import { parseProposedConditionTree } from "./parse-condition-tree";
 import { parseDiagramProposal } from "./diagram";
 import { parsePortPanelProposal } from "./port-panel";
+import { parseTopologyProposal } from "./topology";
 import { RESULT_HANDLE } from "./result-handle";
 
 /** The `proposal` SSE payload as the server sends it: every field may be missing or mistyped. */
@@ -478,6 +479,19 @@ function parsePortPanel(payload: ProposalPayload): AssistantProposal | null {
   };
 }
 
+function parseTopology(payload: ProposalPayload): AssistantProposal | null {
+  const parsed = parseTopologyProposal(payload);
+  if (!parsed) {
+    return null;
+  }
+  return {
+    kind: "topology",
+    summary: `Topology: ${parsed.title}`,
+    ...parsed,
+    state: "pending",
+  };
+}
+
 function parseDiagram(payload: ProposalPayload): AssistantProposal | null {
   const parsed = parseDiagramProposal(payload);
   if (!parsed) {
@@ -678,6 +692,7 @@ const PARSERS: Record<AssistantProposal["kind"], Parser> = {
   compare_result: parseCompareResultProposal,
   port_panel: parsePortPanel,
   diagram: parseDiagram,
+  topology: parseTopology,
   workflow_run: parseWorkflowRunProposal,
   report_run: parseReportRunProposal,
 };
@@ -696,6 +711,7 @@ const KIND_NOUNS: Record<AssistantProposal["kind"], string> = {
   compare_result: "a file comparison",
   port_panel: "a port panel",
   diagram: "a diagram",
+  topology: "a topology diagram",
   workflow_run: "a workflow run",
   report_run: "a report",
 };
