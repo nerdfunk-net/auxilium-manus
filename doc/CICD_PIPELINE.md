@@ -295,7 +295,7 @@ Feature dir `frontend/src/components/features/change-requests/`.
 | Hooks | `hooks/use-change-requests-query.ts` (list, polls while any row `deploying`), `hooks/use-change-request-query.ts` (detail, polls while `deploying`), `hooks/use-change-request-diff-query.ts`, `hooks/use-change-request-mutations.ts` (`approve` / `deploy` / `reject`) |
 | Types | `types/change-request.ts` |
 | Query keys | `frontend/src/lib/query-keys.ts` → `changeRequests.{list,detail,diff}` |
-| Sidebar | `frontend/src/components/layout/app-sidebar.tsx` — "Change Requests" (`change_requests:read`) |
+| Sidebar | `frontend/src/components/layout/sidebar-navigation.ts` — "Change Requests" (`change_requests:read`) |
 | Step ConfigPanels | `frontend/src/components/features/workflow-steps/open-change-request/index.tsx`, `.../from-change-request/index.tsx`, and the `allow_stale_repository` switch in `.../shared/git-source-config-panel.tsx` (read steps) — all registered in `frontend/src/lib/plugin-ui-registry.ts` |
 | Git repo dialog | `frontend/src/components/features/settings/dialogs/git-repository-dialog.tsx` (webhook secret, auto-deploy switch, copyable webhook URL) |
 

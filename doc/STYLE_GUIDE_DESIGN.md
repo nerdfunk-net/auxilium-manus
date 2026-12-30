@@ -48,7 +48,7 @@
 
 ## 1. Page Structure & Layout
 
-The product is a **sidebar + main area** app. `DashboardShell` is a full-viewport flex row (`h-screen overflow-hidden`). The sidebar is `w-56`. The main column is `flex min-w-0 flex-1 flex-col`. Feature pages fill that column.
+The product is a **sidebar + main area** app. `DashboardShell` is a full-viewport flex row (`h-screen overflow-hidden`). The sidebar has its own, user-set width. The main column is `flex min-w-0 flex-1 flex-col`. Feature pages fill that column.
 
 There are **two page families**. Pick one and stay consistent. Do not mix a document-page header with a workspace topbar on the same screen.
 
@@ -64,11 +64,13 @@ There are **two page families**. Pick one and stay consistent. Do not mix a docu
 
 **Sidebar rules** (`app-sidebar.tsx`):
 
-- Width: `w-56 shrink-0`, surface `border-r bg-card`
-- Brand row: `h-16 border-b px-5`, icon `size-9 rounded-xl bg-primary text-primary-foreground`, product name `text-sm font-semibold`, tagline `text-xs text-muted-foreground`
-- Nav links: `rounded-lg px-3 py-2 text-sm text-muted-foreground`, hover `hover:bg-accent hover:text-accent-foreground`, active `bg-accent text-accent-foreground` plus `aria-current="page"`
+- Surface `border-r bg-card`. Width: 224 px by default, draggable from 200 to 400 px (arrow keys too, double-click or Enter resets); collapsible to a `w-14` icon strip. Width and collapsed state are remembered per browser
+- Brand row: `h-16 border-b px-3`, icon `size-9 rounded-xl bg-primary text-primary-foreground`, product name `text-sm font-semibold`, tagline `text-xs text-muted-foreground`, collapse button at the right
+- Items live in `sidebar-navigation.ts`, in two groups (**Workspace**, **Tools**). Group header: `text-xs font-semibold uppercase tracking-wider text-accent-foreground` with a triangle; it collapses the group
+- Nav links: `rounded-lg px-3 py-1.5 text-sm text-muted-foreground`, hover `hover:bg-accent hover:text-accent-foreground`, active `bg-accent text-accent-foreground` plus `aria-current="page"`
 - Nav icons: `size-4`
-- Footer: username `text-xs font-medium`, helper `text-xs text-muted-foreground`, Sign out is `Button variant="ghost" size="sm"`
+- Footer: Settings, Profile, Logout as icon-above-label buttons (`text-xs`)
+- Icon strip: labels become `sr-only` plus a tooltip, group headers become dividers, every permitted item shows
 
 Route files under `app/(dashboard)/*/page.tsx` stay **stubs**. Layout and chrome live in `components/features/{domain}/`.
 
@@ -609,7 +611,7 @@ Do not mix `rounded-lg` and `rounded-xl` icon chips on document pages.
 
 | Surface | Width |
 |---------|-------|
-| Sidebar | `w-56` (224px) |
+| Sidebar | user-set, 224 px by default (§1.1) |
 | Document inner | `max-w-6xl` |
 | Settings form canvas | `max-w-2xl` |
 | Settings list canvas | `max-w-5xl` |
@@ -1102,7 +1104,7 @@ import { Plus, Loader2 } from 'lucide-react'
 - Don't copy workflow-step **teal** gradients, `bg-teal-500` buttons, or `teal-50` info wells onto Inventory, Settings, Templates, or Tools
 - Don't introduce a custom canvas node renderer or per-step page chrome — see the workflow-steps style guide
 - Don't put a document-page `text-3xl` header on a workspace that already has an `h-16` topbar
-- Don't change topbar height (`h-16`) or sidebar width (`w-56`)
+- Don't change topbar height (`h-16`); the sidebar width is the user's choice (§1.1)
 - Don't use `gap-3` / `space-x-3` between the document-page icon chip and title — it is **`gap-4`**
 - Don't use `mt-2` on document subtitles — this app uses **`mt-1`**
 - Don't override `Button` with `bg-blue-600` / `bg-teal-600` on dashboard pages

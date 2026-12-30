@@ -12,6 +12,8 @@ export interface ResizableWidthOptions {
   handleEdge: "left" | "right";
   /** Pixels one arrow-key press moves the edge. */
   keyboardStep?: number;
+  /** Width known to the server (from a cookie), used for the first render instead of the default. */
+  initialWidth?: number;
 }
 
 const VIEWPORT_SHARE = 0.7;
@@ -29,9 +31,9 @@ function readStoredWidth(options: ResizableWidthOptions): number {
     const stored = Number(window.localStorage.getItem(options.storageKey));
     return Number.isFinite(stored) && stored > 0
       ? clampWidth(options, stored)
-      : options.defaultWidth;
+      : (options.initialWidth ?? options.defaultWidth);
   } catch {
-    return options.defaultWidth;
+    return options.initialWidth ?? options.defaultWidth;
   }
 }
 
@@ -46,25 +48,35 @@ function storeWidth(storageKey: string, width: number): void {
 /**
  * Width of a side panel with a drag handle on one edge (pointer or arrow keys). Spread
  * `separatorProps` on the handle element. The first render always uses `defaultWidth` (the server
- * cannot read localStorage, and hydration keeps the server markup); the stored width is applied
- * right after mount.
+ * cannot read localStorage, and hydration keeps the server markup) unless `initialWidth` is given;
+ * the stored width is applied right after mount.
  */
 export function useResizableWidth(options: ResizableWidthOptions) {
   const { storageKey, handleEdge, keyboardStep = 24 } = options;
-  const { defaultWidth, minWidth, maxWidth } = options;
-  const [width, setWidth] = useState(defaultWidth);
+  const { defaultWidth, minWidth, maxWidth, initialWidth } = options;
+  // No viewport clamp here: the server has no window, and both renders must match.
+  const [width, setWidth] = useState(() =>
+    initialWidth ? Math.min(Math.max(initialWidth, minWidth), maxWidth) : defaultWidth,
+  );
   const widthRef = useRef(width);
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   // +1 when dragging right makes the panel wider (handle on its right edge).
   const direction = handleEdge === "right" ? 1 : -1;
 
   useEffect(() => {
-    const stored = readStoredWidth({ storageKey, defaultWidth, minWidth, maxWidth, handleEdge });
+    const stored = readStoredWidth({
+      storageKey,
+      defaultWidth,
+      minWidth,
+      maxWidth,
+      handleEdge,
+      initialWidth,
+    });
     widthRef.current = stored;
     // Restoring from localStorage can only happen after hydration, so it has to be an effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setWidth(stored);
-  }, [defaultWidth, handleEdge, maxWidth, minWidth, storageKey]);
+  }, [defaultWidth, handleEdge, initialWidth, maxWidth, minWidth, storageKey]);
 
   const applyWidth = useCallback(
     (next: number) => {
@@ -106,6 +118,11 @@ export function useResizableWidth(options: ResizableWidthOptions) {
     [applyWidth, direction, keyboardStep, storageKey],
   );
 
+  const reset = useCallback(() => {
+    applyWidth(defaultWidth);
+    storeWidth(storageKey, widthRef.current);
+  }, [applyWidth, defaultWidth, storageKey]);
+
   const separatorProps = useMemo(
     () => ({
       role: "separator" as const,
@@ -123,5 +140,5 @@ export function useResizableWidth(options: ResizableWidthOptions) {
     [maxWidth, minWidth, onKeyDown, onPointerDown, onPointerMove, onPointerUp, width],
   );
 
-  return useMemo(() => ({ width, separatorProps }), [width, separatorProps]);
+  return useMemo(() => ({ width, separatorProps, reset }), [width, separatorProps, reset]);
 }

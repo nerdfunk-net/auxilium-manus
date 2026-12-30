@@ -28,5 +28,12 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  return <DashboardShell>{children}</DashboardShell>;
+  const sidebarState = Object.fromEntries(
+    cookieStore
+      .getAll()
+      .filter((cookie) => cookie.name.startsWith("sidebar."))
+      .map((cookie) => [cookie.name, cookie.value]),
+  );
+
+  return <DashboardShell sidebarState={sidebarState}>{children}</DashboardShell>;
 }

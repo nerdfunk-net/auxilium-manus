@@ -469,4 +469,5 @@ an admin sets someone's password; cleared by a successful `POST /auth/change-pas
 flag is `True` (checked via `is True`, so a test double never trips it accidentally). Only
 `get_current_user_allow_password_change` — used by `/auth/me`, `/auth/change-password`, and
 `/auth/refresh` — skips the check. Frontend: `useApi`'s `buildApiErrorMessage` recognizes
-the 403 code and opens a forced, non-dismissable `ChangePasswordDialog` in `DashboardShell`.
+the 403 code and opens a forced, non-dismissable `ForcedChangePasswordDialog` in `DashboardShell`.
+A voluntary change is on the Profile page (`/profile`, every signed-in user); both use `ChangePasswordForm`.

@@ -11,19 +11,20 @@ import { useAuthStore } from "@/lib/auth-store";
 import { AppSidebar } from "./app-sidebar";
 
 // Zod + React Hook Form (~115 KB) are needed only when this dialog is shown (Q5-03).
-const ChangePasswordDialog = dynamic(
+const ForcedChangePasswordDialog = dynamic(
   () =>
-    import("@/components/features/auth/change-password-dialog").then((m) => m.ChangePasswordDialog),
+    import("@/components/features/auth/change-password-dialog").then((m) => m.ForcedChangePasswordDialog),
   { ssr: false },
 );
 
 interface DashboardShellProps {
   children: ReactNode;
+  sidebarState?: Record<string, string>;
 }
 
 const DEFAULT_SESSION_TIMEOUT_MINUTES = 20;
 
-export function DashboardShell({ children }: DashboardShellProps) {
+export function DashboardShell({ children, sidebarState }: DashboardShellProps) {
   const { data: generalSettings } = useClientSettingsQuery();
   const mustChangePassword = useAuthStore((state) => state.user?.must_change_password === true);
   const userId = useAuthStore((state) => state.user?.id ?? null);
@@ -48,11 +49,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
-      <AppSidebar />
+      <AppSidebar savedState={sidebarState} />
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
-      {/* Forced: no onOpenChange, so it cannot be dismissed except by a
-          successful password change (which clears must_change_password). */}
-      {mustChangePassword ? <ChangePasswordDialog open forced /> : null}
+      {mustChangePassword ? <ForcedChangePasswordDialog /> : null}
     </div>
   );
 }

@@ -192,7 +192,7 @@ python scripts/check_dead_symbols.py   # no dead symbol in services/ai_assistant
 2. Create feature page component in `/components/features/{domain}/`
 3. Add query keys to `/lib/query-keys.ts`
 4. Create TanStack Query hooks in `/hooks/queries/use-{domain}-query.ts`
-5. Add sidebar link in `/components/layout/app-sidebar.tsx`
+5. Add the sidebar link to its group (Workspace or Tools) in `/components/layout/sidebar-navigation.ts`
 6. Use query hooks in components (NOT manual `useState + useEffect`)
 
 Dashboard cards (the `/dashboard` grid, its Add card panel, the `/dashboard/*` endpoints): read
