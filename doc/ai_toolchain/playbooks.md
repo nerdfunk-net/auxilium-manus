@@ -443,9 +443,8 @@ The kind is a display card (`proposal_kinds.py`). A saved conversation keeps its
 point outside the drawing. `render-diagram.test.tsx` runs hostile charts through the real library: run it after
 every mermaid upgrade. The CSP needed no change.
 
-**A later diagram from live data** (a traceroute path, neighbours) can reuse the card. It would need escaping of
-device names and descriptions when the source is built, the data switches, and a stored handle instead of the
-source in the card, as the port panel does (§67).
+**Diagrams from live data.** Network topologies are drawn by the same renderer with their own card and a stored
+handle instead of the source in the card (§69). A traceroute path is not drawn.
 
 **Verified:** all 18 charts drawn in Chrome against a production build with a stand-in backend. The maintainer ran it
 with a real model (`config-backup-or-live`, 2026-12-29): the tool was called and the card drawn. The model wrote that

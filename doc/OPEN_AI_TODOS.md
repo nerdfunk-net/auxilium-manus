@@ -401,4 +401,7 @@ Record the result in the section, as §42 and §47 do.
 - Not run live: CDP and LLDP runs on real devices, a real network walk, a real model choosing the tools.
 - Look at a diagram of real data in a browser (light and dark, enlarged view, a large walk) and adjust the limits of
   100 devices / 200 links and whether ports stay on the labels.
+- Only the catalogue's exact spelling of a neighbour command can be drawn (or read by `get_discovery_result`):
+  `show cdp neighbor detail` and abbreviations are refused. Proposed: accept these spellings in
+  `neighbors/catalogue.py` and pass the full command to TextFSM.
 - Not built: comparison with the Nautobot cabling on the diagram, SVG download.

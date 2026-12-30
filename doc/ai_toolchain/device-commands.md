@@ -986,8 +986,9 @@ confirmed run.
 
 ## 69. Topology diagrams: `render_topology` and `render_walk_topology` (2026-12-30)
 
-> **Built (2026-12-30)** on branch `feature/flowchart-topology`, **unit-tested only**: not run against a device, a
-> real walk or a real model, and no diagram of real data has been looked at in a browser.
+> **Built (2026-12-30)**, merged to `main`. **Checked by unit tests**; no live drawing is recorded yet. In the one
+> recorded try with a real model, it refused without calling the tool because the description named only one way to
+> propose the run; the wording was fixed afterwards. Open checks: `doc/OPEN_AI_TODOS.md`.
 
 "Draw the topology" shows who is connected to whom as a Mermaid flowchart. The server writes the source; the model
 gets device and link counts and notes, never the drawing.
@@ -1012,6 +1013,12 @@ that was not read, with the walk's reason. At most 100 devices and 200 links; wh
 conversation keeps the summary only; the handle expires after 4 hours. A walk diagram also records its run, and the
 route serves it only while that run is still visible to the user. The stored item is the built Mermaid source
 (the design had said the links).
+
+**Which runs can be drawn.** Any confirmed run, from `propose_neighbor_discovery` or `propose_device_command`, raw
+or parsed handle. The command must be spelled as in the neighbour catalogue (`neighbors/catalogue.py`): on IOS,
+NX-OS and IOS-XR `show cdp neighbors detail` / `show lldp neighbors detail`. `show cdp neighbor detail` (singular)
+parses with TextFSM but is not recognised, and abbreviations (`sh cdp nei det`) neither parse nor count; the same
+holds for `get_discovery_result`.
 
 **Limits.** Two runs under different inventory and CDP names join only if a neighbour reported the management
 address the inventory has for the device; CDP can report an address of the link instead, and then they stay apart.
