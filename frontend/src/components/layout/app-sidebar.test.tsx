@@ -106,6 +106,7 @@ describe("AppSidebar: groups", () => {
       "Ask the Net",
       "Reports",
       "Git Files",
+      "Config Map",
       "Change Requests",
     ]);
   });

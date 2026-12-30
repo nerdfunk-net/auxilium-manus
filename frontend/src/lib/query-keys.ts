@@ -223,6 +223,12 @@ export const queryKeys = {
     events: (runId: number) =>
       [...queryKeys.workflowRuns.all, "events", runId] as const,
   },
+  configMap: {
+    all: ["config-map"] as const,
+    repositories: (sourceId: string) =>
+      [...queryKeys.configMap.all, "repositories", sourceId] as const,
+    map: (request: object | null) => [...queryKeys.configMap.all, "map", request] as const,
+  },
   sourcesNautobot: {
     all: ["sources-nautobot"] as const,
     fieldOptions: () =>

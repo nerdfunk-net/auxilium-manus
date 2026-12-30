@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   MessageCircleQuestion,
   Network,
+  Waypoints,
   PlayCircle,
   Settings,
   UserRound,
@@ -93,6 +94,14 @@ const toolItems: NavigationItem[] = [
     href: "/git-files",
     isActive: (pathname) => pathname.startsWith("/git-files"),
     canShow: (user) => hasPermission(user, "git.files", "read"),
+  },
+  {
+    label: "Config Map",
+    icon: Waypoints,
+    href: "/config-map",
+    isActive: (pathname) => pathname.startsWith("/config-map"),
+    canShow: (user) =>
+      hasPermission(user, "git.files", "read") && hasPermission(user, "sources.nautobot", "read"),
   },
   {
     label: "Change Requests",

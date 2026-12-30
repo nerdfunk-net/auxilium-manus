@@ -111,8 +111,12 @@ def _is_separator(line: str) -> bool:
     return not line.strip() or line.strip() == "!"
 
 
-def _banner_end(lines: list[str], index: int) -> int:
-    """Index of the last line of the banner that starts at ``index`` (itself if it is closed)."""
+def banner_end(lines: list[str], index: int) -> int:
+    """Index of the last line of the banner that starts at ``index``.
+
+    ``index`` itself for a one-line banner, and for one that is never closed: a broken banner
+    must not swallow the rest of the configuration.
+    """
     match = _BANNER.match(lines[index])
     if match is None:
         return index
@@ -122,7 +126,7 @@ def _banner_end(lines: list[str], index: int) -> int:
     for later in range(index + 1, len(lines)):
         if delimiter in lines[later]:
             return later
-    return len(lines) - 1
+    return index
 
 
 def split_sections(text: str) -> list[Section]:
@@ -135,7 +139,7 @@ def split_sections(text: str) -> list[Section]:
         if _is_separator(line) or line[0] in " \t":
             index += 1  # a stray indented line (no header above it) is not a section
             continue
-        end = _banner_end(lines, index)
+        end = banner_end(lines, index)
         if end == index:
             while end + 1 < len(lines) and lines[end + 1][:1] in (" ", "\t"):
                 end += 1
@@ -146,7 +150,7 @@ def split_sections(text: str) -> list[Section]:
     return sections
 
 
-def _matches_prefix(header: str, prefix: str, case_sensitive: bool) -> bool:
+def matches_prefix(header: str, prefix: str, case_sensitive: bool) -> bool:
     head = header if case_sensitive else header.lower()
     want = prefix if case_sensitive else prefix.lower()
     if not head.startswith(want):
@@ -167,7 +171,7 @@ def select_by_prefix(
     """
     wanted = " ".join(prefix.split())
     strict = [
-        s for s in sections if _matches_prefix(" ".join(s.header.split()), wanted, case_sensitive)
+        s for s in sections if matches_prefix(" ".join(s.header.split()), wanted, case_sensitive)
     ]
     if strict:
         return strict
@@ -180,7 +184,7 @@ def select_by_topic(sections: list[Section], topic: str) -> list[Section]:
     return [
         s
         for s in sections
-        if any(_matches_prefix(" ".join(s.header.split()), p, False) for p in prefixes)
+        if any(matches_prefix(" ".join(s.header.split()), p, False) for p in prefixes)
     ]
 
 

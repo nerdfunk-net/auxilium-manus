@@ -57,9 +57,18 @@ _V = r"(?P<s>(?!\{)\S+)"
 _TYPE = r"(?:[ \t]+(?:[0-9]|sha512|sha256)(?=[ \t]))?+"
 # A key/id number (possibly several digits), same possessive rule.
 _NUM = r"(?:[ \t]+\d+(?=[ \t]))?+"
+# The encryption type in front of an SNMP community. A digit followed by RO / RW is the community.
+_SNMP_TYPE = r"(?:[ \t]+(?:0|6|7|8|encrypted)(?=[ \t]+(?!(?:ro|rw)\b)\S))?+"
 
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("enable", re.compile(rf"\benable[ \t]+(?:secret|password){_TYPE}[ \t]+{_V}", _FLAGS)),
+    (
+        "enable",
+        re.compile(
+            rf"\benable(?:[ \t]+algorithm-type[ \t]+\S+)?+[ \t]+(?:secret|password)"
+            rf"(?:[ \t]+level[ \t]+\d+)?+{_TYPE}[ \t]+{_V}",
+            _FLAGS,
+        ),
+    ),
     (
         "username",
         re.compile(
@@ -71,15 +80,27 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "aaa-server-key",
         re.compile(
-            rf"\b(?:tacacs|radius)-server\b[^\n]{{0,{_LINE_SCAN}}}?[ \t]key{_TYPE}[ \t]+{_V}",
+            rf"\b(?:(?:tacacs|radius)-server|server-private)\b"
+            rf"[^\n]{{0,{_LINE_SCAN}}}?[ \t]key{_TYPE}[ \t]+{_V}",
             _FLAGS,
         ),
     ),
     ("server-block-key", re.compile(rf"^[ \t]+key[ \t]+\d[ \t]+{_V}", _FLAGS)),
-    ("key-string", re.compile(rf"\bkey-string(?:[ \t]+\d)?[ \t]+{_V}", _FLAGS)),
-    ("snmp-community", re.compile(rf"\bsnmp-server[ \t]+community[ \t]+{_V}", _FLAGS)),
+    # A server block's untyped key. A bare number is a key chain's key id and stays.
+    (
+        "server-block-plain-key",
+        re.compile(rf"^[ \t]+key[ \t]+(?!(?:\d+[ \t]*$)|chain\b|config-key\b|\d[ \t]){_V}", _FLAGS),
+    ),
+    (
+        "key-string",
+        re.compile(rf"\bkey-string(?:[ \t]+password)?(?:[ \t]+\d)?[ \t]+{_V}", _FLAGS),
+    ),
+    (
+        "snmp-community",
+        re.compile(rf"\bsnmp-server[ \t]+community{_SNMP_TYPE}[ \t]+{_V}", _FLAGS),
+    ),
     ("snmp-v3-auth", re.compile(rf"\bauth[ \t]+(?:md5|sha\w*)[ \t]+{_V}", _FLAGS)),
-    ("snmp-v3-priv", re.compile(rf"\bpriv[ \t]+(?:des|3des|aes){_NUM}[ \t]+{_V}", _FLAGS)),
+    ("snmp-v3-priv", re.compile(rf"\bpriv[ \t]+(?:des56|des|3des|aes){_NUM}[ \t]+{_V}", _FLAGS)),
     (
         "message-digest-key",
         re.compile(rf"\bmessage-digest-key[ \t]+\d+[ \t]+md5(?:[ \t]+\d)?[ \t]+{_V}", _FLAGS),
@@ -94,7 +115,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "hsrp-authentication",
         re.compile(
-            r"\bstandby[ \t]+\d+[ \t]+authentication[ \t]+"
+            r"\b(?:standby|vrrp|glbp)[ \t]+\d+[ \t]+authentication[ \t]+"
             rf"(?:md5[ \t]+key-string(?:[ \t]+\d)?[ \t]+|text[ \t]+)?{_V}",
             _FLAGS,
         ),
@@ -103,6 +124,14 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "neighbor-password",
         re.compile(rf"\bneighbor[ \t]+\S+[ \t]+password{_TYPE}[ \t]+{_V}", _FLAGS),
+    ),
+    (
+        "pre-shared-key-peer",
+        re.compile(
+            r"\bpre-shared-key[ \t]+(?:address|hostname)[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key"
+            rf"{_TYPE}[ \t]+{_V}",
+            _FLAGS,
+        ),
     ),
     (
         "pre-shared-key",
@@ -126,7 +155,57 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     ("junos-community", re.compile(r"\bcommunity[ \t]+(?P<s>[A-Za-z0-9_.-]+)[ \t]*\{", _FLAGS)),
-    ("line-password", re.compile(rf"^[ \t]*password(?:[ \t]+\d)?[ \t]+{_V}", _FLAGS)),
+    (
+        "line-password",
+        re.compile(
+            rf"^[ \t]*(?:password|secret)(?:[ \t]+(?:\d+|encrypted|clear)(?=[ \t]))?+[ \t]+{_V}",
+            _FLAGS,
+        ),
+    ),
+    (
+        "protocol-password",
+        re.compile(
+            r"\b(?:isis[ \t]+password|area-password|domain-password|cluster-password"
+            r"|vtp[ \t]+password|failover[ \t]+key|ip[ \t]+nhrp[ \t]+authentication"
+            r"|key[ \t]+config-key[ \t]+password-encrypt"
+            r"|parser[ \t]+view[ \t]+\S+[ \t]+secret"
+            r"|cts[ \t]+credentials[ \t]+id[ \t]+\S+[ \t]+password"
+            r"|l2tp[ \t]+tunnel[ \t]+password"
+            r"|ipsec[ \t]+spi[ \t]+\d+[ \t]+(?:md5|sha1)"
+            rf"|msdp\b[^\n]{{0,60}}?[ \t]password[ \t]+peer[ \t]+\S+)"
+            rf"{_TYPE}[ \t]+{_V}",
+            _FLAGS,
+        ),
+    ),
+    # The algorithm and its keys follow "esp"; hide all of it rather than parse each form.
+    (
+        "ipsec-encryption",
+        re.compile(
+            r"\bencryption[ \t]+ipsec[ \t]+spi[ \t]+\d+[ \t]+esp[ \t]+(?P<s>\S[^\n]*)", _FLAGS
+        ),
+    ),
+    (
+        "snmp-user-priv",
+        re.compile(
+            rf"\bsnmp-server[ \t]+user\b[^\n]{{0,{_LINE_SCAN}}}?[ \t]priv[ \t]+"
+            rf"(?:(?:des56|3des|des|aes(?:-?\d+)?)[ \t]+(?:\d+[ \t]+)?)?{_V}",
+            _FLAGS,
+        ),
+    ),
+    (
+        "snmp-host-community",
+        re.compile(
+            r"\bsnmp-server[ \t]+host[ \t]+\S+(?:[ \t]+vrf[ \t]+\S+)?"
+            r"(?:[ \t]+(?:traps|informs))?"
+            rf"(?![ \t]+(?:version|vrf|traps|informs|use-vrf|source-interface|udp-port)\b)"
+            rf"{_SNMP_TYPE}[ \t]+{_V}",
+            _FLAGS,
+        ),
+    ),
+    (
+        "url-password",
+        re.compile(r"\b(?:ftp|tftp|scp|sftp|https?)://[^/\s:@]+:(?P<s>[^@\s/]+)@", _FLAGS),
+    ),
     (
         "assignment",
         re.compile(
@@ -139,7 +218,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "snmp-host",
         re.compile(
             rf"\bsnmp-server[ \t]+host[ \t]+\S+[ \t]+(?:[^\n]{{0,60}}?[ \t])?"
-            rf"version[ \t]+(?:1|2c)[ \t]+{_V}",
+            rf"version[ \t]+(?:1|2c){_SNMP_TYPE}[ \t]+{_V}",
             _FLAGS,
         ),
     ),
