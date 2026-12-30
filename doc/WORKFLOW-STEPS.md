@@ -1158,6 +1158,40 @@ and works the same way (outcomes `success` / `failure`, `requires: [identity]`, 
 - **Shared engine.** Both "from interfaces" modes run `workflow_steps/common/device_location_sync.py` (`LocationSyncSpec`:
   how to find the objects in the bag, how to write one, how to check one); each step's `interfaces_mode.py` only supplies those.
 
+### Cables: `update-nautobot-cable`
+
+Turns the parsed `show cdp neighbors detail` rows at `neighbors_path` into Nautobot cables. A
+link is a pair of Nautobot interface ids, so it is one cable however many devices report it.
+The plan is made once for all devices of the run (`planner.py`, pure): keep, create, delete,
+skip; then every delete runs before the first create.
+
+- `mode`: `add_only`, `replace` (removes the cable on a reported port first), `sync` (also
+  removes unreported cables). `sync_scope`: `run_devices` (default, both ends belong to devices
+  of this run whose table was read) or `all_cables`.
+- Only interface-to-interface cables are deleted. A cable on a port any entry names is never
+  stale. A device with a missing, unparsed or empty table, or with a local interface Nautobot
+  does not have, gets none of its cables deleted by `sync`.
+- A local or neighbor interface that Nautobot does not have fails the device
+  (`interface_not_found`, also in a dry run); its other links are still handled. An unknown or
+  ambiguous neighbor, two neighbors on one port, or a `virtual` / `lag` interface is skipped
+  and listed, and the device stays on `success`. Every skip is logged as a warning. Counts:
+  `metadata["<node>.update_cable_counts"]`; per device `parsed.<node>.cables` (dry run:
+  `dry_run_results`). `dry_run` defaults to **true**.
+- Use `show cdp neighbors detail`: the ntc-templates parser of the short command can split a
+  long platform column wrongly (`Linux Uni Eth 0/1` gives the port `Uni Eth 0/1`).
+- Neighbors are matched by full CDP name, else by the management address as primary IP. A
+  match of the host part alone needs that address to name the same device
+  (`neighbor_name_not_confirmed` otherwise).
+- `sync` is refused in a fan-out branch (topology rule R4: save and pre-run validation). With
+  `add_only` / `replace` each branch plans its own devices; a create or delete another branch
+  did first counts as kept / deleted.
+- If a run device cannot be read at all (ambiguous name, Nautobot error), `sync` deletes no
+  unreported cable in that execution.
+- REST writes `termination_a` / `termination_b`; on 3.2+ the `terminations` map is read, and a
+  cable with more than one connector per side is never deleted. List, create and delete of a
+  plain cable verified live on 3.3.2 (2026-12-30); 3.1 / 3.2, breakout cables and a live
+  `replace` / `sync` run are not verified.
+
 ### Contacts and teams: `assign-nautobot-contact`
 
 A Nautobot contact or team is not a device field: it is linked by a **contact association**, which needs a role and a
@@ -2394,7 +2428,8 @@ Hatchet **child workflow**. This parallelises per-device work and isolates failu
 
 ### What may sit next to a fan-out branch (rules R1-R3)
 
-A workflow with an enabled fan-out step is valid only if, with `R` = everything downstream of
+A workflow with an enabled fan-out step is valid only if (besides R4: `update-nautobot-cable` in
+mode `sync` runs only after a Fan In), with `R` = everything downstream of
 the fan-out step: **R1** every other step outside `R` runs before it (same or earlier wave) —
 a step that is neither below the fan-out step nor before it would never execute; **R2** every
 step in `R` receives input only from `R` or the fan-out step itself (branches only get the
@@ -2665,6 +2700,7 @@ A step is concurrency-safe when it:
 | `update-nautobot-prefix` | ✅ | PATCH of the prefix each device selects (`prefix_id` or `prefix` + `namespace`), sent only when a value differs; locations are assignment rows. Devices that resolve to one prefix with the same values share one write and the same result; devices that ask for different values of one prefix are written one after the other (the later value wins); different prefixes are written concurrently. Two *runs* on one prefix still race, and the `add` / `remove` location modes read before they write (not atomic). |
 | `assign-nautobot-contact` | ✅ | Reads each device's contact associations and writes only the difference, so a re-run changes nothing. Two workflow devices that resolve to one Nautobot device, or two runs on it, can race: the second create of one association fails that device (Nautobot uniqueness); `replace` runs with different entries can leave both sets. |
 | `remove-from-nautobot` | ⚠️ | Deletes the device each context device names by its own UUID. Within one execution the devices run one after another when `remove_ip_addresses` is on, so an address shared by them is removed by the last holder. Fan-out children and sibling branches run in separate executions and cannot see each other: two holders of one address removed there can both keep it, leaving it unassigned. Place the step after a **Fan In** when devices share addresses. Two devices naming the same UUID: the second fails `device_not_found`. |
+| `update-nautobot-cable` | ⚠️ | Plans across the devices it receives. Fan-out branches share no plan: `sync` is refused there, and `add_only` / `replace` tolerate the other branch having created or deleted the same cable. Two *runs* on one port still race. |
 | `git-status` | ✅ | Read-only inspection (plus an optional `git fetch`) under the per-repository lock, so concurrent callers are serialised, not corrupted. Its result is per repository, not per device — inside a fan-out branch it re-checks the same repo once per child, so prefer a single check before the fan-out inventory step's children or after a Fan In. |
 | `start-workflow` | ⚠️ | Starts one run for all devices it receives, or one per device (`max_runs`), and optionally polls them for up to 600 s. Two concurrent callers start two sets of runs, so inside a fan-out child it starts runs per child, each waiting in its own worker slot: place it before the fan-out or after a **Fan In**. See "Starting another workflow: `start-workflow`" below. |
 | `send-mail` | ⚠️ | Sends one email per execution and holds no shared state, so concurrent callers never corrupt anything — but inside a fan-out child branch it sends **one mail per child**. Place it after a **Fan In** node (or at the end of a non-fanned workflow) for one mail per run. Mail is sent only through the SMTP server an administrator configured under Settings → Mail (server, port, security, login credential and sender address are not step settings; the admin's `allowed_recipient_domains` apply). The step config keeps `to`, `subject` and `body`, plus `attach_files` (attach the files earlier steps handed on, `common/run_files.py`) and `report_body` (their report text below the body, which may then be empty); with either on and nothing to send, the outcome is `failure` and no mail goes out. |

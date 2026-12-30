@@ -70,6 +70,7 @@ const PLUGIN_UI_LOADERS: Record<string, PluginUILoader> = {
   "add-ip-to-nautobot": () => import("@/components/features/workflow-steps/add-ip-to-nautobot").then((m) => m.AddIpToNautobotPlugin),
   "assign-nautobot-contact": () => import("@/components/features/workflow-steps/assign-nautobot-contact").then((m) => m.AssignNautobotContactPlugin),
   "update-nautobot-ip": () => import("@/components/features/workflow-steps/update-nautobot-ip").then((m) => m.UpdateNautobotIpPlugin),
+  "update-nautobot-cable": () => import("@/components/features/workflow-steps/update-nautobot-cable").then((m) => m.UpdateNautobotCablePlugin),
   "update-nautobot-vlan": () => import("@/components/features/workflow-steps/update-nautobot-vlan").then((m) => m.UpdateNautobotVlanPlugin),
   "update-nautobot-prefix": () => import("@/components/features/workflow-steps/update-nautobot-prefix").then((m) => m.UpdateNautobotPrefixPlugin),
   "remove-from-nautobot": () => import("@/components/features/workflow-steps/remove-from-nautobot").then((m) => m.RemoveFromNautobotPlugin),

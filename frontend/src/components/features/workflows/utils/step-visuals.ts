@@ -2,6 +2,7 @@ import {
   Archive,
   Bell,
   Bot,
+  Cable,
   BellRing,
   Camera,
   CheckCircle2,
@@ -140,6 +141,7 @@ export const CATEGORY_SUBGROUPS: Record<string, CategorySubgroup[]> = {
         "add-to-nautobot",
         "add-nautobot-metadata",
         "update-nautobot-device",
+        "update-nautobot-cable",
         "assign-nautobot-contact",
         "remove-from-nautobot",
         "update-config-context",
@@ -207,6 +209,7 @@ export function formatArtifactType(artifactType: string): string {
 
 const nodeIconsByKind: Record<string, LucideIcon> = {
   "compare-data": Scale,
+  "update-nautobot-cable": Cable,
   "get-age-of-backup": History,
   "route-on-content": SearchCode,
   "route-to-agent": Bot,

@@ -55,6 +55,7 @@ CONDITIONAL: dict[str, frozenset[tuple[str, str]]] = {
         }
     ),
     "encrypt-attribute": frozenset({("algorithm", "credentials:read")}),
+    "update-nautobot-cable": frozenset({("mode", "nautobot.data:delete")}),
     "decrypt-attribute": frozenset({("algorithm", "credentials:reveal")}),
     "get-ise-devices": frozenset({("nautobot_source_id", "sources.nautobot:read")}),
     "discover-network": frozenset({("nautobot_source_id", "sources.nautobot:read")}),

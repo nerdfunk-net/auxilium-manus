@@ -6,7 +6,9 @@ With ``R = downstream(inventory)`` and ``d(x)`` the topological depth:
   (it runs in phase 1, before the fan-out);
 * R2 every in-edge of a node in ``R`` comes from ``R + {inventory}`` (children and the
   post-join walk receive nothing else);
-* R3 at most one fan-out step is enabled.
+* R3 at most one fan-out step is enabled;
+* R4 ``update-nautobot-cable`` in mode ``sync`` does not run in a fan-out child: a branch sees
+  only its own neighbour entries and would delete cables another branch reports.
 """
 
 from __future__ import annotations
@@ -15,7 +17,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from services.execution.graph import (
+    child_node_ids,
     downstream_node_ids,
+    find_join_node_id,
     topological_generations,
     topological_order,
 )
@@ -29,7 +33,7 @@ CANVAS_ONLY_KINDS = frozenset({"label", "note", "background", "funnel", "step-gr
 
 @dataclass(frozen=True)
 class FanOutViolation:
-    rule: str  # "R1" | "R2" | "R3"
+    rule: str  # "R1" | "R2" | "R3" | "R4"
     node_id: str
     message: str
 
@@ -42,6 +46,29 @@ def _enabled_fan_out_ids(nodes: list[dict[str, Any]]) -> list[str]:
         if "id" in node and isinstance(fan_out, dict) and fan_out.get("enabled"):
             ids.append(node["id"])
     return ids
+
+
+def _cable_sync_violations(
+    inventory: str, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
+) -> list[FanOutViolation]:  # R4
+    join = find_join_node_id(inventory, nodes, edges)
+    in_child = child_node_ids(inventory, join, nodes, edges)
+    violations: list[FanOutViolation] = []
+    for node in nodes:
+        data = node.get("data") or {}
+        config = data.get("pluginConfig") or {}
+        if node.get("id") not in in_child or data.get("kind") != "update-nautobot-cable":
+            continue
+        if str(config.get("mode") or "").strip() == "sync":
+            violations.append(
+                FanOutViolation(
+                    "R4",
+                    node["id"],
+                    f"Update Cable {node['id']!r} in mode 'sync' cannot run in a fan-out "
+                    "branch. Put a Fan In step before it, or use another mode.",
+                )
+            )
+    return violations
 
 
 def validate_fan_out_topology(
@@ -104,4 +131,4 @@ def validate_fan_out_topology(
                     "or remove the edge.",
                 )
             )
-    return violations
+    return violations + _cable_sync_violations(inventory, executable, edges)

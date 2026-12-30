@@ -3255,6 +3255,70 @@ plugins:
           required: false
           example: true
 
+  - id: update-nautobot-cable
+    name: Update Cable
+    overview: Create and remove Nautobot cables from the CDP neighbors of the devices.
+    description: >
+      Turn the parsed "show cdp neighbors detail" output of each device into cables in
+      Nautobot. Both devices and interfaces must already exist. Mode add_only creates missing
+      cables, replace first removes the cable on a reported port, sync also removes cables no
+      device of the run reports. Only cables between two interfaces are ever removed.
+    artifact_type: command_execution
+    palette_category: nautobot
+    directory: update_nautobot_cable
+    enabled: true
+    required_permissions:
+      - sources.nautobot:read
+      - nautobot.data:write
+    conditional_permissions:
+      - config_key: mode
+        none_of: [add_only]
+        default: add_only
+        require: [nautobot.data:delete]
+    requires: [identity]
+    produces: []
+    outcomes:
+      - name: success
+      - name: failure
+    metadata:
+      configuration_input:
+        - name: nautobot_source_id
+          description: ID of a Nautobot source configured under Settings → Sources.
+          data_type: string
+          required: true
+          example: prod-lab
+        - name: neighbors_path
+          description: >
+            Attribute path of the parsed neighbor list on the device (Run Command with
+            "show cdp neighbors detail" and TextFSM).
+          data_type: string
+          required: true
+          example: parsed.run-command-1.cdp.parsed
+        - name: mode
+          description: add_only, replace or sync.
+          data_type: string
+          required: false
+          example: add_only
+        - name: sync_scope
+          description: >
+            Only for sync. run_devices = delete an unreported cable only when both ends are in
+            this run; all_cables = every unreported cable of a device.
+          data_type: string
+          required: false
+          example: run_devices
+        - name: cable_status
+          description: Name (or UUID) of a status valid for cables, used for new cables.
+          data_type: string
+          required: false
+          example: Connected
+        - name: dry_run
+          description: >
+            true (default) = write nothing and store per device what would be created, deleted,
+            kept and skipped (dry_run_results).
+          data_type: boolean
+          required: false
+          example: true
+
   - id: update-nautobot-vlan
     name: Update VLAN
     overview: Change name, description, status, role or locations of a VLAN in Nautobot.

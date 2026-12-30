@@ -92,3 +92,15 @@ def test_canvas_only_kinds_match_registry() -> None:
 def test_gallery_workflows_are_valid(path: Path) -> None:
     data = json.loads(path.read_text())
     assert validate_fan_out_topology(data["canvas_nodes"], data["canvas_edges"]) == []
+
+
+@pytest.mark.parametrize(
+    ("mode", "after_fan_in", "expected"),
+    [("sync", False, [("R4", "C")]), ("sync", True, []), ("replace", False, [])],
+)
+def test_cable_sync_may_not_run_in_a_fan_out_child_r4(mode, after_fan_in, expected) -> None:
+    cable = node("C", kind="update-nautobot-cable")
+    cable["data"]["pluginConfig"] = {"mode": mode}
+    nodes = [node("A", fan_out=True), node("J", kind="fan-in"), cable]
+    edges = [edge("A", "J"), edge("J", "C")] if after_fan_in else [edge("A", "C"), edge("C", "J")]
+    assert rules(nodes, edges) == expected

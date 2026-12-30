@@ -150,6 +150,7 @@ from workflow_steps.update_attribute.executor import execute as update_attribute
 from workflow_steps.update_config_context.executor import execute as update_config_context
 from workflow_steps.update_content.executor import execute as update_content
 from workflow_steps.update_ise_tacacs_key.executor import execute as update_ise_tacacs_key
+from workflow_steps.update_nautobot_cable.executor import execute as update_nautobot_cable
 from workflow_steps.update_nautobot_device.executor import execute as update_nautobot_device
 from workflow_steps.update_nautobot_ip.executor import execute as update_nautobot_ip
 from workflow_steps.update_nautobot_prefix.executor import execute as update_nautobot_prefix
@@ -257,6 +258,7 @@ STEP_REGISTRY: dict[str, StepExecutor] = {
     "update-nautobot-device": update_nautobot_device,
     "remove-from-nautobot": remove_from_nautobot,
     "update-nautobot-ip": update_nautobot_ip,
+    "update-nautobot-cable": update_nautobot_cable,
     "update-nautobot-vlan": update_nautobot_vlan,
     "update-nautobot-prefix": update_nautobot_prefix,
     "assign-nautobot-contact": assign_nautobot_contact,
