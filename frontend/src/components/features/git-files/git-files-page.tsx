@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderGit2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { useGitFileDownload } from "@/hooks/queries/use-git-file-download";
@@ -33,7 +34,7 @@ import {
 
 const TREE_PANEL = {
   storageKey: "manus.git-files.tree-width",
-  defaultWidth: 288,
+  defaultWidth: 220,
   minWidth: 180,
   maxWidth: 640,
   handleEdge: "right",
@@ -57,12 +58,16 @@ export function GitFilesPage() {
   );
   const [chosenRepoId, setChosenRepoId] = useState<number | null>(null);
   const repoId = chosenRepoId ?? repositories[0]?.id ?? null;
-  const canEdit = canEditRepository(user, repositories.find((repo) => repo.id === repoId)?.category);
+  const canEdit = canEditRepository(
+    user,
+    repositories.find((repo) => repo.id === repoId)?.category,
+  );
 
   const [dir, setDir] = useState("");
   const [pattern, setPattern] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
-  const [selection, setSelection] = useState<readonly GitFileSelection[]>(NO_SELECTION);
+  const [selection, setSelection] =
+    useState<readonly GitFileSelection[]>(NO_SELECTION);
   const [viewTarget, setViewTarget] = useState<GitFileSelection | null>(null);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
@@ -87,7 +92,8 @@ export function GitFilesPage() {
   }, []);
 
   const handleToggle = useCallback(
-    (item: GitFileSelection) => setSelection((current) => toggleSelection(current, item)),
+    (item: GitFileSelection) =>
+      setSelection((current) => toggleSelection(current, item)),
     [],
   );
 
@@ -98,7 +104,11 @@ export function GitFilesPage() {
         { repoId, path: item.path, ref: item.ref },
         {
           onError: (err) =>
-            toast({ title: "Download failed", description: err.message, variant: "destructive" }),
+            toast({
+              title: "Download failed",
+              description: err.message,
+              variant: "destructive",
+            }),
         },
       );
     },
@@ -111,7 +121,10 @@ export function GitFilesPage() {
     syncRepository.mutate(repoId);
   }, [repoId, syncRepository]);
 
-  const selectedKeys = useMemo(() => new Set(selection.map(selectionKey)), [selection]);
+  const selectedKeys = useMemo(
+    () => new Set(selection.map(selectionKey)),
+    [selection],
+  );
   const isSelected = useCallback(
     (file: GitFileEntry) => selectedKeys.has(selectionKey(workingTree(file))),
     [selectedKeys],
@@ -120,99 +133,117 @@ export function GitFilesPage() {
   const [compareLeft, compareRight] = orderForCompare(selection);
 
   if (repositoriesQuery.isLoading) {
-    return <p className="p-6 text-sm text-muted-foreground">Loading repositories…</p>;
+    return (
+      <p className="p-6 text-sm text-muted-foreground">Loading repositories…</p>
+    );
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="px-6 pt-6">
-        <h1 className="text-2xl font-semibold">Git Files</h1>
-        <p className="text-sm text-muted-foreground">
-          Browse, edit and compare files of a configured git repository.
-        </p>
-      </header>
-      <GitFilesToolbar
-        key={repoId ?? "none"}
-        repositories={repositories}
-        repoId={repoId}
-        onRepoChange={handleRepoChange}
-        pattern={pattern}
-        onSearch={setPattern}
-        onAdvancedSearch={() => setAdvancedOpen(true)}
-        caseSensitive={caseSensitive}
-        onCaseSensitiveChange={setCaseSensitive}
-        selectedCount={selection.length}
-        onCompare={() => setComparing(true)}
-        onSync={canSync ? handleSync : null}
-        syncing={syncRepository.isPending}
-      />
-      {repoId === null ? (
-        <p className="p-6 text-sm text-muted-foreground">No active git repository is configured.</p>
-      ) : (
-        <div className="flex min-h-0 flex-1">
-          <aside
-            style={{ width: treeWidth }}
-            className="shrink-0 overflow-auto p-2"
-            aria-label="Directories"
-          >
-            {treeQuery.isLoading ? (
-              <p className="p-2 text-sm text-muted-foreground">Loading…</p>
-            ) : treeQuery.error ? (
-              <p className="p-2 text-sm text-destructive">{treeQuery.error.message}</p>
-            ) : treeQuery.data ? (
-              <>
-                <DirectoryTree
-                  key={repoId}
-                  root={treeQuery.data}
-                  selectedPath={dir}
-                  onSelect={(path) => {
-                    setPattern("");
-                    setDir(path);
-                  }}
-                />
-                {treeQuery.data.truncated ? (
-                  <p className="p-2 text-xs text-muted-foreground">
-                    Very large repository: not every directory is shown.
-                  </p>
-                ) : null}
-              </>
-            ) : null}
-          </aside>
-          <div
-            {...separatorProps}
-            aria-label="Resize directory tree"
-            className="w-1.5 shrink-0 cursor-col-resize touch-none select-none border-x bg-border/40 transition-colors hover:bg-primary/30 focus-visible:bg-primary/40 focus-visible:outline-none active:bg-primary/40"
-          />
-          <section className="min-w-0 flex-1 overflow-auto">
-            <p className="border-b px-4 py-2 text-sm text-muted-foreground">
-              {searching ? `Search results for “${pattern}”` : `/${dir}`}
+    <div className="h-full overflow-hidden p-6">
+      <div className="mx-auto flex h-full max-w-6xl flex-col gap-6">
+        <header className="flex items-center gap-4">
+          <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <FolderGit2 className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-bold text-foreground">Git Files</h1>
+            <p className="mt-1 text-muted-foreground">
+              Browse, edit and compare files of a configured git repository.
             </p>
-            {activeQuery.isLoading ? (
-              <p className="p-6 text-sm text-muted-foreground">Loading…</p>
-            ) : activeQuery.error ? (
-              <p className="p-6 text-sm text-destructive">{activeQuery.error.message}</p>
-            ) : (
-              <>
-                <FileTable
-                  files={files}
-                  isSelected={isSelected}
-                  canSelectMore={canSelectMore}
-                  showPath={searching}
-                  onToggle={(file) => handleToggle(workingTree(file))}
-                  onView={(file) => setViewTarget(workingTree(file))}
-                  onHistory={(file) => setHistoryPath(file.path)}
-                  onDownload={(file) => handleDownload(workingTree(file))}
-                />
-                {activeQuery.data?.truncated ? (
-                  <p className="p-3 text-xs text-muted-foreground">
-                    Only the first entries are shown; narrow the directory or the glob.
+          </div>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border">
+          <GitFilesToolbar
+            key={repoId ?? "none"}
+            repositories={repositories}
+            repoId={repoId}
+            onRepoChange={handleRepoChange}
+            pattern={pattern}
+            onSearch={setPattern}
+            onAdvancedSearch={() => setAdvancedOpen(true)}
+            caseSensitive={caseSensitive}
+            onCaseSensitiveChange={setCaseSensitive}
+            selectedCount={selection.length}
+            onCompare={() => setComparing(true)}
+            onSync={canSync ? handleSync : null}
+            syncing={syncRepository.isPending}
+          />
+          {repoId === null ? (
+            <p className="p-6 text-sm text-muted-foreground">
+              No active git repository is configured.
+            </p>
+          ) : (
+            <div className="flex min-h-0 flex-1">
+              <aside
+                style={{ width: treeWidth }}
+                className="shrink-0 overflow-auto p-2"
+                aria-label="Directories"
+              >
+                {treeQuery.isLoading ? (
+                  <p className="p-2 text-sm text-muted-foreground">Loading…</p>
+                ) : treeQuery.error ? (
+                  <p className="p-2 text-sm text-destructive">
+                    {treeQuery.error.message}
                   </p>
+                ) : treeQuery.data ? (
+                  <>
+                    <DirectoryTree
+                      key={repoId}
+                      root={treeQuery.data}
+                      selectedPath={dir}
+                      onSelect={(path) => {
+                        setPattern("");
+                        setDir(path);
+                      }}
+                    />
+                    {treeQuery.data.truncated ? (
+                      <p className="p-2 text-xs text-muted-foreground">
+                        Very large repository: not every directory is shown.
+                      </p>
+                    ) : null}
+                  </>
                 ) : null}
-              </>
-            )}
-          </section>
+              </aside>
+              <div
+                {...separatorProps}
+                aria-label="Resize directory tree"
+                className="w-1.5 shrink-0 cursor-col-resize touch-none select-none border-x bg-border/40 transition-colors hover:bg-primary/30 focus-visible:bg-primary/40 focus-visible:outline-none active:bg-primary/40"
+              />
+              <section className="min-w-0 flex-1 overflow-auto">
+                <p className="border-b px-4 py-2 text-sm text-muted-foreground">
+                  {searching ? `Search results for “${pattern}”` : `/${dir}`}
+                </p>
+                {activeQuery.isLoading ? (
+                  <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+                ) : activeQuery.error ? (
+                  <p className="p-6 text-sm text-destructive">
+                    {activeQuery.error.message}
+                  </p>
+                ) : (
+                  <>
+                    <FileTable
+                      files={files}
+                      isSelected={isSelected}
+                      canSelectMore={canSelectMore}
+                      showPath={searching}
+                      onToggle={(file) => handleToggle(workingTree(file))}
+                      onView={(file) => setViewTarget(workingTree(file))}
+                      onHistory={(file) => setHistoryPath(file.path)}
+                      onDownload={(file) => handleDownload(workingTree(file))}
+                    />
+                    {activeQuery.data?.truncated ? (
+                      <p className="p-3 text-xs text-muted-foreground">
+                        Only the first entries are shown; narrow the directory
+                        or the glob.
+                      </p>
+                    ) : null}
+                  </>
+                )}
+              </section>
+            </div>
+          )}
         </div>
-      )}
+      </div>
       {repoId !== null ? (
         <>
           <AdvancedSearchDialog

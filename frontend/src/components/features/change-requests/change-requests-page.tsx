@@ -41,78 +41,90 @@ export function ChangeRequestsPage() {
       : (items[0]?.id ?? null);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex items-center gap-4 border-b px-6 py-4">
-        <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <GitPullRequestArrow className="size-5" />
+    <div className="h-full overflow-hidden p-6">
+      <div className="mx-auto flex h-full max-w-6xl flex-col gap-6">
+        <div className="flex items-center gap-4">
+          <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <GitPullRequestArrow className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-bold text-foreground">
+              Change Requests
+            </h1>
+            <p className="mt-1 text-muted-foreground">
+              Review staged config changes before they deploy to devices.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Change Requests</h1>
-          <p className="text-sm text-muted-foreground">
-            Review staged config changes before they deploy to devices.
-          </p>
-        </div>
-      </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(320px,380px)_1fr]">
-        <div className="min-h-0 overflow-y-auto border-b lg:border-b-0 lg:border-r">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-16 text-muted-foreground">
-              <Loader2 className="size-5 animate-spin" aria-hidden />
-            </div>
-          ) : error && !data ? (
-            <p className="px-4 py-16 text-center text-sm text-destructive">{error.message}</p>
-          ) : items.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 px-4 py-16 text-center text-muted-foreground">
-              <GitPullRequestArrow className="size-10 opacity-30" aria-hidden />
-              <p className="text-sm">
-                No change requests yet. End a workflow with an{" "}
-                <span className="font-mono">Open Change Request</span> step.
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border lg:grid-cols-[minmax(320px,380px)_1fr]">
+          <div className="min-h-0 overflow-y-auto border-b lg:border-b-0 lg:border-r">
+            {isLoading ? (
+              <div className="flex items-center justify-center py-16 text-muted-foreground">
+                <Loader2 className="size-5 animate-spin" aria-hidden />
+              </div>
+            ) : error && !data ? (
+              <p className="px-4 py-16 text-center text-sm text-destructive">
+                {error.message}
               </p>
-            </div>
-          ) : (
-            <ul className="divide-y">
-              {items.map((item) => {
-                const isSelected = item.id === effectiveSelectedId;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className={`flex w-full flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-muted/50 ${
-                        isSelected ? "bg-muted" : ""
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {item.title || `Change request #${item.id}`}
-                        </span>
-                        <ChangeRequestStatusBadge status={item.status} />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                        {item.branch ? (
-                          <span className="font-mono">{item.branch}</span>
-                        ) : null}
-                        {diffSummary(item) ? (
-                          <Badge variant="secondary" className="h-4 px-1 font-mono text-[10px]">
-                            {diffSummary(item)}
-                          </Badge>
-                        ) : null}
-                        <span>{relativeAge(item.created_at)}</span>
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+            ) : items.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 px-4 py-16 text-center text-muted-foreground">
+                <GitPullRequestArrow
+                  className="size-10 opacity-30"
+                  aria-hidden
+                />
+                <p className="text-sm">
+                  No change requests yet. End a workflow with an{" "}
+                  <span className="font-mono">Open Change Request</span> step.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {items.map((item) => {
+                  const isSelected = item.id === effectiveSelectedId;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(item.id)}
+                        className={`flex w-full flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-muted/50 ${
+                          isSelected ? "bg-muted" : ""
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-medium text-foreground">
+                            {item.title || `Change request #${item.id}`}
+                          </span>
+                          <ChangeRequestStatusBadge status={item.status} />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          {item.branch ? (
+                            <span className="font-mono">{item.branch}</span>
+                          ) : null}
+                          {diffSummary(item) ? (
+                            <Badge
+                              variant="secondary"
+                              className="h-4 px-1 font-mono text-[10px]"
+                            >
+                              {diffSummary(item)}
+                            </Badge>
+                          ) : null}
+                          <span>{relativeAge(item.created_at)}</span>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
 
-        <div className="min-h-0">
-          <ChangeRequestDetailPane
-            key={effectiveSelectedId ?? "none"}
-            changeRequestId={effectiveSelectedId}
-          />
+          <div className="min-h-0">
+            <ChangeRequestDetailPane
+              key={effectiveSelectedId ?? "none"}
+              changeRequestId={effectiveSelectedId}
+            />
+          </div>
         </div>
       </div>
     </div>

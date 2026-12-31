@@ -37,7 +37,7 @@ interface FileTableProps {
 const COLUMNS: readonly (ResizableColumn & { label: string })[] = [
   { key: "name", label: "Filename", defaultWidth: 240, minWidth: 100 },
   { key: "size", label: "Size", defaultWidth: 90, minWidth: 60 },
-  { key: "commit", label: "Last commit", defaultWidth: 320, minWidth: 120 },
+  { key: "commit", label: "Last commit", defaultWidth: 220, minWidth: 120 },
   { key: "date", label: "Date", defaultWidth: 170, minWidth: 100 },
 ];
 const SELECT_WIDTH = 64;
