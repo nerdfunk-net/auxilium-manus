@@ -6,8 +6,8 @@
 
 ## Status and handover (2026-12-31)
 
-- **Committed on `feature/topology-map`**, saved maps included (`75a7f981`, `338969fd`); not merged into `main`, and
-  there is no remote branch (not pushed). Merge or push only when asked.
+- **Merged into `main`** on 2026-12-31 (fast-forward to `c0347f62`); the branch `feature/topology-map` is deleted.
+  Not pushed at the time of writing. The feature is ready and working (user).
 - **Done:** the link and node styling plan (model, selection and panel, line and color, labels, curves, line shape per
   link, label placement, port order by line direction, grid and snap switches), saved maps, and the fixes of both code
   reviews (the last in `doc/analysis/REVIEW.md`).
