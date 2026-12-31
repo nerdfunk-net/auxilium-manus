@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { useFileShortcuts } from "@/components/shared/saved-items/use-file-shortcuts";
+
 export interface UseWorkflowKeyboardShortcutsOptions {
   onSave: () => void;
   onSaveAs: () => void;
@@ -21,9 +23,8 @@ function undoBelongsElsewhere(target: EventTarget | null): boolean {
 }
 
 /**
- * Global save/save-as/open/undo/redo shortcuts (Ctrl or Cmd + S, Shift+S, O, Z, Shift+Z,
- * and Ctrl+Y). Bound on window so they fire regardless of which canvas
- * element has focus; preventDefault stops the browser's own save/open dialogs.
+ * Global save/save-as/open (the File menu's) and undo/redo shortcuts (Ctrl or Cmd + Z, Shift+Z,
+ * and Ctrl+Y), bound on window so they fire regardless of which canvas element has focus.
  */
 export function useWorkflowKeyboardShortcuts({
   onSave,
@@ -32,23 +33,13 @@ export function useWorkflowKeyboardShortcuts({
   onUndo,
   onRedo,
 }: UseWorkflowKeyboardShortcutsOptions) {
+  useFileShortcuts({ onSave, onSaveAs, onOpen });
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!event.metaKey && !event.ctrlKey) return;
 
       switch (event.key.toLowerCase()) {
-        case "s":
-          event.preventDefault();
-          if (event.shiftKey) {
-            onSaveAs();
-          } else {
-            onSave();
-          }
-          break;
-        case "o":
-          event.preventDefault();
-          onOpen();
-          break;
         case "z":
           if (undoBelongsElsewhere(event.target)) return;
           event.preventDefault();
@@ -71,5 +62,5 @@ export function useWorkflowKeyboardShortcuts({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onSave, onSaveAs, onOpen, onUndo, onRedo]);
+  }, [onUndo, onRedo]);
 }

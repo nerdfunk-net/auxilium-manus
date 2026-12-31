@@ -10,7 +10,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/style.css";
 import { Download, LayoutGrid } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { AlignmentGrid, SNAP_GRID } from "@/components/shared/canvas-grid";
 import { CollapsibleMiniMap } from "@/components/shared/collapsible-minimap";
@@ -50,10 +50,15 @@ function useAutoFit(
 ) {
   const { fitView } = useReactFlow();
   const measured = useNodesInitialized();
+  // A saved map comes with the user's places; it is brought into view once.
+  const fitted = useRef(false);
   useEffect(() => {
-    if (!measured || !automatic || !positions) return;
+    if (!measured || !positions || (!automatic && fitted.current)) return;
     // After React Flow has taken over the new nodes: it measures them in the next frames.
-    const timer = setTimeout(() => void fitView(FIT), FIT_DELAY_MS);
+    const timer = setTimeout(() => {
+      fitted.current = true;
+      void fitView(FIT);
+    }, FIT_DELAY_MS);
     return () => clearTimeout(timer);
   }, [measured, automatic, positions, shown, fitView]);
 }

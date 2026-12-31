@@ -71,6 +71,9 @@ DEFAULT_PERMISSIONS: list[tuple[str, str, str]] = [
     ),
     ("secret_manager.connections", "delete", "Delete secret manager connection configurations"),
     ("workflow_steps", "read", "View available workflow step plugins and configs"),
+    ("topology_maps", "read", "Open saved topology maps"),
+    ("topology_maps", "write", "Save topology maps"),
+    ("topology_maps", "delete", "Delete saved topology maps"),
     ("workflows", "read", "View workflow definitions"),
     ("workflows", "write", "Create or update workflow definitions"),
     ("workflows", "delete", "Delete workflow definitions"),
@@ -173,6 +176,7 @@ SYSTEM_ROLES: dict[str, str] = {
 VIEWER_PERMISSIONS: frozenset[tuple[str, str]] = frozenset(
     {
         ("workflows", "read"),
+        ("topology_maps", "read"),
         ("workflow_runs", "read"),
         ("sources.nautobot", "read"),
         ("change_requests", "read"),

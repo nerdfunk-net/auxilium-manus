@@ -2,13 +2,13 @@
 
 ## Schema (Key Tables)
 
-**Domain tables (37):** `users`, `credentials`, `git_repositories`, `inventories`, `settings`,
+**Domain tables (38):** `users`, `credentials`, `git_repositories`, `inventories`, `settings`,
 `templates`, `workflows`, `workflow_runs`, `workflow_step_results`,
 `workflow_run_device_groups` (fan-out child progress), `workflow_run_events` (live in-step
 events), `change_requests`, `workflow_schedules`, `workflow_background_tier`,
 `workflow_changes`, `workflow_ai_sessions`, `notifications`, `user_preferences`,
 `job_statistics`, `device_data_records`, `report_data_records`, `report_datasets`, `report_definitions`, `report_snapshots`, `report_schedules`, `report_schedule_runs`, `secret_manager_connections`, `batfish_baselines` (the baseline snapshot of a Batfish network), `user_ai_settings`,
-`ai_conversations`, `ai_glossary_terms` (`kind`: inventory_filter / workflow_step), `ai_glossary_names` (unique per kind),
+`ai_conversations`, `topology_maps` (saved Topology Map pages, `content` JSON), `ai_glossary_terms` (`kind`: inventory_filter / workflow_step), `ai_glossary_names` (unique per kind),
 `client_ip_addresses`, `client_mac_addresses`, `client_hostnames`, `client_port_neighbors` (LLDP/CDP), `client_data_collections` (written by the
 `collect-client-data` step: where a MAC / IP address was seen; `doc/CLIENT_DATA.md`)
 
@@ -100,6 +100,7 @@ from `/backend/core/models/__init__.py`:
 | `secret_manager.py` | `SecretManagerConnection` |
 | `settings.py` | `Setting` |
 | `templates.py` | `Template` |
+| `topology_maps.py` | `TopologyMap` |
 | `user_preferences.py` | `UserPreference` |
 | `user_ai_settings.py` | `UserAiSettings` |
 | `users.py` | `User` |

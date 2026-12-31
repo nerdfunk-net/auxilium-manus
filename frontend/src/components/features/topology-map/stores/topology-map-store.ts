@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import type { TopologyMapDetail, TopologyMapSummary } from "../types/saved-map";
 import type { LinkStyle, NodeStyle, SavedLinkStyle } from "../types/styles";
 import {
   type DiagramLink,
@@ -18,8 +19,45 @@ import {
   selectedLinkIndexes,
   setLinkStyles,
 } from "../utils/link-identity";
+import { fromContent, snapshotOf } from "../utils/saved-map";
+
+/** The saved map the drawing came from or went to. */
+export interface SavedMapInfo {
+  id: number;
+  name: string;
+  description: string;
+  folder: string;
+  visibility: TopologyMapSummary["visibility"];
+  creatorId: number | null;
+  updatedAt: string;
+}
+
+const infoOf = (map: TopologyMapSummary): SavedMapInfo => ({
+  id: map.id,
+  name: map.name,
+  description: map.description ?? "",
+  folder: map.folder ?? "/",
+  visibility: map.visibility,
+  creatorId: map.creator_id,
+  updatedAt: map.updated_at,
+});
 
 interface TopologyMapState {
+  savedMap: SavedMapInfo | null;
+  /** The content as last loaded or saved, to tell whether there is something to lose. */
+  savedSnapshot: string | null;
+  /** Grows whenever another map takes the place of this one; late answers are dropped by it. */
+  generation: number;
+  loadMap: (map: TopologyMapDetail) => void;
+  newMap: () => void;
+  /** `snapshot` is what was sent, which the map may have moved on from since. */
+  markSaved: (map: TopologyMapSummary, snapshot: string) => void;
+  /**
+   * Name, folder or visibility of the open map changed (Manage). `before` is the version that was
+   * changed: if it was newer than the drawing's, the next save must still be refused.
+   */
+  renameSaved: (map: TopologyMapSummary, before: string) => void;
+  detachMap: (id: number) => void;
   linkStyles: SavedLinkStyle[];
   /** `links` are all links of the map as drawn, `indexes` the ones to change. */
   setLinkStyle: (
@@ -84,6 +122,8 @@ const EMPTY_MAP = {
   positions: null as Positions | null,
   linkStyles: [] as SavedLinkStyle[],
   nodeStyles: {} as Record<string, NodeStyle>,
+  savedMap: null as SavedMapInfo | null,
+  savedSnapshot: null as string | null,
 };
 
 const EMPTY = {
@@ -99,6 +139,7 @@ const EMPTY = {
   overviewOpen: true,
   showGrid: false,
   snapToGrid: false,
+  generation: 0,
 };
 
 const without = <T>(
@@ -119,11 +160,23 @@ function stillOnMap(links: ManualLink[], devices: MapDevice[]): ManualLink[] {
   );
 }
 
-/** Plain data only (no device output, no secret), so a map can be saved later. Memory only. */
+/** Whether there is something that is not saved. */
+export function isDirty(state: TopologyMapState): boolean {
+  return state.savedSnapshot === null
+    ? state.devices.length > 0
+    : snapshotOf(state) !== state.savedSnapshot;
+}
+
+/** Plain data only (no device output, no secret); what `utils/saved-map.ts` picks is saved. */
 export const useTopologyMapStore = create<TopologyMapState>((set) => ({
   ...EMPTY,
   // Devices belong to one Nautobot source.
-  setSourceId: (sourceId) => set({ ...EMPTY_MAP, sourceId }),
+  setSourceId: (sourceId) =>
+    set((state) => ({
+      ...EMPTY_MAP,
+      sourceId,
+      generation: state.generation + 1,
+    })),
   setNextOrigin: (nextOrigin) => set({ nextOrigin }),
   setCredentialId: (credentialId) => set({ credentialId }),
   putDevice: (device) =>
@@ -255,5 +308,39 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
         state.nodeStyles,
       ),
     })),
-  reset: () => set(EMPTY),
+  loadMap: (map) =>
+    set((state) => {
+      const loaded = fromContent(map.content);
+      return {
+        ...EMPTY_MAP,
+        ...loaded,
+        savedMap: infoOf(map),
+        savedSnapshot: snapshotOf(loaded),
+        generation: state.generation + 1,
+      };
+    }),
+  newMap: () =>
+    set((state) => ({
+      ...EMPTY_MAP,
+      view: EMPTY.view,
+      generation: state.generation + 1,
+    })),
+  markSaved: (map, snapshot) =>
+    set({ savedMap: infoOf(map), savedSnapshot: snapshot }),
+  renameSaved: (map, before) =>
+    set((state) => {
+      const open = state.savedMap;
+      if (open?.id !== map.id) return state;
+      const updatedAt =
+        open.updatedAt === before ? map.updated_at : open.updatedAt;
+      return { savedMap: { ...infoOf(map), updatedAt } };
+    }),
+  detachMap: (id) =>
+    set((state) =>
+      state.savedMap?.id === id
+        ? { savedMap: null, savedSnapshot: null }
+        : state,
+    ),
+  // The generation only grows, so that a late answer never finds its own again.
+  reset: () => set((state) => ({ ...EMPTY, generation: state.generation + 1 })),
 }));

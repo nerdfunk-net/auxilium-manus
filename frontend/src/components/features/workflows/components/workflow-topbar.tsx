@@ -1,28 +1,17 @@
 "use client";
 
 import {
-  ChevronDown,
   FastForward,
-  FilePlus,
-  FolderOpen,
-  FolderCog,
   History,
   Play,
-  Save,
-  SaveAll,
   ShieldCheck,
   Sparkles,
   StepForward,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { FileMenu } from "@/components/shared/saved-items/file-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useWorkflowRunQuery } from "@/hooks/queries/use-workflow-run-query";
 import {
   useApproveAllMutation,
@@ -30,8 +19,6 @@ import {
 } from "@/hooks/queries/use-workflow-run-mutations";
 
 import { useWorkflowBuilderStore } from "../hooks/use-workflow-builder-store";
-
-const SHORTCUT_MODIFIER = "Ctrl+";
 
 interface WorkflowTopbarProps {
   onNew: () => void;
@@ -112,54 +99,18 @@ export function WorkflowTopbar({
           </>
         ) : null}
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline">
-              File
-              <ChevronDown className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onNew}>
-              <FilePlus className="size-4" />
-              New
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onOpen}>
-              <FolderOpen className="size-4" />
-              Open…
-              <span className="ml-auto text-xs tracking-widest text-muted-foreground">
-                {SHORTCUT_MODIFIER}O
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onManage}>
-              <FolderCog className="size-4" />
-              Manage…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onSave}>
-              <Save className="size-4" />
-              Save
-              <span className="ml-auto text-xs tracking-widest text-muted-foreground">
-                {SHORTCUT_MODIFIER}S
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onSaveAs}>
-              <SaveAll className="size-4" />
-              Save As…
-              <span className="ml-auto text-xs tracking-widest text-muted-foreground">
-                {SHORTCUT_MODIFIER}Shift+S
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={onVersionControl}
-              disabled={!workflowId}
-            >
-              <History className="size-4" />
-              Version Control…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <FileMenu
+          onNew={onNew}
+          onOpen={onOpen}
+          onManage={onManage}
+          onSave={onSave}
+          onSaveAs={onSaveAs}
+        >
+          <DropdownMenuItem onSelect={onVersionControl} disabled={!workflowId}>
+            <History className="size-4" />
+            Version Control…
+          </DropdownMenuItem>
+        </FileMenu>
 
         {onToggleAssistant ? (
           <Button

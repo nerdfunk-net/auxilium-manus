@@ -5,9 +5,9 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { FOLDER_ROOT, getFolderLabel } from "../utils/workflow-folders";
+import { FOLDER_ROOT, getFolderLabel } from "./folders";
 
-interface WorkflowFolderSidebarProps {
+interface FolderSidebarProps {
   totalCount: number;
   folderCounts: Map<string, number>;
   sortedFolders: string[];
@@ -15,13 +15,13 @@ interface WorkflowFolderSidebarProps {
   onSelectFolder: (folder: string | null) => void;
 }
 
-export function WorkflowFolderSidebar({
+export function FolderSidebar({
   totalCount,
   folderCounts,
   sortedFolders,
   selectedFolder,
   onSelectFolder,
-}: WorkflowFolderSidebarProps) {
+}: FolderSidebarProps) {
   const [rootExpanded, setRootExpanded] = useState(true);
   const subFolders = sortedFolders.filter((f) => f !== FOLDER_ROOT);
 

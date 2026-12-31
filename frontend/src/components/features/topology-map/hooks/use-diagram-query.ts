@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { useApi } from "@/hooks/use-api";
@@ -14,6 +14,7 @@ export function useDiagramQuery() {
   const { apiCall } = useApi();
   const devices = useTopologyMapStore((state) => state.devices);
   const manualLinks = useTopologyMapStore((state) => state.manualLinks);
+  const generation = useTopologyMapStore((state) => state.generation);
   const hideNeighbors = useTopologyMapStore(
     (state) => state.view.hideNeighbors,
   );
@@ -33,7 +34,7 @@ export function useDiagramQuery() {
   );
 
   const query = useQuery({
-    queryKey: queryKeys.topologyMap.diagram(request),
+    queryKey: queryKeys.topologyMap.diagram(request, generation),
     queryFn: () =>
       apiCall<Diagram>("topology-map/diagram", {
         method: "POST",
@@ -41,15 +42,21 @@ export function useDiagramQuery() {
       }),
     enabled: devices.length > 0,
     // The old drawing stays while the next one is made.
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) =>
+      query?.queryKey[3] === generation ? previous : undefined,
     staleTime: Infinity,
     retry: false,
   });
 
   // A refused request has no data of its own: the last drawing stays, beside the error.
-  const [last, setLast] = useState<Diagram>();
-  const drawn = devices.length > 0 ? (query.data ?? last) : undefined;
-  if (drawn !== last) setLast(drawn);
+  const [last, setLast] = useState<{ data?: Diagram; generation: number }>({
+    generation,
+  });
+  const kept = last.generation === generation ? last.data : undefined;
+  const drawn = devices.length > 0 ? (query.data ?? kept) : undefined;
+  if (drawn !== last.data || generation !== last.generation) {
+    setLast({ data: drawn, generation });
+  }
 
   return { data: drawn, error: query.error };
 }

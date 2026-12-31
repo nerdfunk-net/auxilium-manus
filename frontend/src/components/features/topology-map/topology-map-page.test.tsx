@@ -17,6 +17,7 @@ import { type Diagram, MAX_MANUAL_LINKS } from "./types/topology-map";
 const state = vi.hoisted(() => ({
   apiCall: vi.fn(),
   permissions: true,
+  sources: ["main"],
 }));
 
 vi.mock("@/hooks/use-api", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/hooks/use-api", () => ({
 }));
 vi.mock("@/lib/permissions", () => ({
   hasPermission: () => state.permissions,
+  hasRole: () => false,
 }));
 // React Flow needs a real layout engine; the canvas is checked in the browser and by its utils.
 vi.mock("./components/map-canvas", async () => {
@@ -60,7 +62,7 @@ vi.mock("./components/map-canvas", async () => {
 });
 vi.mock("@/hooks/queries/use-nautobot-configured-sources-query", () => ({
   useNautobotConfiguredSourcesQuery: () => ({
-    data: [{ source_id: "main" }],
+    data: state.sources.map((source_id) => ({ source_id })),
     error: null,
   }),
 }));
@@ -135,6 +137,7 @@ describe("TopologyMapPage", () => {
     useTopologyMapStore.getState().reset();
     state.apiCall.mockReset().mockImplementation(answer);
     state.permissions = true;
+    state.sources = ["main"];
   });
 
   it("reads a picked device from Nautobot and draws the map", async () => {
@@ -481,5 +484,160 @@ describe("TopologyMapPage", () => {
     expect(screen.getByRole("contentinfo").textContent).toContain(
       "2 devices, 1 link",
     );
+  });
+
+  const SUMMARY = {
+    id: 3,
+    name: "core",
+    creator_id: null,
+    creator_username: "admin",
+    description: null,
+    folder: "/",
+    visibility: "public",
+    created_at: "2026-12-31T10:00:00Z",
+    updated_at: "2026-12-31T10:00:00Z",
+  };
+  const CONTENT = {
+    source_id: "main",
+    devices: [
+      {
+        name: "r1",
+        origin: "nautobot",
+        driver: "",
+        ip: null,
+        links: [],
+        notes: [],
+        error: null,
+      },
+    ],
+    manual_links: [],
+    view: { hide_neighbors: false, direction: "LR" },
+    positions: null,
+    link_styles: [],
+    node_styles: {},
+  };
+
+  function answerMaps(mine: boolean) {
+    const map = { ...SUMMARY, creator_id: mine ? 1 : 2 };
+    useAuthStore.setState({
+      user: {
+        id: 1,
+        username: "a",
+        is_active: true,
+        must_change_password: false,
+        roles: [],
+        permissions: [],
+      },
+    });
+    state.apiCall.mockImplementation((endpoint: string) => {
+      if (endpoint === "topology-map/maps")
+        return Promise.resolve({ maps: [map] });
+      if (endpoint.startsWith("topology-map/maps/check-name"))
+        return Promise.resolve({ available: true });
+      if (endpoint.startsWith("topology-map/maps"))
+        return Promise.resolve({ ...map, content: CONTENT });
+      return answer(endpoint);
+    });
+  }
+
+  async function fileMenu(entry: RegExp) {
+    fireEvent.keyDown(screen.getByRole("button", { name: "File" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: entry }));
+  }
+
+  async function openMap() {
+    await fileMenu(/^Open/);
+    fireEvent.click(await screen.findByRole("button", { name: /^core/ }));
+    await screen.findByText("node-r1");
+  }
+
+  const mapName = () => screen.getByTestId("map-name").textContent;
+
+  it("opens a saved map without reading devices again", async () => {
+    answerMaps(true);
+    renderPage();
+    await openMap();
+
+    expect(mapName()).toBe("core");
+    const endpoints = state.apiCall.mock.calls.map((call) => String(call[0]));
+    expect(endpoints.some((e) => e.includes("neighbors"))).toBe(false);
+  });
+
+  it("saves the open map with the time it was loaded", async () => {
+    answerMaps(true);
+    renderPage();
+    await openMap();
+    await fileMenu(/^SaveCtrl/);
+
+    await waitFor(() =>
+      expect(state.apiCall).toHaveBeenCalledWith(
+        "topology-map/maps/3",
+        expect.objectContaining({ method: "PUT" }),
+      ),
+    );
+    const put = state.apiCall.mock.calls.find((c) => c[1]?.method === "PUT")!;
+    expect(JSON.parse(put[1].body)).toEqual({
+      content: CONTENT,
+      expected_updated_at: SUMMARY.updated_at,
+    });
+  });
+
+  it("saves someone else's map only as a new one", async () => {
+    answerMaps(false);
+    renderPage();
+    await openMap();
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+
+    expect(screen.getByRole("heading", { name: "Save Map As" })).toBeTruthy();
+  });
+
+  it("asks before a new map drops unsaved changes", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+    expect(mapName()).toBe("Untitled map●");
+
+    await fileMenu(/^New/);
+    expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.queryByText("node-r1")).toBeNull();
+    expect(mapName()).toBe("Untitled map");
+  });
+
+  it("renames and deletes in Manage, not in Open", async () => {
+    answerMaps(true);
+    renderPage();
+    await fileMenu(/^Open/);
+    await screen.findByRole("button", { name: /^core/ });
+    expect(screen.queryByRole("button", { name: "Delete core" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await fileMenu(/^Manage/);
+    expect(
+      await screen.findByRole("button", { name: "Delete core" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^core/ }));
+    expect(screen.getByRole("heading", { name: "Edit Map" })).toBeTruthy();
+  });
+
+  it("asks before another source drops unsaved changes", async () => {
+    state.sources = ["main", "lab"];
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+
+    fireEvent.keyDown(screen.getByLabelText("Nautobot source"), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "lab" }));
+    expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+    expect(useTopologyMapStore.getState().devices).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(useTopologyMapStore.getState().sourceId).toBe("lab");
+    expect(useTopologyMapStore.getState().devices).toHaveLength(0);
   });
 });

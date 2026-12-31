@@ -232,7 +232,9 @@ export const queryKeys = {
   },
   topologyMap: {
     all: ["topology-map"] as const,
-    diagram: (request: object) => [...queryKeys.topologyMap.all, "diagram", request] as const,
+    diagram: (request: object, generation: number) =>
+      [...queryKeys.topologyMap.all, "diagram", request, generation] as const,
+    maps: () => [...queryKeys.topologyMap.all, "maps"] as const,
     layout: (input: object) => [...queryKeys.topologyMap.all, "layout", input] as const,
   },
   sourcesNautobot: {

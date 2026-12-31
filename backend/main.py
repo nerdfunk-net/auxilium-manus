@@ -77,6 +77,7 @@ from routers.statistics import router as statistics_router
 from routers.system import router as system_router
 from routers.templates import router as templates_router
 from routers.topology_map import router as topology_map_router
+from routers.topology_maps import router as topology_maps_router
 from routers.users import router as users_router
 from routers.webhooks import router as webhooks_router
 from routers.workflow_ai_session import router as workflow_ai_session_router
@@ -194,6 +195,7 @@ app.include_router(ai_glossary_router, prefix=settings.api_prefix)
 app.include_router(client_data_router, prefix=settings.api_prefix)
 app.include_router(config_map_router, prefix=settings.api_prefix)
 app.include_router(topology_map_router, prefix=settings.api_prefix)
+app.include_router(topology_maps_router, prefix=settings.api_prefix)
 app.include_router(reports_router, prefix=settings.api_prefix)
 app.include_router(report_definitions_router, prefix=settings.api_prefix)
 app.include_router(report_schedules_router, prefix=settings.api_prefix)

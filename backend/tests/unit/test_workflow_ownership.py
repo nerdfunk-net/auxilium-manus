@@ -68,10 +68,12 @@ def test_user_deletion_reassigns_workflows_to_the_acting_admin() -> None:
     svc._repo = MagicMock()
     svc._rbac = MagicMock(spec=RBACService)
     svc._workflows = MagicMock()
+    svc._topology_maps = MagicMock()
     svc._inventories = MagicMock()
     svc._schedules = MagicMock()  # type: ignore[method-assign]
     svc.delete_user(9, actor_user_id=1)
     svc._workflows.reassign_creator.assert_called_once_with(9, 1)
+    svc._topology_maps.reassign_creator.assert_called_once_with(9, 1)
     svc._schedules.return_value.delete_for_user.assert_called_once_with(9)
 
 

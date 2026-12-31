@@ -8,6 +8,7 @@ from core.domain_exceptions import AccessDeniedError, ConflictError
 from core.models.users import User
 from core.password_policy import validate_password
 from repositories.inventory_repository import InventoryRepository
+from repositories.topology_map_repository import TopologyMapRepository
 from repositories.user_repository import UserRepository
 from repositories.workflow_repository import WorkflowRepository
 from services.auth.auth_service import password_hash
@@ -23,6 +24,7 @@ class UserService:
         self._repo = UserRepository(db)
         self._rbac = RBACService(db)
         self._workflows = WorkflowRepository(db)
+        self._topology_maps = TopologyMapRepository(db)
         self._inventories = InventoryRepository(db)  # same Session => one transaction (S14)
 
     def list_users(self, active_only: bool = False) -> list[User]:
@@ -147,9 +149,10 @@ class UserService:
             # Schedules fire as their creator: they go with the account (S2-04).
             self._schedules().delete_for_user(user_id)
             self._report_schedules().delete_for_user(user_id)
-            # Their workflows go to the acting administrator instead of becoming ownerless.
+            # Workflows and topology maps go to the acting administrator, not ownerless.
             if actor_user_id is not None:
                 self._workflows.reassign_creator(user_id, actor_user_id)
+                self._topology_maps.reassign_creator(user_id, actor_user_id)
         return self._repo.delete_user(user_id)
 
     def set_active(

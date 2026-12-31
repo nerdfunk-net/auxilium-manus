@@ -32,7 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { queryKeys } from "@/lib/query-keys";
 
 import { useWorkflowGitRepositories } from "../hooks/use-workflow-git-repositories";
-import { WorkflowFolderSidebar } from "../components/workflow-folder-sidebar";
+import { FolderSidebar } from "@/components/shared/saved-items/folder-sidebar";
 import type {
   WorkflowListResponse,
   WorkflowSummary,
@@ -43,7 +43,7 @@ import {
   getFolderLabel,
   getSortedFolders,
   normalizeFolder,
-} from "../utils/workflow-folders";
+} from "@/components/shared/saved-items/folders";
 import { WorkflowExportConfirmDialog } from "./workflow-export-confirm-dialog";
 import { WorkflowGalleryDialog } from "./workflow-gallery-dialog";
 import { WorkflowImportDialog } from "./workflow-import-dialog";
@@ -239,7 +239,7 @@ export function WorkflowManageDialog({
           </DialogHeader>
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
-            <WorkflowFolderSidebar
+            <FolderSidebar
               totalCount={workflows.length}
               folderCounts={folderCounts}
               sortedFolders={sortedFolders}

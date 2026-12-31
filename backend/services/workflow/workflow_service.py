@@ -46,6 +46,15 @@ from services.execution.graph import (
 from services.execution.log_attribute_files import delete_run_dir
 from services.execution.schedule_service import ScheduleService
 from services.plugin_registry.plugin_registry_service import PluginRegistryService
+from services.saved_items import (
+    as_utc,
+    assert_can_view,
+    assert_identity_free,
+    may_manage,
+    name_taken_message,
+    normalise_folder,
+    overwritable_id,
+)
 from services.workflow.ai_write_gate import AiWriteGate
 from services.workflow.child_run_inputs import validate_start_workflow_secret_inputs
 from services.workflow.config_normalisation import default_plugins_by_id, normalise_canvas_nodes
@@ -271,11 +280,6 @@ def _to_git_sync_status(result: WorkflowGitSyncResult | None) -> WorkflowGitSync
     )
 
 
-def _as_utc(value: datetime) -> datetime:
-    """A timezone-aware UTC instant (a naive value, as SQLite returns, is taken as UTC)."""
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
-
 def _normalised_nodes(nodes: list[dict], *, strict: bool) -> list[dict]:
     """Node configuration booleans as real booleans (see ``config_normalisation``)."""
     try:
@@ -338,12 +342,7 @@ class WorkflowService:
         return WorkflowListResponse(workflows=summaries, total=len(summaries))
 
     def _may_manage(self, workflow: Workflow, user_id: int) -> bool:
-        """The creator, or an administrator (the only way to remove a leaver's workflow, S2-11)."""
-        if workflow.creator_id == user_id:
-            return True
-        from services.auth.rbac_service import RBACService
-
-        return RBACService(self.db).has_role(user_id, "admin")
+        return may_manage(self.db, workflow, user_id)
 
     def _validate_child_run_secret_inputs(self, canvas_nodes: list[dict], user_id: int) -> None:
         """A Run Workflow step must not hold a secret input value in the saved canvas.
@@ -411,8 +410,7 @@ class WorkflowService:
         if result is None:
             raise NotFoundError("Workflow not found")
         workflow, creator_username = result
-        if workflow.visibility == "private" and workflow.creator_id != user_id:
-            raise AccessDeniedError("Access denied")
+        assert_can_view(workflow, user_id)
         response = _to_response(workflow, creator_username)
         if workflow.ai_released:
             response.ai_release_current = release_is_current(workflow, self._load_for_stamp)
@@ -562,10 +560,10 @@ class WorkflowService:
         updated_fields = data.model_dump(exclude_unset=True)
         expected = updated_fields.pop("expected_updated_at", None)
         if "folder" in updated_fields:
-            # Same rule as create and the name check: no folder means the root.
-            updated_fields["folder"] = updated_fields["folder"] or "/"
-        self._assert_identity_free(workflow, updated_fields)
-        if expected is not None and _as_utc(workflow.updated_at) != _as_utc(expected):
+            # Same rule as create and the name check.
+            updated_fields["folder"] = normalise_folder(updated_fields["folder"])
+        assert_identity_free(self.repo, "workflow", workflow, updated_fields)
+        if expected is not None and as_utc(workflow.updated_at) != as_utc(expected):
             raise ConflictError(
                 "The workflow was changed by someone else (or by an AI session) after you opened it"
             )
@@ -810,32 +808,6 @@ class WorkflowService:
             raise AccessDeniedError("Access denied")
         return workflow
 
-    def _assert_identity_free(self, workflow: Workflow, fields: dict[str, Any]) -> None:
-        """Refuse an update that moves the workflow onto another one's name, folder and visibility.
-
-        Only a change is checked: a row that already shares its identity with another (a legacy
-        ``""`` folder read as ``/``) can still be edited without touching the identity.
-        """
-        if not {"name", "folder", "visibility"} & fields.keys():
-            return
-        current = (workflow.name, workflow.folder or "/", workflow.visibility)
-        target = (
-            fields.get("name", workflow.name),
-            fields.get("folder", workflow.folder) or "/",
-            fields.get("visibility", workflow.visibility),
-        )
-        if target == current:
-            return
-        name, folder, visibility = target
-        if self.repo.name_exists(
-            name=name,
-            folder=folder,
-            visibility=visibility,
-            creator_id=workflow.creator_id,
-            exclude_id=workflow.id,
-        ):
-            raise ConflictError(f'A workflow named "{name}" already exists in folder "{folder}".')
-
     def check_name_available(
         self,
         *,
@@ -853,11 +825,12 @@ class WorkflowService:
         )
         if existing_id is None or existing_id == exclude_id:
             return WorkflowNameCheckResponse(available=True)
-        if visibility == "public":
-            msg = f'A public workflow named "{name}" already exists in folder "{folder or "/"}".'
-        else:
-            msg = f'You already have a private workflow named "{name}" in folder "{folder or "/"}".'
-        return WorkflowNameCheckResponse(available=False, message=msg, existing_id=existing_id)
+        msg = name_taken_message("workflow", name, folder or "/", visibility)
+        return WorkflowNameCheckResponse(
+            available=False,
+            message=msg,
+            existing_id=overwritable_id(self.db, self.repo, existing_id, user_id),
+        )
 
     def delete_workflow(self, workflow_id: int, user_id: int) -> None:
         result = self.repo.get_by_id(workflow_id)

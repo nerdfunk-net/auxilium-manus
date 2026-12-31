@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/permissions";
 
 import { AddDeviceBar } from "./components/add-device-bar";
 import { MapCanvas } from "./components/map-canvas";
+import { MapTopbar } from "./components/map-topbar";
 import { SelectionPanel } from "./components/selection-panel";
 import { SidePanel } from "./components/side-panel";
 import { StatusBar } from "./components/status-bar";
@@ -26,6 +27,7 @@ export function TopologyMapPage() {
   const credentialId = useTopologyMapStore((state) => state.credentialId);
   const deviceCount = useTopologyMapStore((state) => state.devices.length);
   const selectNode = useTopologyMapStore((state) => state.selectNode);
+  const generation = useTopologyMapStore((state) => state.generation);
   const readDevice = useReadDevice();
   const diagram = useDiagramQuery();
 
@@ -72,14 +74,8 @@ export function TopologyMapPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <MapTopbar />
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-        <div>
-          <h1 className="text-xl font-semibold">Topology Map</h1>
-          <p className="text-sm text-muted-foreground">
-            Add devices to see how they are connected. Click a device or link to
-            work with it.
-          </p>
-        </div>
         <AddDeviceBar
           sourceIds={sourceIds}
           sourceId={sourceId}
@@ -107,7 +103,7 @@ export function TopologyMapPage() {
         {deviceCount > 0 ? (
           <div className="flex min-h-0 flex-1 gap-3">
             {diagram.data ? (
-              <MapCanvas diagram={diagram.data} />
+              <MapCanvas key={generation} diagram={diagram.data} />
             ) : (
               <p className="flex-1 text-sm text-muted-foreground">
                 Drawing the map…

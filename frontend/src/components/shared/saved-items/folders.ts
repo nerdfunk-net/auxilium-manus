@@ -1,5 +1,3 @@
-import type { WorkflowSummary } from "../types/workflow-persistence";
-
 export const FOLDER_ROOT = "/";
 
 export function normalizeFolder(folder: string | null | undefined): string {
@@ -13,10 +11,10 @@ export function getFolderLabel(folder: string | null | undefined): string {
   return normalized.replace(/^\//, "");
 }
 
-export function buildFolderCounts(workflows: WorkflowSummary[]): Map<string, number> {
+export function buildFolderCounts(items: { folder: string | null }[]): Map<string, number> {
   const map = new Map<string, number>();
-  for (const wf of workflows) {
-    const f = normalizeFolder(wf.folder);
+  for (const item of items) {
+    const f = normalizeFolder(item.folder);
     map.set(f, (map.get(f) ?? 0) + 1);
   }
   return map;

@@ -6,6 +6,9 @@
 
 ## Status and handover (2026-12-31)
 
+- **Saved maps are built** (see "Saved maps"), not committed. Tests green (backend 17,634 unit; frontend topology map,
+  workflow and lib tests); checked in a browser with a stub backend and the real map routes on SQLite, **not** against
+  PostgreSQL or a real Nautobot.
 - **Committed on `feature/topology-map`** (`30fb3b34`, `ccc141ba`, `4a4f4994`); not merged into `main`, and there
   is no remote branch (not pushed). Merge or push only when asked.
 - **The link and node styling plan is complete** (model, selection and panel, line and color, labels, curves,
@@ -38,11 +41,10 @@
 - Line default: smoothstep, 2 px, dark, one boxed label per link (modelled on the Ask the Net Mermaid card).
 - Turned labels stay in their box, on the line.
 - Reuse what the app already has (edge styles, overview panel); compare with the workflow canvas.
-- Layer 2 only for now. Saving maps and routing (layer 3) are wanted later.
+- Layer 2 only for now. Routing (layer 3) is wanted later.
+- Saved maps are independent of workflows; only generic code is shared.
 
 ### Wanted later
-- **Saved maps** (database table, API, permission). The store holds plain data and links have a stable key, so
-  styles can be saved as they are.
 - **Automatic colors** (Port-channel, interface up or down). Neither reader collects that data today; the rule
   goes between the built-in look and the user's setting (`utils/link-style.ts`).
 - Routing (layer 3).
@@ -69,7 +71,34 @@
    first: **Show the alignment grid** and **Snap to the grid while dragging** (22 px). They are the workflow
    canvas's own (`components/shared/canvas-grid.tsx`) and are not part of a map; a reload resets them.
 
-The map is kept in memory only (a reload or logout clears it).
+An unsaved map is kept in memory only (a reload or logout clears it).
+
+## Saved maps
+
+The top bar is the workflow canvas's: the map's name (`●` = unsaved changes) and a **File** menu with **New**,
+**Open…** (Ctrl+O), **Manage…**, **Save** (Ctrl+S) and **Save As…** (Ctrl+Shift+S); menu and shortcuts are shared
+(`components/shared/saved-items/`). A map has a name, description, folder and visibility (private by default), with a
+unique name per folder, as a workflow has. Rename, move, change the visibility or delete under **Manage…**.
+
+- **Saved:** source, devices with the links as read, manual links, view, positions and styles
+  (`models/topology_maps.py::MapContent`, table `topology_maps`). **Not saved:** the SSH credential and the selection.
+- **Opening** draws the stored links without reading Nautobot or a device; "read again" per device refreshes them.
+  The map is brought into view once.
+- **Rights:** `topology_maps:read` / `write` / `delete`, always with `sources.nautobot:read`; `viewer` reads. Only the
+  creator or an administrator changes or deletes a map; anyone else saves it as a new one.
+- **A public map shows its stored neighbour names and addresses, also from live reads, to everyone who may read maps.**
+- A save or rename of a map that was changed meanwhile is refused (409); a save offers reload, save as new, or
+  overwrite. On PostgreSQL the writers of maps are taken one at a time (advisory lock), so the name and version checks
+  hold between concurrent requests (`tests/integration/test_topology_maps_pg.py`).
+- Choosing another Nautobot source starts an empty map; unsaved changes are asked about first.
+- A private map of someone else reads as "not found". An administrator who knows its id can still change or delete it
+  (as for workflows, so that a leaver's map can be cleaned up).
+- The server stores the links the browser sends and does not read them again, so a public map is only as trustworthy
+  as its last writer.
+- Deleting a user hands their maps to the acting administrator.
+- Not there: Git versioning, change history, import and export.
+- In the store, `generation` grows whenever another map takes the place of the shown one, so that a late read or
+  drawing does not land on it.
 
 ## Data flow
 
@@ -124,14 +153,20 @@ The device search stays above the map.
 | `POST /topology-map/neighbors/nautobot` | `sources.nautobot:read` | `topology-map-read`, 60 |
 | `POST /topology-map/neighbors/live` | also `netmiko:execute` | `topology-map-live`, 20 |
 | `POST /topology-map/diagram` | `sources.nautobot:read` | `topology-map-draw`, 120 |
+| `GET /topology-map/maps`, `/maps/{id}`, `/maps/check-name` | also `topology_maps:read` | none |
+| `POST /topology-map/maps`, `PUT /maps/{id}` | also `topology_maps:write` | `topology-map-save`, 60 |
+| `DELETE /topology-map/maps/{id}` | also `topology_maps:delete` | none |
 
-No AI setting applies: nothing is sent to a model. No new permission, no database table.
+No AI setting applies: nothing is sent to a model.
 
 ## Where the code is
 
 Backend (`backend/`):
 - `routers/topology_map.py`, `models/topology_map.py`
 - `services/topology_map/neighbors.py` (both readers), `diagram.py` (graph from all devices)
+- Saved maps: `routers/topology_maps.py`, `models/topology_maps.py`, `services/topology_map/saved_maps.py`,
+  `repositories/topology_map_repository.py`, `core/models/topology_maps.py`; rules shared with workflows in
+  `services/saved_items.py` and `repositories/saved_items.py`. Tests: `tests/unit/test_topology_maps.py`
 - `services/topology/graph.py`, `services/neighbors/` (catalogue, records, matching, `inventory_lookup.py`):
   moved out of `services/ai_assistant/`, shared with Ask the Net
 - `services/ai_assistant/device_access.py::SourceDeviceResolver` (shared with Config Map)
@@ -144,6 +179,10 @@ Frontend (`frontend/src/`):
     (places on curves), `export-svg.ts`
 - Shared with the workflow canvas: `components/shared/flow-edges/` (styles, path drawing), `lib/smart-edge/`,
   `components/shared/collapsible-minimap.tsx`, `components/shared/canvas-grid.tsx` (grid dots and switches)
+- Saved maps: `components/map-{topbar,dialogs,open-dialog}.tsx`, `hooks/use-map-persistence.ts`,
+  `utils/saved-map.ts`, `hooks/queries/use-topology-maps.ts`
+- Shared with the workflow builder: `components/shared/saved-items/` (File menu and its shortcuts, folders, Open, Save As,
+  conflict and discard dialogs)
 - Also shared: `components/shared/device-picker.tsx` (Config Map), `hooks/use-resizable-width.ts`
   (panel width)
 - `lib/auth-store.ts` resets the map store on logout and session expiry
@@ -169,7 +208,7 @@ Frontend (`frontend/src/`):
 
 ## View settings and store
 
-`stores/topology-map-store.ts` holds plain data only (no device output, no secret), so maps can be saved later:
+`stores/topology-map-store.ts` holds plain data only (no device output, no secret):
 `sourceId`, `nextOrigin`, `credentialId`, `devices`, `manualLinks`, `selection`, `linkStyles`, `nodeStyles`,
 `positions` (`null` = ELK arranges), `panelCollapsed` (the panel width is remembered per browser by
 `hooks/use-resizable-width.ts`), `overviewOpen`, and `view`:

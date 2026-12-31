@@ -22,7 +22,7 @@ export function useReadDevice() {
 
   return useCallback(
     async (name: string, origin: ReadOrigin, driver = "") => {
-      const { sourceId, credentialId, putDevice } =
+      const { sourceId, credentialId, generation, putDevice } =
         useTopologyMapStore.getState();
       const key = name.toLowerCase();
       const read = ++readCount;
@@ -38,12 +38,12 @@ export function useReadDevice() {
         notes: [],
       };
       putDevice(device);
-      // Removed, read again or another source chosen meanwhile.
+      // Removed, read again or another map or source chosen meanwhile.
       const outdated = () => {
         const now = useTopologyMapStore.getState();
         return (
           latestRead.get(key) !== read ||
-          now.sourceId !== sourceId ||
+          now.generation !== generation ||
           !now.devices.some((d) => sameDevice(d.name, name))
         );
       };

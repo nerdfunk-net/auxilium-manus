@@ -1,14 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { useCredentialsQuery } from "@/components/features/settings/credentials/hooks/use-credentials-query";
 import {
   DevicePicker,
   type PickedDevice,
 } from "@/components/shared/device-picker";
+import { DiscardDialog } from "@/components/shared/saved-items/discard-dialog";
 
-import { useTopologyMapStore } from "../stores/topology-map-store";
+import { isDirty, useTopologyMapStore } from "../stores/topology-map-store";
 import type { ReadOrigin } from "../types/topology-map";
 import { OptionSelect } from "./option-select";
 
@@ -63,6 +64,13 @@ export function AddDeviceBar({
     state.devices.some((d) => d.origin === "live"),
   );
 
+  // Another source empties the map, so unsaved changes are asked about, as for New.
+  const [askedSource, setAskedSource] = useState<string | null>(null);
+  const changeSource = (id: string) => {
+    if (isDirty(useTopologyMapStore.getState())) setAskedSource(id);
+    else setSourceId(id);
+  };
+
   const origins = canReadLive
     ? [
         { value: "nautobot", label: "Nautobot" },
@@ -77,7 +85,7 @@ export function AddDeviceBar({
           label="Nautobot source"
           value={sourceId}
           options={sourceIds.map((id) => ({ value: id, label: id }))}
-          onChange={setSourceId}
+          onChange={changeSource}
         />
       ) : null}
       <DevicePicker
@@ -94,6 +102,18 @@ export function AddDeviceBar({
       {canReadLive && (nextOrigin === "live" || anyLive) ? (
         <LoginSelect />
       ) : null}
+      <DiscardDialog
+        open={askedSource !== null}
+        confirmLabel="Discard"
+        onCancel={() => setAskedSource(null)}
+        onConfirm={() => {
+          setSourceId(askedSource!);
+          setAskedSource(null);
+        }}
+      >
+        Another Nautobot source starts an empty map. Unsaved changes will be
+        lost.
+      </DiscardDialog>
       {blocked ? (
         <p className="self-center text-sm text-muted-foreground">{blocked}</p>
       ) : null}

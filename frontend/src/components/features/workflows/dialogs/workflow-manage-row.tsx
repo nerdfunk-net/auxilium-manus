@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import type { WorkflowSummary } from "../types/workflow-persistence";
-import { getFolderLabel } from "../utils/workflow-folders";
+import { getFolderLabel } from "@/components/shared/saved-items/folders";
 
 interface WorkflowRowProps {
   workflow: WorkflowSummary;
