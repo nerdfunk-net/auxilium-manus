@@ -47,6 +47,10 @@ toast({ title: "Success", description: "Done!" })
 
 ## Shared helpers: do not copy these
 
+- **Page header:** `components/shared/page-header.tsx` (`PageHeader`: icon, title, description, optional `actions`).
+  A dashboard page uses it instead of its own `<h1>` block, inside a `p-6` container with a `mx-auto max-w-6xl` column, so
+  the header sits in the same place on every page. Use the page's sidebar icon (`components/layout/sidebar-navigation.ts`).
+  In use: Templates, Schedules, Change Requests, Git Files, Reports.
 - **Saved items (File menu, Save, Open):** `components/shared/saved-items/` (File menu and its shortcuts, folder
   sidebar, Open, Save As, conflict and discard dialogs), used by the workflow builder and the Topology Map. An editor
   that saves named things uses these, so that both behave the same.
