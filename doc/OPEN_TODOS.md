@@ -698,6 +698,6 @@ users, git repositories) beyond loading them. The isolated stack has no Nautobot
 
 ## Topology Map: open checks (2026-12-31)
 
-Not confirmed on real devices: a Live (SSH) read, and a cable and a CDP link merging into one line. Not looked at in
-a browser: the workflow canvas after its edge drawing and overview panel moved to shared components. Details and
-ideas: `doc/TOPOLOGY_MAP.md` "Status and handover".
+Not reported as tried: a cable and a CDP/LLDP report of one link merging into one line, and the workflow canvas's
+**File** menu and dialogs since they moved to `components/shared/saved-items/`. Details and ideas:
+`doc/TOPOLOGY_MAP.md` "Status and handover".

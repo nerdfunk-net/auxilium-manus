@@ -47,6 +47,9 @@ toast({ title: "Success", description: "Done!" })
 
 ## Shared helpers: do not copy these
 
+- **Saved items (File menu, Save, Open):** `components/shared/saved-items/` (File menu and its shortcuts, folder
+  sidebar, Open, Save As, conflict and discard dialogs), used by the workflow builder and the Topology Map. An editor
+  that saves named things uses these, so that both behave the same.
 - **File downloads:** `lib/file-utils.ts` (`saveBlob`, `saveTextFile`, `fileNameFromDisposition`, `formatBytes`) and
   `lib/proxy-download.ts` (`downloadFromProxy(url, fallbackName)`: fetch through `/api/proxy`, the API error message,
   save). Never write the `createObjectURL` / anchor click / `revokeObjectURL` sequence again.
