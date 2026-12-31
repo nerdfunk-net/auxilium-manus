@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Background,
   Controls,
   ReactFlow,
   ReactFlowProvider,
@@ -13,6 +12,7 @@ import "@xyflow/react/style.css";
 import { Download, LayoutGrid } from "lucide-react";
 import { useCallback, useEffect, useMemo } from "react";
 
+import { AlignmentGrid, SNAP_GRID } from "@/components/shared/canvas-grid";
 import { CollapsibleMiniMap } from "@/components/shared/collapsible-minimap";
 import { Button } from "@/components/ui/button";
 import { saveTextFile } from "@/lib/file-utils";
@@ -76,6 +76,8 @@ function Flow({ diagram }: MapCanvasProps) {
   const { getNodes } = useReactFlow<DeviceNodeType>();
   const positions = useMapLayout(diagram);
   const automatic = useTopologyMapStore((state) => state.positions === null);
+  const showGrid = useTopologyMapStore((state) => state.showGrid);
+  const snapToGrid = useTopologyMapStore((state) => state.snapToGrid);
   const overviewOpen = useTopologyMapStore((state) => state.overviewOpen);
   const setOverviewOpen = useTopologyMapStore((state) => state.setOverviewOpen);
   const setPositions = useTopologyMapStore((state) => state.setPositions);
@@ -208,6 +210,8 @@ function Flow({ diagram }: MapCanvasProps) {
           onSelectionEnd={handleBoxEnd}
           onPaneClick={clearSelection}
           nodesConnectable={false}
+          snapToGrid={snapToGrid}
+          snapGrid={SNAP_GRID}
           // A raised device would raise its lines too, over the labels of other links.
           elevateNodesOnSelect={false}
           // The box React Flow leaves around boxed devices would cover their links.
@@ -216,7 +220,7 @@ function Flow({ diagram }: MapCanvasProps) {
           minZoom={MIN_ZOOM}
           forceColorMode="light"
         >
-          <Background gap={22} />
+          {showGrid ? <AlignmentGrid /> : null}
           <Controls showInteractive={false} />
           <CollapsibleMiniMap
             open={overviewOpen}

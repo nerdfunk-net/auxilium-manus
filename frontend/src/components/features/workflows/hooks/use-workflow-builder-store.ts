@@ -83,11 +83,11 @@ interface WorkflowBuilderState extends WorkflowMetadata {
    * `/workflows/runs` once the load lands. Cleared as soon as it is picked up.
    */
   pendingWorkflowLoad: { workflowId: number; thenRuns: boolean } | null;
-  /** Rounds a dragged node's position to `SNAP_GRID` (workflow-canvas.tsx).
+  /** Rounds a dragged node's position to `SNAP_GRID` (components/shared/canvas-grid.tsx).
    * Not a persisted workflow setting — resets to off each page load. */
   snapToGrid: boolean;
-  /** Toggles the canvas alignment grid (React Flow <Background> in
-   * workflow-canvas.tsx). UI-only, resets to off each page load. */
+  /** Toggles the canvas alignment grid (`AlignmentGrid` in
+   * components/shared/canvas-grid.tsx). UI-only, resets to off each page load. */
   showGrid: boolean;
   /**
    * Node ids the canvas should `fitView` to next, set once a

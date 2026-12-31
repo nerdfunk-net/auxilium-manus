@@ -7,7 +7,7 @@
 ## Status and handover (2026-12-31)
 
 - **Branch `feature/topology-map`, everything uncommitted** (no commit on it beyond `main`). Commit only when asked.
-- **Tests green at handover:** frontend 4,161, `tsc` clean, lint clean on the map, `npm run build` ok. Backend
+- **Tests green at handover:** frontend 4,162, `tsc` clean, lint clean on the map, `npm run build` ok. Backend
   unit 17,621.
 - **Live use:** the user has the map working on their lab devices (screenshot), from before link and node styling.
   Not recorded: whether Live (SSH) reads and the merge of cable and CDP links were tried.
@@ -58,6 +58,9 @@
 4. The right panel (resizable, collapsible) holds everything else and follows what is selected (see "Selection
    and the right panel").
 5. **SVG** saves the map as arranged, with the same lines, labels and colors.
+6. The status bar at the bottom shows how many devices and links are drawn and has two switches, both off at
+   first: **Show the alignment grid** and **Snap to the grid while dragging** (22 px). They are the workflow
+   canvas's own (`components/shared/canvas-grid.tsx`) and are not part of a map; a reload resets them.
 
 The map is kept in memory only (a reload or logout clears it).
 
@@ -133,7 +136,7 @@ Frontend (`frontend/src/`):
   - Drawing: `utils/geometry.ts` (lines and label places), `labels.ts` (no overlaps), `path-points.ts`
     (places on curves), `export-svg.ts`
 - Shared with the workflow canvas: `components/shared/flow-edges/` (styles, path drawing), `lib/smart-edge/`,
-  `components/shared/collapsible-minimap.tsx`
+  `components/shared/collapsible-minimap.tsx`, `components/shared/canvas-grid.tsx` (grid dots and switches)
 - Also shared: `components/shared/device-picker.tsx` (Config Map), `hooks/use-resizable-width.ts`
   (panel width)
 - `lib/auth-store.ts` resets the map store on logout and session expiry

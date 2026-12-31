@@ -462,4 +462,24 @@ describe("TopologyMapPage", () => {
     expect(await screen.findByText("The map has too many links")).toBeTruthy();
     expect(screen.getByText("node-sw2")).toBeTruthy();
   });
+
+  it("switches the grid and snapping in the status bar, both off at first", async () => {
+    renderPage();
+    const button = (name: string) => screen.getByRole("button", { name });
+    expect(button("Show grid").getAttribute("aria-pressed")).toBe("false");
+    expect(button("Snap to grid").getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(button("Show grid"));
+    fireEvent.click(button("Snap to grid"));
+
+    expect(useTopologyMapStore.getState()).toMatchObject({
+      showGrid: true,
+      snapToGrid: true,
+    });
+    pickDevice();
+    await screen.findByText("node-r1");
+    expect(screen.getByRole("contentinfo").textContent).toContain(
+      "2 devices, 1 link",
+    );
+  });
 });

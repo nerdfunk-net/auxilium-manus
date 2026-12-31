@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  Background,
-  BackgroundVariant,
   Controls,
   ReactFlow,
   ReactFlowProvider,
@@ -21,6 +19,7 @@ import type { DragEvent, MouseEvent } from "react";
 import { FolderOutput } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { AlignmentGrid, SNAP_GRID } from "@/components/shared/canvas-grid";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { isCompatible } from "@/lib/capability-types";
@@ -70,10 +69,6 @@ const nodeTypes: NodeTypes = {
 const edgeTypes: EdgeTypes = {
   waypoint: WaypointEdge,
 };
-
-// Kept equal to the <Background> dots' `gap={22}` below, so that when the
-// "Show grid" toggle is on a snapped position lands exactly on a grid dot.
-const SNAP_GRID: [number, number] = [22, 22];
 
 // xyflow's own default is the single key "Backspace". Add "Delete" so
 // forward-delete keys (macOS fn+delete, the German "Entf" key) also work —
@@ -448,14 +443,7 @@ function WorkflowCanvasInner({
           ? { defaultViewport: initialViewport }
           : { fitView: true, fitViewOptions: { padding: FIT_VIEW_PADDING } })}
       >
-        {showGrid ? (
-          <Background
-            color="#94a3b8"
-            gap={22}
-            size={2}
-            variant={BackgroundVariant.Dots}
-          />
-        ) : null}
+        {showGrid ? <AlignmentGrid /> : null}
         <Controls />
         <WorkflowMiniMap />
       </ReactFlow>

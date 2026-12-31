@@ -32,6 +32,11 @@ interface TopologyMapState {
   nodeStyles: Record<string, NodeStyle>;
   setNodeStyle: (names: string[], patch: NodeStyle) => void;
   resetNodeStyle: (names: string[]) => void;
+  /** Dragging aids; like the overview, they are not part of a map. */
+  showGrid: boolean;
+  setShowGrid: (showGrid: boolean) => void;
+  snapToGrid: boolean;
+  setSnapToGrid: (snapToGrid: boolean) => void;
   overviewOpen: boolean;
   setOverviewOpen: (open: boolean) => void;
   panelCollapsed: boolean;
@@ -92,6 +97,8 @@ const EMPTY = {
   } as MapViewOptions,
   panelCollapsed: false,
   overviewOpen: true,
+  showGrid: false,
+  snapToGrid: false,
 };
 
 const without = <T>(
@@ -217,6 +224,8 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
     set({ selection: { nodes: [], links: linkRefs(links) } }),
   clearSelection: () => set({ selection: NOTHING }),
   setOverviewOpen: (overviewOpen) => set({ overviewOpen }),
+  setShowGrid: (showGrid) => set({ showGrid }),
+  setSnapToGrid: (snapToGrid) => set({ snapToGrid }),
   setPanelCollapsed: (panelCollapsed) => set({ panelCollapsed }),
   setPositions: (positions) => set({ positions }),
   setLinkStyle: (links, indexes, patch) =>

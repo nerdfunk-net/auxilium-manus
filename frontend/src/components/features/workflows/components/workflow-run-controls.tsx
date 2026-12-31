@@ -1,8 +1,9 @@
 "use client";
 
-import { Activity, BookOpen, CheckCircle2, Clock, Grid3x3, LayoutGrid, Magnet, Redo2, Undo2, XCircle } from "lucide-react";
+import { Activity, BookOpen, CheckCircle2, Clock, LayoutGrid, Redo2, Undo2, XCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { GridToggles } from "@/components/shared/canvas-grid";
 import { Button } from "@/components/ui/button";
 import { useWorkflowRunQuery } from "@/hooks/queries/use-workflow-run-query";
 import { cn } from "@/lib/utils";
@@ -80,36 +81,12 @@ export function WorkflowRunControls({
       </span>
 
       <span className="flex items-center gap-1.5">
-        <button
-          aria-label="Show grid"
-          aria-pressed={showGrid}
-          className={cn(
-            "flex items-center justify-center rounded-[7px] border p-1.5 transition-colors",
-            showGrid
-              ? "border-ring bg-muted text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-          onClick={() => setShowGrid(!showGrid)}
-          title="Show the alignment grid"
-          type="button"
-        >
-          <Grid3x3 className="size-3.5" aria-hidden />
-        </button>
-        <button
-          aria-label="Snap to grid"
-          aria-pressed={snapToGrid}
-          className={cn(
-            "flex items-center justify-center rounded-[7px] border p-1.5 transition-colors",
-            snapToGrid
-              ? "border-ring bg-muted text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-          onClick={() => setSnapToGrid(!snapToGrid)}
-          title="Snap to grid while dragging"
-          type="button"
-        >
-          <Magnet className="size-3.5" aria-hidden />
-        </button>
+        <GridToggles
+          showGrid={showGrid}
+          onShowGridChange={setShowGrid}
+          snapToGrid={snapToGrid}
+          onSnapToGridChange={setSnapToGrid}
+        />
         <div className="mx-0.5 h-4 w-px bg-border" />
         <button
           aria-label="Undo layout change"
