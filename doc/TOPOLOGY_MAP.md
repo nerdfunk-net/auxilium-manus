@@ -6,14 +6,22 @@
 
 ## Status and handover (2026-12-31)
 
-- **Branch `feature/topology-map`, everything uncommitted** (no commit on it beyond `main`). Commit only when asked.
+- **Committed on `feature/topology-map`** (`30fb3b34`, `ccc141ba`, `4a4f4994`); not merged into `main`, and there
+  is no remote branch (not pushed). Merge or push only when asked.
+- **The link and node styling plan is complete** (model, selection and panel, line and color, labels, curves,
+  documentation), followed by: line shape per link, no map-wide link settings, better label placement, port
+  order by line direction, the fixes of the code review (`doc/analysis/REVIEW.md`), grid and snap switches.
 - **Tests green at handover:** frontend 4,162, `tsc` clean, lint clean on the map, `npm run build` ok. Backend
   unit 17,621.
-- **Live use:** the user has the map working on their lab devices (screenshot), from before link and node styling.
-  Not recorded: whether Live (SSH) reads and the merge of cable and CDP links were tried.
-- **Styling was checked in a browser with a stub backend only**, not with real devices.
-- **Not looked at in a browser:** the workflow canvas after its edge drawing and overview panel moved to shared
-  components (its tests pass). The user was asked to open a workflow once.
+- **Open checks**
+  - Two-row port labels on upright lines are a **trial**: the user has not said whether to keep them. The
+    alternative offered is to turn such a label along the line.
+  - Styling, label placement and the grid switches were checked in a browser with a stub backend only, not with
+    the user's lab devices.
+  - The review fixes were not checked in a browser or against a real Nautobot or device.
+  - The workflow canvas was not looked at in a browser after its edge drawing, overview panel and grid switches
+    moved to shared components (its tests pass).
+  - Not recorded: whether Live (SSH) reads and the merge of cable and CDP links were tried.
 - **History of the drawing:** version 1 was a Mermaid flowchart; the canvas got too small, so it was replaced by
   React Flow + ELK. Ask the Net still uses Mermaid (`services/topology/mermaid.py`); do not change that for the map.
 
@@ -22,8 +30,7 @@
 - **All configuration lives in the right panel.** On the canvas: pan, zoom, drag, select. Several links and
   devices can be selected and styled at once.
 - Per link: no, one or two labels; each level or along its line; a solid or dashed line; a color; and the line
-  shape. Per device: a
-  color (more properties may follow). This replaced an earlier per-device port setting, which is removed.
+  shape. Per device: a color (more properties may follow). This replaced an earlier per-device port setting, which is removed.
 - Label text is always the interface names of the link's ends: no free text, and labels are not dragged.
 - All five line shapes stay, chosen per link. The direction is one choice for the map.
 - There are **no map-wide link settings**: to style every link, **Select all links** and set them together. A new
@@ -69,7 +76,7 @@ The map is kept in memory only (a reload or logout clears it).
 1. `hooks/use-read-device.ts` calls `neighbors/nautobot` or `neighbors/live` for one device and puts its links in
    the store (a late, outdated answer is dropped).
 2. `hooks/use-diagram-query.ts` posts **all** devices, their links and the manual links to `diagram`, which
-   answers with nodes (`n1`…, name, added, in_inventory) and merged links (ids, names, ports, short labels, `via`).
+   answers with nodes (`n1`…, name, added, in_inventory, inventory_name, inventory_note) and merged links (ids, names, ports, short labels, `via`).
 3. `hooks/use-map-layout.ts` arranges the nodes with ELK (`utils/layout.ts`).
 4. `components/map-canvas.tsx` draws them; `utils/geometry.ts::linkShapes` computes every line and label from
    the positions on screen (also used by the SVG export, so both look the same). How each link looks comes
@@ -94,8 +101,8 @@ The device search stays above the map.
 
 ## Link and device styles
 
-- A link's look has layers: **built-in look (smoothstep, one level label, solid, dark) → automatic rule → the user's setting**. Only the
-  user's settings are stored (`linkStyles`, `nodeStyles`), so a rule cannot overwrite them. The one automatic
+- A link's look has layers: **built-in look (smoothstep, one level label,
+  solid, dark) → automatic rule → the user's setting**. Only the user's settings are stored (`linkStyles`, `nodeStyles`), so a rule cannot overwrite them. The one automatic
   rule today: a link added by hand is dotted until a line is picked. `utils/link-style.ts` resolves this for
   canvas, SVG export and panel alike.
 - The line shape is per link too (`LinkStyle.shape`). Smart lines avoid
