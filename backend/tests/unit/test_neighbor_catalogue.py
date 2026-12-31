@@ -7,7 +7,7 @@ from ntc_templates.parse import ParsingException, parse_output
 
 from services.ai_assistant.command_policy import check_command
 from services.ai_assistant.device_families import FAMILIES, family_of
-from services.ai_assistant.neighbors import catalogue as cat
+from services.neighbors import catalogue as cat
 
 ALL_PROTOCOLS = ("routing_table", "ospf", "bgp", "eigrp", "isis")
 

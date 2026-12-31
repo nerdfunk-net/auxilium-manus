@@ -7,7 +7,6 @@ repository's template and never from the caller.
 from __future__ import annotations
 
 import asyncio
-from typing import Any
 
 from models.config_map import (
     ConfigMapNode,
@@ -22,19 +21,8 @@ from services.ai_assistant.config_backup import (
     ConfigKind,
     DbConfigBackupReader,
 )
-from services.ai_assistant.device_access import DbDeviceResolver
+from services.ai_assistant.device_access import SourceDeviceResolver
 from services.config_map.tree import group_nodes, hostname_of, parse_tree, redact_config
-
-
-class SourceDeviceResolver(DbDeviceResolver):
-    """Looks a device up only in the Nautobot source the user picked it from."""
-
-    def __init__(self, user_id: int, source_id: str) -> None:
-        super().__init__(user_id)
-        self._source_id = source_id
-
-    def _load_sources(self) -> list[tuple[str, Any]]:
-        return [entry for entry in super()._load_sources() if entry[0] == self._source_id]
 
 
 def build_reader(user_id: int, source_id: str) -> ConfigBackupReader:

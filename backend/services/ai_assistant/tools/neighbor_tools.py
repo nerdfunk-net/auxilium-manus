@@ -28,12 +28,7 @@ from services.ai_assistant.data_sharing import DataClass
 from services.ai_assistant.device_access import (
     DEVICE_REF_DESCRIPTION,
     DeviceAccessError,
-    DeviceAddressAmbiguousError,
-    DeviceAmbiguousError,
-    DeviceNoAddressError,
-    DeviceNotFoundError,
     DeviceResolver,
-    DeviceUnsupportedPlatformError,
     netmiko_device_type,
     resolve_device_ref,
 )
@@ -43,15 +38,6 @@ from services.ai_assistant.nautobot_query_reader import (
     NautobotAccessError,
     NautobotQueryReader,
 )
-from services.ai_assistant.neighbors import catalogue
-from services.ai_assistant.neighbors.matching import (
-    Lookup,
-    documented_from_interfaces,
-    match_inventory,
-    reconcile,
-)
-from services.ai_assistant.neighbors.model import edge_records
-from services.ai_assistant.neighbors.records import records_from_entries, summary_counts
 from services.ai_assistant.output_parser import ParsedCommand
 from services.ai_assistant.parse_service import parse_stored_text
 from services.ai_assistant.results.access import HANDLE_FIELD
@@ -73,6 +59,15 @@ from services.ai_assistant.tools.nautobot_tools import (
 )
 from services.ai_assistant.tools.output import gate
 from services.ai_assistant.tools.result_publish import publish_table
+from services.neighbors import catalogue
+from services.neighbors.inventory_lookup import lookup_address, lookup_name
+from services.neighbors.matching import (
+    documented_from_interfaces,
+    match_inventory,
+    reconcile,
+)
+from services.neighbors.model import edge_records
+from services.neighbors.records import records_from_entries, summary_counts
 
 # Nautobot is read in pages of this size, up to MAX_DOCUMENTED_INTERFACES cabled interfaces; a
 # device with more is compared incompletely and the result says so.
@@ -180,35 +175,6 @@ async def _propose(ctx: ToolContext, args: ProposeNeighborDiscoveryInput) -> Too
 
 
 # -- read the result -----------------------------------------------------------------------------
-
-
-async def _lookup(resolver: DeviceResolver, name: str) -> Lookup:
-    """Whether ``name`` is one inventory device, none, several, or could not be checked.
-
-    A device without a management address is still a device, so the lookup that does not need an
-    address is used. The name rule is the strict one (``device_access.select_device``).
-    """
-    try:
-        return Lookup("match", (await resolver.resolve_without_address(name)).name)
-    except DeviceNotFoundError:
-        return Lookup("none")
-    except DeviceAmbiguousError:
-        return Lookup("ambiguous")
-    except DeviceNoAddressError, DeviceUnsupportedPlatformError:
-        return Lookup("match", name)  # one device has the name; it only cannot be logged into
-    except DeviceAccessError:
-        return Lookup("unknown")
-
-
-async def _lookup_address(resolver: DeviceResolver, address: str) -> Lookup:
-    """Whether ``address`` is the management address of one inventory device, none or several."""
-    try:
-        device = await resolver.resolve_by_ip(address)
-    except DeviceAddressAmbiguousError:
-        return Lookup("ambiguous")
-    except DeviceAccessError:
-        return Lookup("unknown")
-    return Lookup("none") if device is None else Lookup("match", device.name)
 
 
 async def _documented_pages(query_ctx: Any, device: str) -> tuple[list[dict[str, str]], bool]:
@@ -322,8 +288,8 @@ async def _match_to_inventory(
     by_address = ctx.sharing.allows(DataClass.ADDRESSES)
     matched = await match_inventory(
         records,
-        lambda name: _lookup(resolver, name),
-        (lambda address: _lookup_address(resolver, address)) if by_address else None,
+        lambda name: lookup_name(resolver, name),
+        (lambda address: lookup_address(resolver, address)) if by_address else None,
     )
     note = (
         None

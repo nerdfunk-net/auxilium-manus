@@ -15,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from services.ai_assistant.neighbors.catalogue import Step
+from services.neighbors.catalogue import Step
 from services.parsing.neighbors import neighbor_fields
 from services.parsing.text import clean_device_text
 

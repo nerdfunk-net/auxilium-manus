@@ -230,6 +230,11 @@ export const queryKeys = {
       [...queryKeys.configMap.all, "repositories", sourceId] as const,
     map: (request: object | null) => [...queryKeys.configMap.all, "map", request] as const,
   },
+  topologyMap: {
+    all: ["topology-map"] as const,
+    diagram: (request: object) => [...queryKeys.topologyMap.all, "diagram", request] as const,
+    layout: (input: object) => [...queryKeys.topologyMap.all, "layout", input] as const,
+  },
   sourcesNautobot: {
     all: ["sources-nautobot"] as const,
     fieldOptions: () =>

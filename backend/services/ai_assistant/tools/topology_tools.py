@@ -26,7 +26,7 @@ from services.ai_assistant.run_reader import RunAccessError
 from services.ai_assistant.tools.base import Tool, ToolContext, ToolOutput
 from services.ai_assistant.tools.neighbor_tools import NeighborRead, load_neighbor_records
 from services.ai_assistant.tools.run_tools import discovery_record, load_run
-from services.ai_assistant.topology.graph import (
+from services.topology.graph import (
     Graph,
     Link,
     Node,
@@ -34,7 +34,7 @@ from services.ai_assistant.topology.graph import (
     limit_graph,
     select_nodes,
 )
-from services.ai_assistant.topology.mermaid import to_mermaid
+from services.topology.mermaid import to_mermaid
 
 TOPOLOGY_KIND = "topology"
 MAX_HANDLES = 20

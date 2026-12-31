@@ -190,7 +190,7 @@ Installed `@xyflow/react` **13.1.0** (latest; the release note describes 13.0.0)
 Done:
 - **R1:** `@tisoap/react-flow-smart-edge` failed the Turbopack build (`useStore` no longer exists)
   and has no newer release. The routing code we use is vendored in
-  `frontend/src/components/features/workflows/utils/smart-edge/` (MIT, with its upstream tests,
+  `frontend/src/lib/smart-edge/` (then under `features/workflows/utils/`) (MIT, with its upstream tests,
   see its `README.md`) and the dependency is removed.
 - **B1/B2/R5:** `use-canvas-node-changes.ts` and `use-workflow-canvas-core.ts` take a
   `NodeChangeset` / `EdgeChangeset`, use `changes.applyTo(...)` and `getByType(...)`. Checked in

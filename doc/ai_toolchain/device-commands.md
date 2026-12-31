@@ -998,7 +998,7 @@ gets device and link counts and notes, never the drawing.
 | `render_topology(handles)` | 1-20 handles of confirmed layer 2 discoveries | `load_neighbor_records` (the reader of `get_discovery_result`) | content and inventory switches; `netmiko:execute` |
 | `render_walk_topology(run_id, max_depth?, infrastructure_only?)` | a run with a Discover Network step | `edges`, `visited`, `seen_not_visited` of the `<node id>.discovery` record (§52) | inventory, addresses and content switches; `workflow_runs:read` and run visibility |
 
-**Core** (`services/ai_assistant/topology/`, pure). `graph.py`: one node per device, one edge per cable. A device
+**Core** (`services/topology/`, pure, shared with the Topology Map page, `doc/TOPOLOGY_MAP.md`). `graph.py`: one node per device, one edge per cable. A device
 that was read is its own node; a neighbour joins it by management IP (a run stores the address of its device,
 `device_host`), else by name; a name reported once with that address is that device in every row. An address two
 devices share joins nothing. A dotted MAC (chassis id) is never read as a qualified name. A bare host name and a qualified

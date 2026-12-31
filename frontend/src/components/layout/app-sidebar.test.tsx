@@ -107,6 +107,7 @@ describe("AppSidebar: groups", () => {
       "Reports",
       "Git Files",
       "Config Map",
+      "Topology Map",
       "Change Requests",
     ]);
   });

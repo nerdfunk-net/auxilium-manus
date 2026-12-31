@@ -294,6 +294,10 @@ Rate bucket `ai-dataset-query` (`AI_DATASET_QUERY_PER_MINUTE`, 30), on top of `a
 from the server to the user's card through `GET /ai/results/{handle}/compare`, which re-checks both permissions and resolves only the caller's own handle. The one file content the model may get is the
 column-name list of a "column not found" error, with the content switch. Rate bucket `ai-file-compare`.
 
+**Topology Map** (`/topology-map`, `doc/TOPOLOGY_MAP.md`). No permission of its own: every route needs `sources.nautobot:read` (the seeded `viewer` role holds it), and a live CDP/LLDP
+read (`POST /topology-map/neighbors/live`) also needs `netmiko:execute`, runs catalogued commands with an SSH credential checked against the calling user, and returns parsed neighbour fields only.
+Per-user buckets `topology-map-read` (60 per minute), `topology-map-live` (20) and `topology-map-draw` (120). No AI setting applies.
+
 **Contact the AI step** (`contact-the-ai`, `doc/WORKFLOW-STEPS.md`). A step permission, `ai_assistant:use`, for the user the run acts for (see "Step permissions"). It runs as the
 operator-designated service user `WORKFLOW_AI_USER`, so that user's AI key, provider and sharing switches (and the operator's `AI_ALLOWED_DATA`) decide
 what the prompt may contain (each placeholder is checked with the assistant's data-sharing rules before it is read); the triggering user's own settings are never used. Every prompt is redacted; an unset, unknown or inactive user (looked up case-insensitively) or a withheld placeholder ends the step on `failure`.

@@ -10,6 +10,7 @@ import {
   Waypoints,
   PlayCircle,
   Settings,
+  Share2,
   UserRound,
   Workflow,
 } from "lucide-react";
@@ -102,6 +103,13 @@ const toolItems: NavigationItem[] = [
     isActive: (pathname) => pathname.startsWith("/config-map"),
     canShow: (user) =>
       hasPermission(user, "git.files", "read") && hasPermission(user, "sources.nautobot", "read"),
+  },
+  {
+    label: "Topology Map",
+    icon: Share2,
+    href: "/topology-map",
+    isActive: (pathname) => pathname.startsWith("/topology-map"),
+    canShow: (user) => hasPermission(user, "sources.nautobot", "read"),
   },
   {
     label: "Change Requests",

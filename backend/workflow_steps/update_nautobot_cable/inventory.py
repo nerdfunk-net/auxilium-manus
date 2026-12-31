@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from services.ai_assistant.neighbors.matching import candidate_names
 from services.nautobot.client import NautobotService
 from services.nautobot.credentials import NautobotCredentials
 from services.nautobot.managers.cable_manager import CableManager
+from services.neighbors.matching import candidate_names
 from services.network.interface_names import canonical_interface_name
 from workflow_steps.common.nautobot_resolve import (
     find_device_id_by_name,

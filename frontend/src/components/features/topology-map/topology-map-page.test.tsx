@@ -1,0 +1,465 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useAuthStore } from "@/lib/auth-store";
+
+import { useTopologyMapStore } from "./stores/topology-map-store";
+import { TopologyMapPage } from "./topology-map-page";
+import { type Diagram, MAX_MANUAL_LINKS } from "./types/topology-map";
+
+const state = vi.hoisted(() => ({
+  apiCall: vi.fn(),
+  permissions: true,
+}));
+
+vi.mock("@/hooks/use-api", () => ({
+  useApi: () => ({ apiCall: state.apiCall }),
+}));
+vi.mock("@/lib/permissions", () => ({
+  hasPermission: () => state.permissions,
+}));
+// React Flow needs a real layout engine; the canvas is checked in the browser and by its utils.
+vi.mock("./components/map-canvas", async () => {
+  const { useTopologyMapStore: store } =
+    await import("./stores/topology-map-store");
+  return {
+    MapCanvas: ({ diagram }: { diagram: Diagram }) => (
+      <div>
+        {diagram.nodes.map((node) => (
+          <button
+            key={node.id}
+            type="button"
+            onClick={(event) =>
+              store.getState().selectNode(node.name, event.shiftKey)
+            }
+          >
+            node-{node.name}
+          </button>
+        ))}
+        {diagram.links.map((link, index) => (
+          <button
+            key={index}
+            type="button"
+            onClick={(event) =>
+              store.getState().selectLink(diagram.links, index, event.shiftKey)
+            }
+          >
+            link-{index}
+          </button>
+        ))}
+      </div>
+    ),
+  };
+});
+vi.mock("@/hooks/queries/use-nautobot-configured-sources-query", () => ({
+  useNautobotConfiguredSourcesQuery: () => ({
+    data: [{ source_id: "main" }],
+    error: null,
+  }),
+}));
+vi.mock("@/hooks/queries/use-netmiko-device-search-query", () => ({
+  useNetmikoDeviceSearchQuery: () => ({
+    data: { devices: [{ id: "d1", name: "r1" }] },
+    isError: false,
+  }),
+}));
+vi.mock(
+  "@/components/features/settings/credentials/hooks/use-credentials-query",
+  () => ({
+    useCredentialsQuery: () => ({ data: { credentials: [] } }),
+  }),
+);
+
+const DIAGRAM = {
+  nodes: [
+    { id: "n1", name: "r1", added: true, in_inventory: true },
+    { id: "n2", name: "sw2", added: false, in_inventory: true },
+  ],
+  links: [
+    {
+      a_id: "n1",
+      a: "r1",
+      a_port: "Gi0/1",
+      a_label: "Gi0/1",
+      b_id: "n2",
+      b: "sw2",
+      b_port: "Gi0/2",
+      b_label: "Gi0/2",
+      via: ["cable"],
+    },
+  ],
+  omitted_nodes: 0,
+  omitted_links: 0,
+};
+
+const withNeighbour = (extra: Record<string, unknown>) => ({
+  ...DIAGRAM,
+  nodes: DIAGRAM.nodes.map((node) =>
+    node.added ? node : { ...node, ...extra },
+  ),
+});
+
+function answer(endpoint: string) {
+  if (endpoint === "topology-map/diagram") return Promise.resolve(DIAGRAM);
+  return Promise.resolve({ name: "r1", ip: "10.0.0.1", links: [], notes: [] });
+}
+
+function renderPage() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <TopologyMapPage />
+    </QueryClientProvider>,
+  );
+}
+
+function pickDevice() {
+  const input = screen.getByLabelText("Device");
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: "r1x" } });
+  fireEvent.click(screen.getByRole("button", { name: "r1" }));
+}
+
+describe("TopologyMapPage", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    useTopologyMapStore.getState().reset();
+    state.apiCall.mockReset().mockImplementation(answer);
+    state.permissions = true;
+  });
+
+  it("reads a picked device from Nautobot and draws the map", async () => {
+    renderPage();
+    pickDevice();
+
+    await screen.findByText("node-r1");
+    expect(state.apiCall).toHaveBeenCalledWith(
+      "topology-map/neighbors/nautobot",
+      {
+        method: "POST",
+        body: JSON.stringify({ source_id: "main", device_name: "r1" }),
+      },
+    );
+    expect(screen.getByRole("button", { name: "Remove r1" })).toBeTruthy();
+  });
+
+  it("shows the clicked device and offers to add it", async () => {
+    renderPage();
+    pickDevice();
+
+    fireEvent.click(await screen.findByText("node-sw2"));
+
+    expect(screen.getByRole("heading", { name: "Links of sw2" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Add this device" }),
+    ).toHaveProperty("disabled", false);
+    expect(screen.getByText("(cable)")).toBeTruthy();
+  });
+
+  it("shows a link and goes back to the device list", async () => {
+    renderPage();
+    pickDevice();
+
+    fireEvent.click(await screen.findByText("link-0"));
+
+    expect(screen.getByRole("heading", { name: "Link" })).toBeTruthy();
+    expect(screen.getByText("r1 Gi0/1 - sw2 Gi0/2")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "View" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.getByRole("heading", { name: "View" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Devices" })).toBeTruthy();
+  });
+
+  it("counts several selected things", async () => {
+    renderPage();
+    pickDevice();
+
+    fireEvent.click(await screen.findByText("node-sw2"));
+    fireEvent.click(screen.getByText("link-0"), { shiftKey: true });
+
+    expect(
+      screen.getByRole("heading", { name: "1 device, 1 link" }),
+    ).toBeTruthy();
+  });
+
+  it("selects all links of the shown device", async () => {
+    renderPage();
+    pickDevice();
+    fireEvent.click(await screen.findByText("node-sw2"));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select all its links" }),
+    );
+
+    expect(screen.getByRole("heading", { name: "Link" })).toBeTruthy();
+  });
+
+  it("colors and dashes the selected link, and resets it", async () => {
+    renderPage();
+    pickDevice();
+    fireEvent.click(await screen.findByText("link-0"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Red" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dashed" }));
+    expect(useTopologyMapStore.getState().linkStyles[0]!.style).toEqual({
+      color: "red",
+      line: "dashed",
+    });
+    expect(
+      screen.getByRole("button", { name: "Red" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to default" }));
+    expect(useTopologyMapStore.getState().linkStyles).toEqual([]);
+    expect(
+      screen
+        .getByRole("button", { name: "Solid" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("colors the selected device, and links and devices together", async () => {
+    renderPage();
+    pickDevice();
+    fireEvent.click(await screen.findByText("node-sw2"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Green" }));
+    expect(useTopologyMapStore.getState().nodeStyles).toEqual({
+      sw2: { color: "green" },
+    });
+
+    fireEvent.click(screen.getByText("link-0"), { shiftKey: true });
+    expect(screen.queryByRole("button", { name: "Dashed" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    expect(useTopologyMapStore.getState().nodeStyles).toEqual({
+      sw2: { color: "blue" },
+    });
+    expect(useTopologyMapStore.getState().linkStyles[0]!.style).toEqual({
+      color: "blue",
+    });
+  });
+
+  it("asks for a login before it reads a device live", () => {
+    useTopologyMapStore.getState().setNextOrigin("live");
+    renderPage();
+    pickDevice();
+
+    expect(
+      screen.getByText("Choose an SSH login to read devices live."),
+    ).toBeTruthy();
+    expect(state.apiCall).not.toHaveBeenCalled();
+  });
+
+  it("removes a device and its manual links", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+    useTopologyMapStore
+      .getState()
+      .addManualLink({ a: "r1", aPort: "", b: "sw2", bPort: "" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove r1" }));
+
+    expect(useTopologyMapStore.getState().devices).toEqual([]);
+    expect(useTopologyMapStore.getState().manualLinks).toEqual([]);
+  });
+
+  it("shows why a device could not be read", async () => {
+    state.apiCall.mockImplementation((endpoint: string) =>
+      endpoint === "topology-map/diagram"
+        ? Promise.resolve(DIAGRAM)
+        : Promise.reject(
+            new Error("No device with exactly that name is in the inventory"),
+          ),
+    );
+    renderPage();
+    pickDevice();
+
+    expect(
+      await screen.findByText(/No device with exactly that name/),
+    ).toBeTruthy();
+  });
+
+  it("forgets the map when the session ends", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+
+    useAuthStore.getState().expireSession();
+
+    expect(useTopologyMapStore.getState().devices).toEqual([]);
+  });
+
+  it("folds the panel away and back", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse panel" }));
+    expect(screen.queryByRole("button", { name: "Remove r1" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand panel" }));
+    expect(screen.getByRole("button", { name: "Remove r1" })).toBeTruthy();
+  });
+
+  it("resizes the panel with the keyboard, within limits", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+    const handle = screen.getByRole("separator", { name: "Resize panel" });
+
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(handle.getAttribute("aria-valuenow")).toBe("408");
+
+    for (let i = 0; i < 20; i += 1)
+      fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(handle.getAttribute("aria-valuenow")).toBe("300");
+
+    fireEvent.doubleClick(handle);
+    expect(handle.getAttribute("aria-valuenow")).toBe("384");
+  });
+
+  it("sets the labels of a link, with a direction for each end", async () => {
+    renderPage();
+    pickDevice();
+    fireEvent.click(await screen.findByText("link-0"));
+    const press = (group: string, name: string) =>
+      fireEvent.click(
+        within(screen.getByRole("group", { name: group })).getByRole("button", {
+          name,
+        }),
+      );
+
+    press("Label direction", "Along the line");
+    expect(useTopologyMapStore.getState().linkStyles[0]!.style).toEqual({
+      direction: "along",
+    });
+
+    press("Labels", "Two");
+    expect(screen.queryByRole("group", { name: "Label direction" })).toBeNull();
+    press("Label at sw2", "Along the line");
+    expect(useTopologyMapStore.getState().linkStyles[0]!.style).toMatchObject({
+      labels: "two",
+      endDirections: { sw2: "along" },
+    });
+
+    press("Labels", "None");
+    expect(screen.queryByRole("group", { name: "Label at sw2" })).toBeNull();
+  });
+
+  it("selects all links, to style them together", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    for (const group of ["Link line", "Link color", "Link labels"]) {
+      expect(screen.queryByRole("group", { name: group })).toBeNull();
+    }
+    expect(screen.queryByRole("combobox", { name: "Lines" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select all links" }));
+    fireEvent.click(screen.getByRole("button", { name: "Red" }));
+
+    expect(useTopologyMapStore.getState().linkStyles[0]!.style).toEqual({
+      color: "red",
+    });
+  });
+
+  it("shows the line shape of the selected link", async () => {
+    renderPage();
+    pickDevice();
+    fireEvent.click(await screen.findByText("link-0"));
+    const shape = () =>
+      screen.getByRole("combobox", { name: "Line shape" }).textContent;
+    expect(shape()).toContain("Smoothstep");
+
+    useTopologyMapStore
+      .getState()
+      .setLinkStyle(DIAGRAM.links as Diagram["links"], [0], {
+        shape: "step",
+      });
+
+    await waitFor(() => expect(shape()).toContain("Step"));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to default" }));
+    expect(shape()).toContain("Smoothstep");
+  });
+
+  it("adds a neighbour by its inventory name, not the longer drawn one", async () => {
+    state.apiCall.mockImplementation((endpoint: string) =>
+      endpoint === "topology-map/diagram"
+        ? Promise.resolve(withNeighbour({ inventory_name: "sw2-inventory" }))
+        : answer(endpoint),
+    );
+    renderPage();
+    pickDevice();
+    fireEvent.click(await screen.findByText("node-sw2"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add this device" }));
+
+    await waitFor(() =>
+      expect(
+        useTopologyMapStore.getState().devices.map((d) => d.name),
+      ).toContain("sw2-inventory"),
+    );
+  });
+
+  it("says why a neighbour cannot be added when the lookup was unclear", async () => {
+    state.apiCall.mockImplementation((endpoint: string) =>
+      endpoint === "topology-map/diagram"
+        ? Promise.resolve(
+            withNeighbour({
+              in_inventory: false,
+              inventory_note: "not looked up (limit)",
+            }),
+          )
+        : answer(endpoint),
+    );
+    renderPage();
+    pickDevice();
+
+    fireEvent.click(await screen.findByText("node-sw2"));
+
+    expect(screen.getByText(/not looked up \(limit\)/)).toBeTruthy();
+    expect(screen.queryByText(/is not in Nautobot/)).toBeNull();
+  });
+
+  it("stops at as many manual links as the server takes", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+    const { addManualLink } = useTopologyMapStore.getState();
+
+    for (let i = 0; i <= MAX_MANUAL_LINKS; i += 1) {
+      addManualLink({ a: "r1", aPort: `p${i}`, b: "sw2", bPort: "" });
+    }
+
+    expect(useTopologyMapStore.getState().manualLinks).toHaveLength(
+      MAX_MANUAL_LINKS,
+    );
+    expect(await screen.findByText(/at most 200 manual links/)).toBeTruthy();
+  });
+
+  it("keeps the last drawing when the next one is refused", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-sw2");
+    state.apiCall.mockRejectedValue(new Error("The map has too many links"));
+
+    useTopologyMapStore
+      .getState()
+      .addManualLink({ a: "r1", aPort: "", b: "sw2", bPort: "" });
+
+    expect(await screen.findByText("The map has too many links")).toBeTruthy();
+    expect(screen.getByText("node-sw2")).toBeTruthy();
+  });
+});

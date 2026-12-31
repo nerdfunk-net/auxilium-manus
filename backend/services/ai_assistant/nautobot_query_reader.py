@@ -104,8 +104,13 @@ class NautobotQueryReader(Protocol):
 class DbNautobotQueryReader:
     """Builds the query context for one user; ``context()`` raises ``NautobotAccessError``."""
 
-    def __init__(self, user_id: int) -> None:
+    def __init__(
+        self, user_id: int, *, only_source: str | None = None, budget: bool = True
+    ) -> None:
         self._user_id = user_id
+        # A page with its own rate limit names its source and spends no AI budget.
+        self._only_source = only_source
+        self._budget = budget
         # The source the last ``_credentials()`` call picked; read by ``context()``.
         self._source_id: str | None = None
 
@@ -113,7 +118,11 @@ class DbNautobotQueryReader:
         with SessionLocal() as db:
             if not RBACService(db).has_permission(self._user_id, "sources.nautobot", "read"):
                 raise NautobotAccessError
-            sources = SettingsService(db).list_nautobot_source_summaries().sources
+            sources = [
+                source
+                for source in SettingsService(db).list_nautobot_source_summaries().sources
+                if self._only_source in (None, source.source_id)
+            ]
             for source in sources:
                 try:
                     credentials = nautobot_credentials_from_source_id(source.source_id, db)
@@ -148,7 +157,7 @@ class DbNautobotQueryReader:
         credentials = await asyncio.to_thread(self._credentials)
         # An isolated context is a report the user asked for with a click (own bucket, ``ai-report-
         # generate``), not a tool call. Raises ``BudgetExceededError`` before any client is built.
-        if not isolated and not await BUDGET.charge(self._user_id, 1):
+        if not isolated and self._budget and not await BUDGET.charge(self._user_id, 1):
             raise BudgetExceededError
         if isolated:
             client = NautobotServiceClient(NautobotService(), credentials)

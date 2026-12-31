@@ -693,3 +693,11 @@ users, git repositories) beyond loading them. The isolated stack has no Nautobot
   measured 38.2 / 29.7 / 29.1 / 37.9 (2026-10-22).
 - **Pages that fetch more than they need** — the import dialogs were the case found; a quick check of the other
   always-mounted dialogs for queries that ignore `enabled` is cheap (`grep -rn "use.*Query()" frontend/src`).
+
+---
+
+## Topology Map: open checks (2026-12-31)
+
+Not confirmed on real devices: a Live (SSH) read, and a cable and a CDP link merging into one line. Not looked at in
+a browser: the workflow canvas after its edge drawing and overview panel moved to shared components. Details and
+ideas: `doc/TOPOLOGY_MAP.md` "Status and handover".

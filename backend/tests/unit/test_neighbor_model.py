@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from services.ai_assistant.neighbors import model as nm
+from services.neighbors import model as nm
 
 
 def test_endpoints_in_both_spellings() -> None:

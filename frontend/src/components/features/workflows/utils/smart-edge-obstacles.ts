@@ -2,7 +2,7 @@ import type { InternalNode, Node } from "@xyflow/react";
 
 /**
  * Turns a React Flow internal node into the plain node the vendored smart-edge
- * router reads (`utils/smart-edge`). The router places an obstacle at
+ * router reads (`lib/smart-edge`). The router places an obstacle at
  * `node.position` and sizes it from `node.measured`, so it needs:
  *
  * - the absolute position: a step on a background is stored parent-relative,

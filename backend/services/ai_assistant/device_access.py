@@ -381,6 +381,17 @@ class DbDeviceResolver:
         return select_device(name, await self._find(name), require_address=False)
 
 
+class SourceDeviceResolver(DbDeviceResolver):
+    """Looks a device up only in the Nautobot source the user picked it from."""
+
+    def __init__(self, user_id: int, source_id: str) -> None:
+        super().__init__(user_id)
+        self._source_id = source_id
+
+    def _load_sources(self) -> list[tuple[str, Any]]:
+        return [entry for entry in super()._load_sources() if entry[0] == self._source_id]
+
+
 class DbDeviceCommandRunner:
     """Runs already-checked commands through the Netmiko preview service as the user."""
 

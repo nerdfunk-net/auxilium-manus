@@ -12,7 +12,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from services.ai_assistant.neighbors.records import clean_text
+from services.neighbors.records import clean_text
 
 _ENDPOINT = re.compile(r"^(?P<node>[^\[\]]+)\[(?P<interface>[^\[\]]+)\]$")
 MAX_IPS = 4

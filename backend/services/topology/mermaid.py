@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import re
 
-from services.ai_assistant.topology.graph import Edge, Graph, Node, is_address
 from services.network.interface_names import short_interface_name
+from services.topology.graph import Edge, Graph, Node, is_address
 
 MAX_LABEL_CHARS = 60
 UNNAMED = "unnamed device"

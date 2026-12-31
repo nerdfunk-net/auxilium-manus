@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from services.ai_assistant.topology.graph import (
+from services.network.interface_names import short_interface_name
+from services.topology.graph import (
     Link,
     Node,
     build_graph,
     limit_graph,
 )
-from services.ai_assistant.topology.mermaid import to_mermaid
-from services.network.interface_names import short_interface_name
+from services.topology.mermaid import to_mermaid
 
 
 def link(device: str, port: str, neighbor: str, neighbor_port: str, **kw: str | None) -> Link:

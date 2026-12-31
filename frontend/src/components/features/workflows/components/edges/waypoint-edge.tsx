@@ -4,21 +4,15 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   type EdgeProps,
-  getBezierPath,
-  getSmoothStepPath,
   type Node,
   useInternalNodes,
   useNodes,
   useReactFlow,
 } from "@xyflow/react";
-import {
-  getSmartEdge,
-  pathfindingTurnAStar,
-  svgDrawSmoothStepLinePath,
-} from "../../utils/smart-edge";
 import { toSmartEdgeObstacle } from "../../utils/smart-edge-obstacles";
 import { useCallback, useContext, useMemo, useRef } from "react";
 
+import { edgePath } from "@/components/shared/flow-edges/edge-path";
 import { cn } from "@/lib/utils";
 
 import { LayoutRecordContext } from "../../hooks/layout-history-context";
@@ -41,26 +35,6 @@ const EDGE_LABEL_Z_INDEX = 1000;
 /** Only these node types block a smart edge; groups, labels, notes and the
  * background are decoration or containers and must not be routed around. */
 const SMART_OBSTACLE_NODE_TYPES = new Set(["workflowNode", "funnelNode"]);
-
-const SMART_EDGE_OPTIONS = {
-  nodePadding: 20,
-  gridRatio: 10,
-  drawEdge: svgDrawSmoothStepLinePath(),
-  // Orthogonal A* with a penalty per turn: fewest turns, corner points only
-  // (the default diagonal A* returns every cell and draws a staircase).
-  generatePath: pathfindingTurnAStar,
-};
-
-function buildPath(
-  sourceX: number,
-  sourceY: number,
-  targetX: number,
-  targetY: number,
-  waypoints: Waypoint[],
-): string {
-  const points = [{ x: sourceX, y: sourceY }, ...waypoints, { x: targetX, y: targetY }];
-  return points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
-}
 
 function distToSegment(p: Waypoint, a: Waypoint, b: Waypoint): number {
   const dx = b.x - a.x;
@@ -277,26 +251,13 @@ export function WaypointEdge({
     </EdgeLabelRenderer>
   ) : null;
 
-  // ── Bezier / step / smoothstep modes — React Flow computes the path ───────
+  // ── Bezier / step / smoothstep / smart modes — the path is computed ───────
   if (edgeStyleValue !== "straight") {
-    const pathParams = { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition };
-    // Smart: A* around the other steps; falls back to smoothstep when no path exists.
-    const smart =
-      edgeStyleValue === "smart"
-        ? getSmartEdge({
-            ...pathParams,
-            nodes: obstacleNodes as Node[],
-            options: SMART_EDGE_OPTIONS,
-          })
-        : null;
-    const [path] =
-      smart && !(smart instanceof Error)
-        ? [smart.svgPathString]
-        : edgeStyleValue === "step"
-        ? getSmoothStepPath({ ...pathParams, borderRadius: 0 })
-        : edgeStyleValue === "smoothstep" || edgeStyleValue === "smart"
-          ? getSmoothStepPath(pathParams)
-          : getBezierPath(pathParams);
+    const path = edgePath(
+      edgeStyleValue,
+      { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition },
+      { obstacles: obstacleNodes as Node[] },
+    );
 
     return (
       <>
@@ -311,7 +272,11 @@ export function WaypointEdge({
   }
 
   // ── Straight (waypoint) mode ──────────────────────────────────────────────
-  const d = buildPath(sourceX, sourceY, targetX, targetY, waypoints);
+  const d = edgePath(
+    "straight",
+    { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition },
+    { waypoints },
+  );
 
   return (
     <>

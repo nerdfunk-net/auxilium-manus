@@ -72,10 +72,6 @@ REVIEWED_LIVE: dict[tuple[str, str], str] = {
         "clear_cache",
     ): "test seam: three test modules reset the playbook / knowledge cache with it",
     (
-        "services/ai_assistant/neighbors/records.py",
-        "routing_summary",
-    ): "kept on purpose as the per-table API (tests pin it; FINDINGS 6.14, decided to stay)",
-    (
         "services/ai_assistant/tools/nautobot_tools.py",
         "cabled_only",
     ): "input field forwarded to the reader by **args.model_dump()",

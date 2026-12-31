@@ -5,6 +5,7 @@ import { create } from "zustand";
 
 import { useAssistantSessionStore } from "@/components/features/ai-assistant/store/assistant-session-store";
 import { useConfigMapStore } from "@/components/features/config-map/stores/config-map-store";
+import { useTopologyMapStore } from "@/components/features/topology-map/stores/topology-map-store";
 
 import type { AuthUser, LoginResponse } from "@/lib/auth";
 
@@ -83,6 +84,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     queryClient?.clear();
     useAssistantSessionStore.getState().resetAll();
     useConfigMapStore.getState().reset();
+    useTopologyMapStore.getState().reset();
     set({ user: null, isLoading: false, error: null });
   },
   login: async (credentials, queryClient) => {
@@ -145,6 +147,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       // Assistant chats may hold device or run data; same reasoning as the cache above.
       useAssistantSessionStore.getState().resetAll();
       useConfigMapStore.getState().reset();
+      useTopologyMapStore.getState().reset();
       set({ error: null, isLoading: false, user: null });
     } catch (error) {
       set({

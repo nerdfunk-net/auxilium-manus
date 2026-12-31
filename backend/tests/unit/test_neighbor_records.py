@@ -8,8 +8,8 @@ from __future__ import annotations
 import pytest
 from ntc_templates.parse import parse_output
 
-from services.ai_assistant.neighbors import records as rec
-from services.ai_assistant.neighbors.catalogue import Step
+from services.neighbors import records as rec
+from services.neighbors.catalogue import Step
 
 CDP = """-------------------------
 Device ID: sw2.example.com(FOC1234)

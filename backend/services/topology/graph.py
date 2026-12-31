@@ -15,7 +15,7 @@ import ipaddress
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from services.ai_assistant.neighbors.matching import host_name, strip_serial
+from services.neighbors.matching import host_name, strip_serial
 from services.network.interface_names import (
     canonical_interface_name,
     is_complete_interface_name,
@@ -31,6 +31,9 @@ class Node:
     ip: str | None = None
     depth: int | None = None
     note: str | None = None  # why it was not visited
+    # What the reports of a neighbour said about the inventory, whatever name it is drawn under.
+    inventory_name: str | None = None
+    inventory_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,9 @@ class Link:
     neighbor: str
     neighbor_port: str
     neighbor_ip: str | None = None
+    via: tuple[str, ...] = ()  # where the report came from, for a caller that says so
+    inventory_name: str | None = None  # the neighbour's name in the inventory, when matched
+    inventory_note: str | None = None  # why it could not be matched
 
 
 @dataclass(frozen=True)
@@ -52,6 +58,7 @@ class Edge:
     b_port: str
     # Whether ``b_port`` was reported by ``b`` itself (``a_port`` always is by ``a``).
     b_own: bool = False
+    via: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -91,6 +98,9 @@ class _Builder:
         self.by_name: dict[str, int] = {}
         self.by_ip: dict[str, int] = {}
         self.edges: list[Edge] = []
+        # Indices into ``edges`` by end, nodes and port: a report can only join a link it shares a
+        # port with, so it is compared with those and not with every link.
+        self.by_port: dict[tuple[str, int, int, str], list[int]] = {}
         shared = _shared_addresses(known)
         for node in sorted(known, key=lambda n: not n.read):
             self.add_known(replace(node, ip=None) if node.ip in shared else node)
@@ -147,14 +157,41 @@ class _Builder:
     def add_link(self, link: Link) -> None:
         a = self.node_of(link.device, None)
         b = self.node_of(link.neighbor, link.neighbor_ip)
+        self._note_inventory(b, link)
         port = canonical_interface_name(link.port)
         other = canonical_interface_name(link.neighbor_port)
-        for index, edge in enumerate(self.edges):
-            merged = _merge(edge, a, port, b, other)
+        for index in self._sharing_a_port(a, port, b, other):
+            merged = _merge(self.edges[index], a, port, b, other)
             if merged is not None:
-                self.edges[index] = merged
+                self.edges[index] = replace(merged, via=merged.via | frozenset(link.via))
+                self._index_ports(index)
                 return
-        self.edges.append(Edge(a, port, b, other))
+        self.edges.append(Edge(a, port, b, other, via=frozenset(link.via)))
+        self._index_ports(len(self.edges) - 1)
+
+    def _sharing_a_port(self, a: int, port: str, b: int, other: str) -> list[int]:
+        """The edges ``_merge`` could accept for this report, oldest first."""
+        mine, far = port.lower(), other.lower()  # as ``_same_port`` compares
+        keys = (("a", a, b, mine), ("b", b, a, mine), ("a", b, a, far))
+        return sorted({index for key in keys for index in self.by_port.get(key, ())})
+
+    def _index_ports(self, index: int) -> None:
+        edge = self.edges[index]
+        for end, port in (("a", edge.a_port), ("b", edge.b_port)):
+            if port:
+                found = self.by_port.setdefault((end, edge.a, edge.b, port.lower()), [])
+                if index not in found:
+                    found.append(index)
+
+    def _note_inventory(self, index: int, link: Link) -> None:
+        if link.inventory_name is None and link.inventory_note is None:
+            return
+        node = self.nodes[index]
+        self.nodes[index] = replace(
+            node,
+            inventory_name=node.inventory_name or link.inventory_name,
+            inventory_note=node.inventory_note or link.inventory_note,
+        )
 
 
 def _shared_addresses(known: Sequence[Node]) -> set[str]:

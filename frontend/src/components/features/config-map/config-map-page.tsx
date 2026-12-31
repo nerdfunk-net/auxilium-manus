@@ -7,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DevicePicker } from "@/components/shared/device-picker";
 import {
   useConfigMapQuery,
   useConfigRepositoriesQuery,
@@ -14,7 +15,6 @@ import {
 import { useNautobotConfiguredSourcesQuery } from "@/hooks/queries/use-nautobot-configured-sources-query";
 
 import { ConfigMindMap } from "./components/config-mind-map";
-import { DevicePicker } from "./components/device-picker";
 import { useConfigMapStore } from "./stores/config-map-store";
 import type { ConfigKind, ConfigRepository } from "./types/config-map";
 

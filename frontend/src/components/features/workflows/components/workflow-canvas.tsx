@@ -50,7 +50,7 @@ import {
 } from "../types/workflow-canvas";
 import type { NodeValidationSummary } from "../hooks/use-workflow-validation";
 import { WaypointEdge } from "./edges/waypoint-edge";
-import { CollapsibleMiniMap } from "./collapsible-minimap";
+import { WorkflowMiniMap } from "./collapsible-minimap";
 import { GroupNode } from "./nodes/group-node";
 import { BackgroundNode } from "./nodes/background-node";
 import { FunnelNode } from "./nodes/funnel-node";
@@ -457,7 +457,7 @@ function WorkflowCanvasInner({
           />
         ) : null}
         <Controls />
-        <CollapsibleMiniMap />
+        <WorkflowMiniMap />
       </ReactFlow>
       {isInsideGroup && dragTarget ? (
         <div

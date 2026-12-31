@@ -5,12 +5,15 @@ import { type FocusEvent, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { useNetmikoDeviceSearchQuery } from "@/hooks/queries/use-netmiko-device-search-query";
 
-import type { SelectedDevice } from "../types/config-map";
+export interface PickedDevice {
+  id: string;
+  name: string;
+}
 
 interface DevicePickerProps {
   sourceId: string;
-  selected: SelectedDevice | null;
-  onSelect: (device: SelectedDevice) => void;
+  selected: PickedDevice | null;
+  onSelect: (device: PickedDevice) => void;
 }
 
 /** Type-ahead search by name for exactly one Nautobot device. */

@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from services.ai_assistant.neighbors import matching as m
+from services.neighbors import matching as m
 
 
 @pytest.mark.parametrize(

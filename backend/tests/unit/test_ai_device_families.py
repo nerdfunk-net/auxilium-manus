@@ -12,7 +12,7 @@ import pytest
 from services.ai_assistant import device_families as fam
 from services.ai_assistant import probes
 from services.ai_assistant.learn import catalogue as learn
-from services.ai_assistant.neighbors import catalogue as neighbors
+from services.neighbors import catalogue as neighbors
 
 
 @pytest.mark.parametrize(

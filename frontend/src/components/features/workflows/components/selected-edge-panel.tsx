@@ -2,6 +2,7 @@
 
 import { MoveRight, Trash2 } from "lucide-react";
 
+import { edgeStyleOptions } from "@/components/shared/flow-edges/edge-style";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -15,13 +16,7 @@ import {
 } from "../types/workflow-canvas";
 import { CATEGORY_TILE_FALLBACK, categoryTileClasses } from "../utils/step-visuals";
 
-const EDGE_STYLE_OPTIONS: { value: EdgeStyle; label: string }[] = [
-  { value: "straight", label: "Straight" },
-  { value: "bezier", label: "Bezier" },
-  { value: "step", label: "Step" },
-  { value: "smoothstep", label: "Smoothstep" },
-  { value: "smart", label: "Smart (avoids steps)" },
-];
+const EDGE_STYLE_OPTIONS = edgeStyleOptions("steps");
 
 const EDGE_STYLE_DESCRIPTIONS: Record<EdgeStyle, string> = {
   straight:

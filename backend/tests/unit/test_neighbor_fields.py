@@ -13,8 +13,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from services.ai_assistant.neighbors import records as ask_the_net
-from services.ai_assistant.neighbors.catalogue import Step
+from services.neighbors import records as ask_the_net
+from services.neighbors.catalogue import Step
 from workflow_steps.collect_client_data.parsing import parse_neighbors
 from workflow_steps.discover_network.parsing import classify_cdp_output
 

@@ -8,6 +8,7 @@ import pytest
 from fastapi import HTTPException
 
 from routers import config_map as router
+from services.ai_assistant import device_access
 from services.ai_assistant.config_backup import (
     BackupRepository,
     ConfigBackup,
@@ -65,8 +66,10 @@ async def test_repositories_are_listed() -> None:
 
 
 def test_resolver_only_looks_in_the_chosen_source() -> None:
-    with patch.object(service.DbDeviceResolver, "_load_sources", return_value=[("a", 1), ("b", 2)]):
-        assert service.SourceDeviceResolver(1, "b")._load_sources() == [("b", 2)]
+    with patch.object(
+        device_access.DbDeviceResolver, "_load_sources", return_value=[("a", 1), ("b", 2)]
+    ):
+        assert device_access.SourceDeviceResolver(1, "b")._load_sources() == [("b", 2)]
 
 
 @pytest.mark.asyncio

@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from services.ai_assistant.learn import bgp_records
-from services.ai_assistant.neighbors import records
+from services.neighbors import records
 from services.parsing.text import INVISIBLE, clean_device_text
 from workflow_steps.discover_network.parsing import sanitize_text
 
