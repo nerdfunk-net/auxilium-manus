@@ -6,25 +6,18 @@
 
 ## Status and handover (2026-12-31)
 
-- **Saved maps are built** (see "Saved maps"), not committed. Tests green (backend 17,634 unit; frontend topology map,
-  workflow and lib tests); checked in a browser with a stub backend and the real map routes on SQLite, **not** against
-  PostgreSQL or a real Nautobot.
-- **Committed on `feature/topology-map`** (`30fb3b34`, `ccc141ba`, `4a4f4994`); not merged into `main`, and there
-  is no remote branch (not pushed). Merge or push only when asked.
-- **The link and node styling plan is complete** (model, selection and panel, line and color, labels, curves,
-  documentation), followed by: line shape per link, no map-wide link settings, better label placement, port
-  order by line direction, the fixes of the code review (`doc/analysis/REVIEW.md`), grid and snap switches.
-- **Tests green at handover:** frontend 4,162, `tsc` clean, lint clean on the map, `npm run build` ok. Backend
-  unit 17,621.
+- **Committed on `feature/topology-map`**, saved maps included (`75a7f981`, `338969fd`); not merged into `main`, and
+  there is no remote branch (not pushed). Merge or push only when asked.
+- **Done:** the link and node styling plan (model, selection and panel, line and color, labels, curves, line shape per
+  link, label placement, port order by line direction, grid and snap switches), saved maps, and the fixes of both code
+  reviews (the last in `doc/analysis/REVIEW.md`).
+- **Tested by the user (2026-12-31):** saved maps; styling, label placement and the grid; Live and Nautobot as
+  source; on the workflow canvas, edge drawing, overview panel and grid.
+- **Tests green at handover:** backend 17,647 (4 skipped), frontend 4,175, `tsc`, lint and pyright clean.
 - **Open checks**
-  - Two-row port labels on upright lines are a **trial**: the user has not said whether to keep them. The
-    alternative offered is to turn such a label along the line.
-  - Styling, label placement and the grid switches were checked in a browser with a stub backend only, not with
-    the user's lab devices.
-  - The review fixes were not checked in a browser or against a real Nautobot or device.
-  - The workflow canvas was not looked at in a browser after its edge drawing, overview panel and grid switches
-    moved to shared components (its tests pass).
-  - Not recorded: whether Live (SSH) reads and the merge of cable and CDP links were tried.
+  - Not reported: the workflow canvas's **File** menu and its Open, Save As and conflict dialogs since they moved to
+    `components/shared/saved-items/` (their tests pass).
+  - Not reported: one map that merges a cable and a CDP/LLDP report of the same link.
 - **History of the drawing:** version 1 was a Mermaid flowchart; the canvas got too small, so it was replaced by
   React Flow + ELK. Ask the Net still uses Mermaid (`services/topology/mermaid.py`); do not change that for the map.
 
@@ -40,6 +33,7 @@
   link always starts with the built-in look.
 - Line default: smoothstep, 2 px, dark, one boxed label per link (modelled on the Ask the Net Mermaid card).
 - Turned labels stay in their box, on the line.
+- A level label on an upright line keeps its two rows (decided 2026-12-31 after trying it).
 - Reuse what the app already has (edge styles, overview panel); compare with the workflow canvas.
 - Layer 2 only for now. Routing (layer 3) is wanted later.
 - Saved maps are independent of workflows; only generic code is shared.
@@ -238,7 +232,7 @@ Frontend (`frontend/src/`):
 - **Each port name is on the side of its own device** (user's rule: from a port name you can follow the line to its
   device without passing the other name). The order of a single label comes from the way the line runs under it,
   not from where the devices are or the map direction (`utils/labels.ts::middleText`). A level label on an upright
-  piece has its ports in two rows, the upper device's on top. Trial: the user wants to see how it looks.
+  piece has its ports in two rows, the upper device's on top.
 - Smart lines to the same device may share a stretch, where they are hard to tell apart.
 - Device boxes have a fixed size (`NODE_WIDTH` 180, `NODE_HEIGHT` 44); layout, links, dragging and SVG rely on it.
 
