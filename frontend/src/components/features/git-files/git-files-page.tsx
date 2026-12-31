@@ -1,6 +1,7 @@
 "use client";
 
 import { FolderGit2 } from "lucide-react";
+import { PageHeader } from "@/components/shared/page-header";
 import { useCallback, useMemo, useState } from "react";
 
 import { useGitFileDownload } from "@/hooks/queries/use-git-file-download";
@@ -141,17 +142,11 @@ export function GitFilesPage() {
   return (
     <div className="h-full overflow-hidden p-6">
       <div className="mx-auto flex h-full max-w-6xl flex-col gap-6">
-        <header className="flex items-center gap-4">
-          <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <FolderGit2 className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Git Files</h1>
-            <p className="mt-1 text-muted-foreground">
-              Browse, edit and compare files of a configured git repository.
-            </p>
-          </div>
-        </header>
+        <PageHeader
+          icon={FolderGit2}
+          title="Git Files"
+          description="Browse, edit and compare files of a configured git repository."
+        />
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border">
           <GitFilesToolbar
             key={repoId ?? "none"}

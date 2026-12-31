@@ -1,6 +1,7 @@
 "use client";
 
-import { Sparkles, X } from "lucide-react";
+import { BarChart3, Sparkles, X } from "lucide-react";
+import { PageHeader } from "@/components/shared/page-header";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { AssistantPanel } from "@/components/features/ai-assistant/components/assistant-panel";
@@ -121,54 +122,53 @@ export function ReportsPage() {
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4 lg:overflow-hidden lg:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold">Reports</h1>
-            <p className="text-sm text-muted-foreground">
-              Query live Nautobot data or the facts your workflows collected
-              with Store for Report steps, and turn queries into stored
-              reports.
-            </p>
-          </div>
-          {assistantAvailable ? (
-            <Button
-              variant={assistantOpen ? "default" : "outline"}
-              onClick={toggleAssistant}
+      <div className="h-full min-h-0 min-w-0 flex-1 overflow-y-auto p-6 lg:overflow-hidden">
+        <div className="mx-auto flex h-full min-h-0 max-w-6xl flex-col gap-6">
+          <PageHeader
+            icon={BarChart3}
+            title="Reports"
+            description="Query live Nautobot data or the facts your workflows collected with Store for Report steps, and turn queries into stored reports."
+            actions={
+              assistantAvailable ? (
+                <Button
+                  variant={assistantOpen ? "default" : "outline"}
+                  onClick={toggleAssistant}
+                >
+                  <Sparkles className="size-4" />
+                  AI Assistant
+                </Button>
+              ) : null
+            }
+          />
+          <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
+            <TabsList>
+              <TabsTrigger value="explore">Explore</TabsTrigger>
+              <TabsTrigger value="reports">Reports</TabsTrigger>
+              <TabsTrigger value="snapshots">Snapshots</TabsTrigger>
+            </TabsList>
+            <TabsContent value="explore" className="min-h-0 flex-1">
+              <ExploreTab
+                loadRequest={loadRequest}
+                onSourceChange={setPickedSourceId}
+              />
+            </TabsContent>
+            <TabsContent
+              value="reports"
+              className="min-h-0 flex-1 overflow-y-auto"
             >
-              <Sparkles className="size-4" />
-              AI Assistant
-            </Button>
-          ) : null}
+              <ReportsTab
+                draftRequest={draftRequest}
+                onDraftConsumed={handleDraftConsumed}
+              />
+            </TabsContent>
+            <TabsContent
+              value="snapshots"
+              className="min-h-0 flex-1 overflow-y-auto"
+            >
+              <SnapshotsTab />
+            </TabsContent>
+          </Tabs>
         </div>
-        <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
-          <TabsList>
-            <TabsTrigger value="explore">Explore</TabsTrigger>
-            <TabsTrigger value="reports">Reports</TabsTrigger>
-            <TabsTrigger value="snapshots">Snapshots</TabsTrigger>
-          </TabsList>
-          <TabsContent value="explore" className="min-h-0 flex-1">
-            <ExploreTab
-              loadRequest={loadRequest}
-              onSourceChange={setPickedSourceId}
-            />
-          </TabsContent>
-          <TabsContent
-            value="reports"
-            className="min-h-0 flex-1 overflow-y-auto"
-          >
-            <ReportsTab
-              draftRequest={draftRequest}
-              onDraftConsumed={handleDraftConsumed}
-            />
-          </TabsContent>
-          <TabsContent
-            value="snapshots"
-            className="min-h-0 flex-1 overflow-y-auto"
-          >
-            <SnapshotsTab />
-          </TabsContent>
-        </Tabs>
       </div>
       {assistantAvailable && assistantOpen ? (
         <ResizableAssistantAside>

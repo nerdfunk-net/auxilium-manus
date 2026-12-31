@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { GitPullRequestArrow, Loader2 } from "lucide-react";
 
+import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 
 import { ChangeRequestDetailPane } from "./components/change-request-detail-pane";
@@ -43,19 +44,11 @@ export function ChangeRequestsPage() {
   return (
     <div className="h-full overflow-hidden p-6">
       <div className="mx-auto flex h-full max-w-6xl flex-col gap-6">
-        <div className="flex items-center gap-4">
-          <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <GitPullRequestArrow className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">
-              Change Requests
-            </h1>
-            <p className="mt-1 text-muted-foreground">
-              Review staged config changes before they deploy to devices.
-            </p>
-          </div>
-        </div>
+        <PageHeader
+          icon={GitPullRequestArrow}
+          title="Change Requests"
+          description="Review staged config changes before they deploy to devices."
+        />
 
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border lg:grid-cols-[minmax(320px,380px)_1fr]">
           <div className="min-h-0 overflow-y-auto border-b lg:border-b-0 lg:border-r">

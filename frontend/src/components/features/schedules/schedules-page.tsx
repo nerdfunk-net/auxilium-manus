@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { CalendarClock, FolderOpen, Loader2, Pencil, Play, PlayCircle, Plus, Trash2 } from "lucide-react";
 
+import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DiscardWorkflowChangesDialog } from "@/components/features/workflows/dialogs/discard-workflow-changes-dialog";
@@ -110,33 +111,27 @@ export function SchedulesPage() {
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <CalendarClock className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Schedules</h1>
-              <p className="mt-1 text-muted-foreground">
-                Run workflows and generate reports on a timer.
-              </p>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            {canWriteReports && canReadReports ? (
-              <Button onClick={reports.openCreate} type="button" variant="outline">
-                <Plus className="size-4" />
-                New report schedule
-              </Button>
-            ) : null}
-            {canWorkflows ? (
-              <Button onClick={openCreate} type="button">
-                <Plus className="size-4" />
-                New schedule
-              </Button>
-            ) : null}
-          </div>
-        </div>
+        <PageHeader
+          icon={CalendarClock}
+          title="Schedules"
+          description="Run workflows and generate reports on a timer."
+          actions={
+            <>
+              {canWriteReports && canReadReports ? (
+                <Button onClick={reports.openCreate} type="button" variant="outline">
+                  <Plus className="size-4" />
+                  New report schedule
+                </Button>
+              ) : null}
+              {canWorkflows ? (
+                <Button onClick={openCreate} type="button">
+                  <Plus className="size-4" />
+                  New schedule
+                </Button>
+              ) : null}
+            </>
+          }
+        />
 
         <Tabs onValueChange={(value) => setView(value as ScheduleView)} value={view}>
           <TabsList>

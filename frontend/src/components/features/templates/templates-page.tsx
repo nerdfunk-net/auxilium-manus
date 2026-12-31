@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, FileCode, FileText, HelpCircle, Plus, Search, Upload } from "lucide-react";
+import { PageHeader } from "@/components/shared/page-header";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -90,66 +91,60 @@ export function TemplatesPage() {
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <FileCode className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Templates</h1>
-              <p className="mt-1 text-muted-foreground">
-                Jinja2 templates for configuring network devices, and for the text of reports
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label="How to write a Jinja2 template"
-                  onClick={() => setShowHelp(true)}
-                >
-                  <HelpCircle className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>How to write a Jinja2 template</TooltipContent>
-            </Tooltip>
-            {canWrite ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setImportOpen(true)}
-                >
-                  <Upload className="size-4" />
-                  Import
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button type="button">
-                      <Plus className="size-4" />
-                      New Template
-                      <ChevronDown className="size-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={handleCreate}>
-                      <FileCode className="size-4" />
-                      New Netmiko Template
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={handleCreateReport}>
-                      <FileText className="size-4" />
-                      New Report Template
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            ) : null}
-          </div>
-        </div>
+        <PageHeader
+          icon={FileCode}
+          title="Templates"
+          description="Jinja2 templates for configuring network devices, and for the text of reports"
+          actions={
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="How to write a Jinja2 template"
+                    onClick={() => setShowHelp(true)}
+                  >
+                    <HelpCircle className="size-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>How to write a Jinja2 template</TooltipContent>
+              </Tooltip>
+              {canWrite ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setImportOpen(true)}
+                  >
+                    <Upload className="size-4" />
+                    Import
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button">
+                        <Plus className="size-4" />
+                        New Template
+                        <ChevronDown className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={handleCreate}>
+                        <FileCode className="size-4" />
+                        New Netmiko Template
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={handleCreateReport}>
+                        <FileText className="size-4" />
+                        New Report Template
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              ) : null}
+            </>
+          }
+        />
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative w-full max-w-sm">
