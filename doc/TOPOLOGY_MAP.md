@@ -23,8 +23,8 @@
 
 ### The user's decisions
 - The source is chosen **per device** (Nautobot cables or live CDP/LLDP); one map mixes both. One SSH login per map.
-- **All configuration lives in the right panel.** On the canvas: pan, zoom, drag, select. Several links and
-  devices can be selected and styled at once.
+- **All configuration lives in the right panel.** On the canvas: pan, zoom, drag, select, and the **(+)** that adds
+  a neighbour (the one exception, asked for on 2027-01-01). Several links and devices can be selected and styled at once.
 - Per link: no, one or two labels; each level or along its line; a solid or dashed line; a color; and the line
   shape. Per device: a color (more properties may follow). This replaced an earlier per-device port setting, which is removed.
 - Label text is always the interface names of the link's ends: no free text, and labels are not dragged.
@@ -56,7 +56,9 @@
 
 1. The user picks a device with the Nautobot name search (from 3 characters) and a **Source** for it:
    **Nautobot** (the cables documented there) or **Live** (CDP and LLDP read over SSH).
-2. The device and its neighbours are drawn. A neighbour that was not added is dashed.
+2. The device and its neighbours are drawn. A neighbour that was not added is dashed. One that is in Nautobot has a
+   **(+)** on its box, which adds it as picking it in the device search does (current **Source** and SSH login; by
+   `inventory_name`). It is greyed, with the reason as tooltip, while nothing can be added, and is not in the SVG.
 3. The canvas pans, zooms, fits the view and has a collapsible **Overview** (minimap); devices can be dragged.
 4. The right panel (resizable, collapsible) holds everything else and follows what is selected (see "Selection
    and the right panel").

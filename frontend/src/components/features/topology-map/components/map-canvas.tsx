@@ -40,6 +40,10 @@ const FIT_DELAY_MS = 80;
 
 interface MapCanvasProps {
   diagram: Diagram;
+  /** Adds a neighbour, as picking it in the device search does. */
+  onAdd: (name: string) => void;
+  /** Why no device can be added right now, or `null`. */
+  blocked: string | null;
 }
 
 /** Fits the view again whenever the map arranges itself anew. */
@@ -70,7 +74,8 @@ const adds = (event: {
   shiftKey: boolean;
 }) => event.metaKey || event.ctrlKey || event.shiftKey;
 
-function Flow({ diagram }: MapCanvasProps) {
+function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
+  const devices = useTopologyMapStore((state) => state.devices);
   const selection = useTopologyMapStore((state) => state.selection);
   const linkStyles = useTopologyMapStore((state) => state.linkStyles);
   const nodeStyles = useTopologyMapStore((state) => state.nodeStyles);
@@ -104,6 +109,12 @@ function Flow({ diagram }: MapCanvasProps) {
         const chosen = selection.nodes.some((name) =>
           sameDevice(name, node.name),
         );
+        const name = node.inventory_name ?? node.name;
+        // The store knows of an added device before the next drawing does.
+        const addable =
+          node.in_inventory &&
+          !node.added &&
+          !devices.some((d) => sameDevice(d.name, name));
         return {
           // What React Flow measured stays; everything else follows the map.
           ...known.get(key),
@@ -117,11 +128,22 @@ function Flow({ diagram }: MapCanvasProps) {
             added: node.added,
             marked: chosen,
             color: nodeStyles[node.name.toLowerCase()]?.color ?? "default",
+            add: addable ? { run: () => onAdd(name), blocked } : null,
           },
         };
       });
     });
-  }, [diagram, keys, nodeStyles, positions, selection, setNodes]);
+  }, [
+    blocked,
+    devices,
+    diagram,
+    keys,
+    nodeStyles,
+    onAdd,
+    positions,
+    selection,
+    setNodes,
+  ]);
 
   // From the nodes as they are on screen, so a link follows its device while it is dragged.
   const edges = useMemo<LinkEdgeType[]>(() => {

@@ -32,8 +32,20 @@ vi.mock("./components/map-canvas", async () => {
   const { useTopologyMapStore: store } =
     await import("./stores/topology-map-store");
   return {
-    MapCanvas: ({ diagram }: { diagram: Diagram }) => (
+    MapCanvas: ({
+      diagram,
+      onAdd,
+      blocked,
+    }: {
+      diagram: Diagram;
+      onAdd: (name: string) => void;
+      blocked: string | null;
+    }) => (
       <div>
+        <button type="button" onClick={() => onAdd("sw2")}>
+          canvas-add-sw2
+        </button>
+        <span>canvas-blocked: {blocked ?? "no"}</span>
         {diagram.nodes.map((node) => (
           <button
             key={node.id}
@@ -395,6 +407,39 @@ describe("TopologyMapPage", () => {
     await waitFor(() => expect(shape()).toContain("Step"));
     fireEvent.click(screen.getByRole("button", { name: "Reset to default" }));
     expect(shape()).toContain("Smoothstep");
+  });
+
+  it("lets the canvas add a neighbour with the current source", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("canvas-blocked: no");
+
+    fireEvent.click(screen.getByText("canvas-add-sw2"));
+
+    await waitFor(() =>
+      expect(state.apiCall).toHaveBeenCalledWith(
+        "topology-map/neighbors/nautobot",
+        {
+          method: "POST",
+          body: JSON.stringify({ source_id: "main", device_name: "sw2" }),
+        },
+      ),
+    );
+    expect(useTopologyMapStore.getState().selection.nodes).toEqual(["sw2"]);
+  });
+
+  it("tells the canvas why no device can be added", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("canvas-blocked: no");
+
+    useTopologyMapStore.getState().setNextOrigin("live");
+
+    expect(
+      await screen.findByText(
+        "canvas-blocked: Choose an SSH login to read devices live.",
+      ),
+    ).toBeTruthy();
   });
 
   it("adds a neighbour by its inventory name, not the longer drawn one", async () => {
