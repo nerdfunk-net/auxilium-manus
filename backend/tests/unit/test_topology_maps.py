@@ -220,3 +220,11 @@ def test_a_slanted_line_keeps_its_direction():
 
     assert old.annotations[0].rising is False
     assert new.model_dump()["annotations"][0]["rising"] is True
+
+
+@pytest.mark.parametrize("template", ["three-tier", "spine-leaf", "campus-edge", "ha-campus"])
+def test_every_layout_template_can_be_saved(template: str) -> None:
+    content = MapContent(source_id="main", layout={"template": template})
+
+    assert content.layout is not None
+    assert content.layout.template == template

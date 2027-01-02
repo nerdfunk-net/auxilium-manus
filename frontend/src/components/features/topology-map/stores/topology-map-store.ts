@@ -105,8 +105,8 @@ interface TopologyMapState {
   /** `additive` adds to the selection, or takes away what is already in it. */
   selectNode: (name: string, additive: boolean) => void;
   selectLink: (links: DiagramLink[], index: number, additive: boolean) => void;
-  /** Replaces the selection by these devices. */
-  selectNodes: (names: string[]) => void;
+  /** Replaces the selection by these devices and annotations. */
+  selectNodes: (names: string[], annotations?: string[]) => void;
   selectLinksOf: (links: DiagramLink[], names: string[]) => void;
   selectAllLinks: (links: DiagramLink[]) => void;
   clearSelection: () => void;
@@ -255,6 +255,7 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
           (l) => !sameDevice(l.a, name) && !sameDevice(l.b, name),
         ),
         selection: {
+          ...state.selection,
           nodes: state.selection.nodes.filter((n) => !sameDevice(n, name)),
           links: state.selection.links.filter((ref) =>
             ref.ends.every((end) => !sameDevice(end.device, name)),
@@ -298,12 +299,13 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
   selectNode: (name, additive) =>
     set((state) => {
       if (!additive) return { selection: { nodes: [name], links: [] } };
-      const { nodes, links } = state.selection;
+      const { nodes, links, annotations } = state.selection;
       const others = nodes.filter((n) => !sameDevice(n, name));
       return {
         selection: {
           nodes: others.length < nodes.length ? others : [...nodes, name],
           links,
+          annotations,
         },
       };
     }),
@@ -317,12 +319,13 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
         : [...chosen, index];
       return {
         selection: {
-          nodes: state.selection.nodes,
+          ...state.selection,
           links: next.map((i) => refs[i]!),
         },
       };
     }),
-  selectNodes: (nodes) => set({ selection: { nodes, links: [] } }),
+  selectNodes: (nodes, annotations) =>
+    set({ selection: { nodes, links: [], annotations } }),
   selectLinksOf: (links, names) =>
     set({
       selection: {
@@ -368,7 +371,11 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
   addAnnotation: (kind, at) =>
     set((state) => {
       if (state.annotations.length >= MAX_ANNOTATIONS) return state;
-      const added = newAnnotation(kind, at ?? state.viewCenter, crypto.randomUUID());
+      const added = newAnnotation(
+        kind,
+        at ?? state.viewCenter,
+        crypto.randomUUID(),
+      );
       return {
         annotations: [...state.annotations, added],
         selection: { nodes: [], links: [], annotations: [added.id] },
@@ -396,8 +403,8 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
       const chosen = additive ? (state.selection.annotations ?? []) : [];
       return {
         selection: {
-          nodes: [],
-          links: [],
+          nodes: additive ? state.selection.nodes : [],
+          links: additive ? state.selection.links : [],
           annotations: chosen.includes(id)
             ? chosen.filter((other) => other !== id)
             : [...chosen, id],

@@ -179,7 +179,17 @@ describe("AutoLayoutDialog", () => {
     );
   });
 
-  it("lists the categories, WAN still without a layout", () => {
+  it("does not offer the layout around a core without a core", async () => {
+    useTopologyMapStore.getState().setDeviceFunction(["c1"], "Access");
+    renderDialog();
+
+    await screen.findByText("No device has the function Core.");
+
+    expect(button("Apply High availability campus").disabled).toBe(true);
+    expect(button("Apply Three-tier").disabled).toBe(false);
+  });
+
+  it("lists the categories", () => {
     renderDialog();
 
     const nav = screen.getByRole("navigation", { name: "Layout categories" });
@@ -189,7 +199,8 @@ describe("AutoLayoutDialog", () => {
         .map((b) => b.textContent),
     ).toEqual(["Campus", "Datacenter", "WAN", "Settings"]);
     fireEvent.click(button("WAN"));
-    expect(screen.getByText("No layouts yet.")).toBeTruthy();
+    expect(screen.getByText("Campus with WAN edge")).toBeTruthy();
+    expect(screen.queryByText("Three-tier")).toBeNull();
   });
 
   it("saves the rules in the order the user put them", async () => {

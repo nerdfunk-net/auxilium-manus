@@ -22,7 +22,8 @@ export function drawnSize(id: string) {
 /** The labels, lines and frames of the map as React Flow nodes. */
 export function useAnnotationNodes() {
   const annotations = useTopologyMapStore((state) => state.annotations);
-  const chosen = useTopologyMapStore((state) => state.selection.annotations);
+  // The whole selection: after a click React Flow may have unmarked an item that stays selected.
+  const selection = useTopologyMapStore((state) => state.selection);
   const update = useTopologyMapStore((state) => state.updateAnnotations);
   const [nodes, setNodes, onNodesChange] = useNodesState<AnnotationNodeType>(
     [],
@@ -41,7 +42,7 @@ export function useAnnotationNodes() {
           type: "annotation" as const,
           position: { x, y },
           ...sized,
-          selected: chosen?.includes(annotation.id) ?? false,
+          selected: selection.annotations?.includes(annotation.id) ?? false,
           // Behind the devices and links; a label stays readable on top.
           zIndex: kind === "label" ? 1 : -1,
           // A frame and a line take the pointer only where they are drawn.
@@ -60,7 +61,7 @@ export function useAnnotationNodes() {
         };
       });
     });
-  }, [annotations, chosen, setNodes, update]);
+  }, [annotations, selection, setNodes, update]);
 
   return useMemo(() => ({ nodes, onNodesChange }), [nodes, onNodesChange]);
 }

@@ -26,6 +26,13 @@ function summary(functions: Record<string, string>): string {
   return [...counts].map(([name, count]) => `${count} ${name}`).join(", ");
 }
 
+/** The function `template` cannot do without and no device has. */
+const lacking = (template: Template, functions: Record<string, string>) =>
+  template.arrangement === "blocks" &&
+  !Object.values(functions).includes(template.needs)
+    ? template.needs
+    : null;
+
 /** The layout templates of one category. */
 export function TemplatePane({
   category,
@@ -33,7 +40,9 @@ export function TemplatePane({
   unsaved,
   onApplied,
 }: TemplatePaneProps) {
-  const templates = TEMPLATES.filter((t) => t.category === category);
+  const templates = TEMPLATES.filter((t) =>
+    t.categories.some((c) => c === category),
+  );
   const { data, error, isFetching } = useMapFunctions(diagram);
   const overrides = useTopologyMapStore((state) => state.deviceFunctions);
   const arranged = useTopologyMapStore((state) => state.positions !== null);
@@ -96,26 +105,34 @@ export function TemplatePane({
                   : "Reading the device functions…"}
             </p>
             <ul className="grid grid-cols-2 gap-3">
-              {templates.map((template) => (
-                <li
-                  key={template.id}
-                  className="space-y-2 rounded-lg border p-3"
-                >
-                  <TemplatePreview template={template} />
-                  <h3 className="text-sm font-semibold">{template.name}</h3>
-                  <p className="text-xs text-muted-foreground">
-                    {template.description}
-                  </p>
-                  <Button
-                    aria-label={`Apply ${template.name}`}
-                    disabled={!functions}
-                    onClick={() => apply(template)}
-                    size="sm"
+              {templates.map((template) => {
+                const missing = functions ? lacking(template, functions) : null;
+                return (
+                  <li
+                    key={template.id}
+                    className="space-y-2 rounded-lg border p-3"
                   >
-                    Apply
-                  </Button>
-                </li>
-              ))}
+                    <TemplatePreview template={template} />
+                    <h3 className="text-sm font-semibold">{template.name}</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {template.description}
+                    </p>
+                    {missing ? (
+                      <p className="text-xs text-destructive">
+                        No device has the function {missing}.
+                      </p>
+                    ) : null}
+                    <Button
+                      aria-label={`Apply ${template.name}`}
+                      disabled={!functions || missing !== null}
+                      onClick={() => apply(template)}
+                      size="sm"
+                    >
+                      Apply
+                    </Button>
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}

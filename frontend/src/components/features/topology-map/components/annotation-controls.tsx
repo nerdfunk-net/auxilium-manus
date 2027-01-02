@@ -2,19 +2,14 @@
 
 import { Trash2 } from "lucide-react";
 
-import { AlignButtons } from "@/components/shared/align/align-buttons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-import { drawnSize } from "../hooks/use-annotation-nodes";
 import { useTopologyMapStore } from "../stores/topology-map-store";
-import {
-  type Annotation,
-  type AnnotationSize,
-} from "../types/annotations";
-import { alignAnnotations } from "../utils/align";
+import { type Annotation, type AnnotationSize } from "../types/annotations";
 import { LINES } from "../utils/colors";
 import { flatten, lineEnds } from "../utils/line";
+import { MapAlign } from "./map-align";
 import { Choices, ColorSwatches } from "./style-controls";
 
 const SIZES: { value: AnnotationSize; label: string }[] = [
@@ -22,6 +17,7 @@ const SIZES: { value: AnnotationSize; label: string }[] = [
   { value: "medium", label: "Medium" },
   { value: "large", label: "Large" },
 ];
+const NO_NAMES: string[] = [];
 const ORIENTATIONS = [
   { value: "horizontal", label: "Horizontal" },
   { value: "vertical", label: "Vertical" },
@@ -42,7 +38,6 @@ function orientation(line: Annotation) {
 export function AnnotationControls({ chosen }: { chosen: Annotation[] }) {
   const update = useTopologyMapStore((state) => state.updateAnnotations);
   const remove = useTopologyMapStore((state) => state.removeAnnotations);
-  const move = useTopologyMapStore((state) => state.moveAnnotations);
   const ids = chosen.map((a) => a.id);
   const one = chosen.length === 1 ? chosen[0]! : null;
   const worded = chosen.filter((a) => a.kind !== "line");
@@ -51,11 +46,7 @@ export function AnnotationControls({ chosen }: { chosen: Annotation[] }) {
   return (
     <section className="space-y-3">
       {chosen.length > 1 ? (
-        <AlignButtons
-          onAlign={(alignment) =>
-            move(alignAnnotations(chosen, alignment, drawnSize))
-          }
-        />
+        <MapAlign names={NO_NAMES} annotations={chosen} />
       ) : null}
       {one && one.kind !== "line" ? (
         <Input
@@ -89,9 +80,7 @@ export function AnnotationControls({ chosen }: { chosen: Annotation[] }) {
           // A slanted line is neither, which is not "(mixed)".
           mixed={false}
           options={ORIENTATIONS}
-          onChange={(value) =>
-            update(ids, flatten(one, value === "vertical"))
-          }
+          onChange={(value) => update(ids, flatten(one, value === "vertical"))}
         />
       ) : null}
       <ColorSwatches

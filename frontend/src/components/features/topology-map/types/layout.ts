@@ -1,5 +1,6 @@
 /** A map arranged by a layout template (backend `models/topology_maps.py::SavedLayout`). */
-export type TemplateId = "three-tier" | "spine-leaf";
+export type TemplateId =
+  "three-tier" | "spine-leaf" | "campus-edge" | "ha-campus";
 
 export interface AppliedLayout {
   template: TemplateId;

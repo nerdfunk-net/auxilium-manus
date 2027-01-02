@@ -61,8 +61,7 @@
   with the app (CSP). Not decided: which icon a device gets (suggested: from its function, a neutral one for
   "Unknown"). Touches the device box, its fixed size (`utils/geometry.ts`), the layout spacing and
   `utils/export-svg.ts`.
-- **WAN layouts:** the **WAN** category of Auto layout has no template yet. Waits for the user's picture or
-  description of the layout.
+- **Pure WAN layouts:** **WAN** only has the campus template with its WAN edge.
 - **Automatic colors** (Port-channel, interface up or down). Neither reader collects that data today; the rule
   goes between the built-in look and the user's setting (`utils/link-style.ts`).
 - Routing (layer 3).
@@ -121,13 +120,25 @@ unique name per folder, as a workflow has. Rename, move, change the visibility o
 ## Auto layout
 
 **Auto layout** opens a dialog built like the Steps library: **Campus** (three-tier), **Datacenter** (spine-leaf),
-**WAN** (no layouts yet) and **Settings**.
+**WAN** and **Settings**.
 
 **Templates** (`utils/templates.ts`, `TEMPLATES`). **Apply** moves the devices once, sets the direction to top to
 bottom and draws straight lines (a line shape set on a link wins). The places stay draggable and are saved with the
 map. **Apply** also creates the row labels and dashed dividers as annotations (see "Labels, lines and frames").
 **Back to automatic layout** returns to ELK.
 
+- **Campus with WAN edge** (`campus-edge`, under **Campus** and **WAN**; from the user's picture): WAN routers,
+  firewalls, core, distribution, access. Titled frames instead of labels and dividers ("WAN / Edge" holds routers and
+  firewalls). An "Unknown" neighbour of a WAN router goes above it (the provider), whatever else it is linked to. What an access
+  switch has hangs below it. Anything else outside the five tiers stands beside its neighbour's row, in that zone. "Server" devices linked to a
+  firewall stand in one column in a dashed **DMZ** frame beside the firewalls; what hangs off each access switch gets a dashed frame.
+  The picture's link colors, legend, ISP clouds and device icons are not drawn.
+- **High availability campus** (`ha-campus`, under **Campus**; `utils/block-layout.ts`): the core in the middle.
+  A block is what stays connected once the core is removed. Nearest to the core is what is cabled to it (of that,
+  the Distribution switches and their peers, if any). It needs a Core device, else **Apply** is off. A block
+  with a WAN router is "WAN", else with a Firewall "Internet", else with a Server or Leaf "Data Center"; these stand
+  below the core, every other one ("Distribution Block") above it. **A data center of Access switches only is
+  therefore drawn as a Distribution Block.** Blocks linked to each other past the core become one.
 - Three-tier: Core, Distribution, Access. Any other device goes next to its neighbour: below it, a WAN router above.
 - Spine-leaf: Spine, then Leaf and Border. Everything else that hangs off them goes into one row below.
 - A device no link leads to goes to the bottom. Devices with the same neighbours form a block under them; more than
@@ -171,9 +182,9 @@ Free annotations, apart from the link labels (which stay interface names only an
   grabbed by its border or title, so that clicks inside reach what lies in it. Lines and frames are drawn behind
   devices and links, labels above.
 - The right panel sets text, text size, solid or dashed, color, a line's direction (Horizontal or Vertical makes it flat), and
-  deletes. The **Delete** and **Backspace** keys remove the selected ones too, as on the workflow canvas (never devices). Several can be selected and styled at once; devices or links are never selected together with them.
+  deletes. The **Delete** and **Backspace** keys remove the selected ones too, as on the workflow canvas (never devices). Several can be selected and styled at once. Devices and links can be selected together with them (Cmd-, Ctrl- or Shift-click; the Shift-drag box takes no links). The panel then offers **Align** only.
 - With several selected, the panel has the six **Align** buttons of the workflow canvas (`components/shared/align/`);
-  several selected devices have them too. Lines are aligned by their drawn ends. No distribute.
+  several selected devices have them too, and devices and annotations selected together are aligned with each other (`components/map-align.tsx`). Lines are aligned by their drawn ends. No distribute.
 - Plain text only. At most 200. Saved with the map (`annotations`) and drawn in the SVG.
 
 ## Data flow
@@ -190,8 +201,8 @@ Free annotations, apart from the link labels (which stay interface names only an
 ## Selection and the right panel
 
 Click selects one device or link (a label selects its link); Cmd-, Ctrl- or Shift-click adds or takes away; a
-click on the background clears. Shift-drag on the background draws a box that selects devices (not links),
-which then move together.
+click on the background clears. Shift-drag on the background draws a box that selects devices and annotations
+(not links), which then move together. It takes only what lies wholly inside the box.
 
 | Selected | The panel shows |
 |---|---|
@@ -201,6 +212,7 @@ which then move together.
 | One device | Source, read again, remove (or "Add this device"), links, "Select all its links", manual links, color |
 | Several devices | Color |
 | Devices and links | Color |
+| Annotations with devices or links | Align |
 
 The device search stays in the panel, above what is selected.
 

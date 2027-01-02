@@ -641,6 +641,27 @@ describe("TopologyMapPage", () => {
     expect(store.getState().annotations.map((a) => a.x)).toEqual([40, 40]);
   });
 
+  it("aligns devices and labels selected together", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+    const store = useTopologyMapStore;
+    act(() => store.getState().addAnnotation("label", { x: 900, y: 500 }));
+    const [label] = store.getState().annotations;
+    act(() => store.getState().selectNode("r1", true));
+
+    expect(screen.getByText("1 device, 1 annotation")).toBeTruthy();
+    await waitFor(() => {
+      fireEvent.click(screen.getByTitle("Align left"));
+      expect(store.getState().positions).not.toBeNull();
+    });
+
+    const [moved] = store.getState().annotations;
+    const [device] = Object.values(store.getState().positions!);
+    expect(moved!.x).toBe(device!.x);
+    expect(moved!.y).toBe(label!.y);
+  });
+
   it("keeps items placed before the sources arrived when a device comes", async () => {
     state.sources = [];
     const view = renderPage();

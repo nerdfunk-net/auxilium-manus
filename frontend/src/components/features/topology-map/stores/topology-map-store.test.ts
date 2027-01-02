@@ -189,3 +189,49 @@ describe("annotations", () => {
     expect(kinds()).toEqual([mine]);
   });
 });
+
+describe("selecting devices with annotations", () => {
+  const selection = () => store.getState().selection;
+
+  beforeEach(() => store.getState().reset());
+
+  it("adds one to the other, in either order", () => {
+    const state = store.getState();
+    state.selectNode("r1", false);
+    state.selectAnnotation("t", true);
+    state.selectNode("r2", true);
+
+    expect(selection()).toMatchObject({
+      nodes: ["r1", "r2"],
+      annotations: ["t"],
+    });
+  });
+
+  it("starts over on a plain click", () => {
+    const state = store.getState();
+    state.selectNodes(["r1"], ["t"]);
+    state.selectAnnotation("u", false);
+
+    expect(selection()).toMatchObject({ nodes: [], annotations: ["u"] });
+  });
+});
+
+describe("adding links to a selection with annotations", () => {
+  const LINKS = [{ a: "r1", a_port: "1", b: "r2", b_port: "1" }] as Parameters<
+    ReturnType<typeof store.getState>["selectLink"]
+  >[0];
+
+  beforeEach(() => store.getState().reset());
+
+  it("keeps them, in either order", () => {
+    const state = store.getState();
+    state.selectNodes(["r1"], ["t"]);
+    state.selectLink(LINKS, 0, true);
+    state.selectAnnotation("u", true);
+
+    const { nodes, links, annotations } = store.getState().selection;
+    expect(nodes).toEqual(["r1"]);
+    expect(links).toHaveLength(1);
+    expect(annotations).toEqual(["t", "u"]);
+  });
+});

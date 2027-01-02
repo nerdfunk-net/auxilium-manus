@@ -87,7 +87,7 @@ class NodeStyle(_Strict):
 
 
 class SavedLayout(_Strict):
-    template: Literal["three-tier", "spine-leaf"]
+    template: Literal["three-tier", "spine-leaf", "campus-edge", "ha-campus"]
 
 
 _Coordinate = Annotated[float, Field(ge=-1_000_000, le=1_000_000, allow_inf_nan=False)]

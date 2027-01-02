@@ -110,9 +110,6 @@ function Flow({ diagram, onAdd, blocked, onDropItem }: MapCanvasProps) {
   const selectAnnotation = useTopologyMapStore(
     (state) => state.selectAnnotation,
   );
-  const selectAnnotations = useTopologyMapStore(
-    (state) => state.selectAnnotations,
-  );
   const moveAnnotations = useTopologyMapStore((state) => state.moveAnnotations);
   const removeAnnotations = useTopologyMapStore(
     (state) => state.removeAnnotations,
@@ -274,15 +271,11 @@ function Flow({ diagram, onAdd, blocked, onDropItem }: MapCanvasProps) {
     const names = boxed.flatMap((node) =>
       node.type === "device" ? [node.data.name] : [],
     );
-    if (names.length > 0) selectNodes(names);
-    else if (boxed.length > 0) {
-      selectAnnotations(
-        boxed.flatMap((node) =>
-          node.type === "annotation" ? [node.data.annotation.id] : [],
-        ),
-      );
-    }
-  }, [getNodes, selectNodes, selectAnnotations]);
+    const notes = boxed.flatMap((node) =>
+      node.type === "annotation" ? [node.data.annotation.id] : [],
+    );
+    if (boxed.length > 0) selectNodes(names, notes);
+  }, [getNodes, selectNodes]);
 
   const { screenToFlowPosition } = useReactFlow();
   // A map of annotations only has no arrangement to fit; it is brought into view as it opens.

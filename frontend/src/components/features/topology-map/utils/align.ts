@@ -34,39 +34,56 @@ function visibleBox(
   return { id, ...box, ...(kind === "label" ? drawnSize(id) : null) };
 }
 
-/** The new `x` and `y` of every annotation, by id. */
-export function alignAnnotations(
-  chosen: Annotation[],
-  alignment: EdgeAlignment,
-  drawnSize: (id: string) => Size | null,
-): Positions {
-  const boxes = chosen.map((a) => visibleBox(a, drawnSize));
-  const aligned = alignBoxes(boxes, alignment);
-  return Object.fromEntries(
-    chosen.map((annotation, index) => {
-      const from = boxes[index]!;
-      const to = aligned.get(annotation.id)!;
-      return [
-        annotation.id,
-        {
-          x: annotation.x + to.x - from.x,
-          y: annotation.y + to.y - from.y,
-        },
-      ];
-    }),
-  );
+interface Items {
+  annotations: Annotation[];
+  /** The places of the devices, and the keys of the ones to align. */
+  positions: Positions;
+  keys: string[];
 }
 
-/** The new places of the devices `keys`, which all have one size. */
-export function alignDevices(
-  positions: Positions,
-  keys: string[],
+/** Keep annotation ids and device keys apart: a device may be named like anything. */
+const NOTE = "note:";
+const DEVICE = "device:";
+
+/**
+ * The new places of devices and annotations, aligned with each other:
+ * devices by their map key, annotations by id.
+ */
+export function alignItems(
+  { annotations, positions, keys }: Items,
   alignment: EdgeAlignment,
-): Positions {
-  const boxes = keys.flatMap((id) =>
+  drawnSize: (id: string) => Size | null,
+): { devices: Positions; annotations: Positions } {
+  const noteBoxes = annotations.map((a) => visibleBox(a, drawnSize));
+  const deviceBoxes = keys.flatMap((id) =>
     positions[id]
       ? [{ id, ...positions[id], width: NODE_WIDTH, height: NODE_HEIGHT }]
       : [],
   );
-  return Object.fromEntries(alignBoxes(boxes, alignment));
+  const aligned = alignBoxes(
+    [
+      ...deviceBoxes.map((box) => ({ ...box, id: DEVICE + box.id })),
+      ...noteBoxes.map((box) => ({ ...box, id: NOTE + box.id })),
+    ],
+    alignment,
+  );
+  return {
+    devices: Object.fromEntries(
+      deviceBoxes.map(({ id }) => [id, aligned.get(DEVICE + id)!]),
+    ),
+    // By how far the visible box moved: a line's `x` and `y` are not its corner.
+    annotations: Object.fromEntries(
+      annotations.map((annotation, index) => {
+        const from = noteBoxes[index]!;
+        const to = aligned.get(NOTE + annotation.id)!;
+        return [
+          annotation.id,
+          {
+            x: annotation.x + to.x - from.x,
+            y: annotation.y + to.y - from.y,
+          },
+        ];
+      }),
+    ),
+  };
 }
