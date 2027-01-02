@@ -34,7 +34,7 @@ describe("useLayoutAfterApply", () => {
     rerender({ run: vi.fn() });
 
     expect(before).not.toHaveBeenCalled();
-    expect(after).toHaveBeenCalledExactlyOnceWith(null, "snake");
+    expect(after).toHaveBeenCalledExactlyOnceWith("snake");
   });
 
   it("does nothing without a layout", () => {

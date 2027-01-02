@@ -176,8 +176,8 @@ export function WorkflowBuilderPage() {
   const { handleAutoLayout, layoutHistory } = canvas;
   // Not recorded: an applied proposal starts a new history.
   const layoutAppliedProposal = useCallback(
-    (nodeIds: null, strategy: AutoLayoutStrategy) =>
-      handleAutoLayout(nodeIds, strategy, { record: false }),
+    (strategy: AutoLayoutStrategy) =>
+      handleAutoLayout(strategy, { record: false }),
     [handleAutoLayout],
   );
   const layoutAfterApply = useLayoutAfterApply(layoutAppliedProposal);
@@ -361,10 +361,6 @@ export function WorkflowBuilderPage() {
           edges={canvas.projected.edges}
           nodes={canvas.projected.nodes}
           onAlignNodes={canvas.handleAlignNodes}
-          isAutoLayoutRunning={canvas.isAutoLayoutRunning}
-          onAutoLayoutNodes={(nodeIds, strategy) =>
-            canvas.handleAutoLayout(nodeIds, strategy)
-          }
           onDeleteEdge={canvas.handleDeleteEdge}
           onDeleteNodes={canvas.handleDeleteNodes}
           onDuplicateNode={canvas.handleDuplicateNode}
@@ -417,7 +413,7 @@ export function WorkflowBuilderPage() {
       />
       <WorkflowRunControls
         isAutoLayoutRunning={canvas.isAutoLayoutRunning}
-        onAutoLayout={(strategy) => canvas.handleAutoLayout(null, strategy)}
+        onAutoLayout={(strategy) => canvas.handleAutoLayout(strategy)}
         onOpenWiki={() => persistence.setIsWikiOpen(true)}
         onUndo={layoutHistory.undo}
         onRedo={layoutHistory.redo}

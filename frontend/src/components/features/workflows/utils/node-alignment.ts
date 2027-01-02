@@ -3,11 +3,6 @@ import { alignBoxes, type EdgeAlignment } from "@/components/shared/align/align-
 import type { ProjectedCanvasNode } from "../types/workflow-canvas";
 import { nodeHeight, nodeWidth, parentOffset } from "./canvas-coordinates";
 
-export type NodeAlignment =
-  | EdgeAlignment
-  | "distribute-horizontal"
-  | "distribute-vertical";
-
 function selectedNodes(
   nodes: ProjectedCanvasNode[],
   nodeIds: string[],
@@ -19,7 +14,7 @@ function selectedNodes(
 export function alignCanvasNodes(
   nodes: ProjectedCanvasNode[],
   nodeIds: string[],
-  alignment: NodeAlignment,
+  alignment: EdgeAlignment,
 ): ProjectedCanvasNode[] {
   const targets = selectedNodes(nodes, nodeIds);
   if (targets.length < 2) {
@@ -43,40 +38,7 @@ export function alignCanvasNodes(
     };
   });
 
-  let nextPositions = new Map<string, { x: number; y: number }>();
-
-  switch (alignment) {
-    case "distribute-horizontal": {
-      if (positions.length < 3) {
-        return nodes;
-      }
-      const sorted = [...positions].sort((left, right) => left.x - right.x);
-      const first = sorted[0];
-      const last = sorted[sorted.length - 1];
-      const span = last.x - first.x;
-      const step = span / (sorted.length - 1);
-      sorted.forEach((item, index) => {
-        nextPositions.set(item.id, { x: first.x + step * index, y: item.y });
-      });
-      break;
-    }
-    case "distribute-vertical": {
-      if (positions.length < 3) {
-        return nodes;
-      }
-      const sorted = [...positions].sort((left, right) => left.y - right.y);
-      const first = sorted[0];
-      const last = sorted[sorted.length - 1];
-      const span = last.y - first.y;
-      const step = span / (sorted.length - 1);
-      sorted.forEach((item, index) => {
-        nextPositions.set(item.id, { x: item.x, y: first.y + step * index });
-      });
-      break;
-    }
-    default:
-      nextPositions = alignBoxes(positions, alignment);
-  }
+  const nextPositions = alignBoxes(positions, alignment);
 
   if (nextPositions.size === 0) {
     return nodes;

@@ -34,7 +34,7 @@ describe("undo while auto layout runs", () => {
 
     let pending: Promise<void> | undefined;
     act(() => {
-      pending = result.current.handleAutoLayout(null, "snake");
+      pending = result.current.handleAutoLayout("snake");
     });
     expect(result.current.layoutHistory.canUndo).toBe(false);
     act(() => result.current.layoutHistory.undo());

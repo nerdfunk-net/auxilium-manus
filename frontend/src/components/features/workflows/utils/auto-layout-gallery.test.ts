@@ -40,7 +40,7 @@ const files = readdirSync(GALLERY).filter((file) => file.endsWith(".json"));
 describe.each(["top-down", "bottom-up", "snake", "auto"] as const)("%s on the gallery", (strategy) => {
   it.each(files)("leaves no steps on top of each other: %s", async (file) => {
     const { nodes, edges } = load(file);
-    const result = await runAutoLayout(nodes, edges, strategy, null);
+    const result = await runAutoLayout(nodes, edges, strategy);
     expect(result.movedNodeIds).toHaveLength(nodes.length);
     expect(overlaps(result.nodes)).toEqual([]);
   });

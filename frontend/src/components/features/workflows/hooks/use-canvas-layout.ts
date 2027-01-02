@@ -14,7 +14,9 @@ import {
   groupIdFromNodeId,
   groupNodeId,
 } from "../utils/canvas-group-projection";
-import { alignCanvasNodes, type NodeAlignment } from "../utils/node-alignment";
+import type { EdgeAlignment } from "@/components/shared/align/align-boxes";
+
+import { alignCanvasNodes } from "../utils/node-alignment";
 import { runAutoLayout, type AutoLayoutStrategy } from "../utils/auto-layout";
 import type { UseWorkflowCanvasCoreResult } from "./use-workflow-canvas-core";
 
@@ -194,7 +196,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
   );
 
   const handleAlignNodes = useCallback(
-    (nodeIds: string[], alignment: NodeAlignment) => {
+    (nodeIds: string[], alignment: EdgeAlignment) => {
       const aligned = alignCanvasNodes(projected.nodes, nodeIds, alignment);
       // A selection of fewer than two (or already aligned nodes) moves nothing: don't flag
       // the workflow as having unsaved changes.
@@ -231,7 +233,6 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
 
   const handleAutoLayout = useCallback(
     async (
-      nodeIds: string[] | null,
       strategy: AutoLayoutStrategy,
       { record = true }: { record?: boolean } = {},
     ) => {
@@ -245,7 +246,7 @@ export function useCanvasLayout(core: UseWorkflowCanvasCoreResult) {
         generation !== canvasGenerationRef.current ||
         revision !== getRevision();
       try {
-        const result = await runAutoLayout(projected.nodes, projected.edges, strategy, nodeIds);
+        const result = await runAutoLayout(projected.nodes, projected.edges, strategy);
         if (isStale() || result.movedNodeIds.length === 0) {
           return;
         }

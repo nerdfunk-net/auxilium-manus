@@ -249,7 +249,7 @@ describe("handleAutoLayout", () => {
     runAutoLayout.mockResolvedValue(layoutResult({ a: { x: 100, y: 0 }, b: { x: 300, y: 0 } }));
     const { result } = setup(seed);
 
-    await act(async () => result.current.layout.handleAutoLayout(null, "LR" as never));
+    await act(async () => result.current.layout.handleAutoLayout("LR" as never));
 
     expect(nodeById(result.current.allNodes, "a").position).toEqual({ x: 100, y: 0 });
     expect(nodeById(result.current.allNodes, "b").position).toEqual({ x: 300, y: 0 });
@@ -270,7 +270,7 @@ describe("handleAutoLayout", () => {
       nodes: [node("a"), node("m1"), node("m2")],
       groups: [group("g1", ["m1", "m2"])],
     });
-    await act(async () => result.current.layout.handleAutoLayout(null, "snake"));
+    await act(async () => result.current.layout.handleAutoLayout("snake"));
     const sides = { incomeHandleSide: "top", outcomeHandleSide: "bottom" };
     expect(nodeById(result.current.allNodes, "a").data).toMatchObject(sides);
     expect(result.current.groups[0]).toMatchObject(sides);
@@ -283,22 +283,22 @@ describe("handleAutoLayout", () => {
       nodes: [node("a"), node("b"), node("c"), node("d")],
       edges: [edge("e1", "a", "b", { waypoints: [{ x: 1, y: 1 }] }), edge("e2", "c", "d", { waypoints: [{ x: 2, y: 2 }] })],
     });
-    await act(async () => result.current.layout.handleAutoLayout(["a"], "LR" as never));
+    await act(async () => result.current.layout.handleAutoLayout("LR" as never));
     expect(result.current.allEdges[0].data?.waypoints).toBeUndefined();
     expect(result.current.allEdges[1].data?.waypoints).toEqual([{ x: 2, y: 2 }]);
   });
 
-  it("passes the selection and strategy to the layout engine", async () => {
+  it("passes the strategy to the layout engine", async () => {
     runAutoLayout.mockResolvedValue(layoutResult({}));
     const { result } = setup(seed);
-    await act(async () => result.current.layout.handleAutoLayout(["a"], "TB" as never));
-    expect(runAutoLayout).toHaveBeenCalledWith(expect.any(Array), expect.any(Array), "TB", ["a"]);
+    await act(async () => result.current.layout.handleAutoLayout("TB" as never));
+    expect(runAutoLayout).toHaveBeenCalledWith(expect.any(Array), expect.any(Array), "TB");
   });
 
   it("changes nothing when no node moved", async () => {
     runAutoLayout.mockResolvedValue(layoutResult({}));
     const { result } = setup(seed);
-    await act(async () => result.current.layout.handleAutoLayout(null, "LR" as never));
+    await act(async () => result.current.layout.handleAutoLayout("LR" as never));
     expect(markDirty).not.toHaveBeenCalled();
     expect(requestFitView).not.toHaveBeenCalled();
     expect(result.current.layout.isAutoLayoutRunning).toBe(false);
@@ -311,7 +311,7 @@ describe("handleAutoLayout", () => {
 
     let pending: Promise<void> | undefined;
     act(() => {
-      pending = result.current.layout.handleAutoLayout(null, "LR" as never);
+      pending = result.current.layout.handleAutoLayout("LR" as never);
     });
     expect(result.current.layout.isAutoLayoutRunning).toBe(true);
 
@@ -326,7 +326,7 @@ describe("handleAutoLayout", () => {
     runAutoLayout.mockRejectedValue(new Error("elk crashed"));
     const { result } = setup(seed);
 
-    await act(async () => result.current.layout.handleAutoLayout(null, "LR" as never));
+    await act(async () => result.current.layout.handleAutoLayout("LR" as never));
 
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Auto layout failed", variant: "destructive" }),
@@ -343,7 +343,7 @@ describe("handleAutoLayout", () => {
       groups: [group("g1", ["m1", "m2"])],
     });
 
-    await act(async () => result.current.layout.handleAutoLayout(null, "LR" as never));
+    await act(async () => result.current.layout.handleAutoLayout("LR" as never));
 
     expect(result.current.groups[0].position).toEqual({ x: 700, y: 20 });
     expect(result.current.allNodes.map((n) => n.position)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 0 }]);
@@ -357,7 +357,7 @@ describe("handleAutoLayout", () => {
       groups: [group("g1", ["m1", "m2"])],
     });
 
-    await act(async () => result.current.layout.handleAutoLayout(null, "LR" as never));
+    await act(async () => result.current.layout.handleAutoLayout("LR" as never));
 
     expect(result.current.allEdges[0].data?.waypoints).toBeUndefined();
   });
@@ -384,8 +384,8 @@ describe("overlapping layout passes", () => {
     let passes: Promise<void>[] = [];
     act(() => {
       passes = [
-        result.current.layout.handleAutoLayout(null, "snake"),
-        result.current.layout.handleAutoLayout(null, "auto"),
+        result.current.layout.handleAutoLayout("snake"),
+        result.current.layout.handleAutoLayout("auto"),
       ];
     });
     await act(async () => {
@@ -408,7 +408,7 @@ describe("overlapping layout passes", () => {
 
     let running: Promise<void> | undefined;
     act(() => {
-      running = result.current.layout.handleAutoLayout(null, "snake");
+      running = result.current.layout.handleAutoLayout("snake");
     });
     canvasGenerationRef.current += 1;
     await act(async () => {
@@ -450,10 +450,10 @@ describe("layout history", () => {
     });
     const { result } = setup(seed);
 
-    await act(async () => result.current.layout.handleAutoLayout(null, "snake", { record: false }));
+    await act(async () => result.current.layout.handleAutoLayout("snake", { record: false }));
     expect(recordLayout).not.toHaveBeenCalled();
 
-    await act(async () => result.current.layout.handleAutoLayout(null, "snake"));
+    await act(async () => result.current.layout.handleAutoLayout("snake"));
     expect(recordLayout).toHaveBeenCalledExactlyOnceWith(["a"]);
   });
 
@@ -472,7 +472,7 @@ describe("layout pass overtaken by a canvas change", () => {
 
     let pending: Promise<void> | undefined;
     act(() => {
-      pending = result.current.layout.handleAutoLayout(null, "snake");
+      pending = result.current.layout.handleAutoLayout("snake");
     });
     revision += 1;
     await act(async () => {

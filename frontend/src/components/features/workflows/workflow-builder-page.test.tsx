@@ -276,7 +276,7 @@ describe("WorkflowBuilderPage AI proposal", () => {
     view.rerender(<WorkflowBuilderPage />);
 
     expect(h.assistant.applyLoadedCanvas).toHaveBeenCalledTimes(1);
-    expect(h.assistant.autoLayout).toHaveBeenCalledExactlyOnceWith(null, expected, { record: false });
+    expect(h.assistant.autoLayout).toHaveBeenCalledExactlyOnceWith(expected, { record: false });
   });
 
   it("leaves an open group, so the whole canvas is arranged", () => {

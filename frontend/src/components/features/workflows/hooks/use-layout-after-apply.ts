@@ -27,7 +27,7 @@ export function layoutForProposal(
  * its render, so it has to be the one of the render after the apply.
  */
 export function useLayoutAfterApply(
-  runLayout: (nodeIds: null, strategy: AutoLayoutStrategy) => void,
+  runLayout: (strategy: AutoLayoutStrategy) => void,
 ) {
   const pending = useRef<AutoLayoutStrategy | null>(null);
 
@@ -35,7 +35,7 @@ export function useLayoutAfterApply(
     const strategy = pending.current;
     if (!strategy) return;
     pending.current = null;
-    runLayout(null, strategy);
+    runLayout(strategy);
   }, [runLayout]);
 
   return useCallback((strategy: AutoLayoutStrategy | null) => {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { EdgeAlignment } from "@/components/shared/align/align-boxes";
+
 import type { ProjectedCanvasNode } from "../types/workflow-canvas";
-import { alignCanvasNodes, type NodeAlignment } from "./node-alignment";
+import { alignCanvasNodes } from "./node-alignment";
 
 function node(
   id: string,
@@ -23,7 +25,7 @@ describe("alignCanvasNodes", () => {
   const all = [a, b, c];
   const ids = ["a", "b", "c"];
 
-  it.each<[NodeAlignment, Record<string, { x: number; y: number }>]>([
+  it.each<[EdgeAlignment, Record<string, { x: number; y: number }>]>([
     ["align-left", { a: { x: 10, y: 20 }, b: { x: 10, y: 120 }, c: { x: 10, y: 400 } }],
     // right edges: a=110, b=360, c=350 -> max 360
     ["align-right", { a: { x: 260, y: 20 }, b: { x: 300, y: 120 }, c: { x: 160, y: 400 } }],
@@ -49,27 +51,6 @@ describe("alignCanvasNodes", () => {
     const avg = (45 + 160 + 415) / 3;
     expect(result.a).toEqual({ x: 10, y: avg - 25 });
     expect(result.c).toEqual({ x: 150, y: avg - 15 });
-  });
-
-  describe("distribute", () => {
-    it("spaces three nodes evenly between the outermost ones, whatever the selection order", () => {
-      const nodes = [node("l", 0, 0), node("r", 400, 0), node("m", 50, 0)];
-      const result = positions(alignCanvasNodes(nodes, ["r", "m", "l"], "distribute-horizontal"));
-      expect(result).toEqual({ l: { x: 0, y: 0 }, m: { x: 200, y: 0 }, r: { x: 400, y: 0 } });
-    });
-
-    it("distributes vertically and keeps x", () => {
-      const nodes = [node("t", 5, 0), node("b", 9, 300), node("m", 7, 10)];
-      const result = positions(alignCanvasNodes(nodes, ["t", "b", "m"], "distribute-vertical"));
-      expect(result).toEqual({ t: { x: 5, y: 0 }, m: { x: 7, y: 150 }, b: { x: 9, y: 300 } });
-    });
-
-    it.each<NodeAlignment>(["distribute-horizontal", "distribute-vertical"])(
-      "%s needs at least three nodes and otherwise changes nothing",
-      (alignment) => {
-        expect(alignCanvasNodes(all, ["a", "b"], alignment)).toBe(all);
-      },
-    );
   });
 
   describe("selection", () => {

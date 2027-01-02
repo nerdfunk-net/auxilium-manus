@@ -6,8 +6,7 @@ import {
 } from "./move-to-group-control";
 import { MultiStepLayoutPanel } from "./multi-step-layout-panel";
 import { groupIdFromNodeId } from "../utils/canvas-group-projection";
-import type { AutoLayoutStrategy } from "../utils/auto-layout";
-import type { NodeAlignment } from "../utils/node-alignment";
+import type { EdgeAlignment } from "@/components/shared/align/align-boxes";
 import type { ProjectedCanvasNode } from "../types/workflow-canvas";
 
 interface MultiSelectPanelProps {
@@ -16,9 +15,7 @@ interface MultiSelectPanelProps {
   groups: MoveTargetGroup[];
   onMoveToGroup?: (nodeIds: string[], groupId: string) => void;
   onMoveOutOfGroup?: (nodeIds: string[]) => void;
-  isAutoLayoutRunning?: boolean;
-  onAlignNodes?: (nodeIds: string[], alignment: NodeAlignment) => void;
-  onAutoLayoutNodes?: (nodeIds: string[], strategy: AutoLayoutStrategy) => void;
+  onAlignNodes?: (nodeIds: string[], alignment: EdgeAlignment) => void;
   onDeleteNodes?: (nodeIds: string[]) => void;
   onNodesDisabledChange?: (nodeIds: string[], disabled: boolean) => void;
   onGroupSelectedSteps?: (nodeIds: string[]) => void;
@@ -30,9 +27,7 @@ export function MultiSelectPanel({
   groups,
   onMoveToGroup,
   onMoveOutOfGroup,
-  isAutoLayoutRunning = false,
   onAlignNodes,
-  onAutoLayoutNodes,
   onDeleteNodes,
   onNodesDisabledChange,
   onGroupSelectedSteps,
@@ -51,9 +46,7 @@ export function MultiSelectPanel({
           !isInsideGroup &&
           nodes.every((node) => groupIdFromNodeId(node.id) === null)
         }
-        isAutoLayoutRunning={isAutoLayoutRunning}
         onAlign={(alignment) => onAlignNodes?.(nodeIds, alignment)}
-        onAutoLayout={(strategy) => onAutoLayoutNodes?.(nodeIds, strategy)}
         onDelete={() => onDeleteNodes?.(nodeIds)}
         onSetDisabled={(disabled) => onNodesDisabledChange?.(nodeIds, disabled)}
         onGroup={() => onGroupSelectedSteps?.(nodeIds)}
