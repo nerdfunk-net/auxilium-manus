@@ -6,10 +6,18 @@
 
 ## Status and handover (2027-01-02)
 
-- **Branch `redesign/topology-map` (not committed):** the page now works like the workflow canvas. The right panel has
-  **Add new Item** and the device fields; labels, lines and frames come from the item library; the canvas is always
-  there. Frontend tests (4,216), `tsc` and lint green; checked in a browser against a stub backend (drop positions,
-  library, folded panel), not yet by the user. Saving a map of annotations only is not checked against the real backend.
+- **Redesign like the workflow canvas** (`2ab0433f`, merged into local `main`; not pushed when this was written): the
+  right panel has **Add new Item** and the device fields; labels, lines and frames come from the item library; the
+  canvas is always there. Lines run at any angle (saved field `rising`: a running backend needs the new code), the
+  **Delete** keys remove items, and several items or devices can be aligned. The findings of
+  `doc/analysis/REVIEW.md` (2027-01-02) are fixed.
+  - Tests at that state: frontend all green (4,238), `tsc` and lint clean, topology map backend tests green. The full
+    backend suite was not run.
+  - Checked in a browser against a stub backend only: drop positions, library, folded panel, line handles, aligning
+    items. Not checked: the review fixes, aligning devices, saving against the real backend (a map of items only,
+    a slanted line). The user has not reported a test of the redesign.
+  - Known: adding the first device to a map with items hides them under "Drawing the map…" for a moment. Shift-drag
+    highlighted panel text in the automated browser; not confirmed by hand.
 - **Committed and pushed:** the map, styling, saved maps, the **(+)** on neighbours, and (`3f82ba56`) the Auto layout
   and SVG buttons in the status bar ("Arrange again" is gone), the auto layout (device function rules, Nautobot pickers,
   per-device override, Three-tier and Spine-Leaf templates) and free labels, lines and frames. Dependency
@@ -18,7 +26,7 @@
   - 2026-12-31: saved maps; styling, label placement and the grid; Live and Nautobot as source; on the workflow
     canvas, edge drawing, overview panel and grid.
   - 2027-01-01, live: the templates and annotations, including save and reopen.
-- **Tests green:** backend 17,681 (4 skipped), frontend 4,206, `tsc`, lint and ruff clean.
+- **Tests before the redesign:** backend 17,681 (4 skipped), frontend 4,206, `tsc`, lint and ruff clean.
 - **Open checks**
   - Not reported: the pickers' list over the dialog (mouse wheel, Escape closing only the list).
   - Not reported: the device function override in a running app, including save and reopen.
@@ -47,6 +55,8 @@
 - Saved maps are independent of workflows; only generic code is shared.
 
 ### Wanted later
+- **Item library:** the **Device** category is still empty, and **Visuals** is to get further items.
+- **Distribute** (as on the workflow canvas) was left out: the user asked for the six **Align** buttons.
 - **Device icons** (router, switch, firewall, server) instead of plain boxes, as our own drawings; images must ship
   with the app (CSP). Not decided: which icon a device gets (suggested: from its function, a neutral one for
   "Unknown"). Touches the device box, its fixed size (`utils/geometry.ts`), the layout spacing and
