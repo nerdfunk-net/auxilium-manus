@@ -1,7 +1,8 @@
 /** Labels, lines and frames in the SVG file, drawn as on the canvas. */
 import type { Annotation } from "../types/annotations";
-import { FONT_SIZE, isVertical } from "./annotations";
+import { FONT_SIZE } from "./annotations";
 import { DASHES, PALETTE } from "./colors";
+import { lineEnds } from "./line";
 
 export function annotationSvg(
   annotation: Annotation,
@@ -23,8 +24,6 @@ export function annotationSvg(
       words(x + 10, y + font)
     );
   }
-  const path = isVertical(annotation)
-    ? `M ${x + width / 2} ${y} V ${y + height}`
-    : `M ${x} ${y + height / 2} H ${x + width}`;
-  return `<path d="${path}" ${stroke}/>`;
+  const [from, to] = lineEnds(annotation);
+  return `<path d="M ${from.x} ${from.y} L ${to.x} ${to.y}" ${stroke}/>`;
 }

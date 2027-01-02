@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -36,12 +37,17 @@ vi.mock("./components/map-canvas", async () => {
       diagram,
       onAdd,
       blocked,
+      onDropItem,
     }: {
       diagram: Diagram;
       onAdd: (name: string) => void;
       blocked: string | null;
+      onDropItem: (position: { x: number; y: number }) => void;
     }) => (
       <div>
+        <button type="button" onClick={() => onDropItem({ x: 400, y: 200 })}>
+          canvas-drop-item
+        </button>
         <button type="button" onClick={() => onAdd("sw2")}>
           canvas-add-sw2
         </button>
@@ -580,7 +586,8 @@ describe("TopologyMapPage", () => {
     await screen.findByText("node-r1");
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Add label" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add new Item" }));
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Label" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Text" }), {
       target: { value: "Building A" },
     });
@@ -591,6 +598,132 @@ describe("TopologyMapPage", () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(useTopologyMapStore.getState().annotations).toEqual([]);
+  });
+
+  it("places a dropped item where it was dropped, on an empty map", () => {
+    renderPage();
+
+    fireEvent.click(screen.getByText("canvas-drop-item"));
+    fireEvent.click(screen.getByRole("button", { name: "Frame" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    // The middle of a frame of 320 x 200.
+    expect(useTopologyMapStore.getState().annotations).toMatchObject([
+      { kind: "box", x: 240, y: 100 },
+    ]);
+    expect(useTopologyMapStore.getState().sourceId).toBe("main");
+    expect(screen.queryByText("Item library")).toBeNull();
+  });
+
+  it("keeps Add new Item at hand when the panel is folded", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse panel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add new Item" }));
+
+    expect(screen.getByText("Item library")).toBeTruthy();
+    expect(screen.queryByLabelText("Device")).toBeNull();
+  });
+
+  it("aligns several selected items from the right panel", () => {
+    renderPage();
+    const store = useTopologyMapStore;
+    act(() => {
+      store.getState().addAnnotation("box", { x: 200, y: 100 });
+      store.getState().addAnnotation("box", { x: 600, y: 400 });
+    });
+    expect(screen.queryByTitle("Align left")).toBeNull();
+    const ids = store.getState().annotations.map((a) => a.id);
+    act(() => store.getState().selectAnnotations(ids));
+
+    fireEvent.click(screen.getByTitle("Align left"));
+
+    expect(store.getState().annotations.map((a) => a.x)).toEqual([40, 40]);
+  });
+
+  it("keeps items placed before the sources arrived when a device comes", async () => {
+    state.sources = [];
+    const view = renderPage();
+    fireEvent.click(screen.getByText("canvas-drop-item"));
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Label" }));
+    state.sources = ["main"];
+    // The stubbed query answers on the next render.
+    act(() => useTopologyMapStore.getState().setNextOrigin("live"));
+    act(() => useTopologyMapStore.getState().setNextOrigin("nautobot"));
+
+    await waitFor(() =>
+      expect(useTopologyMapStore.getState().sourceId).toBe("main"),
+    );
+    pickDevice();
+    await screen.findByText("node-r1");
+
+    expect(useTopologyMapStore.getState().annotations).toHaveLength(1);
+    view.unmount();
+  });
+
+  it("waits with the canvas until the first drawing is there", async () => {
+    state.apiCall.mockImplementation((endpoint: string) =>
+      endpoint === "topology-map/diagram"
+        ? new Promise(() => {})
+        : answer(endpoint),
+    );
+    renderPage();
+    expect(screen.getByText("canvas-drop-item")).toBeTruthy();
+
+    pickDevice();
+
+    expect(await screen.findByText("Drawing the map…")).toBeTruthy();
+    expect(screen.queryByText("canvas-drop-item")).toBeNull();
+  });
+
+  it("keeps the canvas when the first drawing is refused", async () => {
+    state.apiCall.mockImplementation((endpoint: string) =>
+      endpoint === "topology-map/diagram"
+        ? Promise.reject(new Error("refused"))
+        : answer(endpoint),
+    );
+    renderPage();
+    pickDevice();
+
+    await screen.findByText("refused");
+
+    expect(screen.getByText("canvas-drop-item")).toBeTruthy();
+  });
+
+  it("saves a map of items only under the configured source", () => {
+    renderPage();
+    fireEvent.click(screen.getByText("canvas-drop-item"));
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Label" }));
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+
+    expect(screen.getByRole("heading", { name: "Save Map As" })).toBeTruthy();
+    expect(useTopologyMapStore.getState().sourceId).toBe("main");
+  });
+
+  it("offers the SVG, not auto layout, for a map of items only", () => {
+    renderPage();
+
+    act(() => useTopologyMapStore.getState().addAnnotation("box"));
+
+    const bar = within(screen.getByRole("contentinfo"));
+    expect(bar.getByRole("button", { name: "SVG" })).toBeTruthy();
+    expect(bar.queryByRole("button", { name: "Auto layout" })).toBeNull();
+  });
+
+  it("does not call the direction of a slanted line mixed", () => {
+    renderPage();
+    act(() => useTopologyMapStore.getState().addAnnotation("line"));
+    const [line] = useTopologyMapStore.getState().annotations;
+
+    act(() =>
+      useTopologyMapStore
+        .getState()
+        .updateAnnotations([line!.id], { width: 200, height: 200 }),
+    );
+
+    expect(screen.getByText("Direction")).toBeTruthy();
+    expect(screen.queryByText("Direction (mixed)")).toBeNull();
   });
 
   it("offers auto layout and the SVG download in the status bar", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Diagram } from "../types/topology-map";
+import { newAnnotation } from "./annotations";
 import { toSvg } from "./export-svg";
 import { resolveLinkStyles } from "./link-style";
 import { setLinkStyles } from "./link-identity";
@@ -32,6 +33,27 @@ const DIAGRAM: Diagram = {
 const OPTIONS = { direction: "LR" } as const;
 
 describe("toSvg", () => {
+  it("frames a map of items only around the items", () => {
+    const empty = { ...DIAGRAM, nodes: [], links: [] };
+    const box = {
+      ...newAnnotation("box", { x: 1160, y: 1100 }, "a"),
+    };
+
+    const svg = toSvg(empty, {}, OPTIONS, {
+      links: [],
+      nodes: {},
+      annotations: [box],
+    });
+
+    const [left, top, width] = svg
+      .match(/viewBox="([^"]+)"/)![1]!
+      .split(" ")
+      .map(Number);
+    expect(left).toBeGreaterThan(900);
+    expect(top).toBeGreaterThan(900);
+    expect(width).toBeLessThan(420);
+  });
+
   it("draws each link and device with its own line and color", () => {
     const saved = setLinkStyles([], DIAGRAM.links, [1], {
       color: "red",

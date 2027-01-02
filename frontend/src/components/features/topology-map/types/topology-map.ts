@@ -117,3 +117,11 @@ export const MAX_MANUAL_LINKS = 200;
 /** Device names are compared as the server does: without case. */
 export const sameDevice = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase();
+
+/** What is drawn while there is no device, so that items can be placed at any time. */
+export const NO_DEVICES: Diagram = {
+  nodes: [],
+  links: [],
+  omitted_nodes: 0,
+  omitted_links: 0,
+};

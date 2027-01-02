@@ -8,47 +8,33 @@ import {
 } from "@xyflow/react";
 
 import type { Annotation } from "../types/annotations";
-import {
-  FONT_SIZE,
-  isVertical,
-  LINE_THICKNESS,
-  MIN_LENGTH,
-} from "../utils/annotations";
+import { FONT_SIZE, MIN_LENGTH } from "../utils/annotations";
 import { screenInk } from "../utils/colors";
+import type { LineBox } from "../utils/line";
+import { LineItem } from "./line-item";
 
 export type AnnotationNodeType = Node<
   {
     annotation: Annotation;
     onResize: (params: ResizeParams) => void;
+    onReshape: (box: LineBox) => void;
   },
   "annotation"
 >;
 
 const HANDLE = "size-2.5! rounded-sm! border-primary! bg-background!";
 
-function Handles({ annotation, onResize }: AnnotationNodeType["data"]) {
-  const positions =
-    annotation.kind === "box"
-      ? (["top-left", "top-right", "bottom-left", "bottom-right"] as const)
-      : isVertical(annotation)
-        ? (["top", "bottom"] as const)
-        : (["left", "right"] as const);
-  return positions.map((position) => (
+function Handles({ onResize }: AnnotationNodeType["data"]) {
+  return (
+    ["top-left", "top-right", "bottom-left", "bottom-right"] as const
+  ).map((position) => (
     <NodeResizeControl
       key={position}
       position={position}
       className={HANDLE}
       style={{ pointerEvents: "all" }}
-      minWidth={
-        annotation.kind === "line" && isVertical(annotation)
-          ? LINE_THICKNESS
-          : MIN_LENGTH
-      }
-      minHeight={
-        annotation.kind === "line" && !isVertical(annotation)
-          ? LINE_THICKNESS
-          : MIN_LENGTH
-      }
+      minWidth={MIN_LENGTH}
+      minHeight={MIN_LENGTH}
       onResizeEnd={(_event, params) => onResize(params)}
     />
   ));
@@ -110,18 +96,11 @@ export function AnnotationNode({
     );
   }
 
-  const vertical = isVertical(annotation);
   return (
-    <>
-      <div
-        className={`flex size-full items-center justify-center ${selected ? "bg-primary/10" : ""}`}
-      >
-        <div
-          className={vertical ? "h-full border-l-2" : "w-full border-t-2"}
-          style={{ borderColor: ink, borderStyle: line }}
-        />
-      </div>
-      {selected ? <Handles {...data} /> : null}
-    </>
+    <LineItem
+      annotation={annotation}
+      selected={selected ?? false}
+      onReshape={data.onReshape}
+    />
   );
 }

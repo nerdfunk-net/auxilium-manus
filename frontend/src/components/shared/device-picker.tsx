@@ -4,6 +4,7 @@ import { type FocusEvent, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { useNetmikoDeviceSearchQuery } from "@/hooks/queries/use-netmiko-device-search-query";
+import { cn } from "@/lib/utils";
 
 export interface PickedDevice {
   id: string;
@@ -14,10 +15,11 @@ interface DevicePickerProps {
   sourceId: string;
   selected: PickedDevice | null;
   onSelect: (device: PickedDevice) => void;
+  className?: string;
 }
 
 /** Type-ahead search by name for exactly one Nautobot device. */
-export function DevicePicker({ sourceId, selected, onSelect }: DevicePickerProps) {
+export function DevicePicker({ sourceId, selected, onSelect, className = "w-72" }: DevicePickerProps) {
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
   const search = useNetmikoDeviceSearchQuery({
@@ -34,7 +36,7 @@ export function DevicePicker({ sourceId, selected, onSelect }: DevicePickerProps
   };
 
   return (
-    <div ref={containerRef} className="relative w-72">
+    <div ref={containerRef} className={cn("relative", className)}>
       <Input
         aria-label="Device"
         placeholder="Device name (at least 3 characters)"

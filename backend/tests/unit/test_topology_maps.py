@@ -211,3 +211,12 @@ def test_routes_need_their_permission(method: str, path: str, needed: str, nauto
         patch("core.auth.RBACService", return_value=rbac),
     ):
         assert getattr(TestClient(app), method)(path).status_code == 403
+
+
+def test_a_slanted_line_keeps_its_direction():
+    line = {"id": "a1", "kind": "line", "x": 0, "y": 0, "width": 300, "height": 200}
+    old = MapContent(source_id="main", annotations=[line])
+    new = MapContent(source_id="main", annotations=[{**line, "rising": True}])
+
+    assert old.annotations[0].rising is False
+    assert new.model_dump()["annotations"][0]["rising"] is True

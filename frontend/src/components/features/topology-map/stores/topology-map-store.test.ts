@@ -140,6 +140,43 @@ describe("annotations", () => {
     expect(store.getState().selection.annotations).toBeUndefined();
   });
 
+  it("places one where it was dropped", () => {
+    store.getState().setViewCenter({ x: 500, y: 300 });
+
+    store.getState().addAnnotation("box", { x: 1000, y: 800 });
+
+    expect(store.getState().annotations[0]).toMatchObject({ x: 840, y: 700 });
+  });
+
+  it("counts a map of annotations only as unsaved", () => {
+    expect(isDirty(store.getState())).toBe(false);
+
+    store.getState().addAnnotation("label");
+
+    expect(isDirty(store.getState())).toBe(true);
+  });
+
+  it("takes a source for a map without one, keeping what is on it", () => {
+    store.getState().addAnnotation("label");
+
+    store.getState().adoptSourceId("main");
+    store.getState().adoptSourceId("lab");
+
+    expect(store.getState().sourceId).toBe("main");
+    expect(store.getState().annotations).toHaveLength(1);
+  });
+
+  it("drops a template's marks with the last device", () => {
+    store.getState().putDevice(DEVICE);
+    store.getState().addAnnotation("label");
+    const [mine] = kinds();
+    store.getState().applyLayout({}, layout, [mark()]);
+
+    store.getState().removeDevice("r1");
+
+    expect(kinds()).toEqual([mine]);
+  });
+
   it("keeps the user's own when a template comes and goes", () => {
     store.getState().addAnnotation("label");
     const [mine] = kinds();

@@ -42,7 +42,7 @@ function LoginSelect() {
   return (
     <OptionSelect
       label="SSH login"
-      className="w-48"
+      className="w-full"
       value={credentialId === null ? "" : String(credentialId)}
       options={logins}
       onChange={(value) => setCredentialId(Number(value))}
@@ -79,22 +79,25 @@ export function AddDeviceBar({
     : [{ value: "nautobot", label: "Nautobot" }];
 
   return (
-    <div className="flex flex-wrap items-start gap-2">
+    <div className="flex flex-col gap-2">
       {sourceIds.length > 1 ? (
         <OptionSelect
           label="Nautobot source"
+          className="w-full"
           value={sourceId}
           options={sourceIds.map((id) => ({ value: id, label: id }))}
           onChange={changeSource}
         />
       ) : null}
       <DevicePicker
+        className="w-full"
         sourceId={sourceId}
         selected={NOTHING_SELECTED}
         onSelect={(device: PickedDevice) => onAdd(device.name)}
       />
       <OptionSelect
         label="Source"
+        className="w-full"
         value={nextOrigin}
         options={origins}
         onChange={(value) => setNextOrigin(value as ReadOrigin)}
@@ -115,7 +118,7 @@ export function AddDeviceBar({
         lost.
       </DiscardDialog>
       {blocked ? (
-        <p className="self-center text-sm text-muted-foreground">{blocked}</p>
+        <p className="text-sm text-muted-foreground">{blocked}</p>
       ) : null}
     </div>
   );

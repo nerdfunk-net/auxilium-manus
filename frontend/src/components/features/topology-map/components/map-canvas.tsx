@@ -11,7 +11,14 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/style.css";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  type DragEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { AlignmentGrid, SNAP_GRID } from "@/components/shared/canvas-grid";
 import { CollapsibleMiniMap } from "@/components/shared/collapsible-minimap";
@@ -22,10 +29,12 @@ import { useTopologyMapStore } from "../stores/topology-map-store";
 import type { AppliedLayout } from "../types/layout";
 import {
   type Diagram,
+  type Point,
   type Positions,
   sameDevice,
 } from "../types/topology-map";
 import { linkShapes } from "../utils/geometry";
+import { ADD_ITEM_DRAG_MIME_TYPE } from "../utils/item-library";
 import { nodeKeys } from "../utils/layout";
 import { selectedLinkIndexes } from "../utils/link-identity";
 import { resolveLinkStyles } from "../utils/link-style";
@@ -38,6 +47,8 @@ const EDGE_TYPES = { link: LinkEdge };
 const FIT = { padding: "8%", maxZoom: 1.25 } as const;
 const MIN_ZOOM = 0.1;
 const FIT_DELAY_MS = 80;
+// As on the workflow canvas.
+const DELETE_KEY_CODES = ["Backspace", "Delete"];
 
 type MapNode = DeviceNodeType | AnnotationNodeType;
 
@@ -47,6 +58,8 @@ interface MapCanvasProps {
   onAdd: (name: string) => void;
   /** Why no device can be added right now, or `null`. */
   blocked: string | null;
+  /** The "Add new Item" button was dropped here, in the coordinates of the map. */
+  onDropItem: (position: Point) => void;
 }
 
 /** Fits the view again whenever the map arranges itself anew. */
@@ -58,14 +71,18 @@ function useAutoFit(
 ) {
   const { fitView } = useReactFlow();
   const measured = useNodesInitialized();
+  // Once per arrangement: a new label or frame must not move the view.
+  const arranged = useRef<Positions | null>(null);
   // A saved map comes with the user's places; it is brought into view once, and again when
   // a template is applied.
   const fitted = useRef<AppliedLayout | null | undefined>(undefined);
   useEffect(() => {
-    if (!measured || !positions || (!automatic && fitted.current === layout))
+    if (!measured || !positions || shown === 0) return;
+    if (automatic ? arranged.current === positions : fitted.current === layout)
       return;
     // After React Flow has taken over the new nodes: it measures them in the next frames.
     const timer = setTimeout(() => {
+      arranged.current = positions;
       fitted.current = layout;
       void fitView(FIT);
     }, FIT_DELAY_MS);
@@ -80,7 +97,7 @@ const adds = (event: {
   shiftKey: boolean;
 }) => event.metaKey || event.ctrlKey || event.shiftKey;
 
-function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
+function Flow({ diagram, onAdd, blocked, onDropItem }: MapCanvasProps) {
   const devices = useTopologyMapStore((state) => state.devices);
   const selection = useTopologyMapStore((state) => state.selection);
   const linkStyles = useTopologyMapStore((state) => state.linkStyles);
@@ -97,6 +114,9 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
     (state) => state.selectAnnotations,
   );
   const moveAnnotations = useTopologyMapStore((state) => state.moveAnnotations);
+  const removeAnnotations = useTopologyMapStore(
+    (state) => state.removeAnnotations,
+  );
   const setViewCenter = useTopologyMapStore((state) => state.setViewCenter);
   const positions = useMapLayout(diagram);
   const automatic = useTopologyMapStore((state) => state.positions === null);
@@ -236,6 +256,19 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
     [positions, setPositions, moveAnnotations],
   );
 
+  // The keys remove labels, lines and frames only; devices are removed in the panel.
+  // The store does it, so React Flow is told to remove nothing.
+  const handleBeforeDelete = useCallback(
+    ({ nodes: doomed }: { nodes: MapNode[] }) => {
+      const ids = doomed.flatMap((node) =>
+        node.type === "annotation" ? [node.data.annotation.id] : [],
+      );
+      if (ids.length > 0) removeAnnotations(ids);
+      return Promise.resolve(false);
+    },
+    [removeAnnotations],
+  );
+
   const handleBoxEnd = useCallback(() => {
     const boxed = getNodes().filter((node) => node.selected);
     const names = boxed.flatMap((node) =>
@@ -252,6 +285,25 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
   }, [getNodes, selectNodes, selectAnnotations]);
 
   const { screenToFlowPosition } = useReactFlow();
+  // A map of annotations only has no arrangement to fit; it is brought into view as it opens.
+  const [fitOnOpen] = useState(() => {
+    const state = useTopologyMapStore.getState();
+    return state.devices.length === 0 && state.annotations.length > 0;
+  });
+
+  const handleDragOver = useCallback((event: DragEvent) => {
+    if (!event.dataTransfer.types.includes(ADD_ITEM_DRAG_MIME_TYPE)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }, []);
+  const handleDrop = useCallback(
+    (event: DragEvent) => {
+      if (!event.dataTransfer.types.includes(ADD_ITEM_DRAG_MIME_TYPE)) return;
+      event.preventDefault();
+      onDropItem(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+    },
+    [onDropItem, screenToFlowPosition],
+  );
   const frame = useRef<HTMLDivElement>(null);
   // Also after fitting the view, so that a new annotation appears where the user looks.
   const handleViewChange = useCallback(() => {
@@ -267,11 +319,15 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
   }, [screenToFlowPosition, setViewCenter]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-md border bg-card">
+    <div className="flex min-h-0 flex-1 flex-col bg-card">
       <div
         ref={frame}
         className="min-h-0 flex-1"
         data-testid="topology-drawing"
+        role="region"
+        aria-label="Map"
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
       >
         <ReactFlow<MapNode, LinkEdgeType>
           nodes={allNodes}
@@ -295,13 +351,16 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
           onPaneClick={clearSelection}
           onViewportChange={handleViewChange}
           nodesConnectable={false}
+          fitView={fitOnOpen}
+          fitViewOptions={FIT}
           snapToGrid={snapToGrid}
           snapGrid={SNAP_GRID}
           // A raised device would raise its lines too, over the labels of other links.
           elevateNodesOnSelect={false}
           // The box React Flow leaves around boxed devices would cover their links.
           className="[&_[class*=nodesselection]]:hidden"
-          deleteKeyCode={null}
+          deleteKeyCode={DELETE_KEY_CODES}
+          onBeforeDelete={handleBeforeDelete}
           minZoom={MIN_ZOOM}
           forceColorMode="light"
         >

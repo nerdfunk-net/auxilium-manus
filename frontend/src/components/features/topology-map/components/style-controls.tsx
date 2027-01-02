@@ -73,6 +73,8 @@ interface ChoicesProps<T extends string> {
   value: T | null;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
+  /** No value need not mean that several differ. */
+  mixed?: boolean;
 }
 
 export function Choices<T extends string>({
@@ -80,10 +82,11 @@ export function Choices<T extends string>({
   value,
   options,
   onChange,
+  mixed = value === null,
 }: ChoicesProps<T>) {
   return (
     <div className="space-y-1">
-      <Caption label={label} mixed={value === null} />
+      <Caption label={label} mixed={mixed} />
       <div role="group" aria-label={label} className="flex gap-1">
         {options.map((option) => (
           <Button

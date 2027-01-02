@@ -106,11 +106,13 @@ export function toSvg(
     ...all.map((p) => ({ ...p, width: NODE_WIDTH, height: NODE_HEIGHT })),
     ...marks,
   ];
-  const left = Math.min(0, ...boxes.map((b) => b.x)) - PADDING;
-  const top = Math.min(0, ...boxes.map((b) => b.y)) - PADDING;
+  // A map of items only may lie far from the origin, where devices start.
+  const origin = all.length > 0 || boxes.length === 0 ? [0] : [];
+  const left = Math.min(...origin, ...boxes.map((b) => b.x)) - PADDING;
+  const top = Math.min(...origin, ...boxes.map((b) => b.y)) - PADDING;
   const width =
-    Math.max(0, ...boxes.map((b) => b.x + b.width)) + PADDING - left;
+    Math.max(...origin, ...boxes.map((b) => b.x + b.width)) + PADDING - left;
   const height =
-    Math.max(0, ...boxes.map((b) => b.y + b.height)) + PADDING - top;
+    Math.max(...origin, ...boxes.map((b) => b.y + b.height)) + PADDING - top;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}" font-family="sans-serif"><rect x="${left}" y="${top}" width="${width}" height="${height}" fill="#ffffff"/>${drawn("box")}${drawn("line")}${lines.join("")}${labels.join("")}${nodes.join("")}${drawn("label")}</svg>`;
 }

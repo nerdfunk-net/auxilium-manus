@@ -3,7 +3,7 @@
 import { GridToggles } from "@/components/shared/canvas-grid";
 
 import { useTopologyMapStore } from "../stores/topology-map-store";
-import type { Diagram } from "../types/topology-map";
+import { type Diagram, NO_DEVICES } from "../types/topology-map";
 import { MapActions } from "./map-actions";
 
 const counted = (count: number, word: string) =>
@@ -12,6 +12,9 @@ const counted = (count: number, word: string) =>
 /** What is drawn, and how dragging behaves. */
 export function StatusBar({ diagram }: { diagram?: Diagram }) {
   const hasDevices = useTopologyMapStore((state) => state.devices.length > 0);
+  const hasItems = useTopologyMapStore((state) => state.annotations.length > 0);
+  // With devices, once they are drawn; a map of items only has nothing to wait for.
+  const shown = hasDevices ? diagram : hasItems ? NO_DEVICES : undefined;
   const showGrid = useTopologyMapStore((state) => state.showGrid);
   const setShowGrid = useTopologyMapStore((state) => state.setShowGrid);
   const snapToGrid = useTopologyMapStore((state) => state.snapToGrid);
@@ -25,7 +28,7 @@ export function StatusBar({ diagram }: { diagram?: Diagram }) {
           : "No devices"}
       </span>
       <span className="flex items-center gap-1.5">
-        {diagram && hasDevices ? <MapActions diagram={diagram} /> : null}
+        {shown ? <MapActions diagram={shown} /> : null}
         <GridToggles
           showGrid={showGrid}
           onShowGridChange={setShowGrid}

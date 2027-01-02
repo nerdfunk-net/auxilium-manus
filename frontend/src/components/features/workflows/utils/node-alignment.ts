@@ -1,13 +1,10 @@
+import { alignBoxes, type EdgeAlignment } from "@/components/shared/align/align-boxes";
+
 import type { ProjectedCanvasNode } from "../types/workflow-canvas";
 import { nodeHeight, nodeWidth, parentOffset } from "./canvas-coordinates";
 
 export type NodeAlignment =
-  | "align-left"
-  | "align-right"
-  | "align-top"
-  | "align-bottom"
-  | "align-center-horizontal"
-  | "align-center-vertical"
+  | EdgeAlignment
   | "distribute-horizontal"
   | "distribute-vertical";
 
@@ -46,53 +43,9 @@ export function alignCanvasNodes(
     };
   });
 
-  const nextPositions = new Map<string, { x: number; y: number }>();
+  let nextPositions = new Map<string, { x: number; y: number }>();
 
   switch (alignment) {
-    case "align-left": {
-      const minX = Math.min(...positions.map((item) => item.x));
-      for (const item of positions) {
-        nextPositions.set(item.id, { x: minX, y: item.y });
-      }
-      break;
-    }
-    case "align-right": {
-      const maxRight = Math.max(...positions.map((item) => item.x + item.width));
-      for (const item of positions) {
-        nextPositions.set(item.id, { x: maxRight - item.width, y: item.y });
-      }
-      break;
-    }
-    case "align-top": {
-      const minY = Math.min(...positions.map((item) => item.y));
-      for (const item of positions) {
-        nextPositions.set(item.id, { x: item.x, y: minY });
-      }
-      break;
-    }
-    case "align-bottom": {
-      const maxBottom = Math.max(...positions.map((item) => item.y + item.height));
-      for (const item of positions) {
-        nextPositions.set(item.id, { x: item.x, y: maxBottom - item.height });
-      }
-      break;
-    }
-    case "align-center-horizontal": {
-      const centers = positions.map((item) => item.x + item.width / 2);
-      const avgCenter = centers.reduce((sum, value) => sum + value, 0) / centers.length;
-      for (const item of positions) {
-        nextPositions.set(item.id, { x: avgCenter - item.width / 2, y: item.y });
-      }
-      break;
-    }
-    case "align-center-vertical": {
-      const centers = positions.map((item) => item.y + item.height / 2);
-      const avgCenter = centers.reduce((sum, value) => sum + value, 0) / centers.length;
-      for (const item of positions) {
-        nextPositions.set(item.id, { x: item.x, y: avgCenter - item.height / 2 });
-      }
-      break;
-    }
     case "distribute-horizontal": {
       if (positions.length < 3) {
         return nodes;
@@ -121,6 +74,8 @@ export function alignCanvasNodes(
       });
       break;
     }
+    default:
+      nextPositions = alignBoxes(positions, alignment);
   }
 
   if (nextPositions.size === 0) {

@@ -4,8 +4,12 @@
 
 **Starting a new session? Read "Status and handover" first.**
 
-## Status and handover (2027-01-01)
+## Status and handover (2027-01-02)
 
+- **Branch `redesign/topology-map` (not committed):** the page now works like the workflow canvas. The right panel has
+  **Add new Item** and the device fields; labels, lines and frames come from the item library; the canvas is always
+  there. Frontend tests (4,216), `tsc` and lint green; checked in a browser against a stub backend (drop positions,
+  library, folded panel), not yet by the user. Saving a map of annotations only is not checked against the real backend.
 - **Committed and pushed:** the map, styling, saved maps, the **(+)** on neighbours, and (`3f82ba56`) the Auto layout
   and SVG buttons in the status bar ("Arrange again" is gone), the auto layout (device function rules, Nautobot pickers,
   per-device override, Three-tier and Spine-Leaf templates) and free labels, lines and frames. Dependency
@@ -26,8 +30,9 @@
 
 ### The user's decisions
 - The source is chosen **per device** (Nautobot cables or live CDP/LLDP); one map mixes both. One SSH login per map.
-- **All configuration lives in the right panel.** On the canvas: pan, zoom, drag, select, and the **(+)** that adds
-  a neighbour (the one exception, asked for on 2027-01-01). Several links and devices can be selected and styled at once.
+- **All configuration lives in the right panel**, including adding devices (2027-01-02: the page looks like the
+  workflow canvas). On the canvas: pan, zoom, drag, select, dropping **Add new Item**, and the **(+)** that adds
+  a neighbour (asked for on 2027-01-01). Several links and devices can be selected and styled at once.
 - Per link: no, one or two labels; each level or along its line; a solid or dashed line; a color; and the line
   shape. Per device: a color (more properties may follow). This replaced an earlier per-device port setting, which is removed.
 - Label text is always the interface names of the link's ends: no free text, and labels are not dragged.
@@ -60,14 +65,15 @@
 
 ## What it does
 
-1. The user picks a device with the Nautobot name search (from 3 characters) and a **Source** for it:
+1. The user picks a device in the right panel with the Nautobot name search (from 3 characters) and a **Source** for it:
    **Nautobot** (the cables documented there) or **Live** (CDP and LLDP read over SSH).
 2. The device and its neighbours are drawn. A neighbour that was not added is dashed. One that is in Nautobot has a
    **(+)** on its box, which adds it as picking it in the device search does (current **Source** and SSH login; by
    `inventory_name`). It is greyed, with the reason as tooltip, while nothing can be added, and is not in the SVG.
 3. The canvas pans, zooms, fits the view and has a collapsible **Overview** (minimap); devices can be dragged.
-4. The right panel (resizable, collapsible) holds everything else and follows what is selected (see "Selection
-   and the right panel").
+4. The right panel (resizable, collapsible) always has **Add new Item** and, below it, the device search, **Source**
+   and SSH login; under those it follows what is selected (see "Selection and the right panel"). Folded, it keeps a
+   small **Add new Item** button.
 5. **SVG** (status bar) saves the map as arranged, with the same lines, labels and colors.
 6. The status bar at the bottom shows how many devices and links are drawn. It has **Auto layout** (see "Auto layout"),
    **SVG**, and two switches, both off at first: **Show the alignment grid** and **Snap to the grid while dragging** (22 px). They are the workflow
@@ -146,12 +152,18 @@ Server, AP, and the user's own.
 
 Free annotations, apart from the link labels (which stay interface names only and are not dragged).
 
-- **Add label / line / frame** are in the right panel with nothing selected; a new one appears in the middle of the view.
-- They are dragged (grid and snap apply); a selected line or frame has handles at its ends or corners. A frame is
+- **Add new Item** opens the item library (`dialogs/item-library-dialog.tsx`, built like the Steps library; categories
+  **Device**, still empty, and **Visuals**: Label, Line, Frame). Clicked, the new item appears in the middle of the
+  view; dragged onto the map, where it was dropped. It works on an empty map, and a map of annotations only can be saved
+  and exported as SVG.
+- They are dragged (grid and snap apply); a selected line or frame has handles at its ends or corners. A line runs at
+  any angle: drag an end to turn and stretch it (near level or upright it snaps flat; `utils/line.ts`). A frame is
   grabbed by its border or title, so that clicks inside reach what lies in it. Lines and frames are drawn behind
   devices and links, labels above.
-- The right panel sets text, text size, solid or dashed, color, a line's direction (horizontal or vertical only), and
-  deletes. Several can be selected and styled at once; devices or links are never selected together with them.
+- The right panel sets text, text size, solid or dashed, color, a line's direction (Horizontal or Vertical makes it flat), and
+  deletes. The **Delete** and **Backspace** keys remove the selected ones too, as on the workflow canvas (never devices). Several can be selected and styled at once; devices or links are never selected together with them.
+- With several selected, the panel has the six **Align** buttons of the workflow canvas (`components/shared/align/`);
+  several selected devices have them too. Lines are aligned by their drawn ends. No distribute.
 - Plain text only. At most 200. Saved with the map (`annotations`) and drawn in the SVG.
 
 ## Data flow
@@ -180,7 +192,7 @@ which then move together.
 | Several devices | Color |
 | Devices and links | Color |
 
-The device search stays above the map.
+The device search stays in the panel, above what is selected.
 
 ## Link and device styles
 
@@ -234,7 +246,9 @@ Backend (`backend/`):
 Frontend (`frontend/src/`):
 - `components/features/topology-map/`: page, `components/`, `hooks/`, `stores/`, `types/`, `utils/`
   - Status bar: `status-bar.tsx`, `map-actions.tsx` (Auto layout, SVG)
-  - Panel: `selection-panel.tsx`, `device-view.tsx`, `style-controls.tsx`, `view-options.tsx`
+  - Item library: `dialogs/item-library-dialog.tsx`, `utils/item-library.ts`; the button is
+    `components/shared/add-item-button.tsx` (also the workflow canvas's **Add new Step**)
+  - Panel: `side-panel.tsx`, `add-device-bar.tsx`, `selection-panel.tsx`, `device-view.tsx`, `style-controls.tsx`, `view-options.tsx`
   - Drawing: `utils/geometry.ts` (lines and label places), `labels.ts` (no overlaps), `path-points.ts`
     (places on curves), `export-svg.ts`
 - Shared with the workflow canvas: `components/shared/flow-edges/` (styles, path drawing), `lib/smart-edge/`,

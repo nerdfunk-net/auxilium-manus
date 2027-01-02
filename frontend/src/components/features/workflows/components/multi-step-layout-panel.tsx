@@ -1,13 +1,7 @@
 "use client";
 
 import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
   AlignHorizontalDistributeCenter,
-  AlignStartHorizontal,
-  AlignStartVertical,
   AlignVerticalDistributeCenter,
   Ban,
   CircleCheck,
@@ -16,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { AlignButtons } from "@/components/shared/align/align-buttons";
 import { Button } from "@/components/ui/button";
 
 import type { AutoLayoutStrategy } from "../utils/auto-layout";
@@ -38,27 +33,8 @@ type AlignmentAction = {
   alignment: NodeAlignment;
   label: string;
   shortLabel: string;
-  icon: typeof AlignStartHorizontal;
+  icon: typeof AlignHorizontalDistributeCenter;
 };
-
-const ALIGN_ACTIONS: AlignmentAction[] = [
-  { alignment: "align-left", label: "Align left", shortLabel: "Left", icon: AlignStartVertical },
-  {
-    alignment: "align-center-horizontal",
-    label: "Center horizontally",
-    shortLabel: "Center",
-    icon: AlignCenterVertical,
-  },
-  { alignment: "align-right", label: "Align right", shortLabel: "Right", icon: AlignEndVertical },
-  { alignment: "align-top", label: "Align top", shortLabel: "Top", icon: AlignStartHorizontal },
-  {
-    alignment: "align-center-vertical",
-    label: "Center vertically",
-    shortLabel: "Middle",
-    icon: AlignCenterHorizontal,
-  },
-  { alignment: "align-bottom", label: "Align bottom", shortLabel: "Bottom", icon: AlignEndHorizontal },
-];
 
 const DISTRIBUTE_ACTIONS: AlignmentAction[] = [
   {
@@ -94,26 +70,8 @@ export function MultiStepLayoutPanel({
         Align and distribute the selected steps.
       </p>
 
-      <p className="mt-4 text-[11px] font-semibold uppercase tracking-[.05em] text-muted-foreground">
-        Align
-      </p>
-      <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-        {ALIGN_ACTIONS.map((action) => {
-          const Icon = action.icon;
-          return (
-            <Button
-              className="h-8 justify-start gap-1 px-1.5 text-[10px]"
-              key={action.alignment}
-              onClick={() => onAlign(action.alignment)}
-              size="sm"
-              title={action.label}
-              variant="outline"
-            >
-              <Icon className="size-3 shrink-0" aria-hidden />
-              <span className="truncate">{action.shortLabel}</span>
-            </Button>
-          );
-        })}
+      <div className="mt-4">
+        <AlignButtons onAlign={onAlign} />
       </div>
 
       <p className="mt-4 text-[11px] font-semibold uppercase tracking-[.05em] text-muted-foreground">

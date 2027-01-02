@@ -94,7 +94,10 @@ export function fromContent(content: MapContent): MapState {
     },
     positions: content.positions,
     layout: content.layout ?? null,
-    annotations: content.annotations ?? [],
+    annotations: (content.annotations ?? []).map((annotation) => ({
+      ...annotation,
+      rising: annotation.rising ?? false,
+    })),
     linkStyles: content.link_styles.map(({ ref, style }) => {
       const { end_directions: endDirections, ...rest } = style;
       return {

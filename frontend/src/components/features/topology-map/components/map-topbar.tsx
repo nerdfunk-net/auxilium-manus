@@ -81,7 +81,11 @@ function SavedMapBar() {
   // A device still being read would be saved without its links.
   const reading = devices.some((device) => device.status === "loading");
   const saveDisabled =
-    reading || isSaving || (!savedMap && devices.length === 0);
+    reading ||
+    isSaving ||
+    (!savedMap &&
+      devices.length === 0 &&
+      (annotations.length === 0 || sourceId === ""));
   const maySave = canWrite && !saveDisabled;
 
   const handleSave = useCallback(() => {

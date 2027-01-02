@@ -40,10 +40,12 @@ export function MapActions({ diagram }: { diagram: Diagram }) {
 
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setLayoutOpen(true)}>
-        <LayoutGrid className="h-4 w-4" />
-        Auto layout
-      </Button>
+      {diagram.nodes.length > 0 ? (
+        <Button variant="ghost" size="sm" onClick={() => setLayoutOpen(true)}>
+          <LayoutGrid className="h-4 w-4" />
+          Auto layout
+        </Button>
+      ) : null}
       <Button variant="ghost" size="sm" disabled={!positions} onClick={saveSvg}>
         <Download className="h-4 w-4" />
         SVG

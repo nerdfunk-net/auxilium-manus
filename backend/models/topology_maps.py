@@ -107,6 +107,8 @@ class SavedAnnotation(_Strict):
     color: MapColor = "default"
     size: Literal["small", "medium", "large"] = "medium"
     line: Literal["solid", "dashed"] = "solid"
+    # A slanted line that goes up from left to right across its box.
+    rising: bool = False
     # Made by a layout template, which replaces it when applied again.
     templated: bool = False
 

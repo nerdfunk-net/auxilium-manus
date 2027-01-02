@@ -11,7 +11,8 @@ import {
   sameDevice,
 } from "../types/topology-map";
 import { selectedLinkIndexes } from "../utils/link-identity";
-import { AddAnnotations, AnnotationControls } from "./annotation-controls";
+import { AnnotationControls } from "./annotation-controls";
+import { DeviceAlign } from "./device-align";
 import { DeviceFunctionControl } from "./device-function";
 import { DeviceList } from "./device-list";
 import { DeviceView, type DeviceViewProps, ORIGIN_LABELS } from "./device-view";
@@ -103,7 +104,6 @@ export function SelectionPanel({ diagram, ...actions }: SelectionPanelProps) {
             Select all links
           </Button>
         ) : null}
-        <AddAnnotations />
         <ViewOptions />
       </>
     );
@@ -137,7 +137,10 @@ export function SelectionPanel({ diagram, ...actions }: SelectionPanelProps) {
         </ul>
       )}
       {names.length > 1 && links.length === 0 ? (
-        <DeviceFunctionControl diagram={diagram} names={names} />
+        <>
+          <DeviceAlign diagram={diagram} names={names} />
+          <DeviceFunctionControl diagram={diagram} names={names} />
+        </>
       ) : null}
       {links.length === 0 ? <NodeStyleControls names={names} /> : null}
       {names.length === 0 ? (

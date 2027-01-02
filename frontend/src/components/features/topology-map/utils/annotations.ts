@@ -30,11 +30,10 @@ export function newAnnotation(
     color: "default",
     size: "medium",
     line: kind === "line" ? "dashed" : "solid",
+    rising: false,
     templated: false,
   };
 }
-
-export const isVertical = (line: Annotation) => line.height > line.width;
 
 /** About how much room a label takes; only the browser knows exactly. */
 export const textWidth = (annotation: Annotation) =>

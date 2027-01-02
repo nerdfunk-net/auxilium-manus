@@ -127,7 +127,10 @@ interface TopologyMapState {
   /** The middle of what is in view, where a new annotation appears. */
   viewCenter: Point;
   setViewCenter: (viewCenter: Point) => void;
-  addAnnotation: (kind: AnnotationKind) => void;
+  /** At `at` (its middle), else in the middle of the view. */
+  addAnnotation: (kind: AnnotationKind, at?: Point) => void;
+  /** Gives a map without a Nautobot source this one; saving needs it. */
+  adoptSourceId: (sourceId: string) => void;
   updateAnnotations: (ids: string[], patch: AnnotationPatch) => void;
   moveAnnotations: (places: Record<string, Point>) => void;
   removeAnnotations: (ids: string[]) => void;
@@ -206,7 +209,7 @@ function stillOnMap(links: ManualLink[], devices: MapDevice[]): ManualLink[] {
 /** Whether there is something that is not saved. */
 export function isDirty(state: TopologyMapState): boolean {
   return state.savedSnapshot === null
-    ? state.devices.length > 0
+    ? state.devices.length > 0 || state.annotations.length > 0
     : snapshotOf(state) !== state.savedSnapshot;
 }
 
@@ -238,8 +241,10 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
       const devices = state.devices.filter((d) => !sameDevice(d.name, name));
       return {
         devices,
-        // An empty map has no rows.
+        // An empty map has no rows, nor the labels and lines of a template.
         layout: devices.length > 0 ? state.layout : null,
+        annotations:
+          devices.length > 0 ? state.annotations : own(state.annotations),
         nodeStyles: without(state.nodeStyles, name.toLowerCase()),
         deviceFunctions: without(state.deviceFunctions, name.toLowerCase()),
         linkStyles: state.linkStyles.filter((s) =>
@@ -358,10 +363,12 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
       selection: NOTHING,
     })),
   setViewCenter: (viewCenter) => set({ viewCenter }),
-  addAnnotation: (kind) =>
+  adoptSourceId: (sourceId) =>
+    set((state) => (state.sourceId ? state : { sourceId })),
+  addAnnotation: (kind, at) =>
     set((state) => {
       if (state.annotations.length >= MAX_ANNOTATIONS) return state;
-      const added = newAnnotation(kind, state.viewCenter, crypto.randomUUID());
+      const added = newAnnotation(kind, at ?? state.viewCenter, crypto.randomUUID());
       return {
         annotations: [...state.annotations, added],
         selection: { nodes: [], links: [], annotations: [added.id] },

@@ -42,6 +42,7 @@ const STATE: MapState = {
       color: "blue",
       size: "large",
       line: "dashed",
+      rising: false,
       templated: false,
     },
   ],
@@ -76,6 +77,10 @@ describe("saved map", () => {
     const content = toContent(STATE);
     const loaded = fromContent({
       ...content,
+      annotations: content.annotations!.map(
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        ({ rising, ...annotation }) => annotation as never,
+      ),
       link_styles: [
         {
           ref: STATE.linkStyles[0]!.ref,
@@ -89,6 +94,7 @@ describe("saved map", () => {
       node_styles: { r1: { color: null } as never },
     });
 
+    expect(loaded.annotations.every((a) => a.rising === false)).toBe(true);
     expect(loaded.linkStyles[0]!.style).toStrictEqual({ color: "red" });
     expect(loaded.nodeStyles.r1).toStrictEqual({});
   });
