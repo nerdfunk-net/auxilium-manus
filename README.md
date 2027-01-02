@@ -222,6 +222,38 @@ expressions and preview the matching targets before you run a workflow:
 [Example workflows](doc/EXAMPLES.md) with screenshots: config backup, setting credentials,
 configuring SNMPv3 and checking the VTY lines.
 
+## Config & Topology Map
+
+Two ways to look at your network without writing a workflow.
+
+### Topology Map
+
+Pick devices one by one and see how they are connected. Each device's links come either from
+the cables documented in Nautobot or from live CDP/LLDP read over SSH, and one map can mix
+both. Neighbours you have not added yet can be added in one click.
+
+- Arrange the devices by hand, or apply a campus, data center or WAN layout based on what each
+  device does (core, distribution, access, firewall, …)
+- Style links and devices, and add your own labels, lines and frames
+- Save maps as private or public, and export them as SVG
+
+![Topology Map: a core switch over two distribution switches with interface names on the links](screenshots/topology-map.png)
+
+See [doc/TOPOLOGY_MAP.md](doc/TOPOLOGY_MAP.md).
+
+### Config Map
+
+Pick a device and read its backed-up running or startup configuration as a mind map, grouped
+into interfaces, routing, VLANs, management and more.
+
+- Expand and collapse branches, and search the configuration
+- Interfaces are colored as up or shut down, as configured (not the live state)
+- Secrets are hidden on the server (best effort), and the map exports as SVG
+
+![Config Map: a router configuration as a mind map, with search matches highlighted and shut down interfaces in red](screenshots/config-map.png)
+
+See [doc/CONFIG_MAP.md](doc/CONFIG_MAP.md).
+
 ## Ask the Net
 
 Most network tools make you go to the data: open Nautobot for what is documented, the
