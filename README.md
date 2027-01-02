@@ -49,6 +49,13 @@ with a visual, repeatable workflow model:
   interfaces have errors) from Nautobot, Batfish, config backups, Catalyst Center, ACI,
   workflow runs, and confirmed read-only device commands, with ready-made playbooks for
   the common checks. See [Ask the Net](#ask-the-net).
+- **See how your devices are connected** — the **Topology Map** page draws the devices you
+  pick and their neighbours from the cables documented in Nautobot or from live CDP/LLDP. Arrange
+  the map by hand or with ready-made campus, data center and WAN layouts, add labels, lines and
+  frames, save it, and export it as SVG. See [doc/TOPOLOGY_MAP.md](doc/TOPOLOGY_MAP.md).
+- **Read a config as a mind map** — the **Config Map** page shows a device's backed-up
+  configuration as a collapsible mind map, grouped by topic, with secrets removed and SVG export.
+  See [doc/CONFIG_MAP.md](doc/CONFIG_MAP.md).
 - **Ask the built-in AI assistant** — configure your own LLM provider and key, then use
   chat panels in the template editor, workflow builder, runs page, inventory page, and
   Reports app to draft workflows and templates, explain why a run failed, or query
@@ -141,6 +148,13 @@ trigger specific workflows and settings.
   declarative query engine (filters, grouping, metrics, history over time) feeds an Explore
   tab, saved reports with table/number/bar/line sections, immutable snapshots, report
   templates, PDF export, and email delivery
+- Topology Map: a layer 2 map of chosen devices from Nautobot cables or live CDP/LLDP, with
+  neighbours added in one click, layout templates (three-tier, high availability campus, campus
+  with WAN edge, spine-leaf), per-link and per-device styling, labels, lines and frames, saved
+  private or public maps, and SVG export
+- Config Map: a device's backed-up configuration (IOS, IOS-XE, NX-OS, IOS-XR, EOS) as a
+  searchable, collapsible mind map with interface state colors, best-effort secret redaction, and
+  SVG export
 - Ask the Net: a chat page for questions about the network, with tools for Batfish,
   Nautobot, git config backups, Catalyst Center, Cisco ACI, client data, workflow runs,
   reports, and user-confirmed read-only device commands (live checks, interface errors and
@@ -205,31 +219,8 @@ expressions and preview the matching targets before you run a workflow:
 
 ## Examples
 
-**Config backup workflow** — selects devices from Nautobot, pulls their running and
-startup configuration, and commits the backups to a Git repository (with Mattermost
-notifications on failure):
-
-![Get Backups workflow: pulls running and startup config from selected devices and pushes the backups to a Git repository](screenshots/backup-workflow.png)
-
-**Set credentials workflow** — selects devices from Nautobot, reads their configuration,
-parses Cisco config, renders a Jinja template to set credentials (and, when the config
-context asks for it, remove the other local users), and deploys the result back to the devices (with Mattermost notifications on success or
-failure):
-
-![Set credentials workflow: parses device config, sets credentials, removes old users via a Jinja template, and deploys the changes to selected devices](screenshots/set-credentials.png)
-
-**Set SNMP config workflow** — selects devices from Nautobot, reads their configuration,
-parses Cisco config, renders a Jinja template to configure SNMPv3 and remove legacy
-SNMPv1 settings, and deploys the result back to the devices (with Mattermost
-notifications on success or failure):
-
-![Set SNMP config workflow: configures SNMPv3, removes old SNMPv1 config via a Jinja template, and deploys the changes to selected devices](screenshots/set-snmp-config.png)
-
-**Check VTY workflow** — selects devices from Nautobot, reads and parses their Cisco
-config, and branches on whether the VTY lines are missing an access-class or otherwise
-unsecured, posting a Mattermost notification for whichever condition matches:
-
-![Check VTY workflow: parses device config, checks VTY lines for a missing access-class or unsecured configuration, and notifies Mattermost on a match](screenshots/check-vty.png)
+[Example workflows](doc/EXAMPLES.md) with screenshots: config backup, setting credentials,
+configuring SNMPv3 and checking the VTY lines.
 
 ## Ask the Net
 
