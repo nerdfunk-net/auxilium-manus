@@ -1,5 +1,6 @@
 "use client";
 
+import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -29,6 +30,9 @@ interface ComboboxProps {
    * popover — use inside scroll/overflow containers (e.g. dialogs) that
    * would otherwise clip it. */
   inline?: boolean;
+  /** Render the list in a layer over the page: it covers what is below and no
+   * scroll container (e.g. of a dialog) cuts it off. */
+  portal?: boolean;
 }
 
 /**
@@ -49,6 +53,7 @@ export function Combobox({
   id,
   "aria-label": ariaLabel,
   inline = false,
+  portal = false,
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -65,7 +70,9 @@ export function Combobox({
     if (!query) {
       return options;
     }
-    return options.filter((option) => option.label.toLowerCase().includes(query));
+    return options.filter((option) =>
+      option.label.toLowerCase().includes(query),
+    );
   }, [options, searchTerm]);
 
   const closeCombobox = () => {
@@ -74,18 +81,22 @@ export function Combobox({
   };
 
   useEffect(() => {
-    if (!open) {
+    // The popover of a portal closes itself; its list is not inside the container.
+    if (!open || portal) {
       return undefined;
     }
 
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
         closeCombobox();
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [open]);
+  }, [open, portal]);
 
   useEffect(() => {
     if (open) {
@@ -112,66 +123,103 @@ export function Combobox({
     }
   };
 
+  const trigger = (
+    <Button
+      aria-label={ariaLabel}
+      className={cn(
+        "w-full justify-between font-normal",
+        !selectedOption && "text-muted-foreground",
+        className,
+      )}
+      disabled={disabled}
+      id={id}
+      // The popover's trigger toggles by itself.
+      onClick={portal ? undefined : handleToggle}
+      onKeyDown={handleKeyDown}
+      type="button"
+      variant="outline"
+    >
+      <span className="truncate">
+        {selectedOption ? selectedOption.label : placeholder}
+      </span>
+      <ChevronDown className="size-4 shrink-0 opacity-50" />
+    </Button>
+  );
+  const list = (
+    <>
+      <div className="border-b border-border p-1.5">
+        <Input
+          className="h-8"
+          onChange={(event) => setSearchTerm(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={searchPlaceholder}
+          ref={searchInputRef}
+          value={searchTerm}
+        />
+      </div>
+      <div className="max-h-64 overflow-auto p-1">
+        {filteredOptions.length > 0 ? (
+          filteredOptions.map((option) => (
+            <Button
+              className="h-auto w-full justify-start gap-2 rounded-sm px-2 py-1.5 text-left text-sm font-normal"
+              key={option.value}
+              onClick={() => handleSelect(option)}
+              type="button"
+              variant="ghost"
+            >
+              <Check
+                className={cn(
+                  "size-4 shrink-0",
+                  option.value === value ? "opacity-100" : "opacity-0",
+                )}
+              />
+              <span className="truncate">{option.label}</span>
+            </Button>
+          ))
+        ) : (
+          <p className="px-2 py-1.5 text-sm text-muted-foreground">
+            {emptyText}
+          </p>
+        )}
+      </div>
+    </>
+  );
+  const panel =
+    "overflow-hidden rounded-md border border-border bg-popover shadow-lg";
+
+  if (portal) {
+    return (
+      // Modal: inside a dialog the list must take the focus and the mouse wheel.
+      <Popover.Root
+        modal
+        open={open}
+        onOpenChange={(next) => (next ? setOpen(true) : closeCombobox())}
+      >
+        <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            align="start"
+            sideOffset={4}
+            className={cn(
+              panel,
+              // Above a dialog, which is z-50 itself.
+              "z-[60] w-(--radix-popover-trigger-width) min-w-56",
+            )}
+          >
+            {list}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    );
+  }
+
   return (
     <div className="relative" ref={containerRef}>
-      <Button
-        aria-label={ariaLabel}
-        className={cn(
-          "w-full justify-between font-normal",
-          !selectedOption && "text-muted-foreground",
-          className,
-        )}
-        disabled={disabled}
-        id={id}
-        onClick={handleToggle}
-        onKeyDown={handleKeyDown}
-        type="button"
-        variant="outline"
-      >
-        <span className="truncate">{selectedOption ? selectedOption.label : placeholder}</span>
-        <ChevronDown className="size-4 shrink-0 opacity-50" />
-      </Button>
+      {trigger}
 
       {open ? (
-        <div
-          className={cn(
-            "mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-lg",
-            !inline && "absolute z-50",
-          )}
-        >
-          <div className="border-b border-border p-1.5">
-            <Input
-              className="h-8"
-              onChange={(event) => setSearchTerm(event.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={searchPlaceholder}
-              ref={searchInputRef}
-              value={searchTerm}
-            />
-          </div>
-          <div className="max-h-64 overflow-auto p-1">
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((option) => (
-                <Button
-                  className="h-auto w-full justify-start gap-2 rounded-sm px-2 py-1.5 text-left text-sm font-normal"
-                  key={option.value}
-                  onClick={() => handleSelect(option)}
-                  type="button"
-                  variant="ghost"
-                >
-                  <Check
-                    className={cn(
-                      "size-4 shrink-0",
-                      option.value === value ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                  <span className="truncate">{option.label}</span>
-                </Button>
-              ))
-            ) : (
-              <p className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</p>
-            )}
-          </div>
+        <div className={cn(panel, "mt-1 w-full", !inline && "absolute z-50")}>
+          {list}
         </div>
       ) : null}
     </div>

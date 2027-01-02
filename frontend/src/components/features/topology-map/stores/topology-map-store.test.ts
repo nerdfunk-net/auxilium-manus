@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { TopologyMapDetail } from "../types/saved-map";
 import { isDirty, useTopologyMapStore as store } from "./topology-map-store";
+import { newAnnotation } from "../utils/annotations";
 
 const DEVICE = {
   name: "r1",
@@ -92,5 +93,62 @@ describe("saved maps in the store", () => {
 
     store.getState().renameSaved(renamed, SAVED.updated_at);
     expect(store.getState().savedMap?.updatedAt).toBe(renamed.updated_at);
+  });
+});
+
+describe("layout templates", () => {
+  const layout = { template: "three-tier" as const };
+
+  it("runs top to bottom, and is given up with the direction", () => {
+    store.getState().applyLayout({ r1: { x: 1, y: 2 } }, layout, []);
+    expect(store.getState().view.direction).toBe("TD");
+    expect(store.getState().layout).toEqual(layout);
+
+    store.getState().setView({ hideNeighbors: true });
+    expect(store.getState().layout).toEqual(layout);
+    store.getState().setView({ direction: "LR" });
+    expect(store.getState().layout).toBeNull();
+  });
+
+  it("can be undone to the automatic arrangement", () => {
+    store.getState().applyLayout({ r1: { x: 1, y: 2 } }, layout, []);
+
+    store.getState().resetLayout();
+
+    expect(store.getState().positions).toBeNull();
+    expect(store.getState().layout).toBeNull();
+  });
+});
+
+describe("annotations", () => {
+  const layout = { template: "three-tier" as const };
+  const mark = () => ({
+    ...newAnnotation("label", { x: 0, y: 0 }, "template-label-0"),
+    templated: true,
+  });
+  const kinds = () => store.getState().annotations.map((a) => a.id);
+
+  it("adds one in the middle of the view and selects it", () => {
+    store.getState().setViewCenter({ x: 500, y: 300 });
+
+    store.getState().addAnnotation("box");
+
+    const [box] = store.getState().annotations;
+    expect(box).toMatchObject({ kind: "box", x: 340, y: 200 });
+    expect(store.getState().selection.annotations).toEqual([box!.id]);
+    store.getState().selectNode("r1", false);
+    expect(store.getState().selection.annotations).toBeUndefined();
+  });
+
+  it("keeps the user's own when a template comes and goes", () => {
+    store.getState().addAnnotation("label");
+    const [mine] = kinds();
+
+    store.getState().applyLayout({}, layout, [mark()]);
+    store.getState().applyLayout({}, layout, [mark()]);
+    expect(kinds()).toEqual([mine, "template-label-0"]);
+
+    store.getState().resetLayout();
+    expect(kinds()).toEqual([mine]);
   });
 });

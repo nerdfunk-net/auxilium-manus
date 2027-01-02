@@ -235,6 +235,11 @@ export const queryKeys = {
     diagram: (request: object, generation: number) =>
       [...queryKeys.topologyMap.all, "diagram", request, generation] as const,
     maps: () => [...queryKeys.topologyMap.all, "maps"] as const,
+    deviceFunctions: () => [...queryKeys.topologyMap.all, "device-functions"] as const,
+    allResolvedFunctions: () =>
+      [...queryKeys.topologyMap.all, "resolved-functions"] as const,
+    resolvedFunctions: (sourceId: string, devices: object) =>
+      [...queryKeys.topologyMap.allResolvedFunctions(), sourceId, devices] as const,
     layout: (input: object) => [...queryKeys.topologyMap.all, "layout", input] as const,
   },
   sourcesNautobot: {

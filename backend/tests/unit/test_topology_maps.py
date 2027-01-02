@@ -49,6 +49,9 @@ def test_create_and_read_back(db: Session) -> None:
         source_id="main",
         devices=[{"name": "r1", "origin": "live", "links": []}],
         positions={"r1": {"x": 1.5, "y": 2}},
+        layout={"template": "spine-leaf"},
+        device_functions={"R1": "Spine"},
+        annotations=[{"id": "a1", "kind": "box", "x": 0, "y": 0, "width": 300, "height": 200}],
     )
     service = SavedMapService(db)
     created = service.create(TopologyMapCreate(name="core", folder="", content=content), OWNER)
@@ -58,6 +61,8 @@ def test_create_and_read_back(db: Session) -> None:
     assert loaded.folder == "/"
     assert loaded.visibility == "private"
     assert loaded.content == content
+    # Device names are looked up in lower case.
+    assert loaded.content.device_functions == {"r1": "Spine"}
 
 
 def test_private_maps_are_hidden_from_others(db: Session) -> None:

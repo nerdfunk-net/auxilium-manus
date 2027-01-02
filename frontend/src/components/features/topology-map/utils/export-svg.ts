@@ -1,5 +1,8 @@
+import type { Annotation } from "../types/annotations";
 import type { NodeStyle, ResolvedLinkStyle } from "../types/styles";
 import type { Diagram, Positions } from "../types/topology-map";
+import { annotationSvg } from "./annotation-svg";
+import { extent } from "./annotations";
 import { DASHES, PALETTE } from "./colors";
 import {
   type LinkOptions,
@@ -50,6 +53,7 @@ function boxed(
 export interface Looks {
   links: ResolvedLinkStyle[];
   nodes: Record<string, NodeStyle>;
+  annotations?: Annotation[];
 }
 
 export function toSvg(
@@ -90,12 +94,23 @@ export function toSvg(
       text(x + NODE_WIDTH / 2, y + NODE_HEIGHT / 2, 13, node.name)
     );
   });
+  const annotations = looks.annotations ?? [];
+  const drawn = (kind: Annotation["kind"]) =>
+    annotations
+      .filter((a) => a.kind === kind)
+      .map((a) => annotationSvg(a, escape))
+      .join("");
+  const marks = annotations.map(extent);
   const all = diagram.nodes.map((node) => place(node.id));
-  const left = Math.min(0, ...all.map((p) => p.x)) - PADDING;
-  const top = Math.min(0, ...all.map((p) => p.y)) - PADDING;
+  const boxes = [
+    ...all.map((p) => ({ ...p, width: NODE_WIDTH, height: NODE_HEIGHT })),
+    ...marks,
+  ];
+  const left = Math.min(0, ...boxes.map((b) => b.x)) - PADDING;
+  const top = Math.min(0, ...boxes.map((b) => b.y)) - PADDING;
   const width =
-    Math.max(0, ...all.map((p) => p.x + NODE_WIDTH)) + PADDING - left;
+    Math.max(0, ...boxes.map((b) => b.x + b.width)) + PADDING - left;
   const height =
-    Math.max(0, ...all.map((p) => p.y + NODE_HEIGHT)) + PADDING - top;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}" font-family="sans-serif"><rect x="${left}" y="${top}" width="${width}" height="${height}" fill="#ffffff"/>${lines.join("")}${labels.join("")}${nodes.join("")}</svg>`;
+    Math.max(0, ...boxes.map((b) => b.y + b.height)) + PADDING - top;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}" font-family="sans-serif"><rect x="${left}" y="${top}" width="${width}" height="${height}" fill="#ffffff"/>${drawn("box")}${drawn("line")}${lines.join("")}${labels.join("")}${nodes.join("")}${drawn("label")}</svg>`;
 }

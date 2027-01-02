@@ -2,6 +2,8 @@
 
 import {
   Controls,
+  type NodeChange,
+  NodeChangeset,
   ReactFlow,
   ReactFlowProvider,
   useNodesInitialized,
@@ -9,34 +11,35 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/style.css";
-import { Download, LayoutGrid } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { AlignmentGrid, SNAP_GRID } from "@/components/shared/canvas-grid";
 import { CollapsibleMiniMap } from "@/components/shared/collapsible-minimap";
-import { Button } from "@/components/ui/button";
-import { saveTextFile } from "@/lib/file-utils";
 
+import { NOTE_PREFIX, useAnnotationNodes } from "../hooks/use-annotation-nodes";
 import { useMapLayout } from "../hooks/use-map-layout";
 import { useTopologyMapStore } from "../stores/topology-map-store";
+import type { AppliedLayout } from "../types/layout";
 import {
   type Diagram,
   type Positions,
   sameDevice,
 } from "../types/topology-map";
-import { toSvg } from "../utils/export-svg";
 import { linkShapes } from "../utils/geometry";
 import { nodeKeys } from "../utils/layout";
 import { selectedLinkIndexes } from "../utils/link-identity";
 import { resolveLinkStyles } from "../utils/link-style";
+import { AnnotationNode, type AnnotationNodeType } from "./annotation-node";
 import { DeviceNode, type DeviceNodeType } from "./device-node";
 import { LinkEdge, type LinkEdgeType } from "./link-edge";
 
-const NODE_TYPES = { device: DeviceNode };
+const NODE_TYPES = { device: DeviceNode, annotation: AnnotationNode };
 const EDGE_TYPES = { link: LinkEdge };
 const FIT = { padding: "8%", maxZoom: 1.25 } as const;
 const MIN_ZOOM = 0.1;
 const FIT_DELAY_MS = 80;
+
+type MapNode = DeviceNodeType | AnnotationNodeType;
 
 interface MapCanvasProps {
   diagram: Diagram;
@@ -51,20 +54,23 @@ function useAutoFit(
   positions: Positions | null,
   shown: number,
   automatic: boolean,
+  layout: AppliedLayout | null,
 ) {
   const { fitView } = useReactFlow();
   const measured = useNodesInitialized();
-  // A saved map comes with the user's places; it is brought into view once.
-  const fitted = useRef(false);
+  // A saved map comes with the user's places; it is brought into view once, and again when
+  // a template is applied.
+  const fitted = useRef<AppliedLayout | null | undefined>(undefined);
   useEffect(() => {
-    if (!measured || !positions || (!automatic && fitted.current)) return;
+    if (!measured || !positions || (!automatic && fitted.current === layout))
+      return;
     // After React Flow has taken over the new nodes: it measures them in the next frames.
     const timer = setTimeout(() => {
-      fitted.current = true;
+      fitted.current = layout;
       void fitView(FIT);
     }, FIT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [measured, automatic, positions, shown, fitView]);
+  }, [measured, automatic, positions, shown, layout, fitView]);
 }
 
 /** Shift belongs to React Flow's selection box, so a device or link is added with Cmd or Ctrl. */
@@ -83,7 +89,15 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
   const selectNodes = useTopologyMapStore((state) => state.selectNodes);
   const selectLink = useTopologyMapStore((state) => state.selectLink);
   const clearSelection = useTopologyMapStore((state) => state.clearSelection);
-  const { getNodes } = useReactFlow<DeviceNodeType>();
+  const { getNodes } = useReactFlow<MapNode>();
+  const selectAnnotation = useTopologyMapStore(
+    (state) => state.selectAnnotation,
+  );
+  const selectAnnotations = useTopologyMapStore(
+    (state) => state.selectAnnotations,
+  );
+  const moveAnnotations = useTopologyMapStore((state) => state.moveAnnotations);
+  const setViewCenter = useTopologyMapStore((state) => state.setViewCenter);
   const positions = useMapLayout(diagram);
   const automatic = useTopologyMapStore((state) => state.positions === null);
   const showGrid = useTopologyMapStore((state) => state.showGrid);
@@ -92,13 +106,15 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
   const setOverviewOpen = useTopologyMapStore((state) => state.setOverviewOpen);
   const setPositions = useTopologyMapStore((state) => state.setPositions);
   const direction = useTopologyMapStore((state) => state.view.direction);
+  const layout = useTopologyMapStore((state) => state.layout);
   const keys = useMemo(() => nodeKeys(diagram), [diagram]);
   const looks = useMemo(
-    () => resolveLinkStyles(diagram.links, linkStyles),
-    [diagram, linkStyles],
+    () => resolveLinkStyles(diagram.links, linkStyles, layout),
+    [diagram, linkStyles, layout],
   );
   const options = useMemo(() => ({ direction }), [direction]);
   const [nodes, setNodes, onNodesChange] = useNodesState<DeviceNodeType>([]);
+  const notes = useAnnotationNodes();
 
   useEffect(() => {
     if (!positions) return;
@@ -172,70 +188,112 @@ function Flow({ diagram, onAdd, blocked }: MapCanvasProps) {
     }));
   }, [diagram, keys, looks, nodes, options, selection, selectLink]);
 
-  useAutoFit(positions, nodes.length, automatic);
+  useAutoFit(positions, nodes.length, automatic, layout);
 
-  // The first move takes the whole map out of the automatic arrangement.
-  const handleDragStop = useCallback(
-    (_event: unknown, _node: DeviceNodeType, moved: DeviceNodeType[]) => {
-      setPositions({
-        ...positions,
-        ...Object.fromEntries(moved.map((node) => [node.id, node.position])),
-      });
+  const allNodes = useMemo<MapNode[]>(
+    () => [...notes.nodes, ...nodes],
+    [notes.nodes, nodes],
+  );
+  const noteChanges = notes.onNodesChange;
+  // Each list of nodes takes the changes of its own.
+  const handleNodesChange = useCallback(
+    (changes: NodeChangeset<MapNode>) => {
+      const noted: NodeChange<AnnotationNodeType>[] = [];
+      const devices: NodeChange<DeviceNodeType>[] = [];
+      for (const change of changes) {
+        if ("id" in change && change.id.startsWith(NOTE_PREFIX)) {
+          noted.push(change as NodeChange<AnnotationNodeType>);
+        } else {
+          devices.push(change as NodeChange<DeviceNodeType>);
+        }
+      }
+      noteChanges(new NodeChangeset(noted));
+      onNodesChange(new NodeChangeset(devices));
     },
-    [positions, setPositions],
+    [noteChanges, onNodesChange],
+  );
+
+  const handleDragStop = useCallback(
+    (_event: unknown, _node: MapNode, moved: MapNode[]) => {
+      const devicesMoved = moved.filter((node) => node.type === "device");
+      // The first move of a device takes the whole map out of the automatic arrangement.
+      if (devicesMoved.length > 0) {
+        setPositions({
+          ...positions,
+          ...Object.fromEntries(
+            devicesMoved.map((node) => [node.id, node.position]),
+          ),
+        });
+      }
+      moveAnnotations(
+        Object.fromEntries(
+          moved
+            .filter((node) => node.type === "annotation")
+            .map((node) => [node.data.annotation.id, node.position]),
+        ),
+      );
+    },
+    [positions, setPositions, moveAnnotations],
   );
 
   const handleBoxEnd = useCallback(() => {
     const boxed = getNodes().filter((node) => node.selected);
-    if (boxed.length > 0) selectNodes(boxed.map((node) => node.data.name));
-  }, [getNodes, selectNodes]);
+    const names = boxed.flatMap((node) =>
+      node.type === "device" ? [node.data.name] : [],
+    );
+    if (names.length > 0) selectNodes(names);
+    else if (boxed.length > 0) {
+      selectAnnotations(
+        boxed.flatMap((node) =>
+          node.type === "annotation" ? [node.data.annotation.id] : [],
+        ),
+      );
+    }
+  }, [getNodes, selectNodes, selectAnnotations]);
+
+  const { screenToFlowPosition } = useReactFlow();
+  const frame = useRef<HTMLDivElement>(null);
+  // Also after fitting the view, so that a new annotation appears where the user looks.
+  const handleViewChange = useCallback(() => {
+    const box = frame.current?.getBoundingClientRect();
+    if (box) {
+      setViewCenter(
+        screenToFlowPosition({
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+        }),
+      );
+    }
+  }, [screenToFlowPosition, setViewCenter]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col rounded-md border bg-card">
-      <div className="flex justify-end gap-1 border-b p-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={automatic}
-          onClick={() => setPositions(null)}
-        >
-          <LayoutGrid className="h-4 w-4" />
-          Arrange again
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!positions}
-          onClick={() =>
-            saveTextFile(
-              "topology.svg",
-              toSvg(diagram, positions ?? {}, options, {
-                links: looks,
-                nodes: nodeStyles,
-              }),
-              "image/svg+xml",
-            )
-          }
-        >
-          <Download className="h-4 w-4" />
-          SVG
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1" data-testid="topology-drawing">
-        <ReactFlow<DeviceNodeType, LinkEdgeType>
-          nodes={nodes}
+      <div
+        ref={frame}
+        className="min-h-0 flex-1"
+        data-testid="topology-drawing"
+      >
+        <ReactFlow<MapNode, LinkEdgeType>
+          nodes={allNodes}
           edges={edges}
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
-          onNodesChange={onNodesChange}
+          onNodesChange={handleNodesChange}
           onNodeDragStop={handleDragStop}
           onSelectionDragStop={(event, moved) =>
             handleDragStop(event, moved[0]!, moved)
           }
-          onNodeClick={(event, node) => selectNode(node.data.name, adds(event))}
+          onNodeClick={(event, node) => {
+            if (node.type === "annotation") {
+              selectAnnotation(node.data.annotation.id, adds(event));
+            } else {
+              selectNode(node.data.name, adds(event));
+            }
+          }}
           onEdgeClick={(event, edge) => edge.data?.onSelect(event)}
           onSelectionEnd={handleBoxEnd}
           onPaneClick={clearSelection}
+          onViewportChange={handleViewChange}
           nodesConnectable={false}
           snapToGrid={snapToGrid}
           snapGrid={SNAP_GRID}

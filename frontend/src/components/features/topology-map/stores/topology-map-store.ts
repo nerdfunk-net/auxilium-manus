@@ -1,5 +1,12 @@
 import { create } from "zustand";
 
+import {
+  type Annotation,
+  type AnnotationKind,
+  type AnnotationPatch,
+  MAX_ANNOTATIONS,
+} from "../types/annotations";
+import type { AppliedLayout } from "../types/layout";
 import type { TopologyMapDetail, TopologyMapSummary } from "../types/saved-map";
 import type { LinkStyle, NodeStyle, SavedLinkStyle } from "../types/styles";
 import {
@@ -8,11 +15,13 @@ import {
   MAX_MANUAL_LINKS,
   type MapDevice,
   type MapViewOptions,
+  type Point,
   type Positions,
   type ReadOrigin,
   sameDevice,
   type Selection,
 } from "../types/topology-map";
+import { newAnnotation } from "../utils/annotations";
 import {
   linkRefs,
   resetLinkStyles,
@@ -70,6 +79,12 @@ interface TopologyMapState {
   nodeStyles: Record<string, NodeStyle>;
   setNodeStyle: (names: string[], patch: NodeStyle) => void;
   resetNodeStyle: (names: string[]) => void;
+  /** Functions set by hand, by device name in lower case; the others follow the rules. */
+  deviceFunctions: Record<string, string>;
+  /** `null` gives the devices back to the rules. */
+  setDeviceFunction: (names: string[], name: string | null) => void;
+  /** A drawn neighbour is added under its inventory name: what was set by hand goes along. */
+  renameDeviceFunction: (from: string, to: string) => void;
   /** Dragging aids; like the overview, they are not part of a map. */
   showGrid: boolean;
   setShowGrid: (showGrid: boolean) => void;
@@ -98,6 +113,26 @@ interface TopologyMapState {
   /** Where the user left the devices; `null` while the map arranges itself. */
   positions: Positions | null;
   setPositions: (positions: Positions | null) => void;
+  /** The layout template the map was arranged with. */
+  layout: AppliedLayout | null;
+  applyLayout: (
+    positions: Positions,
+    layout: AppliedLayout,
+    marks: Annotation[],
+  ) => void;
+  /** Back to the automatic arrangement. */
+  resetLayout: () => void;
+  /** Free labels, lines and frames. */
+  annotations: Annotation[];
+  /** The middle of what is in view, where a new annotation appears. */
+  viewCenter: Point;
+  setViewCenter: (viewCenter: Point) => void;
+  addAnnotation: (kind: AnnotationKind) => void;
+  updateAnnotations: (ids: string[], patch: AnnotationPatch) => void;
+  moveAnnotations: (places: Record<string, Point>) => void;
+  removeAnnotations: (ids: string[]) => void;
+  selectAnnotation: (id: string, additive: boolean) => void;
+  selectAnnotations: (ids: string[]) => void;
   setSourceId: (sourceId: string) => void;
   setNextOrigin: (origin: ReadOrigin) => void;
   setCredentialId: (id: number | null) => void;
@@ -120,8 +155,11 @@ const EMPTY_MAP = {
   manualLinks: [] as ManualLink[],
   selection: NOTHING,
   positions: null as Positions | null,
+  layout: null as AppliedLayout | null,
+  annotations: [] as Annotation[],
   linkStyles: [] as SavedLinkStyle[],
   nodeStyles: {} as Record<string, NodeStyle>,
+  deviceFunctions: {} as Record<string, string>,
   savedMap: null as SavedMapInfo | null,
   savedSnapshot: null as string | null,
 };
@@ -140,7 +178,12 @@ const EMPTY = {
   showGrid: false,
   snapToGrid: false,
   generation: 0,
+  viewCenter: { x: 0, y: 0 } as Point,
 };
+
+/** The user's own annotations: a template's go with the arrangement they belong to. */
+const own = (annotations: Annotation[]) =>
+  annotations.filter((a) => !a.templated);
 
 const without = <T>(
   record: Record<string, T>,
@@ -195,7 +238,10 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
       const devices = state.devices.filter((d) => !sameDevice(d.name, name));
       return {
         devices,
+        // An empty map has no rows.
+        layout: devices.length > 0 ? state.layout : null,
         nodeStyles: without(state.nodeStyles, name.toLowerCase()),
+        deviceFunctions: without(state.deviceFunctions, name.toLowerCase()),
         linkStyles: state.linkStyles.filter((s) =>
           s.ref.ends.every((end) => !sameDevice(end.device, name)),
         ),
@@ -232,7 +278,18 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
     set((state) => ({
       manualLinks: state.manualLinks.filter((l) => l.id !== id),
     })),
-  setView: (view) => set((state) => ({ view: { ...state.view, ...view } })),
+  // The rows of a template only fit its own direction.
+  setView: (view) =>
+    set((state) => {
+      const turned =
+        view.direction !== undefined && view.direction !== state.view.direction;
+      return {
+        view: { ...state.view, ...view },
+        ...(turned && state.layout
+          ? { layout: null, annotations: own(state.annotations) }
+          : {}),
+      };
+    }),
   selectNode: (name, additive) =>
     set((state) => {
       if (!additive) return { selection: { nodes: [name], links: [] } };
@@ -281,6 +338,67 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
   setSnapToGrid: (snapToGrid) => set({ snapToGrid }),
   setPanelCollapsed: (panelCollapsed) => set({ panelCollapsed }),
   setPositions: (positions) => set({ positions }),
+  applyLayout: (positions, layout, marks) =>
+    set((state) => ({
+      positions,
+      layout,
+      // The templates run from top to bottom.
+      view: { ...state.view, direction: "TD" },
+      annotations: [
+        ...own(state.annotations).slice(0, MAX_ANNOTATIONS - marks.length),
+        ...marks,
+      ],
+      selection: NOTHING,
+    })),
+  resetLayout: () =>
+    set((state) => ({
+      positions: null,
+      layout: null,
+      annotations: own(state.annotations),
+      selection: NOTHING,
+    })),
+  setViewCenter: (viewCenter) => set({ viewCenter }),
+  addAnnotation: (kind) =>
+    set((state) => {
+      if (state.annotations.length >= MAX_ANNOTATIONS) return state;
+      const added = newAnnotation(kind, state.viewCenter, crypto.randomUUID());
+      return {
+        annotations: [...state.annotations, added],
+        selection: { nodes: [], links: [], annotations: [added.id] },
+      };
+    }),
+  updateAnnotations: (ids, patch) =>
+    set((state) => ({
+      annotations: state.annotations.map((a) =>
+        ids.includes(a.id) ? { ...a, ...patch } : a,
+      ),
+    })),
+  moveAnnotations: (places) =>
+    set((state) => ({
+      annotations: state.annotations.map((a) =>
+        places[a.id] ? { ...a, ...places[a.id] } : a,
+      ),
+    })),
+  removeAnnotations: (ids) =>
+    set((state) => ({
+      annotations: state.annotations.filter((a) => !ids.includes(a.id)),
+      selection: NOTHING,
+    })),
+  selectAnnotation: (id, additive) =>
+    set((state) => {
+      const chosen = additive ? (state.selection.annotations ?? []) : [];
+      return {
+        selection: {
+          nodes: [],
+          links: [],
+          annotations: chosen.includes(id)
+            ? chosen.filter((other) => other !== id)
+            : [...chosen, id],
+        },
+      };
+    }),
+  selectAnnotations: (annotations) =>
+    set({ selection: { nodes: [], links: [], annotations } }),
   setLinkStyle: (links, indexes, patch) =>
     set((state) => ({
       linkStyles: setLinkStyles(state.linkStyles, links, indexes, patch),
@@ -308,6 +426,30 @@ export const useTopologyMapStore = create<TopologyMapState>((set) => ({
         state.nodeStyles,
       ),
     })),
+  setDeviceFunction: (names, value) =>
+    set((state) => {
+      const keys = names.map((name) => name.toLowerCase());
+      return {
+        deviceFunctions:
+          value === null
+            ? keys.reduce(without, state.deviceFunctions)
+            : {
+                ...state.deviceFunctions,
+                ...Object.fromEntries(keys.map((key) => [key, value])),
+              },
+      };
+    }),
+  renameDeviceFunction: (from, to) =>
+    set((state) => {
+      const value = state.deviceFunctions[from.toLowerCase()];
+      if (value === undefined) return state;
+      return {
+        deviceFunctions: {
+          ...without(state.deviceFunctions, from.toLowerCase()),
+          [to.toLowerCase()]: value,
+        },
+      };
+    }),
   loadMap: (map) =>
     set((state) => {
       const loaded = fromContent(map.content);

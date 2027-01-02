@@ -1,6 +1,8 @@
 /** Saved maps as the server stores them (backend `models/topology_maps.py`). */
 import type { Visibility } from "@/components/shared/saved-items/types";
 
+import type { Annotation } from "./annotations";
+import type { AppliedLayout } from "./layout";
 import type { LinkRef, NodeStyle, LinkStyle } from "./styles";
 import type {
   MapViewOptions,
@@ -29,6 +31,8 @@ export interface MapContent {
   }[];
   view: { hide_neighbors: boolean; direction: MapViewOptions["direction"] };
   positions: Positions | null;
+  layout?: AppliedLayout | null;
+  annotations?: Annotation[];
   link_styles: {
     ref: LinkRef;
     style: Omit<LinkStyle, "endDirections"> & {
@@ -36,6 +40,7 @@ export interface MapContent {
     };
   }[];
   node_styles: Record<string, NodeStyle>;
+  device_functions?: Record<string, string>;
 }
 
 export interface TopologyMapSummary {

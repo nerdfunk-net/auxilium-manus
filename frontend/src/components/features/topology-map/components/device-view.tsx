@@ -12,6 +12,7 @@ import {
   type ReadOrigin,
   sameDevice,
 } from "../types/topology-map";
+import { DeviceFunctionControl } from "./device-function";
 import { DeviceRow } from "./device-list";
 import { ManualLinks } from "./manual-links";
 
@@ -77,6 +78,9 @@ export function DeviceView({
             onRead={onRead}
           />
         </ul>
+      ) : null}
+      {node ? (
+        <DeviceFunctionControl diagram={diagram} names={[node.name]} />
       ) : null}
       {!device && node ? (
         node.in_inventory ? (

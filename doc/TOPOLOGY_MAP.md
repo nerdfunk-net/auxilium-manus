@@ -4,17 +4,20 @@
 
 **Starting a new session? Read "Status and handover" first.**
 
-## Status and handover (2026-12-31)
+## Status and handover (2027-01-01)
 
-- **Merged into `main`** on 2026-12-31 (fast-forward to `c0347f62`); the branch `feature/topology-map` is deleted.
-  Not pushed at the time of writing. The feature is ready and working (user).
-- **Done:** the link and node styling plan (model, selection and panel, line and color, labels, curves, line shape per
-  link, label placement, port order by line direction, grid and snap switches), saved maps, and the fixes of both code
-  reviews (the last in `doc/analysis/REVIEW.md`).
-- **Tested by the user (2026-12-31):** saved maps; styling, label placement and the grid; Live and Nautobot as
-  source; on the workflow canvas, edge drawing, overview panel and grid.
-- **Tests green at handover:** backend 17,647 (4 skipped), frontend 4,175, `tsc`, lint and pyright clean.
+- **Committed:** the map, styling, saved maps (on `main` since 2026-12-31) and the **(+)** on neighbours.
+- **Not committed yet** (2027-01-01, on `main`): the Auto layout and SVG buttons in the status bar ("Arrange again" is
+  gone), the auto layout (device function rules, Nautobot pickers, per-device override, Three-tier and Spine-Leaf
+  templates) and free labels, lines and frames. New dependency: `@radix-ui/react-popover` (`Combobox` `portal`).
+- **Tested by the user**
+  - 2026-12-31: saved maps; styling, label placement and the grid; Live and Nautobot as source; on the workflow
+    canvas, edge drawing, overview panel and grid.
+  - 2027-01-01, live: the templates and annotations, including save and reopen.
+- **Tests green:** backend 17,681 (4 skipped), frontend 4,206, `tsc`, lint and ruff clean.
 - **Open checks**
+  - Not reported: the pickers' list over the dialog (mouse wheel, Escape closing only the list).
+  - Not reported: the device function override in a running app, including save and reopen.
   - Not reported: the workflow canvas's **File** menu and its Open, Save As and conflict dialogs since they moved to
     `components/shared/saved-items/` (their tests pass).
   - Not reported: one map that merges a cable and a CDP/LLDP report of the same link.
@@ -39,14 +42,17 @@
 - Saved maps are independent of workflows; only generic code is shared.
 
 ### Wanted later
+- **Device icons** (router, switch, firewall, server) instead of plain boxes, as our own drawings; images must ship
+  with the app (CSP). Not decided: which icon a device gets (suggested: from its function, a neutral one for
+  "Unknown"). Touches the device box, its fixed size (`utils/geometry.ts`), the layout spacing and
+  `utils/export-svg.ts`.
+- **WAN layouts:** the **WAN** category of Auto layout has no template yet. Waits for the user's picture or
+  description of the layout.
 - **Automatic colors** (Port-channel, interface up or down). Neither reader collects that data today; the rule
   goes between the built-in look and the user's setting (`utils/link-style.ts`).
 - Routing (layer 3).
 
 ### Ideas offered, not decided
-- **Own node graphics** (icons by Nautobot role: router, switch, firewall, AP, server, unknown). Needs role /
-  device type in the API answer (CDP/LLDP capabilities are read but dropped for unknown neighbours), the fixed
-  box size in `utils/geometry.ts`, and `utils/export-svg.ts`. Images must ship with the app (CSP).
 - **Arrange best-connected devices first:** today the device added first tends to end up far left, which can
   make a map very wide.
 - Re-centre the map when the panel is folded; editable bend points.
@@ -62,9 +68,9 @@
 3. The canvas pans, zooms, fits the view and has a collapsible **Overview** (minimap); devices can be dragged.
 4. The right panel (resizable, collapsible) holds everything else and follows what is selected (see "Selection
    and the right panel").
-5. **SVG** saves the map as arranged, with the same lines, labels and colors.
-6. The status bar at the bottom shows how many devices and links are drawn and has two switches, both off at
-   first: **Show the alignment grid** and **Snap to the grid while dragging** (22 px). They are the workflow
+5. **SVG** (status bar) saves the map as arranged, with the same lines, labels and colors.
+6. The status bar at the bottom shows how many devices and links are drawn. It has **Auto layout** (see "Auto layout"),
+   **SVG**, and two switches, both off at first: **Show the alignment grid** and **Snap to the grid while dragging** (22 px). They are the workflow
    canvas's own (`components/shared/canvas-grid.tsx`) and are not part of a map; a reload resets them.
 
 An unsaved map is kept in memory only (a reload or logout clears it).
@@ -95,6 +101,58 @@ unique name per folder, as a workflow has. Rename, move, change the visibility o
 - Not there: Git versioning, change history, import and export.
 - In the store, `generation` grows whenever another map takes the place of the shown one, so that a late read or
   drawing does not land on it.
+
+## Auto layout
+
+**Auto layout** opens a dialog built like the Steps library: **Campus** (three-tier), **Datacenter** (spine-leaf),
+**WAN** (no layouts yet) and **Settings**.
+
+**Templates** (`utils/templates.ts`, `TEMPLATES`). **Apply** moves the devices once, sets the direction to top to
+bottom and draws straight lines (a line shape set on a link wins). The places stay draggable and are saved with the
+map. **Apply** also creates the row labels and dashed dividers as annotations (see "Labels, lines and frames").
+**Back to automatic layout** returns to ELK.
+
+- Three-tier: Core, Distribution, Access. Any other device goes next to its neighbour: below it, a WAN router above.
+- Spine-leaf: Spine, then Leaf and Border. Everything else that hangs off them goes into one row below.
+- A device no link leads to goes to the bottom. Devices with the same neighbours form a block under them; more than
+  `MAX_BLOCK_COLUMNS` (6) wrap into further lines, whose links then run behind the boxes above.
+- Applying again replaces the template's labels and lines; **Back to automatic layout** and changing the direction
+  remove them. The user's own annotations stay.
+- A device added later goes beside a neighbour until the template is applied again.
+- A template is data plus the shared arrangement; the dialog's preview is the template arranging a sample.
+
+**Settings: device functions.** An ordered list of rules; the first that matches a device decides, and a device no
+rule matches is "Unknown". A rule is a source (Nautobot tag, custom field with its name, Nautobot role, device name),
+a value and a function. Tag, role, custom field and its value are picked from what the map's Nautobot source has
+(`components/rule-value.tsx`, the inventory builder's `field-values` endpoint); a value is typed where there is nothing to
+choose from (a field without choices, a source that cannot be read). A name value is a regular expression that
+ignores case and matches anywhere. Functions: Core, Distribution, Access, WAN router, Firewall, Spine, Leaf, Border,
+Server, AP, and the user's own.
+
+- **One list for the installation**, not per user or map: the row `topology_map.device_functions` of `settings`.
+  Everyone who reads maps sees it; changing it needs `settings:write`. The last save wins.
+- A stored value that is not valid reads as an empty list (the generic settings API can write any row).
+- Applied by `POST /topology-map/device-functions/resolve` (`services/topology_map/function_resolver.py`): name
+  expressions run in the killable regex child; Nautobot is asked only if a tag, role or custom field rule exists; a
+  neighbour that is not in Nautobot has only its name. A name that several Nautobot devices have gets only name
+  rules, and a name rule that takes too long is left out; both are said on screen. **Apply** waits for unsaved rule
+  edits to be saved or dropped; if the rules cannot be applied it uses the functions set by hand. The right panel shows a selected device's function and the
+  rule that gave it.
+- **By hand:** the right panel's **Function** sets one or several devices' function for this map (also a neighbour
+  that is not added); "Automatic" gives them back to the rules. It is saved with the map (`device_functions`, by drawn
+  name), dropped when the device is removed, and used the next time a template is applied.
+
+## Labels, lines and frames
+
+Free annotations, apart from the link labels (which stay interface names only and are not dragged).
+
+- **Add label / line / frame** are in the right panel with nothing selected; a new one appears in the middle of the view.
+- They are dragged (grid and snap apply); a selected line or frame has handles at its ends or corners. A frame is
+  grabbed by its border or title, so that clicks inside reach what lies in it. Lines and frames are drawn behind
+  devices and links, labels above.
+- The right panel sets text, text size, solid or dashed, color, a line's direction (horizontal or vertical only), and
+  deletes. Several can be selected and styled at once; devices or links are never selected together with them.
+- Plain text only. At most 200. Saved with the map (`annotations`) and drawn in the SVG.
 
 ## Data flow
 
@@ -148,6 +206,9 @@ The device search stays above the map.
 |---|---|---|
 | `POST /topology-map/neighbors/nautobot` | `sources.nautobot:read` | `topology-map-read`, 60 |
 | `POST /topology-map/neighbors/live` | also `netmiko:execute` | `topology-map-live`, 20 |
+| `GET /topology-map/device-functions` | also `topology_maps:read` | none |
+| `PUT /topology-map/device-functions` | also `settings:write` | `topology-map-save`, 60 |
+| `POST /topology-map/device-functions/resolve` | also `topology_maps:read` | `topology-map-functions`, 60 |
 | `POST /topology-map/diagram` | `sources.nautobot:read` | `topology-map-draw`, 120 |
 | `GET /topology-map/maps`, `/maps/{id}`, `/maps/check-name` | also `topology_maps:read` | none |
 | `POST /topology-map/maps`, `PUT /maps/{id}` | also `topology_maps:write` | `topology-map-save`, 60 |
@@ -163,6 +224,8 @@ Backend (`backend/`):
 - Saved maps: `routers/topology_maps.py`, `models/topology_maps.py`, `services/topology_map/saved_maps.py`,
   `repositories/topology_map_repository.py`, `core/models/topology_maps.py`; rules shared with workflows in
   `services/saved_items.py` and `repositories/saved_items.py`. Tests: `tests/unit/test_topology_maps.py`
+- Device functions: `routers/topology_map_functions.py`, `models/topology_map_functions.py`,
+  `services/topology_map/device_functions.py`. Tests: `tests/unit/test_topology_map_functions.py`
 - `services/topology/graph.py`, `services/neighbors/` (catalogue, records, matching, `inventory_lookup.py`):
   moved out of `services/ai_assistant/`, shared with Ask the Net
 - `services/ai_assistant/device_access.py::SourceDeviceResolver` (shared with Config Map)
@@ -170,11 +233,17 @@ Backend (`backend/`):
 
 Frontend (`frontend/src/`):
 - `components/features/topology-map/`: page, `components/`, `hooks/`, `stores/`, `types/`, `utils/`
+  - Status bar: `status-bar.tsx`, `map-actions.tsx` (Auto layout, SVG)
   - Panel: `selection-panel.tsx`, `device-view.tsx`, `style-controls.tsx`, `view-options.tsx`
   - Drawing: `utils/geometry.ts` (lines and label places), `labels.ts` (no overlaps), `path-points.ts`
     (places on curves), `export-svg.ts`
 - Shared with the workflow canvas: `components/shared/flow-edges/` (styles, path drawing), `lib/smart-edge/`,
   `components/shared/collapsible-minimap.tsx`, `components/shared/canvas-grid.tsx` (grid dots and switches)
+- Auto layout: `dialogs/auto-layout-dialog.tsx`, `components/template-{pane,preview}.tsx`,
+  `device-function.tsx`, `utils/templates.ts`, `components/function-*.tsx`, `rule-value.tsx`, `custom-functions.tsx`,
+  `hooks/use-device-function-draft.ts`; `components/shared/category-button.tsx` (with the Steps library)
+- Annotations: `types/annotations.ts`, `components/annotation-{node,controls}.tsx`,
+  `hooks/use-annotation-nodes.ts`, `utils/annotations.ts`, `utils/annotation-svg.ts`
 - Saved maps: `components/map-{topbar,dialogs,open-dialog}.tsx`, `hooks/use-map-persistence.ts`,
   `utils/saved-map.ts`, `hooks/queries/use-topology-maps.ts`
 - Shared with the workflow builder: `components/shared/saved-items/` (File menu and its shortcuts, folders, Open, Save As,
@@ -216,8 +285,8 @@ Frontend (`frontend/src/`):
 
 ## Arrangement, lines and labels
 
-- ELK arranges until the user drags a device. From then on every device stays put, a new one goes beside a
-  neighbour, and **Arrange again** returns to ELK. Positions are kept by device name.
+- ELK arranges until the user drags a device. From then on every device stays put and a new one goes beside a
+  neighbour. **Back to automatic layout** (in **Auto layout**, see there) returns to ELK. Positions are kept by device name.
 - The gap between columns or rows is fixed (`utils/layout.ts::LAYER_GAP`), so **styling never moves a device**.
   A long label along a vertical line may be tight in a top-to-bottom map; drag the device apart then.
 - Links of one device are spread along its sides, so parallel links stay apart. Bend points remain a workflow
@@ -239,6 +308,10 @@ Frontend (`frontend/src/`):
 - Device boxes have a fixed size (`NODE_WIDTH` 180, `NODE_HEIGHT` 44); layout, links, dragging and SVG rely on it.
 
 ## Traps (each cost a round)
+
+- `@radix-ui/react-popover` is pinned to `1.3.1`: a newer one brings its own copy of the dismissable layer, and then
+  Escape on a picker's list also closes the dialog around it. Check `npm ls @radix-ui/react-dismissable-layer` after
+  updating any Radix package.
 
 - A selected (raised) node raises its edges over the labels: `elevateNodesOnSelect={false}`.
 - A label is a portal of its edge: its click must `stopPropagation`, or React Flow handles it twice.

@@ -122,6 +122,14 @@ const withNeighbour = (extra: Record<string, unknown>) => ({
 
 function answer(endpoint: string) {
   if (endpoint === "topology-map/diagram") return Promise.resolve(DIAGRAM);
+  if (endpoint === "topology-map/device-functions") {
+    return Promise.resolve({ custom_functions: [], rules: [] });
+  }
+  if (endpoint === "topology-map/device-functions/resolve") {
+    return Promise.resolve({
+      functions: { r1: { function: "Core", rule: 1 } },
+    });
+  }
   return Promise.resolve({ name: "r1", ip: "10.0.0.1", links: [], notes: [] });
 }
 
@@ -452,8 +460,12 @@ describe("TopologyMapPage", () => {
     pickDevice();
     fireEvent.click(await screen.findByText("node-sw2"));
 
+    useTopologyMapStore.getState().setDeviceFunction(["sw2"], "Spine");
     fireEvent.click(screen.getByRole("button", { name: "Add this device" }));
 
+    expect(useTopologyMapStore.getState().deviceFunctions).toEqual({
+      "sw2-inventory": "Spine",
+    });
     await waitFor(() =>
       expect(
         useTopologyMapStore.getState().devices.map((d) => d.name),
@@ -529,6 +541,71 @@ describe("TopologyMapPage", () => {
     expect(screen.getByRole("contentinfo").textContent).toContain(
       "2 devices, 1 link",
     );
+  });
+
+  it("says which function the rules give the selected device", async () => {
+    renderPage();
+    pickDevice();
+
+    fireEvent.click(await screen.findByText("node-r1"));
+
+    const choice = await screen.findByRole("combobox", { name: "Function" });
+    await waitFor(() =>
+      expect(choice.textContent).toBe("Automatic: Core (rule 1)"),
+    );
+  });
+
+  it("lets the user set a device's function and give it back", async () => {
+    renderPage();
+    pickDevice();
+    fireEvent.click(await screen.findByText("node-r1"));
+    const choose = (name: RegExp) => {
+      fireEvent.keyDown(screen.getByRole("combobox", { name: "Function" }), {
+        key: "Enter",
+      });
+      fireEvent.click(screen.getByRole("option", { name }));
+    };
+
+    choose(/^Spine$/);
+    expect(useTopologyMapStore.getState().deviceFunctions).toEqual({
+      r1: "Spine",
+    });
+    choose(/^Automatic/);
+    expect(useTopologyMapStore.getState().deviceFunctions).toEqual({});
+  });
+
+  it("adds a label and edits it in the right panel", async () => {
+    renderPage();
+    pickDevice();
+    await screen.findByText("node-r1");
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add label" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Text" }), {
+      target: { value: "Building A" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Large" }));
+
+    expect(useTopologyMapStore.getState().annotations).toMatchObject([
+      { kind: "label", text: "Building A", size: "large" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(useTopologyMapStore.getState().annotations).toEqual([]);
+  });
+
+  it("offers auto layout and the SVG download in the status bar", async () => {
+    renderPage();
+    const bar = within(screen.getByRole("contentinfo"));
+    expect(bar.queryByRole("button", { name: "SVG" })).toBeNull();
+
+    pickDevice();
+
+    const svg = await bar.findByRole<HTMLButtonElement>("button", {
+      name: "SVG",
+    });
+    await waitFor(() => expect(svg.disabled).toBe(false));
+    fireEvent.click(bar.getByRole("button", { name: "Auto layout" }));
+    expect(screen.getByRole("dialog", { name: "Auto layout" })).toBeTruthy();
   });
 
   const SUMMARY = {
@@ -624,7 +701,12 @@ describe("TopologyMapPage", () => {
     );
     const put = state.apiCall.mock.calls.find((c) => c[1]?.method === "PUT")!;
     expect(JSON.parse(put[1].body)).toEqual({
-      content: CONTENT,
+      content: {
+        ...CONTENT,
+        layout: null,
+        annotations: [],
+        device_functions: {},
+      },
       expected_updated_at: SUMMARY.updated_at,
     });
   });

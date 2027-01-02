@@ -45,8 +45,11 @@ function SavedMapBar() {
   const manualLinks = useTopologyMapStore((state) => state.manualLinks);
   const view = useTopologyMapStore((state) => state.view);
   const positions = useTopologyMapStore((state) => state.positions);
+  const layout = useTopologyMapStore((state) => state.layout);
+  const annotations = useTopologyMapStore((state) => state.annotations);
   const linkStyles = useTopologyMapStore((state) => state.linkStyles);
   const nodeStyles = useTopologyMapStore((state) => state.nodeStyles);
+  const deviceFunctions = useTopologyMapStore((state) => state.deviceFunctions);
   const savedSnapshot = useTopologyMapStore((state) => state.savedSnapshot);
   // Not on every selection or panel change: comparing reads the whole map.
   const dirty = useMemo(
@@ -58,8 +61,11 @@ function SavedMapBar() {
       manualLinks,
       view,
       positions,
+      layout,
+      annotations,
       linkStyles,
       nodeStyles,
+      deviceFunctions,
       savedSnapshot,
     ],
   );

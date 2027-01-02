@@ -1,4 +1,6 @@
 /** Between the map in the store and the content of a saved map. */
+import type { Annotation } from "../types/annotations";
+import type { AppliedLayout } from "../types/layout";
 import type { MapContent } from "../types/saved-map";
 import type { LinkStyle, NodeStyle, SavedLinkStyle } from "../types/styles";
 import type {
@@ -15,8 +17,11 @@ export interface MapState {
   manualLinks: ManualLink[];
   view: MapViewOptions;
   positions: Positions | null;
+  layout: AppliedLayout | null;
+  annotations: Annotation[];
   linkStyles: SavedLinkStyle[];
   nodeStyles: Record<string, NodeStyle>;
+  deviceFunctions: Record<string, string>;
 }
 
 /** As long as the server stores (`SavedDevice.error` and `notes`). */
@@ -53,6 +58,8 @@ export function toContent(state: MapState): MapContent {
       direction: state.view.direction,
     },
     positions: state.positions,
+    layout: state.layout,
+    annotations: state.annotations,
     link_styles: state.linkStyles.map(({ ref, style }) => {
       const { endDirections, ...rest } = style;
       return {
@@ -63,6 +70,7 @@ export function toContent(state: MapState): MapContent {
       };
     }),
     node_styles: state.nodeStyles,
+    device_functions: state.deviceFunctions,
   };
 }
 
@@ -85,6 +93,8 @@ export function fromContent(content: MapContent): MapState {
       direction: content.view.direction,
     },
     positions: content.positions,
+    layout: content.layout ?? null,
+    annotations: content.annotations ?? [],
     linkStyles: content.link_styles.map(({ ref, style }) => {
       const { end_directions: endDirections, ...rest } = style;
       return {
@@ -94,6 +104,13 @@ export function fromContent(content: MapContent): MapState {
         ),
       };
     }),
+    // Looked up by name in lower case; a map written through the API may differ.
+    deviceFunctions: Object.fromEntries(
+      Object.entries(content.device_functions ?? {}).map(([name, value]) => [
+        name.toLowerCase(),
+        value,
+      ]),
+    ),
     nodeStyles: Object.fromEntries(
       Object.entries(content.node_styles).map(([name, style]) => [
         name,

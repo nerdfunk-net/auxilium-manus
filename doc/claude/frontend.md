@@ -54,6 +54,10 @@ toast({ title: "Success", description: "Done!" })
 - **Saved items (File menu, Save, Open):** `components/shared/saved-items/` (File menu and its shortcuts, folder
   sidebar, Open, Save As, conflict and discard dialogs), used by the workflow builder and the Topology Map. An editor
   that saves named things uses these, so that both behave the same.
+- **Library dialog categories:** `components/shared/category-button.tsx` (`CategoryButton`: the left column of the
+  Steps library and of the Topology Map's Auto layout).
+- **Searchable select:** `components/ui/combobox.tsx` (`Combobox`). Inside a scrolling dialog use `portal`, so that the
+  list covers what is below instead of being cut off or pushing rows down (`inline` is the older in-flow variant).
 - **File downloads:** `lib/file-utils.ts` (`saveBlob`, `saveTextFile`, `fileNameFromDisposition`, `formatBytes`) and
   `lib/proxy-download.ts` (`downloadFromProxy(url, fallbackName)`: fetch through `/api/proxy`, the API error message,
   save). Never write the `createObjectURL` / anchor click / `revokeObjectURL` sequence again.

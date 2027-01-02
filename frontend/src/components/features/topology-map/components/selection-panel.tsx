@@ -11,6 +11,8 @@ import {
   sameDevice,
 } from "../types/topology-map";
 import { selectedLinkIndexes } from "../utils/link-identity";
+import { AddAnnotations, AnnotationControls } from "./annotation-controls";
+import { DeviceFunctionControl } from "./device-function";
 import { DeviceList } from "./device-list";
 import { DeviceView, type DeviceViewProps, ORIGIN_LABELS } from "./device-view";
 import {
@@ -22,6 +24,8 @@ import { ViewOptions } from "./view-options";
 
 const counted = (count: number, word: string) =>
   count === 0 ? "" : `${count} ${word}${count === 1 ? "" : "s"}`;
+
+const KIND_NAMES = { label: "Label", line: "Line", box: "Frame" } as const;
 
 const ends = (link: DiagramLink) =>
   `${`${link.a} ${link.a_port}`.trim()} - ${`${link.b} ${link.b_port}`.trim()}`;
@@ -44,6 +48,10 @@ export function SelectionPanel({ diagram, ...actions }: SelectionPanelProps) {
   const devices = useTopologyMapStore((state) => state.devices);
   const clearSelection = useTopologyMapStore((state) => state.clearSelection);
   const selectAllLinks = useTopologyMapStore((state) => state.selectAllLinks);
+  const annotations = useTopologyMapStore((state) => state.annotations);
+  const marked = annotations.filter((a) =>
+    selection.annotations?.includes(a.id),
+  );
   // What is selected and can still be shown.
   const names = selection.nodes.filter((name) =>
     [...devices, ...(diagram?.nodes ?? [])].some((d) =>
@@ -54,6 +62,33 @@ export function SelectionPanel({ diagram, ...actions }: SelectionPanelProps) {
     ? selectedLinkIndexes(diagram.links, selection.links)
     : [];
   const links = diagram ? indexes.map((index) => diagram.links[index]!) : [];
+
+  const clear = (
+    <Button
+      aria-label="Clear selection"
+      onClick={clearSelection}
+      size="icon"
+      variant="ghost"
+    >
+      <X className="size-4" />
+    </Button>
+  );
+
+  if (marked.length > 0) {
+    return (
+      <>
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+            {marked.length === 1
+              ? KIND_NAMES[marked[0]!.kind]
+              : `${marked.length} annotations`}
+          </h2>
+          {clear}
+        </div>
+        <AnnotationControls chosen={marked} />
+      </>
+    );
+  }
 
   if (!diagram || (names.length === 0 && links.length === 0)) {
     return (
@@ -68,6 +103,7 @@ export function SelectionPanel({ diagram, ...actions }: SelectionPanelProps) {
             Select all links
           </Button>
         ) : null}
+        <AddAnnotations />
         <ViewOptions />
       </>
     );
@@ -79,14 +115,7 @@ export function SelectionPanel({ diagram, ...actions }: SelectionPanelProps) {
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
           {heading(names, links)}
         </h2>
-        <Button
-          aria-label="Clear selection"
-          onClick={clearSelection}
-          size="icon"
-          variant="ghost"
-        >
-          <X className="size-4" />
-        </Button>
+        {clear}
       </div>
       {names.length === 1 && links.length === 0 ? (
         <DeviceView name={names[0]!} diagram={diagram} {...actions} />
@@ -107,6 +136,9 @@ export function SelectionPanel({ diagram, ...actions }: SelectionPanelProps) {
           ))}
         </ul>
       )}
+      {names.length > 1 && links.length === 0 ? (
+        <DeviceFunctionControl diagram={diagram} names={names} />
+      ) : null}
       {links.length === 0 ? <NodeStyleControls names={names} /> : null}
       {names.length === 0 ? (
         <LinkStyleControls links={diagram.links} indexes={indexes} />

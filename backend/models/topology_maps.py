@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from models.topology_map import (
     MAX_DEVICES,
@@ -15,6 +15,7 @@ from models.topology_map import (
     ManualLink,
     NeighborLink,
 )
+from models.topology_map_functions import FunctionName
 
 Visibility = Literal["public", "private"]
 MapColor = Literal["default", "gray", "red", "orange", "yellow", "green", "blue", "purple"]
@@ -85,6 +86,31 @@ class NodeStyle(_Strict):
     color: MapColor | None = None
 
 
+class SavedLayout(_Strict):
+    template: Literal["three-tier", "spine-leaf"]
+
+
+_Coordinate = Annotated[float, Field(ge=-1_000_000, le=1_000_000, allow_inf_nan=False)]
+_Length = Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)]
+
+
+class SavedAnnotation(_Strict):
+    """A free label, line or frame."""
+
+    id: str = Field(min_length=1, max_length=64)
+    kind: Literal["label", "line", "box"]
+    x: _Coordinate
+    y: _Coordinate
+    width: _Length = 0
+    height: _Length = 0
+    text: str = Field(default="", max_length=200)
+    color: MapColor = "default"
+    size: Literal["small", "medium", "large"] = "medium"
+    line: Literal["solid", "dashed"] = "solid"
+    # Made by a layout template, which replaces it when applied again.
+    templated: bool = False
+
+
 class MapContent(_Strict):
     """What a map is made of. No credential, no selection, no device output."""
 
@@ -92,9 +118,22 @@ class MapContent(_Strict):
     devices: list[SavedDevice] = Field(default_factory=list, max_length=MAX_DEVICES)
     manual_links: list[SavedManualLink] = Field(default_factory=list, max_length=MAX_MANUAL_LINKS)
     view: SavedView = Field(default_factory=SavedView)
+    # The template the map was arranged with, if any.
+    layout: SavedLayout | None = None
+    annotations: list[SavedAnnotation] = Field(default_factory=list, max_length=200)
     positions: dict[_Name, Place] | None = Field(default=None, max_length=_MAX_PLACES)
     link_styles: list[SavedLinkStyle] = Field(default_factory=list, max_length=_MAX_STYLES)
     node_styles: dict[_Name, NodeStyle] = Field(default_factory=dict, max_length=_MAX_PLACES)
+
+    # Functions set by hand, by device name; the other devices follow the rules.
+    device_functions: dict[_Name, FunctionName] = Field(
+        default_factory=dict, max_length=_MAX_PLACES
+    )
+
+    @field_validator("device_functions")
+    @classmethod
+    def _lower_case_names(cls, value: dict[str, str]) -> dict[str, str]:
+        return {name.lower(): function for name, function in value.items()}
 
     @model_validator(mode="after")
     def _bounded(self) -> Self:

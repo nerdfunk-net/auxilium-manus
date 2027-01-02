@@ -52,6 +52,8 @@ export interface MapViewOptions {
 export interface Selection {
   nodes: string[];
   links: LinkRef[];
+  /** Labels, lines and frames; selected on their own, not with devices or links. */
+  annotations?: string[];
 }
 
 export interface Point {

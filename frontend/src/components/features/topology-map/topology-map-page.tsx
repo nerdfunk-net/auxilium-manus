@@ -65,9 +65,18 @@ export function TopologyMapPage() {
       // Nothing is selected that will not be on the map.
       if (!known && (noLogin || state.devices.length >= MAX_DEVICES)) return;
       selectNode(name, false);
-      if (!known) read(name, state.nextOrigin);
+      if (known) return;
+      // A neighbour may be drawn under a longer name than the one it is added by.
+      const drawn = diagram.data?.nodes.find(
+        (node) =>
+          !node.added &&
+          node.inventory_name &&
+          sameDevice(node.inventory_name, name),
+      );
+      if (drawn) state.renameDeviceFunction(drawn.name, name);
+      read(name, state.nextOrigin);
     },
-    [read, selectNode, setSourceId, sourceId],
+    [diagram.data, read, selectNode, setSourceId, sourceId],
   );
 
   const error = sources.error ?? diagram.error;

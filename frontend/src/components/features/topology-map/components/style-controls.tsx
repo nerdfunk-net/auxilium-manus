@@ -110,8 +110,9 @@ function LabelControls({
   indexes: number[];
 }) {
   const saved = useTopologyMapStore((state) => state.linkStyles);
+  const layout = useTopologyMapStore((state) => state.layout);
   const set = useTopologyMapStore((state) => state.setLinkStyle);
-  const looks = resolveLinkStyles(links, saved);
+  const looks = resolveLinkStyles(links, saved, layout);
   const chosen = indexes.map((index) => looks[index]!);
   const count = shared(chosen.map((look) => look.labels));
   const ends = linkRefs(links)[indexes[0]!]!.ends;
@@ -192,9 +193,10 @@ export function LinkStyleControls({
   indexes: number[];
 }) {
   const saved = useTopologyMapStore((state) => state.linkStyles);
+  const layout = useTopologyMapStore((state) => state.layout);
   const set = useTopologyMapStore((state) => state.setLinkStyle);
   const reset = useTopologyMapStore((state) => state.resetLinkStyle);
-  const looks = resolveLinkStyles(links, saved);
+  const looks = resolveLinkStyles(links, saved, layout);
   const chosen = indexes.map((index) => looks[index]!);
   const line = shared(chosen.map((look) => look.line));
   const shape = shared(chosen.map((look) => look.shape));
@@ -269,10 +271,11 @@ export function SharedColor({
   indexes: number[];
 }) {
   const saved = useTopologyMapStore((state) => state.linkStyles);
+  const layout = useTopologyMapStore((state) => state.layout);
   const nodeStyles = useTopologyMapStore((state) => state.nodeStyles);
   const setLinks = useTopologyMapStore((state) => state.setLinkStyle);
   const setNodes = useTopologyMapStore((state) => state.setNodeStyle);
-  const looks = resolveLinkStyles(links, saved);
+  const looks = resolveLinkStyles(links, saved, layout);
 
   return (
     <ColorSwatches

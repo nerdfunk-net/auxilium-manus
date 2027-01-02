@@ -29,6 +29,22 @@ const STATE: MapState = {
   manualLinks: [{ id: "1", a: "r1", aPort: "Gi0/1", b: "r2", bPort: "" }],
   view: { hideNeighbors: true, direction: "TD" },
   positions: { r1: { x: 1, y: 2 } },
+  layout: { template: "spine-leaf" },
+  annotations: [
+    {
+      id: "a1",
+      kind: "box",
+      x: 0,
+      y: 0,
+      width: 300,
+      height: 200,
+      text: "Building A",
+      color: "blue",
+      size: "large",
+      line: "dashed",
+      templated: false,
+    },
+  ],
   linkStyles: [
     {
       ref: {
@@ -42,11 +58,18 @@ const STATE: MapState = {
     },
   ],
   nodeStyles: { r1: { color: "blue" } },
+  deviceFunctions: { r2: "Spine" },
 };
 
 describe("saved map", () => {
   it("comes back as it was saved", () => {
     expect(fromContent(toContent(STATE))).toEqual(STATE);
+  });
+
+  it("reads the functions set by hand by device name in lower case", () => {
+    const content = { ...toContent(STATE), device_functions: { R2: "Leaf" } };
+
+    expect(fromContent(content).deviceFunctions).toEqual({ r2: "Leaf" });
   });
 
   it("drops the empty values the server fills in", () => {

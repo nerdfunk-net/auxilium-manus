@@ -296,9 +296,11 @@ column-name list of a "column not found" error, with the content switch. Rate bu
 
 **Topology Map** (`/topology-map`, `doc/TOPOLOGY_MAP.md`). Reading and drawing need no permission of their own: every route needs `sources.nautobot:read` (the seeded `viewer` role holds it), and a live CDP/LLDP
 read (`POST /topology-map/neighbors/live`) also needs `netmiko:execute`, runs catalogued commands with an SSH credential checked against the calling user, and returns parsed neighbour fields only.
-Per-user buckets `topology-map-read` (60 per minute), `topology-map-live` (20), `topology-map-draw` (120) and `topology-map-save` (60). No AI setting applies.
+Per-user buckets `topology-map-read` (60 per minute), `topology-map-live` (20), `topology-map-draw` (120), `topology-map-save` (60) and `topology-map-functions` (60). No AI setting applies.
 Saved maps (`/topology-map/maps`) also need `topology_maps:read` (the seeded `viewer` role holds it), `write` or `delete`; a private map is its creator's alone, and only the creator
 or an administrator changes or deletes a map. A public map shows its stored neighbour names and addresses to every reader.
+
+The auto layout's device function rules (`/topology-map/device-functions`) hold for the whole installation: reading needs `sources.nautobot:read` and `topology_maps:read`, changing also `settings:write`. Applying them (`POST /topology-map/device-functions/resolve`) needs the read permissions only and reads role, tags and custom fields of the named devices from the map's Nautobot source.
 
 **Contact the AI step** (`contact-the-ai`, `doc/WORKFLOW-STEPS.md`). A step permission, `ai_assistant:use`, for the user the run acts for (see "Step permissions"). It runs as the
 operator-designated service user `WORKFLOW_AI_USER`, so that user's AI key, provider and sharing switches (and the operator's `AI_ALLOWED_DATA`) decide

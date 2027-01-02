@@ -2,6 +2,7 @@
 
 import { LayoutGrid } from "lucide-react";
 
+import { CategoryButton } from "@/components/shared/category-button";
 import { cn } from "@/lib/utils";
 
 import type { PaletteGroup } from "../../utils/step-catalog";
@@ -12,36 +13,6 @@ interface StepLibraryCategoriesProps {
   groups: PaletteGroup[];
   selectedKey: string;
   onSelect: (categoryKey: string) => void;
-}
-
-function CategoryButton({
-  count,
-  isSelected,
-  label,
-  onSelect,
-  tile,
-}: {
-  count: number;
-  isSelected: boolean;
-  label: string;
-  onSelect: () => void;
-  tile: React.ReactNode;
-}) {
-  return (
-    <button
-      aria-current={isSelected ? "true" : undefined}
-      className={cn(
-        "flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-[13px] transition-colors",
-        isSelected ? "bg-accent font-semibold" : "hover:bg-accent/40",
-      )}
-      onClick={onSelect}
-      type="button"
-    >
-      {tile}
-      <span className="flex-1 truncate">{label}</span>
-      <span className="rounded-full bg-muted px-2 text-[11px] text-muted-foreground">{count}</span>
-    </button>
-  );
 }
 
 export function StepLibraryCategories({ groups, selectedKey, onSelect }: StepLibraryCategoriesProps) {

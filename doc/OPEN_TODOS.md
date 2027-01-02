@@ -696,8 +696,10 @@ users, git repositories) beyond loading them. The isolated stack has no Nautobot
 
 ---
 
-## Topology Map: open checks (2026-12-31)
+## Topology Map: open checks (2027-01-01)
 
-Not reported as tried: a cable and a CDP/LLDP report of one link merging into one line, and the workflow canvas's
-**File** menu and dialogs since they moved to `components/shared/saved-items/`. Details and ideas:
+Not reported as tried: a cable and a CDP/LLDP report of one link merging into one line; the workflow canvas's
+**File** menu and dialogs since they moved to `components/shared/saved-items/`; in the auto layout, the rule pickers'
+list over the dialog (mouse wheel, Escape closing only the list) and the per-device function override, including save
+and reopen. Still to build: device icons and WAN layouts. Details and ideas:
 `doc/TOPOLOGY_MAP.md` "Status and handover".
