@@ -6,10 +6,10 @@
 
 ## Status and handover (2027-01-01)
 
-- **Committed:** the map, styling, saved maps (on `main` since 2026-12-31) and the **(+)** on neighbours.
-- **Not committed yet** (2027-01-01, on `main`): the Auto layout and SVG buttons in the status bar ("Arrange again" is
-  gone), the auto layout (device function rules, Nautobot pickers, per-device override, Three-tier and Spine-Leaf
-  templates) and free labels, lines and frames. New dependency: `@radix-ui/react-popover` (`Combobox` `portal`).
+- **Committed and pushed:** the map, styling, saved maps, the **(+)** on neighbours, and (`3f82ba56`) the Auto layout
+  and SVG buttons in the status bar ("Arrange again" is gone), the auto layout (device function rules, Nautobot pickers,
+  per-device override, Three-tier and Spine-Leaf templates) and free labels, lines and frames. Dependency
+  `@radix-ui/react-popover` (`Combobox` `portal`) is pinned, see "Traps".
 - **Tested by the user**
   - 2026-12-31: saved maps; styling, label placement and the grid; Live and Nautobot as source; on the workflow
     canvas, edge drawing, overview panel and grid.
